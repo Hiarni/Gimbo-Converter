@@ -29,9 +29,19 @@
 
 ## 2.3.5
 
-- Doppelte Dateien: Intakte Dateien werden nicht mehr zufällig als „Ende nicht lesbar“ gemeldet, die Prüfung ist dadurch zuverlässiger
-- Englische Oberfläche: Datum im Hinweis zum Speicherplatz korrekt dargestellt
 - Updates kommen jetzt direkt vom umbenannten Projekt Gimbo-Converter
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Doppelte-8B5CF6?style=flat-square" alt="Doppelte"></picture> | Intakte Dateien werden nicht mehr zufällig als „Ende nicht lesbar“ gemeldet, die Prüfung ist dadurch zuverlässiger |
+| <picture><img src="https://img.shields.io/badge/Sprache-3B82F6?style=flat-square" alt="Sprache"></picture> | Englische Oberfläche: Datum im Hinweis zum Speicherplatz korrekt dargestellt |
+
+</details>
 
 ## 2.3.4
 

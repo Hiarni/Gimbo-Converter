@@ -126,16 +126,32 @@ jobs:
         run: |
           # Notizen aus CHANGELOG.md (Deutsch) und CHANGELOG.en.md (Englisch), Abschnitt "## X.Y.Z"
           $ver = $env:VERSION -replace '^v', ''
+          # Hauptpunkte ("- ") und den aufklappbaren Block <details> ... </details> mit den Fehlerbehebungen
           function Get-Section($file) {
-            $on = $false
+            $on = $false; $d = $false
             foreach ($line in Get-Content $file -Encoding utf8) {
               if ($line -match '^## ') { $on = ($line.Trim() -eq "## $ver"); continue }
-              if ($on -and $line -match '^- ') { $line }
+              if ($on -and $line -match '^<details>') { $d = $true }
+              if ($on -and -not $d -and $line -match '^- ') { $line -replace '^- ', '* ' }
+              if ($on -and $line -match '^</details>') { $d = $false }
             }
           }
+          function Get-FixBlock($file) {
+            $on = $false; $d = $false
+            foreach ($line in Get-Content $file -Encoding utf8) {
+              if ($line -match '^## ') { $on = ($line.Trim() -eq "## $ver"); continue }
+              if ($on -and $line -match '^<details>') { $d = $true }
+              if ($on -and $d) { $line }
+              if ($on -and $line -match '^</details>') { $d = $false }
+            }
+          }
+          function Get-Fixes($block) { if ($block.Count -gt 0) { $block; '' } }
           $de = @(Get-Section 'CHANGELOG.md')
           $en = @(Get-Section 'CHANGELOG.en.md')
-          if ($de.Count -eq 0 -or $de.Count -ne $en.Count) {
+          $defix = @(Get-FixBlock 'CHANGELOG.md')
+          $enfix = @(Get-FixBlock 'CHANGELOG.en.md')
+          $rows = { param($b) @($b | Where-Object { $_ -match '^\| <' }).Count }
+          if ($de.Count -eq 0 -or $de.Count -ne $en.Count -or (& $rows $defix) -ne (& $rows $enfix)) {
             Write-Output "::error::$ver fehlt in CHANGELOG.md/CHANGELOG.en.md oder die Punkte passen nicht zusammen."
             exit 1
           }
@@ -143,10 +159,14 @@ jobs:
           $notes = @(
             '### <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg" width="18" alt="DE"> Deutsch', ''
             $de
-            '', 'ZIP entpacken, `Gimbo Converter.exe` starten.', ''
+            ''
+            Get-Fixes $defix
+            'ZIP entpacken, `Gimbo Converter.exe` starten.', ''
             '### <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> English', ''
             $en
-            '', 'Unzip and run `Gimbo Converter.exe`.', ''
+            ''
+            Get-Fixes $enfix
+            'Unzip and run `Gimbo Converter.exe`.', ''
             '---', ''
             "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg' width='18' alt='DE'> [Einrichtung]($url/README.md) · [Alle Änderungen]($url/CHANGELOG.md) &nbsp;·&nbsp; <img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg' width='18' alt='GB'> [Setup]($url/README.en.md) · [Changelog]($url/CHANGELOG.en.md)"
           ) -join "`n"

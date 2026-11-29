@@ -29,9 +29,19 @@
 
 ## 2.3.5
 
-- Duplicate files: intact files are no longer randomly reported as “end not readable”, so the check is more reliable
-- English interface: date in the disk space notice shown correctly
 - Updates now come directly from the renamed project Gimbo-Converter
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Duplicates-8B5CF6?style=flat-square" alt="Duplicates"></picture> | Intact files are no longer randomly reported as “end not readable”, so the check is more reliable |
+| <picture><img src="https://img.shields.io/badge/Language-3B82F6?style=flat-square" alt="Language"></picture> | English interface: date in the disk space notice shown correctly |
+
+</details>
 
 ## 2.3.4
 
