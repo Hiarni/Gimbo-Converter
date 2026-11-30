@@ -283,4 +283,34 @@ public class AppUpdateTests
         Assert.Equal(1, File.ReadAllBytes(exe)[5]);
         Assert.False(File.Exists(exe + ".old"));
     }
+
+    [Fact]
+    public void Unswap_legt_die_alte_EXE_zurueck()
+    {
+        var app = Dir();
+        var exe = Path.Combine(app, AppUpdate.ExeName);
+        File.WriteAllBytes(exe, FakeExe(1));
+        File.WriteAllBytes(exe + ".new", FakeExe(2));
+        AppUpdate.Swap(exe, exe + ".new");
+        AppUpdate.Unswap(exe);
+        Assert.Equal(1, File.ReadAllBytes(exe)[5]);
+        Assert.Equal([AppUpdate.ExeName], Directory.GetFiles(app).Select(Path.GetFileName).ToArray());
+    }
+
+    [Fact]
+    public void Scheitert_das_Zuruecklegen_bleibt_eine_EXE_am_Platz()
+    {
+        var app = Dir();
+        var exe = Path.Combine(app, AppUpdate.ExeName);
+        File.WriteAllBytes(exe, FakeExe(1));
+        File.WriteAllBytes(exe + ".new", FakeExe(2));
+        AppUpdate.Swap(exe, exe + ".new");
+        // .old gesperrt: der zweite Schritt (.old -> EXE) scheitert.
+        using (new FileStream(exe + ".old", FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.ThrowsAny<IOException>(() => AppUpdate.Unswap(exe));
+        Assert.True(File.Exists(exe));
+        Assert.Equal(2, File.ReadAllBytes(exe)[5]);
+        Assert.True(File.Exists(exe + ".old"));
+        Assert.False(File.Exists(exe + ".new"));
+    }
 }

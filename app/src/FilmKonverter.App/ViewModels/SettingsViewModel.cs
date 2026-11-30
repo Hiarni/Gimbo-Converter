@@ -411,6 +411,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         AppUpdateProgress = 0;
         AppUpdateText = L.T($"Lade Version {offer.VersionText} …", $"Downloading version {offer.VersionText} …");
         string? newExe = null;
+        var swapped = false;
         using var cts = new CancellationTokenSource();
         _appUpdateCts = cts;
         try
@@ -429,11 +430,13 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
                 return;
             }
             AppUpdate.Swap(exe, newExe);
+            swapped = true;
             app.WriteLog($"Programm-Update: {CurrentVersion.ToString(3)} -> {offer.VersionText} ({SourceText(offer)})");
             if ((System.Windows.Application.Current as App)?.Restart("--nach-update") == false)
             {
                 // Beenden wurde abgelehnt: alte Version zurücklegen, damit der nächste Versuch sauber startet.
                 AppUpdate.Unswap(exe);
+                swapped = false;
                 app.WriteLog("Programm-Update: Beenden abgebrochen, alte Version zurückgelegt");
                 AppUpdateText = L.T("Update abgebrochen, es wurde nichts geändert.", "Update cancelled, nothing was changed.");
             }
@@ -441,13 +444,27 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
             AppUpdateText = L.T("Update abgebrochen, es wurde nichts geändert.", "Update cancelled, nothing was changed.");
-            AppUpdate.CleanupOld(exe);
+            if (!swapped) AppUpdate.CleanupOld(exe);
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            AppUpdateText = ex is InvalidOperationException ? ex.Message : L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
-            app.WriteLog("Programm-Update fehlgeschlagen: " + ex.Message);
-            AppUpdate.CleanupOld(exe);
+            if (swapped)
+            {
+                // Der Tausch ist schon geschehen (nur das Zurücklegen ist gescheitert): nichts aufräumen, sonst fehlt am Ende die EXE.
+                var exeThere = File.Exists(exe);
+                AppUpdateText = exeThere
+                    ? L.T($"Die alte Version konnte nicht zurückgelegt werden ({ex.Message}). Version {offer.VersionText} ist schon eingesetzt und startet beim nächsten Programmstart.",
+                          $"The old version could not be put back ({ex.Message}). Version {offer.VersionText} is already in place and starts with the next program start.")
+                    : L.T($"Die alte Version konnte nicht zurückgelegt werden ({ex.Message}). Im Programmordner fehlt jetzt \"{Path.GetFileName(exe)}\": bitte vor dem Beenden \"{Path.GetFileName(exe)}.new\" (neu) oder \"{Path.GetFileName(exe)}.old\" (alt) von Hand in \"{Path.GetFileName(exe)}\" umbenennen.",
+                          $"The old version could not be put back ({ex.Message}). \"{Path.GetFileName(exe)}\" is now missing in the program folder: before closing, please rename \"{Path.GetFileName(exe)}.new\" (new) or \"{Path.GetFileName(exe)}.old\" (old) to \"{Path.GetFileName(exe)}\" by hand.");
+                app.WriteLog("Programm-Update: Zurücklegen der alten Version fehlgeschlagen: " + ex.Message + (exeThere ? " (neue Version bleibt eingesetzt)" : " (EXE fehlt)"));
+            }
+            else
+            {
+                AppUpdateText = ex is InvalidOperationException ? ex.Message : L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
+                app.WriteLog("Programm-Update fehlgeschlagen: " + ex.Message);
+                AppUpdate.CleanupOld(exe);
+            }
         }
         finally
         {

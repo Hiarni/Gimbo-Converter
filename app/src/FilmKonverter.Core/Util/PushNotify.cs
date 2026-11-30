@@ -10,7 +10,12 @@ public static class PushNotify
 {
     public enum Kind { None, Ntfy, Discord }
 
-    public sealed record Target(Kind Kind, Uri Server, string Topic);
+    /// <param name="Authorization">Wert für den Authorization-Header (ntfy-Anmeldung aus ?auth=… oder benutzer:passwort@ in der Adresse).</param>
+    public sealed record Target(Kind Kind, Uri Server, string Topic, string? Authorization = null)
+    {
+        // Zugangsdaten nie ausgeben (Log, Fehlermeldungen).
+        public override string ToString() => $"{Kind} {Server} {Topic}{(Authorization is null ? "" : " (mit Anmeldung)")}";
+    }
 
     public static Target? Parse(string? url)
     {
@@ -24,8 +29,42 @@ public static class PushNotify
         var cut = path.LastIndexOf('/');
         var topic = cut >= 0 ? path[(cut + 1)..] : "";
         if (topic.Length == 0 || topic.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))) return null;
-        var server = new UriBuilder(uri) { Path = path[..cut] + "/", Query = "", Fragment = "" }.Uri;
-        return new Target(Kind.Ntfy, server, topic);
+
+        // Anmeldung: ntfy nimmt ?auth=<Base64 des Authorization-Headers>; benutzer:passwort@ sendet HttpClient nicht von selbst.
+        // Beides wird zum Authorization-Header, damit es beim Senden an die Server-Adresse (ohne Thema im Pfad) nicht verloren geht.
+        string? authorization = null;
+        var keep = new List<string>();
+        foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var eq = part.IndexOf('=');
+            var name = Uri.UnescapeDataString(eq >= 0 ? part[..eq] : part);
+            if (authorization is null && eq >= 0 && name is "auth" or "authorization" && DecodeAuth(Uri.UnescapeDataString(part[(eq + 1)..])) is { } header)
+                authorization = header;
+            else
+                keep.Add(part);
+        }
+        if (authorization is null && uri.UserInfo.Length > 0)
+            authorization = "Basic " + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(Uri.UnescapeDataString(uri.UserInfo)));
+
+        var server = new UriBuilder(uri) { Path = path[..cut] + "/", Query = string.Join("&", keep), Fragment = "", UserName = "", Password = "" }.Uri;
+        return new Target(Kind.Ntfy, server, topic, authorization);
+    }
+
+    /// <summary>ntfy-Parameter auth: Base64 (URL-sicher, ohne Auffüllung) des Authorization-Headers, z. B. „Basic …“ oder „Bearer tk_…“.</summary>
+    private static string? DecodeAuth(string value)
+    {
+        var b64 = value.Trim().Replace('-', '+').Replace('_', '/');
+        if (b64.Length == 0) return null;
+        b64 = b64.PadRight(b64.Length + (4 - b64.Length % 4) % 4, '=');
+        try
+        {
+            var header = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(b64)).Trim();
+            return header.Length > 0 && !header.Any(char.IsControl) ? header : null;
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
     }
 
     public static bool IsValid(string? url) => Parse(url) is not null;
@@ -33,18 +72,23 @@ public static class PushNotify
     public static async Task SendAsync(HttpClient http, string url, string title, string text, bool warn, CancellationToken ct = default)
     {
         var t = Parse(url) ?? throw new ArgumentException(L.T("Ungültige Adresse für die Benachrichtigung.", "Invalid notification address."));
-        using var resp = t.Kind switch
+        using var req = new HttpRequestMessage(HttpMethod.Post, t.Server)
         {
-            Kind.Discord => await http.PostAsJsonAsync(t.Server, new { content = $"**{title}**\n{text}" }, ct).ConfigureAwait(false),
-            _ => await http.PostAsJsonAsync(t.Server, new
+            Content = t.Kind switch
             {
-                topic = t.Topic,
-                title,
-                message = text,
-                priority = warn ? 4 : 3,
-                tags = new[] { warn ? "warning" : "clapper" },
-            }, ct).ConfigureAwait(false),
+                Kind.Discord => JsonContent.Create(new { content = $"**{title}**\n{text}" }),
+                _ => JsonContent.Create(new
+                {
+                    topic = t.Topic,
+                    title,
+                    message = text,
+                    priority = warn ? 4 : 3,
+                    tags = new[] { warn ? "warning" : "clapper" },
+                }),
+            },
         };
+        if (t.Authorization is { } auth) req.Headers.TryAddWithoutValidation("Authorization", auth);
+        using var resp = await http.SendAsync(req, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
     }
 

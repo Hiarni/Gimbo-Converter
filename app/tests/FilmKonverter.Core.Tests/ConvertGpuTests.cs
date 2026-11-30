@@ -164,6 +164,36 @@ public sealed class ConvertGpuPlanTests
         Assert.Equal("h264_nvenc", c.H264);
         Assert.True(c.Tonemap && c.Hevc10 && c.DoviStrip && c.DoviSafeH264 && c.Mp3);
     }
+
+    [Fact]
+    public void Libplacebo_WithoutZscale_NoFallbackThatLosesColours()
+    {
+        // ffmpeg mit libplacebo, aber ohne zscale: der Prozessor-Weg könnte HDR nicht umrechnen.
+        var caps = new ConvertCaps { H264 = "h264_nvenc", Hevc = "hevc_nvenc", Tonemap = false, GpuTonemap = true, DoviSafeH264 = true, DoviStrip = true };
+        var p = ConvertPlanner.Plan(Hdr4k(), ConvertTarget.Compatible, caps, "x.mkv");
+        Assert.True(p.Ok);
+        Assert.Contains("libplacebo", Vf(p));
+        Assert.Null(p.Fallback);
+        Assert.False(string.IsNullOrEmpty(p.NoFallbackReason));
+        Assert.Contains("zscale", p.NoFallbackReason);
+
+        Assert.Null(ConvertPlanner.Plan(Hdr4k(), ConvertTarget.Compatible, Caps(), "x.mkv").NoFallbackReason);
+    }
+
+    [Fact]
+    public void Fallback_AlsoAfterStallOrDiscardedResult_NeverAfterUserCancel()
+    {
+        var gpu = ConvertPlanner.Plan(Hdr4k(), ConvertTarget.Compatible, Caps(), "x.mkv");
+        Assert.NotNull(gpu.Fallback);
+        Assert.True(FileConverter.ShouldUseFallback(gpu, FileConverter.AttemptEnd.FfmpegFailed, userCancelled: false));
+        Assert.True(FileConverter.ShouldUseFallback(gpu, FileConverter.AttemptEnd.Stalled, userCancelled: false));
+        Assert.True(FileConverter.ShouldUseFallback(gpu, FileConverter.AttemptEnd.Discarded, userCancelled: false));
+        Assert.False(FileConverter.ShouldUseFallback(gpu, FileConverter.AttemptEnd.Stalled, userCancelled: true));
+        Assert.False(FileConverter.ShouldUseFallback(gpu, FileConverter.AttemptEnd.Cancelled, userCancelled: false));
+        Assert.False(FileConverter.ShouldUseFallback(gpu, FileConverter.AttemptEnd.ReadError, userCancelled: false));
+        Assert.False(FileConverter.ShouldUseFallback(gpu, FileConverter.AttemptEnd.Ok, userCancelled: false));
+        Assert.False(FileConverter.ShouldUseFallback(gpu.Fallback!, FileConverter.AttemptEnd.FfmpegFailed, userCancelled: false));
+    }
 }
 
 [Collection("media")]
@@ -236,6 +266,12 @@ public sealed class ConvertGpuRunTests(TestMedia m)
             Assert.Equal(Outcome.Encoded, r.Outcome);
             Assert.Equal("h264", o!.Video!.CodecName);
             Assert.Equal(HdrKind.None, o.Hdr);
+            // Der Rückfall steht im Ergebnis, mit den Änderungen des Ersatzplans (zscale statt Grafikkarte).
+            Assert.True(r.UsedFallback);
+            Assert.Contains(FileConverter.FallbackNote("").Split('(')[0].Trim(), r.Message);
+            Assert.NotNull(r.Changes);
+            Assert.Contains(r.Changes!, ch => ch.Contains("HDR → SDR"));
+            Assert.DoesNotContain(r.Changes!, ch => ch.Contains("Grafikkarte") || ch.Contains("GPU"));
         }
         finally
         {

@@ -238,12 +238,36 @@ public sealed class SettingsStore
     public string ProbeCacheFile => Path.Combine(Folder, "analyse-cache.json.gz");
     public string SnapshotsFile => Path.Combine(Folder, "analyse-stand.json");
 
-    public SettingsStore(string? folder = null)
+    /// <summary>Alter Datenordner (vor der Umbenennung); solange dort noch Dateien liegen, die im neuen fehlen, wird aus ihm gelesen.</summary>
+    private readonly string? _oldFolder;
+
+    public SettingsStore(string? folder = null, string? oldFolder = null)
     {
         var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         Folder = folder ?? Path.Combine(appData, FolderName);
-        if (folder is null) MigrateFolder(Path.Combine(appData, OldFolderName), Folder);
+        oldFolder ??= folder is null ? Path.Combine(appData, OldFolderName) : null;
+        if (oldFolder is not null)
+        {
+            MigrateFolder(oldFolder, Folder);
+            _oldFolder = oldFolder;
+        }
         Directory.CreateDirectory(Folder);
+    }
+
+    /// <summary>Datei zum Lesen: fehlt sie im neuen Ordner (Kopie beim Umzug gescheitert), die aus dem alten Ordner.
+    /// Sonst lüde die App Standardwerte, speicherte sie, und die alten Profile kämen nie mehr zurück.</summary>
+    private string ReadPath(string file)
+    {
+        if (_oldFolder is null || File.Exists(file)) return file;
+        try
+        {
+            var old = Path.Combine(_oldFolder, Path.GetRelativePath(Folder, file));
+            return File.Exists(old) ? old : file;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return file;
+        }
     }
 
     public static void MigrateFolder(string oldFolder, string newFolder)
@@ -277,12 +301,13 @@ public sealed class SettingsStore
 
     public AppSettings LoadSettings()
     {
-        if (!File.Exists(SettingsFile)) return AppSettings.CreateDefault();
+        var file = ReadPath(SettingsFile);
+        if (!File.Exists(file)) return AppSettings.CreateDefault();
         for (var attempt = 0; attempt < 5; attempt++)
         {
             try
             {
-                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsFile), JsonOptions.Default);
+                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file), JsonOptions.Default);
                 s?.Normalize();
                 if (s is not null && s.Profiles.Count > 0)
                 {
@@ -291,7 +316,7 @@ public sealed class SettingsStore
                 }
                 // Lesbar, aber ohne Profile (leer, "null", von Hand gekürzt): wie eine kaputte Datei behandeln,
                 // sonst bliebe das Speichern dauerhaft gesperrt.
-                TryBackup(SettingsFile);
+                TryBackup(file);
                 if (TryLoadBackup() is { } fromBackup) return fromBackup;
                 if (s is null) return AppSettings.CreateDefault();
                 s.Profiles = AppSettings.DefaultProfiles();
@@ -300,7 +325,7 @@ public sealed class SettingsStore
             }
             catch (JsonException)
             {
-                TryBackup(SettingsFile);
+                TryBackup(file);
                 return TryLoadBackup() ?? AppSettings.CreateDefault();
             }
             catch (IOException)
@@ -309,7 +334,7 @@ public sealed class SettingsStore
             }
             catch (Exception ex) when (ex is NullReferenceException or ArgumentException or InvalidOperationException)
             {
-                TryBackup(SettingsFile);
+                TryBackup(file);
                 return TryLoadBackup() ?? AppSettings.CreateDefault();
             }
             catch (UnauthorizedAccessException)
@@ -325,7 +350,7 @@ public sealed class SettingsStore
     {
         try
         {
-            var bak = SettingsFile + ".bak";
+            var bak = ReadPath(SettingsFile + ".bak");
             if (!File.Exists(bak)) return null;
             var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(bak), JsonOptions.Default);
             s?.Normalize();
@@ -349,12 +374,13 @@ public sealed class SettingsStore
     {
         try
         {
-            if (File.Exists(StatsFile))
-                return JsonSerializer.Deserialize<TotalStats>(File.ReadAllText(StatsFile), JsonOptions.Default) ?? new();
+            var file = ReadPath(StatsFile);
+            if (File.Exists(file))
+                return JsonSerializer.Deserialize<TotalStats>(File.ReadAllText(file), JsonOptions.Default) ?? new();
         }
         catch
         {
-            TryBackup(StatsFile);
+            TryBackup(ReadPath(StatsFile));
         }
         return new();
     }

@@ -110,12 +110,15 @@ public partial class MainWindow
 
     private static bool IsOnScreen(WindowPlace place)
     {
-        // Die gespeicherte Lage ist in Arbeitsbereich-Koordinaten (relativ zum Arbeitsbereich des Hauptbildschirms),
-        // die Bildschirme liefern Bildschirm-Koordinaten. Bei Taskleiste oben oder links unterscheiden sich beide.
-        var offset = Forms.Screen.PrimaryScreen?.WorkingArea.Location ?? System.Drawing.Point.Empty;
-        var title = new System.Drawing.Rectangle(place.Left + offset.X, place.Top + offset.Y, place.Right - place.Left, 40);
+        // Die gespeicherte Lage ist in Arbeitsbereich-Koordinaten (WINDOWPLACEMENT): verschoben um den Versatz des
+        // Arbeitsbereichs des Bildschirms, auf dem das Fenster liegt; die Bildschirme liefern Bildschirm-Koordinaten.
+        // Bei Taskleiste oben oder links unterscheiden sich beide, und das je Bildschirm verschieden.
+        // Darum für jeden Bildschirm mit seinem eigenen Versatz prüfen.
         return Forms.Screen.AllScreens.Any(s =>
         {
+            var dx = s.WorkingArea.Left - s.Bounds.Left;
+            var dy = s.WorkingArea.Top - s.Bounds.Top;
+            var title = new System.Drawing.Rectangle(place.Left + dx, place.Top + dy, place.Right - place.Left, 40);
             var hit = System.Drawing.Rectangle.Intersect(s.WorkingArea, title);
             return hit.Width >= 150 && hit.Height >= 20;
         });
@@ -137,7 +140,13 @@ public partial class MainWindow
     {
         if (!_placeReady || App.ScreenshotFolder is not null) return;
         if (WindowPlacement.Read(new WindowInteropHelper(this).Handle) is { } place)
+        {
+            // Minimiert gestartet und nie geöffnet: Windows kennt "maximiert wiederherstellen" dann nicht,
+            // gemeint ist aber weiter maximiert (siehe RestorePlace).
+            if (!place.Maximized && WindowState == WindowState.Minimized && _lastShownState == WindowState.Maximized)
+                place = place with { Maximized = true };
             AppState.Instance.Settings.Window = place;
+        }
     }
 
     // ---------------- Tray ----------------

@@ -18,7 +18,11 @@ public sealed class ConvertOptions
 
 public sealed record ConvertJob(int Id, string Source, string? BaseDir = null, MediaInfo? Media = null);
 
-public sealed record ConvertResult(Outcome Outcome, string Message, string? OutputPath = null, long SourceBytes = 0, long OutputBytes = 0);
+/// <param name="Changes">Änderungen des tatsächlich gelaufenen Plans (nach einem Rückfall die des Ersatzplans), sonst null.</param>
+/// <param name="Warnings">Hinweise des tatsächlich gelaufenen Plans, sonst null.</param>
+/// <param name="UsedFallback">Der Grafikkarten-Weg ist gescheitert, das Ergebnis stammt aus dem Ersatzplan ohne Grafikkarte.</param>
+public sealed record ConvertResult(Outcome Outcome, string Message, string? OutputPath = null, long SourceBytes = 0, long OutputBytes = 0,
+                                   IReadOnlyList<string>? Changes = null, IReadOnlyList<string>? Warnings = null, bool UsedFallback = false);
 
 public interface IConvertObserver
 {
@@ -124,45 +128,73 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         observer?.Started(job, output);
         try
         {
-            TryDelete(temp);
-            var (res, stalled) = await RunPlanAsync(job, src, temp, media, plan, opt, observer, ct).ConfigureAwait(false);
-            // Grafikkarten-Weg gescheitert (libplacebo/Vulkan, CUDA-Dekodierung): einmal mit dem Prozessor-Weg wiederholen.
-            if (plan.Fallback is { } fallback && !stalled && !res.Cancelled && !ct.IsCancellationRequested && (!res.Success || !File.Exists(temp)))
+            var (fail, end) = await AttemptAsync(job, src, temp, media, plan, opt, observer, ct).ConfigureAwait(false);
+            var gpuPlan = plan;
+            string? gpuFailure = null;
+            // Grafikkarten-Weg gescheitert (libplacebo/Vulkan, CUDA-Dekodierung): Fehler, Hänger oder ein Ergebnis, das die Prüfung
+            // verwirft (Laufzeit, Dekodierung). Einmal mit dem Prozessor-Weg wiederholen, nie nach einem Abbruch durch den Nutzer.
+            if (fail is not null && ShouldUseFallback(plan, end, ct.IsCancellationRequested))
+            {
+                gpuFailure = fail.Message;
+                plan = plan.Fallback!;
+                (fail, end) = await AttemptAsync(job, src, temp, media, plan, opt, observer, ct).ConfigureAwait(false);
+            }
+            var note = gpuFailure is null ? null : FallbackNote(gpuFailure);
+            var newWarnings = gpuFailure is null ? [] : plan.Warnings.Except(gpuPlan.Warnings).ToList();
+            if (fail is not null)
             {
                 TryDelete(temp);
-                plan = fallback;
-                (res, stalled) = await RunPlanAsync(job, src, temp, media, plan, opt, observer, ct).ConfigureAwait(false);
+                if (fail.Outcome != Outcome.Error) return fail;
+                if (note is not null) return fail with { Message = fail.Message + " · " + note, Changes = plan.Changes, Warnings = plan.Warnings, UsedFallback = true };
+                if (plan.NoFallbackReason is { } why && end is AttemptEnd.FfmpegFailed or AttemptEnd.Stalled or AttemptEnd.Discarded)
+                    return fail with { Message = fail.Message + " · " + why };
+                return fail;
             }
-            if (stalled && !ct.IsCancellationRequested)
-            {
-                TryDelete(temp);
-                return new ConvertResult(Outcome.Error, L.T($"ffmpeg reagiert seit {StallTimeout.TotalMinutes:0} Minuten nicht mehr, abgebrochen.", $"ffmpeg has not responded for {StallTimeout.TotalMinutes:0} minutes, cancelled."));
-            }
-            if (res.Cancelled || ct.IsCancellationRequested) { TryDelete(temp); return new ConvertResult(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")); }
-            if (!res.Success || !File.Exists(temp))
-            {
-                TryDelete(temp);
-                var why = res.ErrorLines.LastOrDefault(l => !l.StartsWith("Conversion failed", StringComparison.OrdinalIgnoreCase)) ?? $"Exit-Code {res.ExitCode}";
-                return new ConvertResult(Outcome.Error, L.T($"ffmpeg-Fehler: {why}", $"ffmpeg error: {why}"));
-            }
-            if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } read)
-            {
-                TryDelete(temp);
-                return new ConvertResult(Outcome.Error, L.T($"Lesefehler in der Quelle: {read[0]}", $"Read error in the source: {read[0]}"));
-            }
-
-            var problem = await CheckAsync(temp, media, plan, ct).ConfigureAwait(false);
-            if (problem is not null) { TryDelete(temp); return new ConvertResult(Outcome.Error, L.T($"Verworfen: {problem}", $"Discarded: {problem}")); }
             if (File.Exists(output)) { TryDelete(temp); return new ConvertResult(Outcome.AlreadyOk, L.T("Inzwischen vorhanden, nichts überschrieben.", "Appeared meanwhile, nothing overwritten."), output); }
             File.Move(temp, output);
             var outBytes = new FileInfo(output).Length;
-            return new ConvertResult(Outcome.Encoded, $"{Fmt.Size(srcBytes)} » {Fmt.Size(outBytes)}", output, srcBytes, outBytes);
+            var message = $"{Fmt.Size(srcBytes)} » {Fmt.Size(outBytes)}";
+            if (note is not null) message += " · " + note + string.Concat(newWarnings.Select(w => " · " + w));
+            return new ConvertResult(Outcome.Encoded, message, output, srcBytes, outBytes, plan.Changes, plan.Warnings, UsedFallback: note is not null);
         }
         catch
         {
             TryDelete(temp);
             throw;
         }
+    }
+
+    /// <summary>Wie ein einzelner Versuch geendet hat; entscheidet, ob der Ersatzplan ohne Grafikkarte laufen darf.</summary>
+    public enum AttemptEnd { Ok, Cancelled, Stalled, FfmpegFailed, ReadError, Discarded }
+
+    /// <summary>
+    /// Ersatzplan ohne Grafikkarte nehmen? Ja, wenn ffmpeg scheitert, hängt oder die Prüfung das Ergebnis verwirft: all das passt
+    /// zu Vulkan-/CUDA-Problemen. Nein bei Abbruch durch den Nutzer und bei Lesefehlern der Quelle (Netzwerk, Datenträger).
+    /// </summary>
+    public static bool ShouldUseFallback(ConvertPlan plan, AttemptEnd end, bool userCancelled) =>
+        plan.Fallback is not null && !userCancelled && end is AttemptEnd.FfmpegFailed or AttemptEnd.Stalled or AttemptEnd.Discarded;
+
+    public static string FallbackNote(string gpuFailure) =>
+        L.T($"Grafikkarten-Weg gescheitert ({gpuFailure}), ohne Grafikkarte umgewandelt", $"GPU path failed ({gpuFailure}), converted without the GPU");
+
+    private async Task<(ConvertResult? Fail, AttemptEnd End)> AttemptAsync(ConvertJob job, string src, string temp, MediaInfo media, ConvertPlan plan, ConvertOptions opt, IConvertObserver? observer, CancellationToken ct)
+    {
+        TryDelete(temp);
+        var (res, stalled) = await RunPlanAsync(job, src, temp, media, plan, opt, observer, ct).ConfigureAwait(false);
+        if (ct.IsCancellationRequested) return (new ConvertResult(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), AttemptEnd.Cancelled);
+        if (stalled)
+            return (new ConvertResult(Outcome.Error, L.T($"ffmpeg reagiert seit {StallTimeout.TotalMinutes:0} Minuten nicht mehr, abgebrochen.", $"ffmpeg has not responded for {StallTimeout.TotalMinutes:0} minutes, cancelled.")), AttemptEnd.Stalled);
+        if (res.Cancelled) return (new ConvertResult(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), AttemptEnd.Cancelled);
+        if (!res.Success || !File.Exists(temp))
+        {
+            var why = res.ErrorLines.LastOrDefault(l => !l.StartsWith("Conversion failed", StringComparison.OrdinalIgnoreCase)) ?? $"Exit-Code {res.ExitCode}";
+            return (new ConvertResult(Outcome.Error, L.T($"ffmpeg-Fehler: {why}", $"ffmpeg error: {why}")), AttemptEnd.FfmpegFailed);
+        }
+        if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } read)
+            return (new ConvertResult(Outcome.Error, L.T($"Lesefehler in der Quelle: {read[0]}", $"Read error in the source: {read[0]}")), AttemptEnd.ReadError);
+        var problem = await CheckAsync(temp, media, plan, ct).ConfigureAwait(false);
+        if (problem is not null) return (new ConvertResult(Outcome.Error, L.T($"Verworfen: {problem}", $"Discarded: {problem}")), AttemptEnd.Discarded);
+        return (null, AttemptEnd.Ok);
     }
 
     public static List<string> BuildArgs(string src, string temp, ConvertPlan plan)

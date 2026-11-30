@@ -128,6 +128,35 @@ public sealed class OptionsTests
     }
 
     [Fact]
+    public void Scheitert_die_Kopie_beim_Umzug_kommen_die_alten_Profile_trotzdem()
+    {
+        var root = NewDir();
+        var old = Path.Combine(root, "FilmKonverter");
+        var neu = Path.Combine(root, "GimboKonverter");
+        var mine = AppSettings.CreateDefault();
+        mine.Profiles[0].Name = "Eigenes";
+        mine.SelectedProfile = "Eigenes";
+        new SettingsStore(old).SaveSettings(mine);
+        new SettingsStore(old).SaveStats(new TotalStats { FilesEncoded = 42 });
+
+        SettingsStore store;
+        // settings.json gesperrt: der Umzug kann sie nicht kopieren.
+        using (new FileStream(Path.Combine(old, "settings.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+            store = new SettingsStore(neu, old);
+        Assert.False(File.Exists(store.SettingsFile));
+        Assert.True(File.Exists(store.StatsFile));
+
+        var s = store.LoadSettings();
+        Assert.Equal("Eigenes", s.SelectedProfile);
+        Assert.Contains(s.Profiles, p => p.Name == "Eigenes");
+        Assert.Equal(42, store.LoadStats().FilesEncoded);
+
+        store.SaveSettings(s);
+        Assert.Equal("Eigenes", new SettingsStore(neu).LoadSettings().SelectedProfile);
+        Assert.True(File.Exists(Path.Combine(old, "settings.json")));
+    }
+
+    [Fact]
     public void Profile_exportieren_und_importieren()
     {
         var file = Path.Combine(NewDir(), "profile.json");

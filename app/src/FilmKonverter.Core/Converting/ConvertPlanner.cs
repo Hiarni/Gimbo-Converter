@@ -73,6 +73,14 @@ public sealed class ConvertCaps
         var h264 = await First(H264Order);
         var av1 = await First(Av1Order, tenBit: true);
         var nvenc = new[] { h264, hevc, av1 }.Any(e => e?.EndsWith("_nvenc", StringComparison.Ordinal) == true);
+        // HDR → SDR gibt es nur für 8-Bit-Ziele (H.264, HEVC ohne 10 Bit); geprüft wird mit dem Format, das der Plan dann schreibt.
+        var gpuTonemap = false;
+        if (HasFilter("libplacebo"))
+        {
+            gpuTonemap = true;
+            foreach (var fmt in new[] { h264, hevc }.OfType<string>().Select(e => ConvertPlanner.PixFmt(e, false)).DefaultIfEmpty("yuv420p").Distinct())
+                if (!await TestLibplaceboAsync(tools, ct, fmt)) { gpuTonemap = false; break; }
+        }
         return new ConvertCaps
         {
             H264 = h264,
@@ -83,7 +91,7 @@ public sealed class ConvertCaps
             DoviStrip = tools.CanStripDolbyVision,
             DoviSafeH264 = tools.Major >= 8,
             Tonemap = HasFilter("zscale") && HasFilter("tonemap"),
-            GpuTonemap = HasFilter("libplacebo") && await TestLibplaceboAsync(tools, ct),
+            GpuTonemap = gpuTonemap,
             CudaDecode = nvenc && hwaccels.Split('\n').Any(l => l.Trim() == "cuda"),
         };
     }
@@ -93,11 +101,13 @@ public sealed class ConvertCaps
     /// <summary>
     /// libplacebo braucht ein funktionierendes Vulkan-Gerät; dass der Filter eingebaut ist, reicht nicht.
     /// Ein Einzelbild aus einer HDR-markierten 10-Bit-Testquelle wird genau mit der Kette umgerechnet, die die Planung nutzt.
-    /// Das Ergebnis gilt je ffmpeg-Datei für die Laufzeit der App.
+    /// Das Ergebnis gilt je ffmpeg-Datei und Ausgabeformat (yuv420p, bei QSV/AMF nv12) für die Laufzeit der App;
+    /// gemerkt wird nur ein echtes Ergebnis (Exit-Code), nicht ein Hänger beim ersten Start des Vulkan-Treibers.
     /// </summary>
-    public static async Task<bool> TestLibplaceboAsync(FfmpegTools tools, CancellationToken ct = default)
+    public static async Task<bool> TestLibplaceboAsync(FfmpegTools tools, CancellationToken ct = default, string pixFmt = "yuv420p")
     {
-        if (PlaceboCache.TryGetValue(tools.FfmpegPath, out var known)) return known;
+        var key = tools.FfmpegPath + "|" + pixFmt;
+        if (PlaceboCache.TryGetValue(key, out var known)) return known;
         bool ok;
         try
         {
@@ -105,12 +115,21 @@ public sealed class ConvertCaps
             [
                 "-hide_banner", "-nostdin", "-v", "error", .. ConvertPlanner.PlaceboDevice,
                 "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=1:duration=1,format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv",
-                "-vf", ConvertPlanner.PlaceboTonemap(0, 0, "yuv420p") + ",format=yuv420p", "-frames:v", "1", "-f", "null", "-",
+                "-vf", ConvertPlanner.PlaceboTonemap(0, 0, pixFmt) + ",format=" + pixFmt, "-frames:v", "1", "-f", "null", "-",
             ], TimeSpan.FromSeconds(30), ct);
             ok = r.ExitCode == 0;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { ok = false; }
-        PlaceboCache[tools.FfmpegPath] = ok;
+        catch (TimeoutException)
+        {
+            // Zeitüberschreitung ist kein Ergebnis: diesmal ohne libplacebo, beim nächsten Erkennen neu prüfen.
+            return false;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // ffmpeg ließ sich gar nicht starten: auch kein Ergebnis über libplacebo.
+            return false;
+        }
+        PlaceboCache[key] = ok;
         return ok;
     }
 
@@ -137,6 +156,8 @@ public sealed class ConvertPlan
     public bool Encodes { get; init; }
     /// <summary>Plan ohne Grafikkarten-Wege (libplacebo, CUDA-Dekodierung); FileConverter nimmt ihn, wenn der GPU-Lauf scheitert.</summary>
     public ConvertPlan? Fallback { get; init; }
+    /// <summary>Warum es trotz Grafikkarten-Weg keinen Ersatzplan gibt (z. B. ohne zscale keine HDR-Umrechnung auf dem Prozessor); wird an Fehlermeldungen angehängt.</summary>
+    public string? NoFallbackReason { get; init; }
 
     public bool Ok => Error is null;
 
@@ -255,6 +276,7 @@ public static class ConvertPlanner
         var warnings = new List<string>();
         var encodes = false;
         bool gpuDecode = false, gpuPath = false;
+        string? noFallback = null;
 
         // ---------------- Video ----------------
         var videoArgs = new List<string>();
@@ -335,6 +357,13 @@ public static class ConvertPlanner
                 // Ohne jeden Filter bleiben die Bilder vom NVIDIA-Dekoder bis zum NVENC-Encoder auf der Karte.
                 gpuDecode = filters.Count == 0 && caps.CudaDecode && encoder.EndsWith("_nvenc", StringComparison.Ordinal) && NvdecFeedsEncoder(v, tenBit);
                 gpuPath = placebo || gpuDecode;
+                if (placebo && !caps.Tonemap)
+                {
+                    // Ohne zscale könnte der Ersatzplan HDR nicht umrechnen (blasse Farben): dann lieber kein Rückfall.
+                    gpuPath = false;
+                    noFallback = L.T("Kein Ersatz ohne Grafikkarte: dieses ffmpeg kann HDR sonst nicht umrechnen (zscale fehlt), die Farben wären blass.",
+                                     "No fallback without the GPU: this ffmpeg cannot convert HDR otherwise (zscale missing), the colours would look washed out.");
+                }
                 if (gpuDecode)
                 {
                     pre.AddRange(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
@@ -449,6 +478,7 @@ public static class ConvertPlanner
             Extension = Extension(target), PreInput = pre, Output = output, Changes = changes, Warnings = warnings,
             HasVideo = true, AudioCount = audioOut, Encodes = encodes || converted.Count > 0,
             Fallback = gpuPath ? Plan(m, target, caps.WithoutGpuPaths(), sourcePath) : null,
+            NoFallbackReason = noFallback,
         };
     }
 
