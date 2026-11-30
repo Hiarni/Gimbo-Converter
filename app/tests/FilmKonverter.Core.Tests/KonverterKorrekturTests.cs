@@ -64,6 +64,7 @@ public sealed class KonverterKorrekturTests
     public void Hochkant_wird_mit_getauschten_Grenzen_geplant()
     {
         var p = Profile.Nvidia();
+        p.GpuPipeline = false; // prüft die Filter der normalen Kette
         p.MinRateMbit = 0;
         var portrait = Media(Video(1080, 1920));
         var d = Planner.Decide(portrait, p);

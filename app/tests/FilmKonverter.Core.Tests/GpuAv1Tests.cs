@@ -129,6 +129,7 @@ public sealed class GpuAv1PlanTests
     public void AV1_mit_NVENC_ohne_Profil_und_ohne_HEVC_Level()
     {
         var p = Profile.Nvidia();
+        p.GpuPipeline = false; // prüft die Argumente der normalen Kette
         p.TargetCodec = VideoCodec.Av1;
         var plan = Planner.Decide(Media("h264", "yuv420p", 1920, 1080), p).Plan!;
         Assert.Equal((8, "yuv420p", "main"), (plan.BitDepth, plan.PixFmtOut, plan.CodecProfile));
@@ -220,6 +221,8 @@ public sealed class GpuAv1PlanTests
         Assert.Equal(VideoCodec.Hevc, p.TargetCodec);
         Assert.True(p.GpuPipeline);
         Assert.True(p.UsesGpuPipeline);
+        var ohneHw = JsonSerializer.Deserialize<Profile>("""{"Name":"Alt","Encoder":"Nvenc","HardwareDecode":false}""", JsonOptions.Default)!;
+        Assert.True(ohneHw.UsesGpuPipeline);
         var bad = JsonSerializer.Deserialize<Profile>("""{"TargetCodec":"Vvc"}""", JsonOptions.Default)!;
         Assert.Equal(VideoCodec.Hevc, bad.TargetCodec);
         var round = JsonSerializer.Deserialize<Profile>(JsonSerializer.Serialize(new Profile { TargetCodec = VideoCodec.Av1, GpuPipeline = false }, JsonOptions.Default), JsonOptions.Default)!;

@@ -106,7 +106,9 @@ public sealed class AnalysisTests(TestMedia m)
         Assert.Equal(SkipReason.Hdr, Planner.Decide(hlg, Profile.Amd()).Skip);
 
         var uhd = (await m.Tools.ProbeAsync(m.Uhd))!;
-        var d = Planner.Decide(uhd, Profile.Nvidia());
+        var nvCpu = Profile.Nvidia();
+        nvCpu.GpuPipeline = false; // prüft die Filter der normalen Kette
+        var d = Planner.Decide(uhd, nvCpu);
         Assert.Equal("scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos", d.Plan!.VideoFilter);
         var da = Planner.Decide(uhd, Profile.Amd());
         Assert.EndsWith(",format=nv12", da.Plan!.VideoFilter);

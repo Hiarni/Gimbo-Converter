@@ -95,7 +95,9 @@ public sealed class Profile : IJsonOnDeserialized
     public bool GpuPipeline { get; set; } = true;
 
     [JsonIgnore]
-    public bool UsesGpuPipeline => GpuPipeline && HardwareDecode && Encoder == EncoderKind.Nvenc;
+    // Unabhängig vom Schalter „Hardware-Dekodierung“ (Standard aus): die Kette dekodiert selbst auf der Karte
+    // und fällt bei Problemen automatisch auf die normale Kette zurück.
+    public bool UsesGpuPipeline => GpuPipeline && Encoder == EncoderKind.Nvenc;
 
     [JsonIgnore]
     public bool LimitsResolution => MaxWidth > 0 && MaxHeight > 0;

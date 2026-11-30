@@ -21,6 +21,7 @@ public sealed class VideoTests(TestMedia m)
         var info = (await m.Tools.ProbeAsync(m.Interlaced50, CancellationToken.None))!;
         Assert.True(info.Video!.IsInterlaced, "field_order: " + info.Video.FieldOrder);
         var p = Profile.Nvidia();
+        p.GpuPipeline = false; // prüft die Filter der normalen Kette
         p.MaxFps = 25;
         var plan = Planner.Decide(info, p).Plan!;
         Assert.Equal(Planner.DeinterlaceFilter(false) + ",fps=25", plan.VideoFilter);
@@ -36,8 +37,9 @@ public sealed class VideoTests(TestMedia m)
     {
         var info = (await m.Tools.ProbeAsync(m.Sdr8, CancellationToken.None))!;
         Assert.False(info.Video!.IsInterlaced);
-        Assert.Null(Planner.Decide(info, Profile.Nvidia()).Plan!.VideoFilter);
         var p = Profile.Nvidia();
+        p.GpuPipeline = false; // prüft die Filter der normalen Kette
+        Assert.Null(Planner.Decide(info, p).Plan!.VideoFilter);
         p.Deinterlace = DeinterlaceMode.Always;
         Assert.Equal(Planner.DeinterlaceFilter(true), Planner.Decide(info, p).Plan!.VideoFilter);
     }
@@ -47,6 +49,7 @@ public sealed class VideoTests(TestMedia m)
     {
         var uhd = (await m.Tools.ProbeAsync(m.Uhd, CancellationToken.None))!;
         var p = Profile.Nvidia();
+        p.GpuPipeline = false; // prüft die Filter der normalen Kette
         p.MaxWidth = 0;
         p.MaxHeight = 0;
         p.TenBit = true;
