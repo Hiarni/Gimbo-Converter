@@ -8,7 +8,7 @@
 
 **Shrinks TV and movie libraries considerably, without visible quality loss.**
 
-HEVC on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs work together on one library
+HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs work together on one library
 
 [Download](../../releases/latest) · [Quick start](#quick-start) · [Features](#features) · [Changelog](CHANGELOG.en.md)
 
@@ -32,6 +32,7 @@ HEVC on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs work to
 
 | Area | What it does |
 |---|---|
+| **Encoding** | With NVIDIA the whole pipeline runs on the graphics card (4K → 1080p about four times as fast), HEVC or AV1, optional target quality per file: the most economical value that keeps the desired picture quality |
 | **Home** | Files in progress with progress, speed and savings, shared queue for all PCs |
 | **Library** | Size, codec and savings per series and movie, duplicate files, missing episodes, problems |
 | **Statistics** | Space saved per day, PC comparison, codecs, resolutions and a forecast until completion |
@@ -39,7 +40,7 @@ HEVC on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs work to
 | **Rename** | Consistent scheme such as `S01E02 - Title.mkv`, companion files move along, with preview and undo |
 | **Repair** | Makes finished files play directly again: correct a too high HEVC level losslessly, convert DTS, TrueHD, FLAC and the like to AC3 or E-AC3, in place and checked |
 | **Tools** | Test mode with picture comparison, touch up finished files, check run for damaged files |
-| **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen |
+| **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen, waits when the network drive is briefly gone, notifications to the phone (ntfy or Discord) |
 
 ## What you can rely on
 
@@ -76,7 +77,7 @@ HEVC on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs work to
 
 - **License:** Gimbo Converter is licensed under the [MIT License](LICENSE). You may use, modify and share it as long as the copyright notice is kept. The software is provided without warranty.
 - **FFmpeg:** The download contains unmodified FFmpeg executables under the GPL-3.0. License texts, source code information and all other components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-- **Privacy:** No telemetry, no account. The program only connects to GitHub (update check and downloads) and gyan.dev (ffmpeg updates).
+- **Privacy:** No telemetry, no account. The program only connects to GitHub (update check and downloads), gyan.dev (ffmpeg updates) and, if you set it up, your address for phone notifications (ntfy or Discord).
 - **Use:** Gimbo Converter does not circumvent copy protection. Only use it for media you legally own.
 - **Trademarks:** NVIDIA, AMD, Intel, Apple and Windows are trademarks of their respective owners.
 
