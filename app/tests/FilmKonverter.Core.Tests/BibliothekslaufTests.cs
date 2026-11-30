@@ -281,6 +281,134 @@ public sealed class BibliothekslaufTests(TestMedia m)
         var hint = rec.Lines.Any(l => l.Label == "HDR" && l.Text.Contains("MaxCLL"));
         Assert.Equal(m.Tools.Major is > 0 and < 8, hint);
     }
+
+    // ---------------- Kaputte Zieldatei, Umgebungsfehler, Sperrübernahme ----------------
+
+    [Fact]
+    public async Task Abgeschnittene_Zieldatei_wird_trotz_Ausnahmeliste_und_Fruehabbruch_ersetzt_und_als_ok_vermerkt()
+    {
+        var (p, input, output) = NewLibrary();
+        var file = Path.Combine(input, "Serie", "Folge.mkv");
+        File.Copy(m.Long720, file);
+        var paths = new LibraryPaths(input, output, file);
+        Directory.CreateDirectory(paths.TargetDir);
+        await m.Ff(["-i", m.Long720, "-t", "3", "-map", "0:v", "-map", "0:a", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error", "-c:a", "copy", paths.Output]);
+        MarkList.Mark(paths, p.MarkTag, "nicht kleiner als vorhandene Datei", p.QualityText, 100);
+        p.EarlyAbortPercent = 1;
+
+        var rec = await Run(p);
+        var end = rec.EndOf("Folge");
+        Assert.True(end.Outcome == Outcome.Replaced, end.Message + " | " + string.Join(" | ", rec.Lines.Select(l => l.Text)));
+        Assert.Contains(rec.Lines, l => l.Text.Contains("Laufzeit"));
+        Assert.True((await m.Tools.ProbeAsync(paths.Output))!.DurationSeconds > 20);
+        Assert.True(MarkList.IsOk(paths, p.MarkTag, new FileInfo(file).Length, new FileInfo(paths.Output).Length));
+        Assert.Equal(Outcome.AlreadyOk, (await Run(p)).EndOf("Folge").Outcome);
+    }
+
+    [Fact]
+    public async Task Fehlendes_ffmpeg_oder_ffprobe_zaehlt_nicht_als_Fehlversuch_und_haelt_den_Lauf_an()
+    {
+        var (p, input, output) = NewLibrary();
+        var a = Path.Combine(input, "Serie", "A.mkv");
+        File.Copy(m.Sdr8, a);
+        File.Copy(m.Sdr8, Path.Combine(input, "Serie", "B.mkv"));
+        var paths = new LibraryPaths(input, output, a);
+        var toolDir = Path.Combine(m.Dir, "tools-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(toolDir);
+        foreach (var exe in new[] { m.Tools.FfmpegPath, m.Tools.FfprobePath })
+        {
+            var copy = Path.Combine(toolDir, Path.GetFileName(exe));
+            File.Copy(exe, copy);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);
+        }
+        var tools = (await FfmpegTools.TryLoadAsync(toolDir))!;
+
+        foreach (var missing in new[] { tools.FfmpegPath, tools.FfprobePath })
+        {
+            File.Move(missing, missing + ".weg");
+            var rec = await Run(p, tools);
+            File.Move(missing + ".weg", missing);
+            var (start, end) = Assert.Single(rec.Files);
+            Assert.Contains("A.mkv", start.RelativePath);
+            Assert.Equal(Outcome.Error, end.Outcome);
+            Assert.Contains(rec.Statuses, s => s.Contains("Lauf angehalten"));
+            Assert.Null(ErrorMarks.Get(paths, new FileInfo(a).Length));
+        }
+    }
+
+    [Fact]
+    public async Task Nach_Sperruebernahme_bleibt_die_Temp_Datei_des_neuen_Besitzers_stehen()
+    {
+        var (p, input, output) = NewLibrary();
+        var file = Path.Combine(input, "Serie", "Folge.mkv");
+        File.Copy(m.Long720, file);
+        var paths = new LibraryPaths(input, output, file);
+        using var cts = new CancellationTokenSource();
+        var run = new LibraryRun(p, m.Tools, new Recorder()) { Cache = null };
+        var task = run.ProcessFileAsync(file, cts.Token);
+        var until = DateTime.UtcNow.AddSeconds(60);
+        while (!File.Exists(paths.Temp) && !task.IsCompleted && DateTime.UtcNow < until) await Task.Delay(10);
+        run.Pause();
+        Assert.True(File.Exists(paths.Temp));
+        File.WriteAllText(Path.Combine(paths.Lock, "info.txt"), "ANDERER-PC 2026-01-01 10:00 #fremd1234 pid=1:0");
+        cts.Cancel();
+        var (end, _) = await task;
+        Assert.Equal(Outcome.Cancelled, end.Outcome);
+        Assert.True(File.Exists(paths.Temp));
+        Assert.True(Directory.Exists(paths.Lock));
+    }
+
+    [Fact]
+    public async Task Gezielt_gewaehlte_kleinere_Quelle_mit_gleichem_Namen_wird_ausgelassen()
+    {
+        var (p, input, output) = NewLibrary();
+        var small = Path.Combine(input, "Serie", "Film.mkv");
+        File.Copy(m.Sdr8, small);
+        await m.Ff(["-i", m.Long720, "-c", "copy", Path.Combine(input, "Serie", "Film.mp4")]);
+
+        var rec = await Run(p, sources: [small]);
+        Assert.Empty(rec.Files);
+        Assert.Contains(rec.Statuses, s => s.Contains("Film.mkv ausgelassen") && s.Contains("Film.mp4"));
+
+        Assert.Equal(1, WorkQueue.Add(output, input, [small], "PC1"));
+        var q = new Recorder();
+        await new LibraryRun(p, m.Tools, q) { QueueOnly = true, Cache = null }.RunAsync(CancellationToken.None);
+        Assert.Empty(q.Files);
+        Assert.Contains(q.Statuses, s => s.Contains("Film.mkv ausgelassen"));
+        Assert.False(File.Exists(new LibraryPaths(input, output, small).Output));
+    }
+
+    [Fact]
+    public void Nur_Ton_wird_bei_der_Laufzeit_enger_geprueft()
+    {
+        static MediaInfo M(double duration) => new() { DurationSeconds = duration, FormatName = "matroska,webm" };
+        Assert.Null(LibraryRun.DurationMismatch(M(2700), M(2696)));
+        Assert.NotNull(LibraryRun.DurationMismatch(M(2700), M(2696), LibraryRun.AudioOnlyTolerance));
+        Assert.Null(LibraryRun.DurationMismatch(M(2700), M(2699.3), LibraryRun.AudioOnlyTolerance));
+        Assert.Null(LibraryRun.DurationMismatch(M(20), M(19.2)));
+        Assert.NotNull(LibraryRun.DurationMismatch(M(20), M(19.2), DurationCheck.CopyTolerance));
+    }
+
+    [Fact]
+    public async Task Testmodus_erneuert_die_Referenz_auch_bei_MP4_Untertiteln()
+    {
+        var (p, input, _) = NewLibrary();
+        var file = Path.Combine(input, "Serie", "Text.mp4");
+        File.Copy(m.Mp4Text, file);
+        p.TestStartSeconds = 0;
+        p.TestLengthSeconds = 2;
+        p.TestValues = "30";
+        var run = new TestRun(p, m.Tools, new Recorder());
+        var dir = run.TestFolder(file);
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "00_Quelle.mkv"), new byte[100]);
+
+        var rows = await run.RunAsync(file, CancellationToken.None);
+        var reference = Assert.Single(rows, r => r.IsReference);
+        Assert.True(reference.SizeBytes > 100);
+        Assert.Equal(1.0, reference.RatioToSource!.Value, 2);
+        Assert.Contains(rows, r => r.Clip == "CRF30");
+    }
 }
 
 public sealed class ConvertLevelTests

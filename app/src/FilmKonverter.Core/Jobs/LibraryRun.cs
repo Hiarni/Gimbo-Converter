@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using FilmKonverter.Core.Encoding;
 using FilmKonverter.Core.Library;
@@ -271,10 +272,15 @@ public sealed class LibraryRun
             }
             if (File.Exists(path))
             {
-                var exts = new HashSet<string>(_p.Extensions.Select(x => x.StartsWith('.') ? x : "." + x), StringComparer.OrdinalIgnoreCase);
+                var exts = VideoExtensions();
                 if (!exts.Contains(Path.GetExtension(path)) || Scanner.IsTemp(path)) return ([], false);
                 if (Scanner.IsFresh(path, filter.SkipNewerThan)) return ([], true);
                 var single = Path.GetFullPath(path);
+                if (LargerTwin(single, exts) is { } twin)
+                {
+                    _obs.Status(TwinText(single, twin));
+                    return ([], false);
+                }
                 lock (_qLock) _chosen.Add(single);
                 return ([single], false);
             }
@@ -347,7 +353,7 @@ public sealed class LibraryRun
         var filter = ScanFilter.FromProfile(_p, rate);
         if (Sources is null) return Scanner.Find(_p.InputDir, filter);
 
-        var exts = new HashSet<string>(_p.Extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
+        var exts = VideoExtensions();
         var list = new List<string>();
         var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         static string TargetKey(string f) => Path.Combine(Path.GetDirectoryName(f) ?? "", Path.GetFileNameWithoutExtension(f));
@@ -372,6 +378,12 @@ public sealed class LibraryRun
                 if (!exts.Contains(Path.GetExtension(src)) || Scanner.IsTemp(src)) { excluded++; continue; }
                 if (Scanner.IsFresh(src, filter.SkipNewerThan)) { fresh++; continue; }
                 var full = Path.GetFullPath(src);
+                if (LargerTwin(full, exts) is { } twin)
+                {
+                    dupes++;
+                    _obs.Status(TwinText(full, twin));
+                    continue;
+                }
                 lock (_qLock) _chosen.Add(full);
                 if (seen.Add(TargetKey(full))) list.Add(full); else dupes++;
             }
@@ -390,6 +402,34 @@ public sealed class LibraryRun
         }
         return new ScanResult(list, excluded, small, fresh, dupes);
     }
+
+    private HashSet<string> VideoExtensions() =>
+        new(_p.Extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
+
+    // Gegenstück zu Scanner.Find: von gleichnamigen Quellen im selben Ordner zählt nur die größte (sie teilen sich die Zieldatei).
+    private static string? LargerTwin(string file, HashSet<string> exts)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(file);
+            if (dir is null) return null;
+            var stem = Path.GetFileNameWithoutExtension(file);
+            var keep = new DirectoryInfo(dir).EnumerateFiles()
+                .Where(f => exts.Contains(f.Extension) && !Scanner.IsTemp(f.FullName)
+                            && Path.GetFileNameWithoutExtension(f.Name).Equals(stem, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(f => f.Length).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                .FirstOrDefault();
+            return keep is null || PathComparer.Equals(keep.FullName, file) ? null : keep.FullName;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string TwinText(string file, string twin) =>
+        L.T($"{Path.GetFileName(file)} ausgelassen: {Path.GetFileName(twin)} heißt gleich und ist größer (nur die größte Quelle zählt).",
+            $"{Path.GetFileName(file)} skipped: {Path.GetFileName(twin)} has the same name and is larger (only the largest source counts).");
 
     private async Task<bool> WaitWhilePausedAsync(CancellationToken ct)
     {
@@ -558,9 +598,6 @@ public sealed class LibraryRun
 
             if (outputExists)
             {
-                if (marked)
-                    return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhanden. Neukodierung schon versucht, laut Ausnahmeliste nicht kleiner.", "Exists. Re-encoding already tried, not smaller according to the skip list.")), null);
-
                 oldBytes = new FileInfo(paths.Output).Length;
                 var (ok, text, unreadable) = await CheckExistingAsync(source, paths.Output, oldBytes, srcBytes, ct).ConfigureAwait(false);
                 existingBroken = unreadable;
@@ -572,6 +609,9 @@ public sealed class LibraryRun
                     CopySidecars(source, paths);
                     return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhandene Datei erfüllt die Vorgaben.", "Existing file meets the requirements.")), null);
                 }
+                // Die Ausnahmeliste schützt nur eine lesbare, vollständige Datei, eine kaputte wird trotzdem ersetzt.
+                if (marked && !unreadable)
+                    return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhanden. Neukodierung schon versucht, laut Ausnahmeliste nicht kleiner.", "Exists. Re-encoding already tried, not smaller according to the skip list.")), null);
                 replace = true;
             }
             else if (marked)
@@ -581,10 +621,11 @@ public sealed class LibraryRun
 
             if (FailedTooOften() is { } blocked) return blocked;
 
+            var (probeSize, probeTime) = FileStamp(source);
             var media = await _tools.ProbeAsync(source, ct).ConfigureAwait(false);
             if (media is not null)
             {
-                Cache?.Put(source, media);
+                if (probeSize >= 0) Cache?.Put(source, media, probeSize, probeTime);
                 facts.DurationSeconds = media.DurationSeconds;
                 facts.SourceCodec = media.Video?.CodecName ?? "";
                 facts.SourceHeight = media.Video is { } sv0 ? Profile.ClassHeight(sv0.DisplayWidth, sv0.DisplayHeight) : 0;
@@ -625,14 +666,15 @@ public sealed class LibraryRun
             if (Scanner.StillBeingWritten(source))
                 return (new FileEnd(Outcome.Skipped, L.T("Zu neu: die Quelle wird gerade noch geschrieben oder kopiert. Beim nächsten Lauf.", "Too new: the source is still being written or copied. Next run.")), "zu neu");
 
-            TryDelete(paths.Temp);
+            DeleteTempIfOwned(fileLock, paths);
             var args = ArgsBuilder.BuildEncode(ep, plan, source, paths.Temp);
             var run = new FfmpegRun(_tools.FfmpegPath, args, new RunOptions
             {
                 DurationSeconds = media.DurationSeconds,
                 SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps,
                 SourceBytes = srcBytes,
-                EarlyAbortPercent = plan.VideoCopy ? 0 : _p.EarlyAbortPercent,
+                // Eine kaputte Zieldatei wird in jedem Fall ersetzt, also kein Frühabbruch.
+                EarlyAbortPercent = plan.VideoCopy || existingBroken ? 0 : _p.EarlyAbortPercent,
                 EarlyAbortFromPercent = _p.EarlyAbortFromPercent,
                 Priority = Priority,
             });
@@ -640,36 +682,39 @@ public sealed class LibraryRun
             Counters.AddEncodeSeconds(run.ActiveSeconds);
             facts.EncodeSeconds = run.ActiveSeconds;
 
-            if (res.Cancelled) { TryDelete(paths.Temp); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
+            if (res.Cancelled) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
+            if (!res.Started) return FfmpegNotStarted(res, state);
             long nowBytes;
             try { nowBytes = new FileInfo(source).Length; } catch { nowBytes = srcBytes; }
             if (nowBytes != srcBytes)
             {
-                TryDelete(paths.Temp);
+                DeleteTempIfOwned(fileLock, paths);
                 return (new FileEnd(Outcome.Skipped, L.T("Quelle hat sich während der Umwandlung geändert (wird wohl noch kopiert). Beim nächsten Lauf.", "Source changed during conversion (probably still being copied). Next run.")), "Quelle geändert");
             }
             if (res.Aborted)
             {
-                TryDelete(paths.Temp);
+                DeleteTempIfOwned(fileLock, paths);
                 Info(L.T("Abbruch", "Aborted"), res.AbortMessage, LineKind.Warn);
                 if (_p.UseMarkList) MarkList.Mark(paths, tag, "Fruehabbruch", ep.QualityText, Limit);
                 return (new FileEnd(Outcome.Skipped, replace ? L.T("Früh abgebrochen. Vorhandene Datei bleibt erhalten.", "Aborted early. The existing file is kept.") : L.T("Früh abgebrochen. Wäre nicht klein genug geworden.", "Aborted early. Would not be small enough.")), "Frühabbruch");
             }
             if (res.ExitCode != 0)
             {
-                TryDelete(paths.Temp);
+                DeleteTempIfOwned(fileLock, paths);
                 ShowErrors(res.ErrorLines, true);
                 if (FfmpegErrors.IsDiskFull(res.ErrorLines) || TargetFull())
                 {
                     state.NotTheFile = true;
                     return (new FileEnd(Outcome.Error, L.T("Kodieren abgebrochen: im Ziel ist kein Platz mehr.", "Encoding stopped: no space left in the target.")), null);
                 }
+                if (FfmpegErrors.ReadErrors(res.ErrorLines).Count > 0) state.NotTheFile = true;
                 return (new FileEnd(Outcome.Error, L.T($"Kodieren fehlgeschlagen (Exit-Code {res.ExitCode}).", $"Encoding failed (exit code {res.ExitCode}).")), null);
             }
             if (FfmpegErrors.ReadErrors(res.ErrorLines).Count > 0)
             {
-                TryDelete(paths.Temp);
+                DeleteTempIfOwned(fileLock, paths);
                 ShowErrors(res.ErrorLines, true);
+                state.NotTheFile = true;
                 return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Kodieren (Netzwerk oder Datenträger?): das Ergebnis wäre unvollständig. Verworfen.", "Read error while encoding (network or disk?): the result would be incomplete. Discarded.")), null);
             }
             ShowErrors(res.ErrorLines, false);
@@ -682,18 +727,26 @@ public sealed class LibraryRun
                 Info(L.T("Ausgabe", "Output"), FileCard.Output(outInfo, 0));
                 facts.OutputHeight = ov.DisplayHeight;
             }
-            if (check is not null) { TryDelete(paths.Temp); return (new FileEnd(Outcome.Error, check), null); }
+            if (check is not null) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Error, check), null); }
 
             var dec = new FfmpegRun(_tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(paths.Temp, _p.FullDecodeTest, FfmpegTools.NullTarget),
                 new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps, Priority = Priority });
-            if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) { TryDelete(paths.Temp); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
+            if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             var dres = await RunFfmpegAsync(slot, dec, "Decode", _p.FullDecodeTest, ct).ConfigureAwait(false);
-            if (dres.Cancelled) { TryDelete(paths.Temp); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
+            if (dres.Cancelled) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
+            if (!dres.Started) { DeleteTempIfOwned(fileLock, paths); return FfmpegNotStarted(dres, state); }
+            if (FfmpegErrors.ReadErrors(dres.ErrorLines) is { Count: > 0 } readErrors)
+            {
+                ShowErrors(readErrors, true);
+                DeleteTempIfOwned(fileLock, paths);
+                state.NotTheFile = true;
+                return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Prüfen (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "Read error while checking (network or disk?). Discarded, tried again next run.")), null);
+            }
             var decodeErrors = ArgsBuilder.DecodeErrors(dres.ErrorLines);
             if (dres.ExitCode != 0 || decodeErrors.Count > 0)
             {
                 ShowErrors(dres.ExitCode != 0 && decodeErrors.Count == 0 ? dres.ErrorLines : decodeErrors, true);
-                TryDelete(paths.Temp);
+                DeleteTempIfOwned(fileLock, paths);
                 return (new FileEnd(Outcome.Error, L.T("Prüfung: Datei ist beschädigt (Fehler beim Dekodieren).", "Check: file is damaged (decoding errors).")), null);
             }
             Info("Test", _p.FullDecodeTest ? L.T("vollständig dekodiert, keine Fehler", "fully decoded, no errors") : L.T("Anfang dekodiert, keine Fehler", "beginning decoded, no errors"), LineKind.Ok);
@@ -729,19 +782,19 @@ public sealed class LibraryRun
                                                    "Not smaller than the source, kept anyway: this is about audio TVs play directly, not about space."), LineKind.Dim);
             if (srcBytes <= newBytes && !plan.VideoCopy)
             {
-                TryDelete(paths.Temp);
+                DeleteTempIfOwned(fileLock, paths);
                 if (_p.UseMarkList) MarkList.Mark(paths, tag, "nicht kleiner als Quelle", ep.QualityText, Limit);
                 return (new FileEnd(Outcome.Skipped, L.T("Neue Datei gleich groß oder größer als die Quelle.", "New file is as large as or larger than the source.")), "nicht kleiner");
             }
             if (Limit < 100 && newBytes * 100d / srcBytes > Limit && !existingBroken && !plan.VideoCopy)
             {
-                TryDelete(paths.Temp);
+                DeleteTempIfOwned(fileLock, paths);
                 if (_p.UseMarkList) MarkList.Mark(paths, tag, "ueber der Grenze", ep.QualityText, Limit);
                 return (new FileEnd(Outcome.Skipped, replace ? L.T("Über der Grenze. Vorhandene Datei bleibt erhalten.", "Above the limit. The existing file is kept.") : L.T($"Neue Datei über {Limit} % der Quelle, verworfen.", $"New file above {Limit} % of the source, discarded.")), "über Grenze");
             }
             if (replace && !existingBroken && newBytes >= oldBytes && !plan.VideoCopy)
             {
-                TryDelete(paths.Temp);
+                DeleteTempIfOwned(fileLock, paths);
                 if (_p.UseMarkList) MarkList.Mark(paths, tag, "nicht kleiner als vorhandene Datei", ep.QualityText, Limit);
                 return (new FileEnd(Outcome.Skipped, L.T("Neue Datei nicht kleiner als die vorhandene. Vorhandene bleibt erhalten.", "New file not smaller than the existing one. The existing file is kept.")), "nicht kleiner");
             }
@@ -753,7 +806,7 @@ public sealed class LibraryRun
             try { File.Move(paths.Temp, paths.Output, overwrite: true); }
             catch (Exception ex)
             {
-                TryDelete(paths.Temp);
+                DeleteTempIfOwned(fileLock, paths);
                 state.NotTheFile = FfmpegErrors.IsDiskFull([ex.Message]);
                 return (new FileEnd(Outcome.Error, L.T("Verschieben fehlgeschlagen: ", "Moving failed: ") + ex.Message), null);
             }
@@ -764,7 +817,7 @@ public sealed class LibraryRun
             }
             CopySidecars(source, paths);
             if (_p.FullDecodeTest) MarkList.MarkVerified(paths.OutputRoot, paths.Output, newBytes, "beim Kodieren");
-            if (newBytes * 100d / srcBytes <= Limit || plan.VideoCopy) MarkList.MarkOk(paths, tag, srcBytes, newBytes);
+            if (newBytes * 100d / srcBytes <= Limit || plan.VideoCopy || existingBroken) MarkList.MarkOk(paths, tag, srcBytes, newBytes);
 
             var gain = (replace ? oldBytes : srcBytes) - newBytes;
             if (plan.VideoCopy) gain = Math.Max(0, gain);
@@ -776,14 +829,51 @@ public sealed class LibraryRun
         }
         catch (OperationCanceledException)
         {
-            if (fileLock is not null) TryDelete(paths.Temp);
+            DeleteTempIfOwned(fileLock, paths);
             return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null);
         }
         catch (Exception ex)
         {
-            if (fileLock is not null) TryDelete(paths.Temp);
+            DeleteTempIfOwned(fileLock, paths);
             if (FfmpegErrors.IsDiskFull([ex.Message])) state.NotTheFile = true;
+            // ffprobe fehlt oder hängt (Netzwerk): das liegt nicht an der Datei.
+            if (ex is Win32Exception or TimeoutException) state.NotTheFile = true;
+            if (ex is Win32Exception) Halt(L.T($"Werkzeug nicht startbar ({ex.Message}). Lauf angehalten.", $"Tool could not be started ({ex.Message}). Run stopped."));
             return (new FileEnd(Outcome.Error, ex.Message), null);
+        }
+    }
+
+    // Der Temp-Name ist für alle PCs gleich: nach einer Sperrübernahme gehört die Datei dem neuen Besitzer.
+    private static void DeleteTempIfOwned(FileLock? fileLock, LibraryPaths paths)
+    {
+        if (fileLock is not null && fileLock.StillOwned()) TryDelete(paths.Temp);
+    }
+
+    private void Halt(string text)
+    {
+        if (_halt) return;
+        _halt = true;
+        _obs.Status(text);
+    }
+
+    private (FileEnd, string?) FfmpegNotStarted(RunResult res, FileState state)
+    {
+        state.NotTheFile = true;
+        var why = res.ErrorLines.FirstOrDefault() ?? L.T("ffmpeg konnte nicht gestartet werden.", "ffmpeg could not be started.");
+        Halt(why + L.T(" Lauf angehalten.", " Run stopped."));
+        return (new FileEnd(Outcome.Error, why), null);
+    }
+
+    private static (long Size, DateTime LastWriteUtc) FileStamp(string file)
+    {
+        try
+        {
+            var fi = new FileInfo(file);
+            return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc) : (-1, default);
+        }
+        catch
+        {
+            return (-1, default);
         }
     }
 
@@ -823,18 +913,26 @@ public sealed class LibraryRun
         var unreadable = false;
         {
             text += $" · {v.Width}x{v.Height}";
-            if (_p.LimitsResolution && (v.Width > _p.MaxWidth || v.Height > _p.MaxHeight)) why.Add(L.T($"größer als {_p.MaxWidth}x{_p.MaxHeight}", $"larger than {_p.MaxWidth}x{_p.MaxHeight}"));
+            var (maxW, maxH) = Limits(v);
+            if (_p.LimitsResolution && (v.DisplayWidth > maxW || v.DisplayHeight > maxH)) why.Add(L.T($"größer als {maxW}x{maxH}", $"larger than {maxW}x{maxH}"));
             try
             {
                 var srcInfo = Cache is not null ? await Cache.GetOrProbeAsync(_tools, source, ct).ConfigureAwait(false) : await _tools.ProbeAsync(source, ct).ConfigureAwait(false);
-                if (Cache is not null && srcInfo is not null && DurationMismatch(srcInfo, info!) is not null
-                    && await _tools.ProbeAsync(source, ct).ConfigureAwait(false) is { } fresh)
+                if (Cache is not null && srcInfo is not null && DurationMismatch(srcInfo, info!) is not null)
                 {
-                    Cache.Put(source, fresh);
-                    srcInfo = fresh;
+                    var (size, time) = FileStamp(source);
+                    if (await _tools.ProbeAsync(source, ct).ConfigureAwait(false) is { } fresh)
+                    {
+                        if (size >= 0) Cache.Put(source, fresh, size, time);
+                        srcInfo = fresh;
+                    }
                 }
                 if (srcInfo is not null && DurationMismatch(srcInfo, info!) is not null)
+                {
+                    // Abgeschnitten gilt als kaputt: wird ersetzt, auch wenn die neue Datei größer wird.
+                    unreadable = true;
                     why.Add(L.T($"Laufzeit {Fmt.Time(info!.DurationSeconds)} statt {Fmt.Time(srcInfo.DurationSeconds)}", $"duration {Fmt.Time(info.DurationSeconds)} instead of {Fmt.Time(srcInfo.DurationSeconds)}"));
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { }
         }
@@ -848,11 +946,18 @@ public sealed class LibraryRun
         return Math.Abs(source - output) > tol ? MismatchText(source, output) : null;
     }
 
-    public static string? DurationMismatch(MediaInfo source, MediaInfo output)
+    public static string? DurationMismatch(MediaInfo source, MediaInfo output, double? tolerance = null)
     {
         if (source.DurationSeconds <= 0 || output.DurationSeconds <= 0) return null;
-        return DurationCheck.Matches(source, output.DurationSeconds, DurationCheck.EncodeTolerance(source)) ? null : MismatchText(source.DurationSeconds, output.DurationSeconds);
+        return DurationCheck.Matches(source, output.DurationSeconds, tolerance ?? DurationCheck.EncodeTolerance(source)) ? null : MismatchText(source.DurationSeconds, output.DurationSeconds);
     }
+
+    // Bei "nur Ton" bleibt das Video unverändert, nur der Ton wird neu kodiert (wie RepairRun).
+    public const double AudioOnlyTolerance = 1.0;
+
+    // Hochkant-Ausgaben (wie im Planner): Breiten- und Höhengrenze tauschen.
+    private (int MaxW, int MaxH) Limits(StreamInfo v) =>
+        v.DisplayHeight > v.DisplayWidth ? (_p.MaxHeight, _p.MaxWidth) : (_p.MaxWidth, _p.MaxHeight);
 
     private static string MismatchText(double source, double output) =>
         L.T($"Laufzeit passt nicht: Quelle {Fmt.Time(source)}, Ausgabe {Fmt.Time(output)} (abgeschnitten?).", $"Duration does not match: source {Fmt.Time(source)}, output {Fmt.Time(output)} (truncated?).");
@@ -869,13 +974,14 @@ public sealed class LibraryRun
         else if (!v.CodecName.Equals("hevc", StringComparison.OrdinalIgnoreCase)) return L.T($"Ausgabe ist nicht HEVC ({v.CodecName}).", $"Output is not HEVC ({v.CodecName}).");
         if (v.Width <= 0 || v.Height <= 0) return L.T("Ausgabeauflösung fehlt.", "Output resolution missing.");
         if (plan.VideoCopy) goto Tracks;
-        if (_p.LimitsResolution && v.Width > _p.MaxWidth) return L.T($"Ausgabe breiter als {_p.MaxWidth}.", $"Output wider than {_p.MaxWidth}.");
-        if (_p.LimitsResolution && v.Height > _p.MaxHeight) return L.T($"Ausgabe höher als {_p.MaxHeight}.", $"Output taller than {_p.MaxHeight}.");
+        var (maxW, maxH) = Limits(v);
+        if (_p.LimitsResolution && v.DisplayWidth > maxW) return L.T($"Ausgabe breiter als {maxW}.", $"Output wider than {maxW}.");
+        if (_p.LimitsResolution && v.DisplayHeight > maxH) return L.T($"Ausgabe höher als {maxH}.", $"Output taller than {maxH}.");
         var pix = v.PixFmt.ToLowerInvariant();
         var okPix = plan.BitDepth == 10 ? pix is "yuv420p10le" or "p010le" : pix is "yuv420p" or "nv12";
         if (!okPix) return L.T($"Falsches Pixelformat in der Ausgabe: {v.PixFmt}.", $"Wrong pixel format in the output: {v.PixFmt}.");
         Tracks:
-        if (DurationMismatch(src, o) is { } dm) return dm;
+        if (DurationMismatch(src, o, plan.VideoCopy ? AudioOnlyTolerance : null) is { } dm) return dm;
         if (o.Audio.Count() < plan.Audio.Tracks.Count) return L.T($"Tonspuren fehlen in der Ausgabe ({o.Audio.Count()} statt {plan.Audio.Tracks.Count}).", $"Audio tracks missing in the output ({o.Audio.Count()} instead of {plan.Audio.Tracks.Count}).");
         if (o.Subtitles.Count() < plan.Subs.Tracks.Count) return L.T($"Untertitel fehlen in der Ausgabe ({o.Subtitles.Count()} statt {plan.Subs.Tracks.Count}).", $"Subtitles missing in the output ({o.Subtitles.Count()} instead of {plan.Subs.Tracks.Count}).");
         return null;

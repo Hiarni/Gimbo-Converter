@@ -60,9 +60,8 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
             observer.Line(new InfoLine(L.T("Ordner", "Folder"), dir));
 
             var reference = Path.Combine(dir, "00_Quelle.mkv");
-            await ProcessRunner.RunAsync(tools.FfmpegPath,
-                ["-hide_banner", "-v", "error", "-nostdin", "-y", "-ss", ss, "-t", tt, "-i", source, "-map", "0:v:0", "-map", "0:a?", "-map", "0:s?", "-c", "copy", reference],
-                TimeSpan.FromMinutes(10), ct);
+            var refOk = await CutReferenceAsync(source, reference, ss, tt, ct);
+            if (!refOk) observer.Line(new InfoLine("00_Quelle", L.T("Referenz-Ausschnitt fehlgeschlagen, Vergleichswerte fehlen.", "Reference clip failed, comparison values are missing."), LineKind.Warn));
 
             var plans = new Dictionary<string, EncodePlan>(StringComparer.OrdinalIgnoreCase);
             foreach (var value in ParseValues(profile))
@@ -80,7 +79,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                     break;
                 }
                 var output = Path.Combine(dir, clipName + ".mkv");
-                plans[clipName] = plan;
+                TryDelete(output);
                 var enc = p.AdjustedFor(plan.Video.DisplayWidth, plan.Video.DisplayHeight);
                 if (enc.QualityText != p.QualityText)
                     observer.Line(new InfoLine(clipName, L.T($"mit der Anpassung nach Auflösung: {enc.QualityText}", $"with the per-resolution adjustment: {enc.QualityText}"), LineKind.Dim));
@@ -89,15 +88,21 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                 _current = run;
                 var res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer.Progress(clipName, pi)), ct);
                 _current = null;
-                if (res.Cancelled) { cancelled = true; break; }
-                if (!res.Success) observer.Line(new InfoLine(clipName, L.T($"fehlgeschlagen (Exit-Code {res.ExitCode})", $"failed (exit code {res.ExitCode})"), LineKind.Error));
+                if (res.Cancelled) { TryDelete(output); cancelled = true; break; }
+                if (!res.Success)
+                {
+                    TryDelete(output);
+                    observer.Line(new InfoLine(clipName, L.T($"fehlgeschlagen (Exit-Code {res.ExitCode})", $"failed (exit code {res.ExitCode})"), LineKind.Error));
+                    continue;
+                }
+                plans[clipName] = plan;
             }
 
-            double? refRate = await VideoRateAsync(reference, ct);
-            double? refTotal = await RateAsync(reference, ct);
+            double? refRate = refOk ? await VideoRateAsync(reference, ct) : null;
+            double? refTotal = refOk ? await RateAsync(reference, ct) : null;
             var videoShare = refRate is double vr && refTotal is double tr && tr > 0 ? Math.Clamp(vr / tr, 0, 1) : 1;
             var files = Directory.GetFiles(dir, "*.mkv")
-                .Where(f => f.Equals(reference, StringComparison.OrdinalIgnoreCase) || plans.ContainsKey(Path.GetFileNameWithoutExtension(f)))
+                .Where(f => (refOk && f.Equals(reference, StringComparison.OrdinalIgnoreCase)) || plans.ContainsKey(Path.GetFileNameWithoutExtension(f)))
                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
             foreach (var f in files)
             {
@@ -126,6 +131,26 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
             observer.FileFinished(start, new FileEnd(Outcome.Error, ex.Message));
         }
         return rows;
+    }
+
+    private async Task<bool> CutReferenceAsync(string source, string reference, string ss, string tt, CancellationToken ct)
+    {
+        // Erst mit Untertiteln, sonst ohne: mov_text (MP4) lässt sich nicht nach MKV kopieren.
+        foreach (var subs in new[] { true, false })
+        {
+            TryDelete(reference);
+            var r = await ProcessRunner.RunAsync(tools.FfmpegPath,
+                ["-hide_banner", "-v", "error", "-nostdin", "-y", "-ss", ss, "-t", tt, "-i", source, "-map", "0:v:0", "-map", "0:a?", .. subs ? new[] { "-map", "0:s?" } : [], "-c", "copy", reference],
+                TimeSpan.FromMinutes(10), ct);
+            if (r.ExitCode == 0 && File.Exists(reference)) return true;
+        }
+        TryDelete(reference);
+        return false;
+    }
+
+    private static void TryDelete(string file)
+    {
+        try { if (File.Exists(file)) File.Delete(file); } catch { }
     }
 
     private async Task<double?> VideoRateAsync(string file, CancellationToken ct)
