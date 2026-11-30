@@ -108,6 +108,7 @@ public sealed class LibraryRun
                     if (!await WaitForWindowAsync(slot, ct).ConfigureAwait(false)) return;
                     if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false)) return;
                     if (StopAfterCurrent || _halt || ct.IsCancellationRequested) return;
+                    if (!await WaitForRootsAsync(ct).ConfigureAwait(false)) return;
                     if (!EnoughSpace(out var spaceText))
                     {
                         if (!_halt)
@@ -159,7 +160,26 @@ public sealed class LibraryRun
                     var facts = new FileFacts();
                     bool chosen;
                     lock (_qLock) chosen = _chosen.Contains(file);
-                    var (end, reason) = await ProcessFileAsync(file, ct, slot, facts, chosen).ConfigureAwait(false);
+                    FileEnd end;
+                    string? reason;
+                    var netRetries = 0;
+                    while (true)
+                    {
+                        (end, reason) = await ProcessFileAsync(file, ct, slot, facts, chosen).ConfigureAwait(false);
+                        // Fehler, weil Quelle oder Ziel weg sind (NAS, WLAN, Standby): warten und dieselbe Datei noch einmal, statt sie als Fehler zu zählen.
+                        if (end.Outcome != Outcome.Error || ct.IsCancellationRequested || _halt || netRetries >= MaxNetworkRetries) break;
+                        if (await MissingRootAsync(ct).ConfigureAwait(false) is null) break;
+                        netRetries++;
+                        Info(L.T("Netzwerk", "Network"), L.T($"{end.Message} · Quelle oder Ziel nicht erreichbar: warte und versuche die Datei danach erneut.", $"{end.Message} · Source or target not reachable: waiting, then trying the file again."), LineKind.Warn, slot);
+                        if (!await WaitForRootsAsync(ct).ConfigureAwait(false))
+                        {
+                            end = new FileEnd(Outcome.Cancelled, L.T("Angehalten, während auf Quelle oder Ziel gewartet wurde.", "Stopped while waiting for the source or target."));
+                            reason = null;
+                            break;
+                        }
+                        facts = new FileFacts();
+                        Info(L.T("Netzwerk", "Network"), L.T("Wieder erreichbar, neuer Versuch.", "Reachable again, trying again."), LineKind.Info, slot);
+                    }
                     Counters.Count(end, reason);
                     WriteStats(start, end, reason, facts);
                     if (queueId is not null && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc)) QueueFileDone(queueId);
@@ -444,6 +464,66 @@ public sealed class LibraryRun
         return true;
     }
 
+    // ---------------- Netzlaufwerk: auf Quelle und Ziel warten ----------------
+
+    public const int MaxNetworkRetries = 10;
+
+    public TimeSpan RootRetryInterval { get; init; } = TimeSpan.FromMinutes(1);
+
+    public TimeSpan RootTimeout { get; init; } = NetPath.DefaultTimeout;
+
+    private readonly SemaphoreSlim _rootGate = new(1, 1);
+
+    // Der erste nicht erreichbare Wurzelordner (Quelle, dann Ziel) oder null, wenn beide da sind.
+    private async Task<string?> MissingRootAsync(CancellationToken ct)
+    {
+        foreach (var root in new[] { _p.InputDir, _p.OutputDir })
+            if (!await NetPath.DirReachableAsync(root, RootTimeout, ct).ConfigureAwait(false)) return root;
+        return null;
+    }
+
+    // Sind Quelle oder Ziel weg, wird im Minutentakt neu geprüft, statt jede weitere Datei als Fehler zu werten.
+    // false: abgebrochen oder "nach der aktuellen Datei anhalten". Mehrere Arbeiter warten gemeinsam, nur einer meldet.
+    private async Task<bool> WaitForRootsAsync(CancellationToken ct)
+    {
+        try
+        {
+            if (await MissingRootAsync(ct).ConfigureAwait(false) is null) return true;
+            await _rootGate.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) { return false; }
+        try
+        {
+            var missing = await MissingRootAsync(ct).ConfigureAwait(false);
+            if (missing is null) return true;
+            var since = DateTime.Now;
+            var which = missing == _p.InputDir ? L.T("Quelle", "source") : L.T("Ziel", "target");
+            _obs.Status(L.T($"Warte auf {missing} (seit {since:HH:mm}): {which} nicht erreichbar (NAS aus, Standby, Netz?). Neuer Versuch jede Minute.",
+                            $"Waiting for {missing} (since {since:HH:mm}): {which} not reachable (NAS off, standby, network?). Trying again every minute."));
+            while (true)
+            {
+                var next = DateTime.UtcNow + RootRetryInterval;
+                while (DateTime.UtcNow < next || _paused)
+                {
+                    if (StopAfterCurrent || _halt) return false;
+                    await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(1000, Math.Max(10, RootRetryInterval.TotalMilliseconds))), ct).ConfigureAwait(false);
+                }
+                if (StopAfterCurrent || _halt) return false;
+                missing = await MissingRootAsync(ct).ConfigureAwait(false);
+                if (missing is null)
+                {
+                    _obs.Status(L.T($"Quelle und Ziel wieder erreichbar (gewartet seit {since:HH:mm}), es geht weiter.", $"Source and target reachable again (waited since {since:HH:mm}), continuing."));
+                    return true;
+                }
+            }
+        }
+        catch (OperationCanceledException) { return false; }
+        finally
+        {
+            _rootGate.Release();
+        }
+    }
+
     private async Task<bool> WaitForWindowAsync(int slot, CancellationToken ct)
     {
         if (Window is null || Window.IsOpen(DateTime.Now)) return true;
@@ -523,8 +603,8 @@ public sealed class LibraryRun
             return end;
         }
         if (end.Outcome != Outcome.Error || state.SourceBytes < 0 || state.NotTheFile) return end;
-        bool reachable;
-        try { reachable = File.Exists(source) && Directory.Exists(paths.TargetDir); } catch { reachable = false; }
+        // Mit Zeitlimit: auf einer weggefallenen Freigabe hängt File.Exists sonst lange. Nicht erreichbar heißt: lag nicht an der Datei.
+        var reachable = NetPath.FileReachable(source, RootTimeout) && NetPath.DirReachable(paths.TargetDir, RootTimeout);
         if (!reachable) return end;
         if (ErrorMarks.Add(paths, state.SourceBytes, end.Message) <= 0) return end;
         var n = ErrorMarks.Get(paths, state.SourceBytes)?.OwnCount ?? 1;
@@ -839,7 +919,7 @@ public sealed class LibraryRun
             catch (Exception ex)
             {
                 DeleteTempIfOwned(fileLock, paths);
-                state.NotTheFile = FfmpegErrors.IsDiskFull([ex.Message]);
+                state.NotTheFile = FfmpegErrors.IsDiskFull([ex.Message]) || NetPath.IsNetworkError(ex);
                 return (new FileEnd(Outcome.Error, L.T("Verschieben fehlgeschlagen: ", "Moving failed: ") + ex.Message), null);
             }
 
@@ -869,7 +949,7 @@ public sealed class LibraryRun
             DeleteTempIfOwned(fileLock, paths);
             if (FfmpegErrors.IsDiskFull([ex.Message])) state.NotTheFile = true;
             // ffprobe fehlt oder hängt (Netzwerk): das liegt nicht an der Datei.
-            if (ex is Win32Exception or TimeoutException) state.NotTheFile = true;
+            if (ex is Win32Exception or TimeoutException || NetPath.IsNetworkError(ex)) state.NotTheFile = true;
             if (ex is Win32Exception) Halt(L.T($"Werkzeug nicht startbar ({ex.Message}). Lauf angehalten.", $"Tool could not be started ({ex.Message}). Run stopped."));
             return (new FileEnd(Outcome.Error, ex.Message), null);
         }
