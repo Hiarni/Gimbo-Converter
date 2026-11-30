@@ -591,7 +591,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         ProgressText = L.T($"Lösche {FilesText(del.Count)} …", $"Deleting {FilesText(del.Count)} …");
         try
         {
-            var res = await Task.Run(() => DuplicateCleaner.Execute(del, p.InputDir, p.OutputDir));
+            var res = await Task.Run(() => DuplicateCleaner.Execute(del, p.InputDir, p.OutputDir, p.Extensions));
             foreach (var d in res.Deleted) _app.WriteLog($"Doppelte: geloescht {d.File} ({Fmt.Size(d.Bytes)}; {d.Why}); behalten {d.Keep}");
             foreach (var o in res.Outputs) _app.WriteLog($"Doppelte: komprimierte Fassung geloescht {o}");
             foreach (var e in res.Errors) _app.WriteLog("Doppelte: NICHT geloescht " + e);
