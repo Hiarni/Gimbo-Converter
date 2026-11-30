@@ -127,6 +127,19 @@
             </Border>
             <Border
                 Margin="0,0,0,12"
+                Padding="14,10"
+                Background="#26D29922"
+                BorderBrush="#D29922"
+                BorderThickness="1"
+                CornerRadius="6"
+                Visibility="{Binding FfmpegNotice, Converter={StaticResource TextVis}}">
+                <DockPanel>
+                    <ui:SymbolIcon Margin="0,0,10,0" VerticalAlignment="Center" Symbol="Info24" />
+                    <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding FfmpegNotice}" TextWrapping="Wrap" />
+                </DockPanel>
+            </Border>
+            <Border
+                Margin="0,0,0,12"
                 Padding="14,8"
                 Background="#262F81F7"
                 BorderBrush="#2F81F7"

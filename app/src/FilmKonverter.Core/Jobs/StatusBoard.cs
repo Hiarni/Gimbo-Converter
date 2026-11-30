@@ -33,6 +33,9 @@ public sealed class PeerStatus
     public int Errors { get; set; }
     public long GainBytes { get; set; }
     public string Version { get; set; } = "";
+
+    // ffmpeg-Version dieses PCs. Fehlt bei älteren Versionen des Programms: leer, wird dann nicht verglichen.
+    public string Ffmpeg { get; set; } = "";
     public List<PeerFile> Files { get; set; } = [];
 
     public bool IsFresh(DateTime nowUtc) => nowUtc - UpdatedUtc < StatusBoard.FreshFor;
@@ -110,5 +113,30 @@ public static class StatusBoard
         {
         }
         return list.OrderByDescending(s => s.UpdatedUtc).ToList();
+    }
+
+    // Kurzform für Hinweise: "7.1" statt "7.1-full_build-www.gyan.dev"; Entwicklerstände ("N-…") als "Entwicklerstand".
+    public static string ShortFfmpeg(string version)
+    {
+        if (version.StartsWith("N-", StringComparison.Ordinal)) return Util.L.T("Entwicklerstand", "development build");
+        return Media.FfmpegLocator.ParseVersion(version) is { } v ? $"{v.Major}.{v.Minor}" : version;
+    }
+
+    // Aktive andere PCs, deren ffmpeg eine andere Hauptversion hat als dieser. Ohne Angabe (ältere Versionen): ignoriert.
+    public static List<PeerStatus> FfmpegMismatches(IEnumerable<PeerStatus> others, string ownFfmpeg, DateTime nowUtc)
+    {
+        var own = Media.FfmpegTools.MajorOf(ownFfmpeg);
+        if (own <= 0) return [];
+        return others.Where(p => p.IsActive(nowUtc) && !string.IsNullOrWhiteSpace(p.Ffmpeg)
+                                 && Media.FfmpegTools.MajorOf(p.Ffmpeg) is var m && m > 0 && m != own).ToList();
+    }
+
+    public static string FfmpegNotice(IReadOnlyList<PeerStatus> mismatches, string ownFfmpeg)
+    {
+        if (mismatches.Count == 0) return "";
+        var own = ShortFfmpeg(ownFfmpeg);
+        var who = string.Join(", ", mismatches.Select(p => Util.L.T($"{p.Machine} nutzt ffmpeg {ShortFfmpeg(p.Ffmpeg)}", $"{p.Machine} uses ffmpeg {ShortFfmpeg(p.Ffmpeg)}")));
+        return Util.L.T($"{who}, dieser PC {own} – Ergebnisse können sich unterscheiden (HDR-Angaben, Dolby Vision). Empfehlung: integriertes ffmpeg auf allen PCs.",
+                        $"{who}, this PC {own} – results may differ (HDR metadata, Dolby Vision). Recommendation: bundled ffmpeg on all PCs.");
     }
 }

@@ -58,6 +58,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     public ObservableCollection<PeerItem> Peers { get; } = [];
     [ObservableProperty] private bool _hasPeers;
 
+    // Andere aktive PCs mit anderer ffmpeg-Hauptversion (Hinweis auf der Startseite).
+    [ObservableProperty] private string _ffmpegNotice = "";
+
     // ---------------- Zustand ----------------
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsIdle), nameof(IsBusy)), NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(PauseCommand), nameof(StopAfterCurrentCommand), nameof(CancelCommand))]
     private bool _isRunning;
@@ -757,6 +760,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         Errors = CountErrors,
         GainBytes = _kind is RunKind.Library or RunKind.Queue ? _tally.TotalGainBytes : 0,
         Version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "",
+        Ffmpeg = _app.Tools?.Version ?? "",
         Files = running ? Slots.Where(x => x.Busy).Select(x => x.ToPeer()).ToList() : [],
     };
 
@@ -809,6 +813,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             ShowQueue(null, []);
             Peers.Clear();
             HasPeers = false;
+            FfmpegNotice = "";
             SpaceWarning = "";
         }
         ReadQueue();
@@ -950,6 +955,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             Peers.Add(new PeerItem(p.Machine, head, string.Join("\n", parts), active, fresh));
         }
         HasPeers = Peers.Count > 0;
+        var own = _app.Tools?.Version ?? "";
+        FfmpegNotice = StatusBoard.FfmpegNotice(StatusBoard.FfmpegMismatches(list, own, now), own);
     }
 
     public void FillDemo()
