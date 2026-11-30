@@ -454,6 +454,14 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 if (Stamp(temp) == own) TryDelete(temp);
                 return Plain(new FileEnd(Outcome.OtherPc, L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Ergebnis verworfen, Original bleibt.", "The lock was taken over by another PC meanwhile. Result discarded, the original stays.")));
             }
+            // Während des Umschreibens kann ein anderes Werkzeug (Sonarr/Radarr, Kopieren) die Datei ersetzt haben,
+            // die Sperrdatei kennt es nicht. Dann würde die neuere Fassung mit der alten überschrieben.
+            fi.Refresh();
+            if (!fi.Exists || fi.Length != oldBytes || fi.LastWriteTimeUtc != written)
+            {
+                TryDelete(temp);
+                return Plain(new FileEnd(Outcome.Skipped, L.T("Datei wurde während des Umschreibens verändert. Ergebnis verworfen, die neue Fassung bleibt.", "The file was changed while rewriting. Result discarded, the new version stays.")));
+            }
             File.Move(temp, file, overwrite: true);
             if (OperatingSystem.IsWindows()) { try { File.SetCreationTimeUtc(file, created); } catch { } }
             try { File.SetLastWriteTimeUtc(file, TouchedTime(written)); } catch { }
@@ -486,7 +494,10 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         }
         catch (Exception ex)
         {
-            if (lk is not null) TryDelete(temp);
+            // Ist das Original beim gescheiterten Ersetzen schon weg, ist die Temp-Datei die einzige Fassung: behalten.
+            if (lk is not null && File.Exists(file)) TryDelete(temp);
+            else if (lk is not null && File.Exists(temp))
+                return Plain(new FileEnd(Outcome.Error, ex.Message + L.T($" Das Original fehlt, das Ergebnis liegt in {temp}.", $" The original is missing, the result is in {temp}.")));
             return Plain(new FileEnd(Outcome.Error, ex.Message));
         }
         finally
