@@ -17,9 +17,15 @@ public static partial class QualityCheck
     [GeneratedRegex(@"All:(?<v>[0-9.]+)")]
     private static partial Regex SsimAll();
 
+    // Startet einen Messlauf mit den übergebenen ffmpeg-Argumenten und liefert dessen stderr.
+    // Läufe (Bibliothek, Test) reichen hier ihren eigenen Start herein: angemeldet, pausierbar und mit ihrer Priorität.
+    public delegate Task<string> FfmpegRunner(IReadOnlyList<string> args, CancellationToken ct);
+
     public static async Task<SsimResult?> MeasureAsync(FfmpegTools tools, string source, string output, EncodePlan plan,
-        int outWidth, int outHeight, double sourceOffset, double outputDuration, int samples, CancellationToken ct, double sampleSeconds = 5)
+        int outWidth, int outHeight, double sourceOffset, double outputDuration, int samples, CancellationToken ct, double sampleSeconds = 5,
+        FfmpegRunner? run = null)
     {
+        run ??= async (args, token) => (await ProcessRunner.RunAsync(tools.FfmpegPath, args, TimeSpan.FromMinutes(5), token).ConfigureAwait(false)).StdErr;
         if (plan.VideoCopy || outWidth <= 0 || outHeight <= 0 || outputDuration <= 2) return null;
         samples = Math.Clamp(samples, 1, 10);
         var len = Math.Clamp(sampleSeconds, 1, Math.Max(1, outputDuration));
@@ -33,15 +39,16 @@ public static partial class QualityCheck
             var graph = string.Create(CultureInfo.InvariantCulture,
                 $"[0:{plan.Video.Index}]{pre}scale={outWidth}:{outHeight}:flags=bicubic,format=yuv420p[a];" +
                 $"[1:v:0]format=yuv420p[b];[a][b]ssim");
+            // "-v info" ausdrücklich: das SSIM-Ergebnis steht auf Info-Ebene, und FfmpegRun stellt vorher "-v error" ein.
             string[] args =
             [
-                "-hide_banner", "-nostdin", "-nostats",
+                "-v", "info", "-hide_banner", "-nostdin", "-nostats",
                 "-ss", (sourceOffset + t).ToString("0.###", CultureInfo.InvariantCulture), "-t", len.ToString(CultureInfo.InvariantCulture), "-i", source,
                 "-ss", t.ToString("0.###", CultureInfo.InvariantCulture), "-t", len.ToString(CultureInfo.InvariantCulture), "-i", output,
                 "-lavfi", graph, "-f", "null", FfmpegTools.NullTarget,
             ];
-            var r = await ProcessRunner.RunAsync(tools.FfmpegPath, args, TimeSpan.FromMinutes(5), ct).ConfigureAwait(false);
-            var m = SsimAll().Matches(r.StdErr).LastOrDefault();
+            var stderr = await run(args, ct).ConfigureAwait(false);
+            var m = SsimAll().Matches(stderr).LastOrDefault();
             if (m is not null && double.TryParse(m.Groups["v"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0)
                 values.Add(v);
         }

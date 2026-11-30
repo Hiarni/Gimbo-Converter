@@ -149,6 +149,9 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
 
     public bool IsPaused => _paused;
 
+    // Pause zwischen den Versuchen, eine gerade geöffnete Datei zu ersetzen (Tests verkürzen sie).
+    public TimeSpan MoveRetryDelay { get; init; } = FileReplace.DefaultDelay;
+
     // Die Pause gilt fuer den ganzen Lauf: ein laufendes ffmpeg wird angehalten, und vor der
     // naechsten Datei und vor jedem ffmpeg-Start wird gewartet, bis Resume kommt.
     public bool Pause()
@@ -268,7 +271,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             }
 
             var own = Stamp(temp);
-            var problem = await CheckAsync(media, plan, file, temp, pictures.Count, ct);
+            var problem = await CheckAsync(media, plan, file, temp, pictures.Count, opt.Priority, ct);
             if (problem is null)
             {
                 fi.Refresh();
@@ -288,7 +291,13 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             }
 
             var newBytes = new FileInfo(temp).Length;
-            File.Move(temp, file, overwrite: true);
+            try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct); }
+            catch (Exception ex) when (FileReplace.IsInUse(ex) && File.Exists(file))
+            {
+                TryDelete(temp);
+                return new RepairResult(RepairOutcome.Failed, L.T($"Datei ist gerade geöffnet (Player, Medienserver, Virenscanner?) und ließ sich nach {FileReplace.Attempts} Versuchen nicht ersetzen. Original bleibt, beim nächsten Mal erneut. ({ex.Message})",
+                    $"File is open right now (player, media server, virus scanner?) and could not be replaced after {FileReplace.Attempts} attempts. The original stays, tried again next time. ({ex.Message})"));
+            }
             if (OperatingSystem.IsWindows()) { try { File.SetCreationTimeUtc(file, created); } catch { } }
             try { File.SetLastWriteTimeUtc(file, CleanupRun.TouchedTime(written)); } catch { }
             return new RepairResult(RepairOutcome.Repaired, L.T($"Repariert: {all}", $"Repaired: {all}"), oldBytes, newBytes);
@@ -311,7 +320,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         }
     }
 
-    private async Task<string?> CheckAsync(MediaInfo media, RepairPlan plan, string file, string temp, int pictures, CancellationToken ct)
+    private async Task<string?> CheckAsync(MediaInfo media, RepairPlan plan, string file, string temp, int pictures, System.Diagnostics.ProcessPriorityClass priority, CancellationToken ct)
     {
         var o = await tools.ProbeAsync(temp, ct);
         if (o?.Video is not { } ov) return L.T("Ergebnis nicht lesbar", "result not readable");
@@ -334,26 +343,36 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             if (oa is null || !oa.CodecName.Equals(t.Codec, StringComparison.OrdinalIgnoreCase)) return L.T("Ton nicht umgewandelt", "audio not converted");
         }
 
-        var cleanOut = await DecodesCleanAsync(temp, ct);
+        var cleanOut = await DecodesCleanAsync(temp, priority, ct);
         await WaitWhilePausedAsync(ct);
-        var outPackets = await tools.CountVideoPacketsAsync(temp, ct);
+        var outPackets = await CleanupRun.CountVideoPacketsAsync(tools, temp, priority, ct);
         if (outPackets <= 0) return L.T("Ergebnis lässt sich nicht bis zum Ende lesen", "result cannot be read to the end");
         await WaitWhilePausedAsync(ct);
-        var srcPackets = await tools.CountVideoPacketsAsync(file, ct);
+        var srcPackets = await CleanupRun.CountVideoPacketsAsync(tools, file, priority, ct);
         if (srcPackets <= 0) return L.T("Videobilder des Originals lassen sich nicht zählen (Lesefehler?)", "video frames of the original cannot be counted (read error?)");
         if (cleanOut && outPackets >= srcPackets) return null;
-        if (await DecodesCleanAsync(file, ct))
+        if (await DecodesCleanAsync(file, priority, ct))
             return cleanOut ? L.T($"Ergebnis hat weniger Videobilder als das Original ({outPackets} statt {srcPackets})", $"result has fewer video frames than the original ({outPackets} instead of {srcPackets})")
                 : L.T("Dekodierprüfung fehlgeschlagen", "decoding check failed");
         return outPackets >= srcPackets - Math.Max(10, (long)(srcPackets * 0.005)) ? null
             : L.T($"Original zu stark beschädigt (Ergebnis hätte {outPackets} statt {srcPackets} Videobilder)", $"original too damaged (result would have {outPackets} instead of {srcPackets} video frames)");
     }
 
-    private async Task<bool> DecodesCleanAsync(string file, CancellationToken ct)
+    // Über FfmpegRun wie die Reparatur selbst: angemeldet (Pause hält die Prüfung an) und mit der eingestellten Priorität.
+    private async Task<bool> DecodesCleanAsync(string file, System.Diagnostics.ProcessPriorityClass priority, CancellationToken ct)
     {
         await WaitWhilePausedAsync(ct);
-        var dec = await ProcessRunner.RunAsync(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), TimeSpan.FromMinutes(5), ct);
-        return dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.StdErr.Split('\n').Where(l => l.Trim().Length > 0)).Count == 0;
+        var run = new FfmpegRun(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), new RunOptions { Priority = priority });
+        lock (_pauseLock)
+        {
+            _current = run;
+            if (_paused) run.Pause();
+        }
+        RunResult dec;
+        try { dec = await run.RunAsync(null, ct); }
+        finally { lock (_pauseLock) _current = null; }
+        if (dec.Cancelled) throw new OperationCanceledException(ct);
+        return dec.Started && dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.ErrorLines).Count == 0;
     }
 
     private static (long Bytes, DateTime WrittenUtc) Stamp(string f)

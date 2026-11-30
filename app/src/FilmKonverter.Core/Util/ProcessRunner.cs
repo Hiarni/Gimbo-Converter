@@ -6,13 +6,15 @@ public sealed record ProcessResult(int ExitCode, string StdOut, string StdErr);
 
 public static class ProcessRunner
 {
+    // priority: wie bei FfmpegRun, damit lange Prüfläufe (Bilder zählen) den PC nicht stärker belasten als das Kodieren selbst.
     public static async Task<ProcessResult> RunAsync(string exe, IEnumerable<string> args,
-        TimeSpan? timeout = null, CancellationToken ct = default)
+        TimeSpan? timeout = null, CancellationToken ct = default, ProcessPriorityClass? priority = null)
     {
         var psi = CreateStartInfo(exe, args);
         using var proc = new Process { StartInfo = psi };
         proc.Start();
         Native.KillWithApp(proc);
+        if (priority is { } prio) Native.SetPriority(proc, prio);
         var outTask = proc.StandardOutput.ReadToEndAsync(ct);
         var errTask = proc.StandardError.ReadToEndAsync(ct);
 

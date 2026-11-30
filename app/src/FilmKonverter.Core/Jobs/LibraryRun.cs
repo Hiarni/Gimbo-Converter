@@ -128,8 +128,8 @@ public sealed class LibraryRun
                         var q = NextQueueFile(false) ?? (QueueOnly ? NextQueueFile(true) : null);
                         if (q is { } got)
                         {
-                            (file, queueId) = got;
-                            if (!inList.Contains(file)) lock (_qLock) Counters.Total++;
+                            (file, queueId, var again) = got;
+                            if (again || !inList.Contains(file)) lock (_qLock) Counters.Total++;
                         }
                         else if (QueueOnly) { listExhausted = true; return; }
                     }
@@ -140,8 +140,8 @@ public sealed class LibraryRun
                         {
                             if (UseQueue && NextQueueFile(true) is { } late)
                             {
-                                (file, queueId) = late;
-                                if (!inList.Contains(file)) lock (_qLock) Counters.Total++;
+                                (file, queueId, var again) = late;
+                                if (again || !inList.Contains(file)) lock (_qLock) Counters.Total++;
                             }
                             else { listExhausted = true; return; }
                         }
@@ -215,6 +215,7 @@ public sealed class LibraryRun
                     }
                     Counters.Count(end, reason);
                     WriteStats(start, end, reason, facts);
+                    lock (_qLock) _finishedAt[file] = DateTime.UtcNow;
                     if (queueId is not null && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc)) QueueFileDone(queueId);
                     _obs.FileFinished(start, end);
                     if (end.Outcome == Outcome.Cancelled) { anyCancelled = true; return; }
@@ -253,7 +254,14 @@ public sealed class LibraryRun
 
     private readonly HashSet<string> _chosen = new(PathComparer);
 
-    private (string File, string Id)? NextQueueFile(bool forceRead)
+    // Wann eine Datei in diesem Lauf fertig wurde und wann ein Eintrag zum ersten Mal in der Warteschlange stand.
+    // Kommt ein Eintrag erst nach dem Ende einer Datei dazu (z. B. Bibliothek → Probleme → Kodieren im Dauerbetrieb),
+    // gibt er sie für einen weiteren Versuch frei, statt ohne Datei als erledigt aus der Warteschlange zu fallen.
+    private readonly Dictionary<string, DateTime> _finishedAt = new(PathComparer);
+    private readonly Dictionary<string, DateTime> _qSeenAt = [];
+
+    // Again: die Datei war in diesem Lauf schon fertig und kommt für einen später eingereihten Eintrag noch einmal dran.
+    private (string File, string Id, bool Again)? NextQueueFile(bool forceRead)
     {
         bool read;
         lock (_qLock)
@@ -273,6 +281,8 @@ public sealed class LibraryRun
                 {
                     _qEntries = fresh;
                     _qExhausted.RemoveWhere(id => _qEntries.All(e => e.Id != id));
+                    var now = DateTime.UtcNow;
+                    foreach (var e in _qEntries) _qSeenAt.TryAdd(e.Id, now);
                 }
         }
 
@@ -280,7 +290,7 @@ public sealed class LibraryRun
         {
             QueueEntry? toExpand = null;
             var toRemove = new List<string>();
-            (string, string)? result = null;
+            (string, string, bool)? result = null;
             lock (_qLock)
             {
                 foreach (var e in _qEntries)
@@ -289,10 +299,17 @@ public sealed class LibraryRun
                     if (!_qFiles.TryGetValue(e.Id, out var fs)) { toExpand = e; break; }
                     foreach (var f in fs)
                     {
-                        if (!_claimed.Add(f)) continue;
+                        var again = false;
+                        if (!_claimed.Add(f))
+                        {
+                            // Läuft die Datei gerade noch oder wurde sie erst nach dem Einreihen fertig, deckt dieser Lauf den Eintrag ab.
+                            if (!_finishedAt.TryGetValue(f, out var done) || done >= _qSeenAt.GetValueOrDefault(e.Id, DateTime.MinValue)) continue;
+                            _finishedAt.Remove(f);
+                            again = true;
+                        }
                         var pr = _qProgress.GetValueOrDefault(e.Id);
                         _qProgress[e.Id] = (pr.Claimed + 1, pr.Done);
-                        result = (f, e.Id);
+                        result = (f, e.Id, again);
                         break;
                     }
                     if (result is not null) break;
@@ -507,7 +524,7 @@ public sealed class LibraryRun
     {
         while (_paused)
         {
-            if (StopAfterCurrent) return false;
+            if (StopAfterCurrent || _halt) return false;
             try { await Task.Delay(500, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { return false; }
         }
@@ -576,14 +593,18 @@ public sealed class LibraryRun
 
     private bool WindowOpen() => Window is null || Window.IsOpen(DateTime.Now);
 
+    // Wie oft beim Warten auf das Zeitfenster nachgesehen wird (auch, ob der Lauf inzwischen angehalten wurde).
+    public TimeSpan WindowPollInterval { get; init; } = TimeSpan.FromSeconds(20);
+
     private async Task<bool> WaitForWindowAsync(int slot, CancellationToken ct)
     {
         if (Window is null || Window.IsOpen(DateTime.Now)) return true;
+        if (_halt) return false;
         if (slot == 0) _obs.Status(L.T($"Wartet auf das Zeitfenster {Window} (Beginn {Window.NextOpen(DateTime.Now):dd.MM. HH:mm}).", $"Waiting for the time window {Window} (starts {Window.NextOpen(DateTime.Now):dd.MM. HH:mm})."));
         while (!Window.IsOpen(DateTime.Now))
         {
-            if (StopAfterCurrent) return false;
-            try { await Task.Delay(TimeSpan.FromSeconds(20), ct).ConfigureAwait(false); }
+            if (StopAfterCurrent || _halt) return false;
+            try { await Task.Delay(WindowPollInterval, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { return false; }
         }
         if (slot == 0) _obs.Status(L.T("Zeitfenster offen, es geht weiter.", "Time window open, continuing."));
@@ -606,6 +627,14 @@ public sealed class LibraryRun
             lock (_pauseLock) _active.TryRemove(slot, out _);
         }
     }
+
+    // SSIM-Messläufe wie jedes andere ffmpeg dieses Laufs: angemeldet (Pause hält sie an) und mit der eingestellten Priorität.
+    private QualityCheck.FfmpegRunner MeasureRunner(int slot) => async (args, token) =>
+    {
+        var res = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, args, new RunOptions { Priority = Priority }), "SSIM", false, token).ConfigureAwait(false);
+        if (res.Cancelled) throw new OperationCanceledException(token);
+        return string.Join('\n', res.ErrorLines);
+    };
 
     private bool EnoughSpace(out string text)
     {
@@ -890,11 +919,14 @@ public sealed class LibraryRun
             }
             if (res.ExitCode != 0)
             {
+                // Vor dem Löschen der Temp-Datei messen: danach ist wieder Platz, und die Prüfung griffe nie.
+                var full = FfmpegErrors.IsDiskFull(res.ErrorLines) || TargetFull();
                 DeleteTempIfOwned(fileLock, paths);
                 ShowErrors(res.ErrorLines, true);
-                if (FfmpegErrors.IsDiskFull(res.ErrorLines) || TargetFull())
+                if (full)
                 {
                     state.NotTheFile = true;
+                    HaltDiskFull();
                     return (new FileEnd(Outcome.Error, L.T("Kodieren abgebrochen: im Ziel ist kein Platz mehr.", "Encoding stopped: no space left in the target.")), null);
                 }
                 if (IsIoReadError(FfmpegErrors.ReadErrors(res.ErrorLines))) state.NotTheFile = true;
@@ -967,7 +999,8 @@ public sealed class LibraryRun
                 SsimResult? q = null;
                 try
                 {
-                    q = await QualityCheck.MeasureAsync(_tools, source, paths.Temp, plan, sv.Width, sv.Height, 0, outInfo.DurationSeconds > 0 ? outInfo.DurationSeconds : media.DurationSeconds, _p.SsimSamples, ct).ConfigureAwait(false);
+                    q = await QualityCheck.MeasureAsync(_tools, source, paths.Temp, plan, sv.Width, sv.Height, 0, outInfo.DurationSeconds > 0 ? outInfo.DurationSeconds : media.DurationSeconds, _p.SsimSamples, ct,
+                        run: MeasureRunner(slot)).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -1047,11 +1080,21 @@ public sealed class LibraryRun
             {
                 return (new FileEnd(Outcome.OtherPc, L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Ergebnis verworfen.", "The lock was taken over by another PC meanwhile. Result discarded.")), null);
             }
-            try { File.Move(paths.Temp, paths.Output, overwrite: true); }
-            catch (Exception ex)
+            try { await FileReplace.MoveAsync(paths.Temp, paths.Output, MoveRetryDelay, ct).ConfigureAwait(false); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                // Die Temp-Datei taugt beim nächsten Versuch nicht als Ergebnis (keine Gewähr, dass Quelle und Profil noch passen), also weg damit.
                 DeleteTempIfOwned(fileLock, paths);
-                state.NotTheFile = FfmpegErrors.IsDiskFull([ex.Message]) || NetPath.IsNetworkError(ex);
+                if (FileReplace.IsInUse(ex))
+                {
+                    // Ein Player oder Medienserver hält die alte Zieldatei offen: das liegt nicht an der Datei, kein Fehlversuch.
+                    state.NotTheFile = true;
+                    return (new FileEnd(Outcome.Error, L.T($"Zieldatei ist gerade geöffnet (Player, Medienserver, Virenscanner?) und ließ sich nach {FileReplace.Attempts} Versuchen nicht ersetzen. Vorhandene Datei bleibt, kein Fehlversuch, beim nächsten Lauf erneut. ({ex.Message})",
+                        $"Target file is open right now (player, media server, virus scanner?) and could not be replaced after {FileReplace.Attempts} attempts. The existing file stays, no failed attempt, tried again next run. ({ex.Message})")), null);
+                }
+                var full = FfmpegErrors.IsDiskFull([ex.Message]);
+                if (full) HaltDiskFull();
+                state.NotTheFile = full || NetPath.IsNetworkError(ex);
                 return (new FileEnd(Outcome.Error, L.T("Verschieben fehlgeschlagen: ", "Moving failed: ") + ex.Message), null);
             }
 
@@ -1063,8 +1106,8 @@ public sealed class LibraryRun
             if (_p.FullDecodeTest) MarkList.MarkVerified(paths.OutputRoot, paths.Output, newBytes, "beim Kodieren");
             if (newBytes * 100d / srcBytes <= Limit || plan.VideoCopy || existingBroken) MarkList.MarkOk(paths, tag, srcBytes, newBytes);
 
-            var gain = (replace ? oldBytes : srcBytes) - newBytes;
-            if (plan.VideoCopy) gain = Math.Max(0, gain);
+            // Wird eine kaputte Zieldatei (oder nur der Ton) durch eine größere ersetzt, ist nichts gespart: nie negativ zählen.
+            var gain = Math.Max(0, (replace ? oldBytes : srcBytes) - newBytes);
             facts.OutputBytes = newBytes;
             var msg = paths.RelativeOutput + (facts.SsimLow ? L.T(" · Qualität auffällig (SSIM)", " · quality looks low (SSIM)") : plan.VideoCopy ? L.T(" · nur Ton", " · audio only") : "");
             return replace
@@ -1079,7 +1122,11 @@ public sealed class LibraryRun
         catch (Exception ex)
         {
             DeleteTempIfOwned(fileLock, paths);
-            if (FfmpegErrors.IsDiskFull([ex.Message])) state.NotTheFile = true;
+            if (FfmpegErrors.IsDiskFull([ex.Message]))
+            {
+                state.NotTheFile = true;
+                HaltDiskFull();
+            }
             // ffprobe fehlt oder hängt (Netzwerk): das liegt nicht an der Datei.
             if (ex is Win32Exception or TimeoutException || NetPath.IsNetworkError(ex)) state.NotTheFile = true;
             if (ex is Win32Exception) Halt(L.T($"Werkzeug nicht startbar ({ex.Message}). Lauf angehalten.", $"Tool could not be started ({ex.Message}). Run stopped."));
@@ -1147,7 +1194,7 @@ public sealed class LibraryRun
                     if (outW <= 0 && (await _tools.ProbeAsync(output, token).ConfigureAwait(false))?.Video is { } v) (outW, outH) = (v.Width, v.Height);
                     if (outW <= 0) return null;
                     if (!await WaitWhilePausedAsync(token).ConfigureAwait(false) && token.IsCancellationRequested) throw new OperationCanceledException(token);
-                    var q = await QualityCheck.MeasureAsync(_tools, source, output, probePlan, outW, outH, clip.Start, clip.Length, 1, token, clip.Length).ConfigureAwait(false);
+                    var q = await QualityCheck.MeasureAsync(_tools, source, output, probePlan, outW, outH, clip.Start, clip.Length, 1, token, clip.Length, MeasureRunner(slot)).ConfigureAwait(false);
                     TryDelete(output);
                     if (q is null)
                     {
@@ -1232,6 +1279,16 @@ public sealed class LibraryRun
         _halt = true;
         _obs.Status(text);
     }
+
+    // Wie EnoughSpace beim Start einer Datei: ohne Halt kodierte der Lauf weiter und liefe immer wieder voll.
+    private void HaltDiskFull()
+    {
+        Counters.DiskFull = true;
+        Halt(L.T("Im Ziel ist kein Platz mehr frei. Lauf angehalten.", "No space left in the target. Run stopped."));
+    }
+
+    // Pause zwischen den Versuchen, eine gerade geöffnete Zieldatei zu ersetzen (Tests verkürzen sie).
+    public TimeSpan MoveRetryDelay { get; init; } = FileReplace.DefaultDelay;
 
     // Lesefehler-Zeilen, die auf ein weggefallenes Netz oder einen Datenträgerfehler deuten, nicht auf eine kaputte Datei.
     private static readonly string[] IoReadPatterns =

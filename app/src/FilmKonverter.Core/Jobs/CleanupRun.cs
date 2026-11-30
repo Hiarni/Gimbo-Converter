@@ -39,14 +39,64 @@ public sealed record TouchUpPlan(AudioPlan Audio, SubtitlePlan Subs, IReadOnlyLi
 
 public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver observer)
 {
+    private readonly object _pauseLock = new();
     private FfmpegRun? _current;
+    private volatile bool _paused;
     public RunCounters Counters { get; } = new();
     public bool StopAfterCurrent { get; set; }
     public System.Diagnostics.ProcessPriorityClass Priority { get; init; } = System.Diagnostics.ProcessPriorityClass.Normal;
-    public bool Pause() => _current?.Pause() ?? false;
-    public bool Resume() => _current?.Resume() ?? false;
     public ProbeCache? Cache { get; init; } = ProbeCache.Shared;
     public bool WriteStatsLog { get; init; } = true;
+
+    // Pause zwischen den Versuchen, eine gerade geöffnete Datei zu ersetzen (Tests verkürzen sie).
+    public TimeSpan MoveRetryDelay { get; init; } = FileReplace.DefaultDelay;
+
+    public bool IsPaused => _paused;
+
+    // Die Pause gilt für den ganzen Lauf (wie bei RepairRun): ein laufendes ffmpeg wird angehalten, und vor der nächsten Datei
+    // und vor jedem weiteren ffmpeg-Start wird gewartet. Sonst ginge eine Pause zwischen zwei Schritten (Suche, Prüfung) verloren.
+    public bool Pause()
+    {
+        lock (_pauseLock)
+        {
+            _paused = true;
+            _current?.Pause();
+        }
+        return true;
+    }
+
+    public bool Resume()
+    {
+        lock (_pauseLock)
+        {
+            _paused = false;
+            _current?.Resume();
+        }
+        return true;
+    }
+
+    private async Task WaitWhilePausedAsync(CancellationToken ct)
+    {
+        while (_paused && !StopAfterCurrent) await Task.Delay(250, ct).ConfigureAwait(false);
+    }
+
+    private async Task<RunResult> RunTrackedAsync(FfmpegRun run, IProgress<ProgressInfo>? progress, CancellationToken ct)
+    {
+        await WaitWhilePausedAsync(ct).ConfigureAwait(false);
+        lock (_pauseLock)
+        {
+            _current = run;
+            if (_paused) run.Pause();
+        }
+        try
+        {
+            return await run.RunAsync(progress, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_pauseLock) _current = null;
+        }
+    }
 
     private void Info(string label, string text, LineKind kind = LineKind.Info) => observer.Line(new InfoLine(label, text, kind));
 
@@ -161,6 +211,9 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
 
             for (var i = 0; i < files.Count; i++)
             {
+                if (ct.IsCancellationRequested || StopAfterCurrent) { cancelled = true; break; }
+                try { await WaitWhilePausedAsync(ct); }
+                catch (OperationCanceledException) { cancelled = true; break; }
                 if (ct.IsCancellationRequested || StopAfterCurrent) { cancelled = true; break; }
                 var file = files[i];
                 long size = 0;
@@ -384,6 +437,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 Directory.CreateDirectory(coverDir);
                 foreach (var pic in pictures)
                 {
+                    await WaitWhilePausedAsync(ct);
                     var cover = await ExtractCoverAsync(tools, file, pic, Path.Combine(coverDir, covers.Count.ToString(Fmt.Inv) + ".bin"), ct);
                     if (cover is null)
                         return Plain(new FileEnd(Outcome.Skipped, L.T("Nicht verändert: das Titelbild ließ sich nicht in die neue Datei übernehmen.", "Not changed: the cover picture could not be carried over into the new file.")));
@@ -399,9 +453,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             args.InsertRange(args.Count - 1, ["-f", "matroska"]);
             var run = new FfmpegRun(tools.FfmpegPath, args,
                 new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = Priority });
-            _current = run;
-            var res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer.Progress(L.T("Bereinigen", "Cleaning"), pi)), ct);
-            _current = null;
+            var res = await RunTrackedAsync(run, new SyncProgress<ProgressInfo>(pi => observer.Progress(L.T("Bereinigen", "Cleaning"), pi)), ct);
             if (res.Cancelled) { TryDelete(temp); return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled."))); }
             if (res.ExitCode != 0 || !File.Exists(temp))
             {
@@ -439,8 +491,10 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 if (await DecodesCleanAsync(file, ct)) problem = L.T("Dekodierprüfung fehlgeschlagen", "decoding check failed");
                 else
                 {
-                    var src = await tools.CountVideoPacketsAsync(file, ct);
-                    var outp = await tools.CountVideoPacketsAsync(temp, ct);
+                    await WaitWhilePausedAsync(ct);
+                    var src = await CountVideoPacketsAsync(tools, file, Priority, ct);
+                    await WaitWhilePausedAsync(ct);
+                    var outp = await CountVideoPacketsAsync(tools, temp, Priority, ct);
                     if (src > 0 && outp >= src - Math.Max(10, (long)(src * 0.005)))
                         Info(L.T("Hinweis", "Note"), L.T("Das Original war schon beschädigt, das Ergebnis ist nicht schlechter.", "The original was already damaged, the result is not worse."), LineKind.Warn);
                     else problem = L.T($"Original zu stark beschädigt (Ergebnis hätte {outp} statt {src} Videobilder)", $"original too damaged (result would have {outp} instead of {src} video frames)");
@@ -462,7 +516,13 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 TryDelete(temp);
                 return Plain(new FileEnd(Outcome.Skipped, L.T("Datei wurde während des Umschreibens verändert. Ergebnis verworfen, die neue Fassung bleibt.", "The file was changed while rewriting. Result discarded, the new version stays.")));
             }
-            File.Move(temp, file, overwrite: true);
+            try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct); }
+            catch (Exception ex) when (FileReplace.IsInUse(ex) && File.Exists(file))
+            {
+                TryDelete(temp);
+                return Plain(new FileEnd(Outcome.Error, L.T($"Datei ist gerade geöffnet (Player, Medienserver, Virenscanner?) und ließ sich nach {FileReplace.Attempts} Versuchen nicht ersetzen. Original bleibt, beim nächsten Mal erneut. ({ex.Message})",
+                    $"File is open right now (player, media server, virus scanner?) and could not be replaced after {FileReplace.Attempts} attempts. The original stays, tried again next time. ({ex.Message})")));
+            }
             if (OperatingSystem.IsWindows()) { try { File.SetCreationTimeUtc(file, created); } catch { } }
             try { File.SetLastWriteTimeUtc(file, TouchedTime(written)); } catch { }
             if (o is not null)
@@ -502,7 +562,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         }
         finally
         {
-            _current = null;
+            lock (_pauseLock) _current = null;
             lk?.Dispose();
             if (coverDir is not null) { try { Directory.Delete(coverDir, true); } catch { } }
         }
@@ -536,10 +596,21 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         return new CoverFile(target, mime, fileName, pic.Title);
     }
 
+    // Über FfmpegRun: angemeldet (Pause hält die Prüfung an) und mit der eingestellten Priorität.
     private async Task<bool> DecodesCleanAsync(string file, CancellationToken ct)
     {
-        var dec = await ProcessRunner.RunAsync(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), TimeSpan.FromMinutes(5), ct);
-        return dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.StdErr.Split('\n').Where(l => l.Trim().Length > 0)).Count == 0;
+        var dec = await RunTrackedAsync(new FfmpegRun(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), new RunOptions { Priority = Priority }), null, ct);
+        if (dec.Cancelled) throw new OperationCanceledException(ct);
+        return dec.Started && dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.ErrorLines).Count == 0;
+    }
+
+    // Wie FfmpegTools.CountVideoPacketsAsync, aber mit der Priorität des Laufs: liest die ganze Datei und kann lange dauern.
+    internal static async Task<long> CountVideoPacketsAsync(FfmpegTools tools, string file, System.Diagnostics.ProcessPriorityClass priority, CancellationToken ct)
+    {
+        var r = await ProcessRunner.RunAsync(tools.FfprobePath,
+            ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file],
+            TimeSpan.FromMinutes(30), ct, priority).ConfigureAwait(false);
+        return long.TryParse(r.StdOut.Trim().TrimEnd(','), out var n) ? n : -1;
     }
 
     public static HevcLevel.Level? LevelFix(MediaInfo media) => HevcLevel.FixFor(media);

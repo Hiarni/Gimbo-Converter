@@ -15,12 +15,41 @@ public sealed class VerifyOptions
 
 public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver observer)
 {
+    private readonly object _pauseLock = new();
     private FfmpegRun? _current;
+    private volatile bool _paused;
     public RunCounters Counters { get; } = new();
     public bool StopAfterCurrent { get; set; }
     public System.Diagnostics.ProcessPriorityClass Priority { get; init; } = System.Diagnostics.ProcessPriorityClass.Normal;
-    public bool Pause() => _current?.Pause() ?? false;
-    public bool Resume() => _current?.Resume() ?? false;
+
+    public bool IsPaused => _paused;
+
+    // Die Pause gilt für den ganzen Lauf (wie bei RepairRun): ein laufendes ffmpeg wird angehalten, und vor der nächsten Datei
+    // wird gewartet. Sonst ginge eine Pause zwischen zwei Dateien (Suche, Sperre, ffprobe) verloren.
+    public bool Pause()
+    {
+        lock (_pauseLock)
+        {
+            _paused = true;
+            _current?.Pause();
+        }
+        return true;
+    }
+
+    public bool Resume()
+    {
+        lock (_pauseLock)
+        {
+            _paused = false;
+            _current?.Resume();
+        }
+        return true;
+    }
+
+    private async Task WaitWhilePausedAsync(CancellationToken ct)
+    {
+        while (_paused && !StopAfterCurrent) await Task.Delay(250, ct).ConfigureAwait(false);
+    }
 
     public string ReportFile => Path.Combine(profile.OutputDir, "_Pruefbericht.txt");
 
@@ -45,6 +74,9 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
 
             for (var i = 0; i < files.Count; i++)
             {
+                if (ct.IsCancellationRequested || StopAfterCurrent) { cancelled = true; break; }
+                try { await WaitWhilePausedAsync(ct); }
+                catch (OperationCanceledException) { cancelled = true; break; }
                 if (ct.IsCancellationRequested || StopAfterCurrent) { cancelled = true; break; }
                 var file = files[i];
                 var start = new FileStart(i + 1, files.Count, Path.GetRelativePath(root, file), file);
@@ -82,9 +114,16 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
 
         var run = new FfmpegRun(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, true, FfmpegTools.NullTarget),
             new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = Priority });
-        _current = run;
-        var res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer.Progress("Decode", pi)), ct);
-        _current = null;
+        try { await WaitWhilePausedAsync(ct); }
+        catch (OperationCanceledException) { return new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")); }
+        lock (_pauseLock)
+        {
+            _current = run;
+            if (_paused) run.Pause();
+        }
+        RunResult res;
+        try { res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer.Progress("Decode", pi)), ct); }
+        finally { lock (_pauseLock) _current = null; }
         if (res.Cancelled) return new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled."));
         if (!res.Started) throw new InvalidOperationException(res.ErrorLines.FirstOrDefault() ?? "ffmpeg");
 

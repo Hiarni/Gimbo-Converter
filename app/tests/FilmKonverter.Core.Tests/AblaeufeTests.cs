@@ -1,0 +1,356 @@
+using System.Reflection;
+using FilmKonverter.Core.Jobs;
+using FilmKonverter.Core.Library;
+using FilmKonverter.Core.Media;
+using FilmKonverter.Core.Settings;
+using FilmKonverter.Core.Util;
+
+namespace FilmKonverter.Core.Tests;
+
+public sealed class AblaeufeTests
+{
+    private static readonly DateTime T0 = new(2026, 11, 30, 20, 0, 0);
+
+    // ---------------- Automatische Pause ----------------
+
+    [Fact]
+    public void Von_Hand_pausiert_Spiel_startet_Fortsetzen_bleibt_fortgesetzt()
+    {
+        var s = new AutoPauseState();
+        Assert.Equal(AutoPauseAction.None, s.Decide(true, true, paused: false, busy: false, T0));
+        s.UserToggled();
+        Assert.False(s.ManualOverride);
+        Assert.Equal(AutoPauseAction.None, s.Decide(true, true, paused: true, busy: true, T0.AddSeconds(5)));
+
+        s.UserToggled();
+        Assert.True(s.ManualOverride);
+        for (var i = 2; i <= 50; i++)
+            Assert.Equal(AutoPauseAction.None, s.Decide(true, true, paused: false, busy: true, T0.AddSeconds(5 * i)));
+
+        Assert.Equal(AutoPauseAction.None, s.Decide(true, true, false, busy: false, T0.AddMinutes(10)));
+        Assert.False(s.ManualOverride);
+        Assert.Equal(AutoPauseAction.Pause, s.Decide(true, true, false, busy: true, T0.AddMinutes(11)));
+    }
+
+    [Fact]
+    public void Von_Hand_pausiert_ohne_Spiel_bleibt_ohne_Uebersteuerung()
+    {
+        var s = new AutoPauseState();
+        Assert.Equal(AutoPauseAction.None, s.Decide(true, true, paused: false, busy: false, T0));
+        s.UserToggled();
+        Assert.False(s.ManualOverride);
+        Assert.Equal(AutoPauseAction.None, s.Decide(true, true, paused: true, busy: false, T0.AddMinutes(5)));
+        s.UserToggled();
+        Assert.False(s.ManualOverride);
+        Assert.Equal(AutoPauseAction.Pause, s.Decide(true, true, paused: false, busy: true, T0.AddMinutes(6)));
+    }
+
+    // ---------------- Ersetzen einer geöffneten Datei ----------------
+
+    private static string NewDir()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "ablauf-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    [Fact]
+    public void Belegt_heisst_Zugriff_verweigert_oder_Freigabeverletzung()
+    {
+        Assert.True(FileReplace.IsInUse(new UnauthorizedAccessException()));
+        Assert.True(FileReplace.IsInUse(new IOException("belegt", unchecked((int)0x80070020))));
+        Assert.True(FileReplace.IsInUse(new IOException("gesperrt", unchecked((int)0x80070021))));
+        Assert.False(FileReplace.IsInUse(new IOException("voll", unchecked((int)0x80070070))));
+        Assert.False(FileReplace.IsInUse(new FileNotFoundException("weg")));
+        Assert.False(FileReplace.IsInUse(new InvalidOperationException()));
+    }
+
+    [Fact]
+    public async Task Ersetzen_wartet_bis_ein_Player_die_Datei_freigibt()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var dir = NewDir();
+        try
+        {
+            var target = Path.Combine(dir, "Film.mkv");
+            var temp = Path.Combine(dir, "Film.part.mkv");
+            File.WriteAllText(target, "alt");
+            File.WriteAllText(temp, "neu");
+            var holder = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var release = Task.Run(async () =>
+            {
+                await Task.Delay(150);
+                holder.Dispose();
+            });
+            await FileReplace.MoveAsync(temp, target, TimeSpan.FromMilliseconds(100), CancellationToken.None);
+            await release;
+            Assert.Equal("neu", File.ReadAllText(target));
+            Assert.False(File.Exists(temp));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+
+    [Fact]
+    public async Task Ersetzen_gibt_nach_einigen_Versuchen_auf_und_laesst_beide_Dateien_stehen()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var dir = NewDir();
+        try
+        {
+            var target = Path.Combine(dir, "Film.mkv");
+            var temp = Path.Combine(dir, "Film.part.mkv");
+            File.WriteAllText(target, "alt");
+            File.WriteAllText(temp, "neu");
+            Exception ex;
+            using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+                ex = await Assert.ThrowsAnyAsync<Exception>(() => FileReplace.MoveAsync(temp, target, TimeSpan.FromMilliseconds(10), CancellationToken.None));
+            Assert.True(FileReplace.IsInUse(ex));
+            Assert.Equal("alt", File.ReadAllText(target));
+            Assert.Equal("neu", File.ReadAllText(temp));
+        }
+        finally
+        {
+            Directory.Delete(dir, true);
+        }
+    }
+}
+
+[Collection("media")]
+public sealed class AblaeufeMediaTests(TestMedia m)
+{
+    private sealed class Watch : IRunObserver
+    {
+        private readonly object _lock = new();
+        public List<FileStart> Starts { get; } = [];
+        public List<FileEnd> Ends { get; } = [];
+        public List<string> Statuses { get; } = [];
+        public bool? Cancelled { get; private set; }
+        public Action<FileStart, FileEnd>? OnFinished { get; init; }
+        public void ScanStarted(string folder) { }
+        public void ScanDone(int total) { }
+        public void FileStarted(FileStart start) { lock (_lock) Starts.Add(start); }
+        public void Line(InfoLine line) { }
+        public void Progress(string stage, ProgressInfo info) { }
+        public void FileFinished(FileStart start, FileEnd end)
+        {
+            lock (_lock) Ends.Add(end);
+            OnFinished?.Invoke(start, end);
+        }
+        public void RunFinished(RunCounters counters, bool cancelled) => Cancelled = cancelled;
+        public void Status(string text) { lock (_lock) Statuses.Add(text); }
+        public bool SawStatus(string part) { lock (_lock) return Statuses.Any(s => s.Contains(part, StringComparison.OrdinalIgnoreCase)); }
+    }
+
+    private Profile NewProfile(out string input, out string output)
+    {
+        var root = Path.Combine(m.Dir, "ablauf-" + Guid.NewGuid().ToString("N")[..6]);
+        input = Path.Combine(root, "in");
+        output = Path.Combine(root, "out");
+        Directory.CreateDirectory(Path.Combine(input, "Serie"));
+        Directory.CreateDirectory(output);
+        var p = Profile.Cpu();
+        p.Name = "Test";
+        p.InputDir = input;
+        p.OutputDir = output;
+        p.CpuPreset = "ultrafast";
+        p.Quality = 30;
+        p.MinSizeMb = 0;
+        p.SkipNewerThanMinutes = 0;
+        p.MinFreeSpaceGb = 0;
+        p.EarlyAbortPercent = 0;
+        return p;
+    }
+
+    // Ein ffmpeg, das sofort mit der übergebenen Meldung scheitert; ffprobe bleibt echt.
+    private async Task<FfmpegTools> FailingFfmpeg(string message)
+    {
+        var tools = await FfmpegTools.TryLoadAsync(m.Tools.Folder) ?? throw new InvalidOperationException("ffmpeg fehlt");
+        var dir = Path.Combine(m.Dir, "fake-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(dir);
+        string path;
+        if (OperatingSystem.IsWindows())
+        {
+            path = Path.Combine(dir, "ffmpeg.cmd");
+            File.WriteAllText(path, "@echo " + message + " 1>&2\r\n@exit /b 1\r\n");
+        }
+        else
+        {
+            path = Path.Combine(dir, "ffmpeg");
+            File.WriteAllText(path, "#!/bin/sh\necho '" + message + "' >&2\nexit 1\n");
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        typeof(FfmpegTools).GetField("<FfmpegPath>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tools, path);
+        return tools;
+    }
+
+    private static void SetHalt(LibraryRun run) =>
+        typeof(LibraryRun).GetField("_halt", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(run, true);
+
+    // ---------------- Warteschlange ----------------
+
+    [Fact]
+    public async Task Spaeter_eingereihte_Datei_die_schon_dran_war_kommt_noch_einmal_dran()
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipHevc = true;
+        var file = Path.Combine(input, "Serie", "S01E01.mkv");
+        File.Copy(m.Hevc8, file);
+        var added = 0;
+        var w = new Watch
+        {
+            // Wie Bibliothek → Probleme → Kodieren im Dauerbetrieb: die Datei war in diesem Lauf schon dran.
+            OnFinished = (_, _) => { if (Interlocked.Increment(ref added) == 1) Assert.Equal(1, WorkQueue.Add(output, input, [file], "PC1")); },
+        };
+        await new LibraryRun(p, m.Tools, w) { UseQueue = true, Cache = null, WriteStatsLog = false }.RunAsync(CancellationToken.None);
+
+        Assert.Equal(2, w.Starts.Count);
+        Assert.All(w.Starts, s => Assert.Equal(file, s.FullPath));
+        Assert.All(w.Starts, s => Assert.True(s.Total >= s.Number));
+        Assert.Empty(WorkQueue.Read(output));
+    }
+
+    // ---------------- Platz im Ziel ----------------
+
+    [Fact]
+    public async Task Voller_Datentraeger_beim_Kodieren_haelt_den_Lauf_an()
+    {
+        var p = NewProfile(out var input, out _);
+        File.Copy(m.Sdr8, Path.Combine(input, "Serie", "A.mkv"));
+        File.Copy(m.Sdr8, Path.Combine(input, "Serie", "B.mkv"));
+        var tools = await FailingFfmpeg("No space left on device");
+        var w = new Watch();
+        var run = new LibraryRun(p, tools, w) { Cache = null, WriteStatsLog = false };
+        await run.RunAsync(CancellationToken.None);
+
+        Assert.True(run.Counters.DiskFull);
+        var start = Assert.Single(w.Starts);
+        Assert.Equal(Outcome.Error, Assert.Single(w.Ends).Outcome);
+        Assert.True(w.Cancelled);
+        Assert.True(w.SawStatus("Platz") || w.SawStatus("space"));
+        Assert.Null(ErrorMarks.Get(new LibraryPaths(p.InputDir, p.OutputDir, start.FullPath), new FileInfo(start.FullPath).Length));
+    }
+
+    // ---------------- Anhalten während des Wartens ----------------
+
+    [Fact]
+    public async Task Angehalten_waehrend_auf_das_Zeitfenster_gewartet_wird_endet_der_Lauf()
+    {
+        var p = NewProfile(out _, out _);
+        var from = TimeSpan.FromTicks((DateTime.Now.TimeOfDay + TimeSpan.FromHours(3)).Ticks % TimeSpan.TicksPerDay);
+        var to = TimeSpan.FromTicks((from + TimeSpan.FromHours(1)).Ticks % TimeSpan.TicksPerDay);
+        var w = new Watch();
+        var run = new LibraryRun(p, m.Tools, w) { Cache = null, WriteStatsLog = false, Window = new TimeWindow(from, to), WindowPollInterval = TimeSpan.FromMilliseconds(20) };
+        using var cts = new CancellationTokenSource();
+        var task = run.RunAsync(cts.Token);
+        var until = DateTime.UtcNow.AddSeconds(20);
+        while (!w.SawStatus("Zeitfenster") && !w.SawStatus("time window") && DateTime.UtcNow < until) await Task.Delay(20);
+        Assert.True(w.SawStatus("Zeitfenster") || w.SawStatus("time window"));
+
+        SetHalt(run);
+        var done = await Task.WhenAny(task, Task.Delay(5000));
+        cts.Cancel();
+        Assert.Same(task, done);
+        await task;
+        Assert.True(w.Cancelled);
+    }
+
+    [Fact]
+    public async Task Angehalten_waehrend_der_Pause_endet_der_Lauf()
+    {
+        var p = NewProfile(out var input, out _);
+        File.Copy(m.Sdr8, Path.Combine(input, "Serie", "A.mkv"));
+        var w = new Watch();
+        var run = new LibraryRun(p, m.Tools, w) { Cache = null, WriteStatsLog = false };
+        run.Pause();
+        using var cts = new CancellationTokenSource();
+        var task = run.RunAsync(cts.Token);
+        await Task.Delay(300);
+        Assert.False(task.IsCompleted);
+
+        SetHalt(run);
+        var done = await Task.WhenAny(task, Task.Delay(5000));
+        cts.Cancel();
+        Assert.Same(task, done);
+        await task;
+        Assert.Empty(w.Starts);
+    }
+
+    // ---------------- Ersetzen einer kaputten Zieldatei ----------------
+
+    private (Profile P, string File, LibraryPaths Paths) BrokenTarget()
+    {
+        var p = NewProfile(out var input, out var output);
+        var file = Path.Combine(input, "Serie", "Film.mkv");
+        File.Copy(m.Sdr8, file);
+        var paths = new LibraryPaths(input, output, file);
+        Directory.CreateDirectory(paths.TargetDir);
+        File.WriteAllBytes(paths.Output, new byte[100]);
+        return (p, file, paths);
+    }
+
+    [Fact]
+    public async Task Kaputte_kleine_Zieldatei_ersetzt_zaehlt_keinen_negativen_Gewinn()
+    {
+        var (p, file, paths) = BrokenTarget();
+        var run = new LibraryRun(p, m.Tools, new Watch()) { Cache = null, WriteStatsLog = false };
+        var (end, _) = await run.ProcessFileAsync(file, CancellationToken.None);
+        Assert.Equal(Outcome.Replaced, end.Outcome);
+        Assert.True(new FileInfo(paths.Output).Length > 100);
+        Assert.Equal(0, end.GainBytes);
+    }
+
+    [Fact]
+    public async Task Geoeffnete_Zieldatei_wird_kein_Fehlversuch_und_bleibt_erhalten()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (p, file, paths) = BrokenTarget();
+        var run = new LibraryRun(p, m.Tools, new Watch()) { Cache = null, WriteStatsLog = false, MoveRetryDelay = TimeSpan.FromMilliseconds(20) };
+        FileEnd end;
+        using (new FileStream(paths.Output, FileMode.Open, FileAccess.Read, FileShare.Read))
+            (end, _) = await run.ProcessFileAsync(file, CancellationToken.None);
+
+        Assert.Equal(Outcome.Error, end.Outcome);
+        Assert.True(end.Message.Contains("geöffnet") || end.Message.Contains("is open"), end.Message);
+        Assert.Null(ErrorMarks.Get(paths, new FileInfo(file).Length));
+        Assert.Equal(100, new FileInfo(paths.Output).Length);
+        Assert.False(File.Exists(paths.Temp));
+    }
+
+    // ---------------- Testlauf ----------------
+
+    [Fact]
+    public async Task Testlauf_ohne_gelungenen_Ausschnitt_meldet_einen_Fehler()
+    {
+        var p = NewProfile(out _, out _);
+        p.TestStartSeconds = 0;
+        p.TestLengthSeconds = 2;
+        p.TestValues = "28 30";
+        var w = new Watch();
+        await new TestRun(p, await FailingFfmpeg("Encoder kaputt"), w).RunAsync(m.Sdr8, CancellationToken.None);
+        var end = Assert.Single(w.Ends);
+        Assert.Equal(Outcome.Error, end.Outcome);
+
+        p.TestValues = "keine Zahlen";
+        var w2 = new Watch();
+        await new TestRun(p, m.Tools, w2).RunAsync(m.Sdr8, CancellationToken.None);
+        Assert.Equal(Outcome.Error, Assert.Single(w2.Ends).Outcome);
+    }
+
+    [Fact]
+    public async Task Testlauf_mit_echten_Ausschnitten_misst_SSIM_ueber_den_angemeldeten_Lauf()
+    {
+        var p = NewProfile(out _, out _);
+        p.TestStartSeconds = 0;
+        p.TestLengthSeconds = 3;
+        p.TestValues = "30";
+        var w = new Watch();
+        var rows = await new TestRun(p, m.Tools, w).RunAsync(m.Sdr8, CancellationToken.None);
+        Assert.Equal(Outcome.Encoded, Assert.Single(w.Ends).Outcome);
+        var clip = Assert.Single(rows, r => !r.IsReference);
+        Assert.NotNull(clip.Ssim);
+        Assert.InRange(clip.Ssim!.Value, 0.5, 1.0);
+    }
+}

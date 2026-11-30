@@ -14,13 +14,67 @@ public sealed record TestRow(string Clip, long SizeBytes, double? RatioToSource,
 
 public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver observer)
 {
+    private readonly object _pauseLock = new();
     private FfmpegRun? _current;
+    private volatile bool _paused;
 
     public double ClipStart { get; private set; }
     public double ClipLength { get; private set; }
 
-    public bool Pause() => _current?.Pause() ?? false;
-    public bool Resume() => _current?.Resume() ?? false;
+    public bool IsPaused => _paused;
+
+    // Die Pause gilt für den ganzen Test (wie bei RepairRun): ein laufendes ffmpeg wird angehalten, und vor jedem weiteren
+    // Schritt (Ausschnitt, SSIM-Messung) wird gewartet. Sonst ginge eine Pause zwischen zwei Schritten verloren.
+    public bool Pause()
+    {
+        lock (_pauseLock)
+        {
+            _paused = true;
+            _current?.Pause();
+        }
+        return true;
+    }
+
+    public bool Resume()
+    {
+        lock (_pauseLock)
+        {
+            _paused = false;
+            _current?.Resume();
+        }
+        return true;
+    }
+
+    private async Task WaitWhilePausedAsync(CancellationToken ct)
+    {
+        while (_paused) await Task.Delay(250, ct).ConfigureAwait(false);
+    }
+
+    private async Task<RunResult> RunTrackedAsync(FfmpegRun run, IProgress<ProgressInfo>? progress, CancellationToken ct)
+    {
+        await WaitWhilePausedAsync(ct).ConfigureAwait(false);
+        lock (_pauseLock)
+        {
+            _current = run;
+            if (_paused) run.Pause();
+        }
+        try
+        {
+            return await run.RunAsync(progress, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_pauseLock) _current = null;
+        }
+    }
+
+    // SSIM-Messläufe angemeldet wie die Ausschnitte: Pause hält sie an.
+    private async Task<string> MeasureRunAsync(IReadOnlyList<string> args, CancellationToken ct)
+    {
+        var res = await RunTrackedAsync(new FfmpegRun(tools.FfmpegPath, args, new RunOptions()), null, ct).ConfigureAwait(false);
+        if (res.Cancelled) throw new OperationCanceledException(ct);
+        return string.Join('\n', res.ErrorLines);
+    }
 
     public string TestFolder(string source) =>
         Path.Combine(DataStore.TestClips(profile.OutputDir), Path.GetFileNameWithoutExtension(source));
@@ -62,11 +116,14 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
             observer.Line(new InfoLine(L.T("Ordner", "Folder"), dir));
 
             var reference = Path.Combine(dir, "00_Quelle.mkv");
+            await WaitWhilePausedAsync(ct);
             var refOk = await CutReferenceAsync(source, reference, ss, tt, ct);
             if (!refOk) observer.Line(new InfoLine("00_Quelle", L.T("Referenz-Ausschnitt fehlgeschlagen, Vergleichswerte fehlen.", "Reference clip failed, comparison values are missing."), LineKind.Warn));
 
             var plans = new Dictionary<string, EncodePlan>(StringComparer.OrdinalIgnoreCase);
-            foreach (var value in ParseValues(profile))
+            string? skipped = null;
+            var values = ParseValues(profile);
+            foreach (var value in values)
             {
                 ct.ThrowIfCancellationRequested();
                 var p = profile.Clone();
@@ -77,6 +134,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                 var clipDecision = Planner.Decide(media, p, caps);
                 if (clipDecision.Plan is not { } plan)
                 {
+                    skipped = clipDecision.Message;
                     observer.Line(new InfoLine(L.T("Test", "Test"), L.T("Diese Datei würde mit dem Profil übersprungen: ", "This file would be skipped by the profile: ") + clipDecision.Message, LineKind.Warn));
                     break;
                 }
@@ -104,6 +162,18 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                 plans[clipName] = plan;
             }
 
+            // Ohne einen einzigen gelungenen Ausschnitt gibt es nichts zu vergleichen: kein „fertig“ melden.
+            if (!cancelled && plans.Count == 0)
+            {
+                var why = skipped is not null
+                    ? new FileEnd(Outcome.Skipped, L.T("Diese Datei würde mit dem Profil übersprungen: ", "This file would be skipped by the profile: ") + skipped)
+                    : values.Count == 0
+                        ? new FileEnd(Outcome.Error, L.T($"Keine gültigen Testwerte im Profil ({profile.TestValues}).", $"No valid test values in the profile ({profile.TestValues})."))
+                        : new FileEnd(Outcome.Error, L.T("Alle Test-Ausschnitte sind fehlgeschlagen, es gibt nichts zu vergleichen.", "All test clips failed, there is nothing to compare."));
+                observer.FileFinished(start, why);
+                return rows;
+            }
+
             double? refRate = refOk ? await VideoRateAsync(reference, ct) : null;
             double? refTotal = refOk ? await RateAsync(reference, ct) : null;
             var videoShare = refRate is double vr && refTotal is double tr && tr > 0 ? Math.Clamp(vr / tr, 0, 1) : 1;
@@ -121,7 +191,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                 if (plans.TryGetValue(clip, out var cp) && (await tools.ProbeAsync(f, ct))?.Video is { } cv)
                 {
                     observer.Status(L.T($"Messe Bildqualität von {clip} …", $"Measuring picture quality of {clip} …"));
-                    ssim = (await QualityCheck.MeasureAsync(tools, source, f, cp, cv.Width, cv.Height, startSec, len, 3, ct))?.Average;
+                    ssim = (await QualityCheck.MeasureAsync(tools, source, f, cp, cv.Width, cv.Height, startSec, len, 3, ct, run: MeasureRunAsync))?.Average;
                 }
                 rows.Add(new TestRow(clip, size, ratio, full, f.Equals(reference, StringComparison.OrdinalIgnoreCase)) { File = f, Ssim = ssim });
             }
@@ -143,9 +213,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
     {
         var args = ArgsBuilder.BuildEncode(enc, plan, source, output, ["-ss", ss, "-t", tt]);
         var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = len, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : fps });
-        _current = run;
-        try { return await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer.Progress(clipName, pi)), ct); }
-        finally { _current = null; }
+        return await RunTrackedAsync(run, new SyncProgress<ProgressInfo>(pi => observer.Progress(clipName, pi)), ct);
     }
 
     private async Task<bool> CutReferenceAsync(string source, string reference, string ss, string tt, CancellationToken ct)
