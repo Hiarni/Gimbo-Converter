@@ -35,6 +35,12 @@ public sealed record EncodePlan(
 
     public HevcLevel.Level? FixLevel { get; init; }
 
+    // "cuda": die Bilder bleiben auf der NVIDIA-Karte (NVDEC → CUDA-Filter → NVENC), kein -pix_fmt.
+    public string? HwFrames { get; init; }
+
+    // AMF mit B-Frames (nur wenn der Test mit -bf 3 gelang).
+    public bool AmfBFrames { get; init; }
+
     public (int W, int H) OutputSize(Settings.Profile p)
     {
         if (!p.LimitsResolution) return (Video.DisplayWidth, Video.DisplayHeight);
@@ -72,8 +78,32 @@ public static class Planner
 
     public static string DeinterlaceFilter(bool all) => $"bwdif=mode=send_frame:parity=auto:deint={(all ? "all" : "interlaced")}";
 
-    public static Decision Decide(MediaInfo media, Profile profile)
+    public static string CudaDeinterlaceFilter(bool all) => $"bwdif_cuda=mode=send_frame:parity=auto:deint={(all ? "all" : "interlaced")}";
+
+    public static string CudaScaleFilter(int w, int h, string format) => string.Format(Fmt.Inv,
+        "scale_cuda=w={0}:h={1}:interp_algo=lanczos:format={2}:force_original_aspect_ratio=decrease:force_divisible_by=2", w, h, format);
+
+    public const string CudaHwFrames = "cuda";
+
+    // Was NVDEC sicher dekodiert (4:2:0, 8 Bit; HEVC/AV1/VP9 auch 10 Bit). Gedrehte Videos nicht:
+    // ffmpeg dreht sie mit einem Prozessor-Filter, der keine Grafikkarten-Bilder annimmt.
+    public static bool NvdecCanDecode(StreamInfo v)
     {
+        if (v.Rotation != 0) return false;
+        var pix = v.PixFmt.ToLowerInvariant();
+        var eight = pix is "yuv420p" or "yuvj420p";
+        var ten = pix is "yuv420p10le" or "p010le";
+        return v.CodecName.ToLowerInvariant() switch
+        {
+            "h264" or "mpeg2video" or "vc1" => eight,
+            "hevc" or "av1" or "vp9" => eight || ten,
+            _ => false,
+        };
+    }
+
+    public static Decision Decide(MediaInfo media, Profile profile, EncodeCaps? caps = null)
+    {
+        caps ??= EncodeCaps.Unknown;
         var v = media.Video;
         if (v is null) return new(SkipReason.NoVideo, L.T("Kein Videostream.", "No video stream."), null);
 
@@ -112,7 +142,8 @@ public static class Planner
             return new(reason, message, null);
         }
 
-        if (profile.SkipAv1 && v.CodecName.Equals("av1", StringComparison.OrdinalIgnoreCase))
+        // Ziel AV1: eine AV1-Quelle wird nie noch einmal nach AV1 kodiert.
+        if ((profile.SkipAv1 || profile.IsAv1) && v.CodecName.Equals("av1", StringComparison.OrdinalIgnoreCase))
             return SkipOrAudioOnly(SkipReason.Av1, L.T("Video ist bereits AV1.", "Video is already AV1."));
 
         if (profile.SkipHevc && v.CodecName.Equals("hevc", StringComparison.OrdinalIgnoreCase))
@@ -123,49 +154,51 @@ public static class Planner
                                                    "Dolby Vision profile 5 has no HDR10 base layer: without DV data the colours would be wrong."));
 
         var hdr = media.Hdr;
-        if (profile.EffectiveSkipHdr && hdr != HdrKind.None)
-            return SkipOrAudioOnly(SkipReason.Hdr, $"{MediaInfo.HdrText(hdr)}: " + (profile.Encoder == EncoderKind.Amf
+        if (profile.SkipsHdr(caps) && hdr != HdrKind.None)
+            return SkipOrAudioOnly(SkipReason.Hdr, $"{MediaInfo.HdrText(hdr)}: " + (profile.Encoder == EncoderKind.Amf && !caps.AmfHdr
                 ? L.T("AMD kann HDR nicht erhalten.", "AMD cannot keep HDR.")
                 : L.T("HDR wird übersprungen.", "HDR is skipped.")));
 
+        var srcDepth = v.PixFmt.ToLowerInvariant() switch
+        {
+            "yuv420p" or "yuvj420p" => 8,
+            "yuv420p10le" or "p010le" => 10,
+            _ => 0,
+        };
         int depth;
         string pixOut;
-        string codecProfile;
         if (profile.Encoder == EncoderKind.Amf)
         {
-            depth = 8;
-            pixOut = "nv12";
-            codecProfile = "main";
+            // AMF wandelt jedes Format selbst um (format=…); 10 Bit nur, wenn die Karte es kann.
+            depth = caps.AmfTenBit && (srcDepth == 10 || profile.TenBit) ? 10 : 8;
+            pixOut = depth == 10 ? "p010le" : "nv12";
         }
         else
         {
-            switch (v.PixFmt.ToLowerInvariant())
-            {
-                case "yuv420p":
-                case "yuvj420p":
-                    depth = 8;
-                    break;
-                case "yuv420p10le":
-                case "p010le":
-                    depth = 10;
-                    break;
-                default:
-                    return SkipOrAudioOnly(SkipReason.PixelFormat, L.T($"Pixelformat nicht unterstützt: {v.PixFmt}", $"Pixel format not supported: {v.PixFmt}"));
-            }
-            if (profile.TenBit) depth = 10;
+            if (srcDepth == 0)
+                return SkipOrAudioOnly(SkipReason.PixelFormat, L.T($"Pixelformat nicht unterstützt: {v.PixFmt}", $"Pixel format not supported: {v.PixFmt}"));
+            depth = profile.TenBit ? 10 : srcDepth;
+            // SVT-AV1 kodiert immer 10 Bit: kaum größer, weniger Farbstufen.
+            if (profile.IsAv1 && profile.Encoder == EncoderKind.Cpu) depth = 10;
             pixOut = depth == 10
                 ? (profile.Encoder == EncoderKind.Cpu ? "yuv420p10le" : "p010le")
                 : (profile.Encoder == EncoderKind.Qsv ? "nv12" : "yuv420p");
-            codecProfile = depth == 10 ? "main10" : "main";
         }
+        // AV1 Main umfasst 8 und 10 Bit.
+        var codecProfile = profile.IsAv1 ? "main" : depth == 10 ? "main10" : "main";
+
+        // GPU-Kette (NVIDIA): Bilder bleiben auf der Karte. Für Intel/AMD hier später eigene Zweige (scale_qsv/vpp_qsv, …).
+        var gpu = profile.UsesGpuPipeline && caps.CudaFilters && NvdecCanDecode(v);
+        var onCard = L.T(" (Grafikkarte)", " (graphics card)");
 
         var filters = new List<string>();
         var notes = new List<string>();
         var deint = profile.Deinterlace == DeinterlaceMode.Always || (profile.Deinterlace == DeinterlaceMode.Auto && v.IsInterlaced);
         if (deint)
         {
-            filters.Add(DeinterlaceFilter(profile.Deinterlace == DeinterlaceMode.Always));
-            notes.Add(L.T("Deinterlacing (bwdif)", "deinterlacing (bwdif)"));
+            var all = profile.Deinterlace == DeinterlaceMode.Always;
+            filters.Add(gpu ? CudaDeinterlaceFilter(all) : DeinterlaceFilter(all));
+            notes.Add(L.T("Deinterlacing (bwdif)", "deinterlacing (bwdif)") + (gpu ? onCard : ""));
         }
         var srcFps = media.Fps;
         var outFps = srcFps;
@@ -176,18 +209,40 @@ public static class Planner
             notes.Add(L.T($"{srcFps.ToString("0.###", Fmt.De)} → {profile.MaxFps} fps", $"{srcFps.ToString("0.###", Fmt.De)} → {profile.MaxFps} fps"));
         }
         var (maxW, maxH) = MaxSize(v, profile);
-        if (profile.LimitsResolution && (v.DisplayWidth > maxW || v.DisplayHeight > maxH))
+        var scale = profile.LimitsResolution && (v.DisplayWidth > maxW || v.DisplayHeight > maxH);
+        if (gpu)
         {
-            filters.Add(string.Format(Fmt.Inv, ScaleFilterTemplate, maxW, maxH));
-            notes.Add(L.T($"skaliert auf max. {maxW}x{maxH}, Lanczos", $"scaled to max. {maxW}x{maxH}, Lanczos"));
+            // scale_cuda auch ohne Größenänderung, wenn das Bitformat wechselt (8 → 10 Bit); NVDEC liefert nv12 bzw. p010le.
+            var cudaFormat = depth == 10 ? "p010le" : "nv12";
+            if (scale) filters.Add(CudaScaleFilter(maxW, maxH, cudaFormat));
+            else if (depth != srcDepth) filters.Add("scale_cuda=format=" + cudaFormat);
+            if (scale) notes.Add(L.T($"skaliert auf max. {maxW}x{maxH}, Lanczos", $"scaled to max. {maxW}x{maxH}, Lanczos") + onCard);
+            else if (depth != srcDepth) notes.Add(L.T("10 Bit", "10 bit") + onCard);
         }
-        if (profile.Encoder == EncoderKind.Amf) filters.Add("format=nv12");
+        else
+        {
+            if (scale)
+            {
+                filters.Add(string.Format(Fmt.Inv, ScaleFilterTemplate, maxW, maxH));
+                notes.Add(L.T($"skaliert auf max. {maxW}x{maxH}, Lanczos", $"scaled to max. {maxW}x{maxH}, Lanczos"));
+            }
+            if (profile.Encoder == EncoderKind.Amf) filters.Add("format=" + pixOut);
+        }
         var filter = filters.Count == 0 ? null : string.Join(",", filters);
         var scaleText = notes.Count == 0 ? L.T("keine Skalierung", "no scaling") : string.Join(" · ", notes);
+        if (gpu) scaleText += L.T(" · GPU-Kette", " · GPU pipeline");
 
         return new(SkipReason.None, "", new EncodePlan(v, filter, depth, pixOut, codecProfile, audio, scaleText, rateText,
-            AudioPlanner.PlanSubtitles(media, profile), AudioPlanner.PlanAttachments(media, profile), outFps));
+            AudioPlanner.PlanSubtitles(media, profile), AudioPlanner.PlanAttachments(media, profile), outFps)
+            {
+                HwFrames = gpu ? CudaHwFrames : null,
+                AmfBFrames = profile.Encoder == EncoderKind.Amf && caps.AmfBFrames,
+            });
     }
+
+    // Derselbe Plan ohne GPU-Kette (Rückfall, wenn ffmpeg mit der GPU-Kette scheitert).
+    public static Decision DecideWithoutGpu(MediaInfo media, Profile profile, EncodeCaps? caps = null) =>
+        Decide(media, profile, (caps ?? EncodeCaps.Unknown) with { CudaFilters = false });
 
     public static string RateText(double? videoKbit, string source, double? totalKbit)
     {

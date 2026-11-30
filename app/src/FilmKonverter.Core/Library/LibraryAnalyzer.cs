@@ -134,6 +134,8 @@ public static class LibraryAnalyzer
 {
     public const double Base1080Kbit = 2600;
 
+    public const double Av1Factor = 0.8;
+
     public static string CodecName(string codec) => codec.ToLowerInvariant() switch
     {
         "" => "?",
@@ -174,6 +176,8 @@ public static class LibraryAnalyzer
         var fps = plan.OutputFps > 0 ? plan.OutputFps : m.Fps;
         if (fps <= 0 || fps > 120) fps = 24;
         var videoKbit = Base1080Kbit * Math.Pow(w * h / (1920d * 1080d), 0.75) * Math.Sqrt(fps / 24d);
+        // AV1 braucht bei ähnlicher Qualität grob ein Fünftel weniger als HEVC.
+        if (p.IsAv1 && !plan.VideoCopy) videoKbit *= Av1Factor;
         if (m.VideoRate.Kbit is double src && src > 0) videoKbit = plan.VideoCopy ? src : Math.Min(videoKbit, src * 0.9);
 
         double audioKbit = 0;
@@ -208,6 +212,7 @@ public static class LibraryAnalyzer
             var everything = await Task.Run(() => Scanner.Find(p.InputDir, new ScanFilter { Extensions = filter.Extensions, ExcludeDir = filter.ExcludeDir }), ct).ConfigureAwait(false);
             files.AddRange(everything.Files.Concat(everything.DroppedDuplicates).Where(f => !known.Contains(f) && DuplicateNames.IsSample(f)));
         }
+        var caps = await tools.EncodeCapsAsync(p, ct).ConfigureAwait(false);
         var results = new (AnalyzedFile File, MediaInfo? Media, EncodePlan? Plan)[files.Count];
         var perDir = files.GroupBy(f => Path.GetDirectoryName(f) ?? "", StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
         var done = 0;
@@ -223,7 +228,7 @@ public static class LibraryAnalyzer
                 MediaInfo? media;
                 try { media = await cache.GetOrProbeAsync(tools, f, token).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { media = null; }
-                results[i] = Classify(p, f, media, perDir);
+                results[i] = Classify(p, f, media, perDir, caps);
                 var n = Interlocked.Increment(ref done);
                 if (n % 10 == 0 || n == files.Count) progress?.Report(new AnalyzeProgress(n, files.Count, Path.GetRelativePath(p.InputDir, f)));
             }).ConfigureAwait(false);
@@ -264,7 +269,7 @@ public static class LibraryAnalyzer
         };
     }
 
-    private static (AnalyzedFile, MediaInfo?, EncodePlan?) Classify(Profile p, string file, MediaInfo? media, IReadOnlyDictionary<string, int>? perDir = null)
+    private static (AnalyzedFile, MediaInfo?, EncodePlan?) Classify(Profile p, string file, MediaInfo? media, IReadOnlyDictionary<string, int>? perDir = null, EncodeCaps? caps = null)
     {
         var rel = Path.GetRelativePath(p.InputDir, file);
         var parts = rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -305,7 +310,7 @@ public static class LibraryAnalyzer
             try
             {
                 var o = new FileInfo(paths.Output);
-                if (o.Exists) return (Make(AnalysisState.Done, o.Length), media, media is null ? null : Planner.Decide(media, p).Plan);
+                if (o.Exists) return (Make(AnalysisState.Done, o.Length), media, media is null ? null : Planner.Decide(media, p, caps).Plan);
                 if (Directory.Exists(paths.Lock)) return (Make(AnalysisState.InProgress, reason: L.T("in Arbeit", "in progress")), media, null);
             }
             catch
@@ -314,7 +319,7 @@ public static class LibraryAnalyzer
         }
         if (media is null) return (Make(AnalysisState.Unreadable, reason: L.T("nicht lesbar", "not readable")), null, null);
 
-        var d = Planner.Decide(media, p);
+        var d = Planner.Decide(media, p, caps);
         if (!d.Encode) return (Make(AnalysisState.Skip, reason: d.Message), media, null);
         if (paths is not null && p.UseMarkList && MarkList.IsMarked(paths, p.MarkTag))
             return (Make(AnalysisState.Skip, reason: L.T("Ausnahmeliste: schon versucht, nicht klein genug.", "Skip list: already tried, not small enough.")), media, d.Plan);

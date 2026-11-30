@@ -11,6 +11,12 @@ public enum EncoderKind
     Cpu,
 }
 
+public enum VideoCodec
+{
+    Hevc,
+    Av1,
+}
+
 public enum RateBasis
 {
     Video,
@@ -55,6 +61,12 @@ public sealed class Profile : IJsonOnDeserialized
     // ---------------- Encoder ----------------
     public EncoderKind Encoder { get; set; } = EncoderKind.Nvenc;
 
+    // Zielformat der Bibliothek. Fehlt in alten Einstellungen: HEVC.
+    public VideoCodec TargetCodec { get; set; } = VideoCodec.Hevc;
+
+    [JsonIgnore]
+    public bool IsAv1 => TargetCodec == VideoCodec.Av1;
+
     public int Quality { get; set; } = 27;
 
     public int QpI { get; set; } = 23;
@@ -78,6 +90,12 @@ public sealed class Profile : IJsonOnDeserialized
     public bool TenBit { get; set; }
 
     public bool HardwareDecode { get; set; }
+
+    // NVIDIA: Dekodieren, Deinterlacing, Skalieren und Kodieren bleiben auf der Grafikkarte. Fehlt in alten Einstellungen: an.
+    public bool GpuPipeline { get; set; } = true;
+
+    [JsonIgnore]
+    public bool UsesGpuPipeline => GpuPipeline && HardwareDecode && Encoder == EncoderKind.Nvenc;
 
     [JsonIgnore]
     public bool LimitsResolution => MaxWidth > 0 && MaxHeight > 0;
@@ -220,19 +238,31 @@ public sealed class Profile : IJsonOnDeserialized
 
     public string TestValues { get; set; } = "25 26 27 28 29";
 
+    // Ohne erkannte Fähigkeiten so vorsichtig wie bisher: AMD überspringt HDR.
     [JsonIgnore]
-    public bool EffectiveSkipHdr => SkipHdr || Encoder == EncoderKind.Amf;
+    public bool EffectiveSkipHdr => SkipsHdr(null);
+
+    // HDR bei AMD nur, wenn 10 Bit erkannt wurde und ffmpeg die HDR-Angaben sicher übernimmt (ab 8).
+    public bool SkipsHdr(Encoding.EncodeCaps? caps) => SkipHdr || (Encoder == EncoderKind.Amf && caps?.AmfHdr != true);
 
     public bool NvencLegacy { get; set; }
 
     [JsonIgnore]
-    public string QualityText => Encoder switch
-    {
-        EncoderKind.Amf => $"AMF QP {QpI}/{QpP}",
-        EncoderKind.Nvenc => $"NVENC CQ {Quality}",
-        EncoderKind.Qsv => Util.L.T($"QSV Qualität {Quality}", $"QSV quality {Quality}"),
-        _ => $"x265 CRF {Quality}",
-    };
+    public string QualityText => IsAv1
+        ? Encoder switch
+        {
+            EncoderKind.Amf => $"AMF AV1 QP {QpI}/{QpP}",
+            EncoderKind.Nvenc => $"NVENC AV1 CQ {Quality}",
+            EncoderKind.Qsv => Util.L.T($"QSV AV1 Qualität {Quality}", $"QSV AV1 quality {Quality}"),
+            _ => $"SVT-AV1 CRF {Quality}",
+        }
+        : Encoder switch
+        {
+            EncoderKind.Amf => $"AMF QP {QpI}/{QpP}",
+            EncoderKind.Nvenc => $"NVENC CQ {Quality}",
+            EncoderKind.Qsv => Util.L.T($"QSV Qualität {Quality}", $"QSV quality {Quality}"),
+            _ => $"x265 CRF {Quality}",
+        };
 
     [JsonIgnore]
     public string MarkTag => "G" + EarlyAbortPercent;

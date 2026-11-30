@@ -19,7 +19,8 @@ public static class ArgsBuilder
         var a = new List<string> { "-hide_banner", "-y" };
         if (p.Encoder == EncoderKind.Amf)
             a.AddRange(["-analyzeduration", "100M", "-probesize", "100M"]);
-        if (p.HardwareDecode && !plan.VideoCopy) a.AddRange(["-hwaccel", "auto"]);
+        if (!plan.VideoCopy && plan.HwFrames == Planner.CudaHwFrames) a.AddRange(CudaInput);
+        else if (p.HardwareDecode && !plan.VideoCopy) a.AddRange(["-hwaccel", "auto"]);
         if (preInput is not null) a.AddRange(preInput);
         a.AddRange(["-i", input]);
 
@@ -34,7 +35,11 @@ public static class ArgsBuilder
         if (plan.VideoFilter is not null && !plan.VideoCopy) a.AddRange(["-vf", plan.VideoFilter]);
 
         var bsf = new List<string>();
+        // dovi_rpu kann HEVC und AV1 bereinigen.
         if (!plan.VideoCopy && plan.Video.HasDolbyVision) bsf.Add("dovi_rpu=strip=1");
+        var av1 = p.IsAv1;
+        // GPU-Kette: das Format kommt schon aus scale_cuda (nv12/p010le), ein -pix_fmt würde die Bilder zurück in den Speicher holen.
+        string[] pix = plan.HwFrames is not null ? [] : ["-pix_fmt", plan.PixFmtOut];
 
         switch (plan.VideoCopy ? (EncoderKind)(-1) : p.Encoder)
         {
@@ -44,46 +49,61 @@ public static class ArgsBuilder
                 break;
             case EncoderKind.Nvenc:
                 a.AddRange([
-                    "-c:v", "hevc_nvenc",
+                    "-c:v", av1 ? "av1_nvenc" : "hevc_nvenc",
                     "-preset", p.NvencPreset,
                     "-tune", "hq",
                     "-rc", "vbr",
                     "-cq", I(p.Quality),
                     "-b:v", "0",
-                    "-profile:v", plan.CodecProfile,
-                    "-pix_fmt", plan.PixFmtOut,
-                    "-spatial-aq", "1",
                 ]);
+                // av1_nvenc kennt kein -profile (Main ergibt sich aus 8/10 Bit 4:2:0).
+                if (!av1) a.AddRange(["-profile:v", plan.CodecProfile]);
+                a.AddRange(pix);
+                a.AddRange(["-spatial-aq", "1"]);
                 if (!p.NvencLegacy) a.AddRange(["-temporal-aq", "1"]);
                 a.AddRange(["-aq-strength", I(p.AqStrength), "-rc-lookahead", I(p.Lookahead)]);
                 a.AddRange(p.NvencLegacy ? ["-bf", "0"] : ["-bf", "3", "-b_ref_mode", "middle"]);
-                bsf.Add(LevelLabel(p, plan));
+                if (!av1) bsf.Add(LevelLabel(p, plan));
                 break;
             case EncoderKind.Amf:
+                var ten = plan.BitDepth == 10;
                 a.AddRange([
-                    "-c:v", "hevc_amf",
+                    "-c:v", av1 ? "av1_amf" : "hevc_amf",
                     "-usage", "transcoding",
                     "-quality", "quality",
                     "-rc", "cqp",
-                    "-qp_i", I(p.QpI),
-                    "-qp_p", I(p.QpP),
-                    "-profile:v", "main",
-                    "-pix_fmt", "nv12",
-                    "-bf", "0",
-                    "-level:v", plan.TargetLevel(p).Name,
+                    "-qp_i", I(av1 ? Av1AmfQ(p.QpI) : p.QpI),
+                    "-qp_p", I(av1 ? Av1AmfQ(p.QpP) : p.QpP),
+                    "-profile:v", av1 ? "main" : ten ? "main10" : "main",
+                    "-pix_fmt", ten ? "p010le" : "nv12",
+                    "-bf", plan.AmfBFrames ? "3" : "0",
                 ]);
-                bsf.Add(LevelLabel(p, plan));
+                if (!av1)
+                {
+                    a.AddRange(["-level:v", plan.TargetLevel(p).Name]);
+                    bsf.Add(LevelLabel(p, plan));
+                }
                 break;
             case EncoderKind.Qsv:
                 a.AddRange([
-                    "-c:v", "hevc_qsv",
+                    "-c:v", av1 ? "av1_qsv" : "hevc_qsv",
                     "-preset", p.QsvPreset,
                     "-global_quality", I(p.Quality),
-                    "-profile:v", plan.CodecProfile,
-                    "-pix_fmt", plan.PixFmtOut,
                 ]);
+                if (!av1) a.AddRange(["-profile:v", plan.CodecProfile]);
+                a.AddRange(pix);
                 break;
             default:
+                if (av1)
+                {
+                    a.AddRange([
+                        "-c:v", "libsvtav1",
+                        "-preset", I(SvtPreset(p.CpuPreset)),
+                        "-crf", I(p.Quality),
+                    ]);
+                    a.AddRange(pix);
+                    break;
+                }
                 a.AddRange([
                     "-c:v", "libx265",
                     "-preset", p.CpuPreset,
@@ -119,14 +139,40 @@ public static class ArgsBuilder
 
     private static string LevelLabel(Profile p, EncodePlan plan) => "hevc_metadata=level=" + I(plan.TargetLevel(p).Idc);
 
+    public static readonly string[] CudaInput = ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"];
+
+    // AMF AV1 rechnet in Quantisierungsindex 0–255, die Profile in HEVC-QP 0–51: etwa Faktor 5.
+    public static int Av1AmfQ(int hevcQp) => Math.Clamp(hevcQp * 5, 0, 255);
+
+    // SVT-AV1: 6 = gründlich, 8 = schnell; die x265-Namen des Profils grob übertragen.
+    public static int SvtPreset(string x265Preset) => x265Preset switch
+    {
+        "veryslow" or "slower" or "slow" => 6,
+        "medium" => 7,
+        _ => 8,
+    };
+
     public static List<string> DecodeErrors(IEnumerable<string> lines) =>
         lines.Where(l => !l.TrimStart().StartsWith("[null @", StringComparison.Ordinal)).ToList();
 
-    public static List<string> BuildDecodeTest(string file, bool full, string nullTarget)
+    // hwaccel "cuda": dekodiert auf der NVIDIA-Karte (deutlich schneller). Fehlermeldungen zur Hardware selbst
+    // (siehe IsHwaccelFailure) heißen: noch einmal mit dem Prozessor prüfen.
+    public static List<string> BuildDecodeTest(string file, bool full, string nullTarget, string? hwaccel = null)
     {
-        var a = new List<string> { "-hide_banner", "-v", "error", "-i", file, "-map", "0:v:0" };
+        var a = new List<string> { "-hide_banner", "-v", "error" };
+        if (hwaccel == Planner.CudaHwFrames) a.AddRange(CudaInput);
+        a.AddRange(["-i", file, "-map", "0:v:0"]);
         if (!full) a.AddRange(["-frames:v", "10"]);
         a.AddRange(["-f", "null", nullTarget]);
         return a;
     }
+
+    // Meldungen, bei denen die Hardware-Dekodierung (nicht die Datei) das Problem ist.
+    public static bool IsHwaccelFailure(IEnumerable<string> lines) => lines.Any(l =>
+        l.Contains("hwaccel", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("cuda", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("nvdec", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("Hardware is lacking", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("hardware device", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("Device creation failed", StringComparison.OrdinalIgnoreCase));
 }

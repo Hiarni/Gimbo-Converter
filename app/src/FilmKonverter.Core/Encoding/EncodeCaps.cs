@@ -1,0 +1,26 @@
+namespace FilmKonverter.Core.Encoding;
+
+// Was ffmpeg und Grafikkarte für die Bibliothek können (je ffmpeg und Encoder einmal geprüft, siehe FfmpegTools.EncodeCapsAsync).
+// Ohne Prüfung (Unknown) gilt das Verhalten von früher: AMD 8 Bit ohne B-Frames und ohne HDR, GPU-Kette erlaubt
+// (sie fällt in der Bibliothek bei einem Fehler von selbst auf die normale Kette zurück).
+public sealed record EncodeCaps
+{
+    // scale_cuda und bwdif_cuda vorhanden.
+    public bool CudaFilters { get; init; } = true;
+
+    // AMF kodiert 10 Bit (p010le, main10).
+    public bool AmfTenBit { get; init; }
+
+    // AMF 10 Bit und ffmpeg ab 8 (übernimmt Mastering/MaxCLL): HDR-Quellen werden kodiert.
+    public bool AmfHdr { get; init; }
+
+    // AMF nimmt -bf 3 an.
+    public bool AmfBFrames { get; init; }
+
+    // Der AV1-Encoder des Profils läuft (nur geprüft, wenn das Profil AV1 kodiert).
+    public bool Av1 { get; init; } = true;
+
+    public string Av1Message { get; init; } = "";
+
+    public static readonly EncodeCaps Unknown = new();
+}

@@ -77,6 +77,8 @@ public sealed class LibraryRun
             if (string.IsNullOrWhiteSpace(_p.OutputDir)) throw new InvalidOperationException(L.T("Kein Zielordner eingestellt.", "No target folder set."));
             if (Scanner.IsInside(_p.InputDir, _p.OutputDir))
                 throw new InvalidOperationException(L.T("Der Quellordner liegt im Zielordner (oder ist derselbe). Bitte getrennte Ordner wählen.", "The source folder is inside the target folder (or the same). Please choose separate folders."));
+            if (_p.IsAv1 && await _tools.EncodeCapsAsync(_p, ct).ConfigureAwait(false) is { Av1: false } noAv1)
+                throw new InvalidOperationException(noAv1.Av1Message);
             Directory.CreateDirectory(_p.OutputDir);
             DataStore.Link(_p.OutputDir, _p.InputDir);
             await Task.Run(() => DataStore.Sync(_p.OutputDir), ct).ConfigureAwait(false);
@@ -326,7 +328,7 @@ public sealed class LibraryRun
             TimeUtc = DateTime.UtcNow,
             Machine = FileLock.ComputerName,
             Profile = _p.Name,
-            Encoder = f.AudioOnly ? "copy" : FfmpegTools.EncoderName(_p.Encoder),
+            Encoder = f.AudioOnly ? "copy" : FfmpegTools.EncoderName(_p),
             File = start.RelativePath,
             Group = parts.Length > 1 ? parts[0] : Path.GetFileNameWithoutExtension(start.RelativePath),
             Outcome = end.Outcome.ToString(),
@@ -634,7 +636,8 @@ public sealed class LibraryRun
             Info(L.T("Quelle", "Source"), FileCard.Source(media, srcBytes));
             if (FileCard.Rate(media) is { Length: > 0 } rate) Info(L.T("Datenrate", "Bitrate"), rate, LineKind.Dim);
 
-            var decision = Planner.Decide(media, _p);
+            var caps = await _tools.EncodeCapsAsync(_p, ct).ConfigureAwait(false);
+            var decision = Planner.Decide(media, _p, caps);
             if (!decision.Encode)
             {
                 if (decision.Skip == SkipReason.NoVideo) return (new FileEnd(Outcome.Error, decision.Message), null);
@@ -655,9 +658,12 @@ public sealed class LibraryRun
             else
             {
                 var (ow, oh) = plan.OutputSize(ep);
-                Info(L.T("Ziel", "Target"), FileCard.Target(plan.CodecProfile, plan.BitDepth,
+                var target = FileCard.Target(plan.CodecProfile, plan.BitDepth,
                     ep.QualityText + (ep != _p ? L.T($" (angepasst für {resClass})", $" (adjusted for {resClass})") : ""),
-                    plan.Video.DisplayWidth, plan.Video.DisplayHeight, ow, oh));
+                    plan.Video.DisplayWidth, plan.Video.DisplayHeight, ow, oh);
+                if (_p.IsAv1 && target.StartsWith("HEVC ", StringComparison.Ordinal)) target = "AV1 " + target[5..];
+                Info(L.T("Ziel", "Target"), target);
+                if (plan.HwFrames is not null) Info(L.T("Bild", "Picture"), plan.ScaleText, LineKind.Dim);
             }
             Info(L.T("Ton", "Audio"), FileCard.Audio(plan.Audio), plan.Audio.Changed ? LineKind.Info : LineKind.Dim);
             if (FileCard.Subtitles(plan.Subs) is { Length: > 0 } subs) Info(L.T("Untertitel", "Subtitles"), subs, plan.Subs.Changed ? LineKind.Info : LineKind.Dim);
@@ -667,20 +673,32 @@ public sealed class LibraryRun
                 return (new FileEnd(Outcome.Skipped, L.T("Zu neu: die Quelle wird gerade noch geschrieben oder kopiert. Beim nächsten Lauf.", "Too new: the source is still being written or copied. Next run.")), "zu neu");
 
             DeleteTempIfOwned(fileLock, paths);
-            var args = ArgsBuilder.BuildEncode(ep, plan, source, paths.Temp);
-            var run = new FfmpegRun(_tools.FfmpegPath, args, new RunOptions
+            RunResult res;
+            facts.EncodeSeconds = 0;
+            while (true)
             {
-                DurationSeconds = media.DurationSeconds,
-                SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps,
-                SourceBytes = srcBytes,
-                // Eine kaputte Zieldatei wird in jedem Fall ersetzt, also kein Frühabbruch.
-                EarlyAbortPercent = plan.VideoCopy || existingBroken ? 0 : _p.EarlyAbortPercent,
-                EarlyAbortFromPercent = _p.EarlyAbortFromPercent,
-                Priority = Priority,
-            });
-            var res = await RunFfmpegAsync(slot, run, "Encoding", true, ct).ConfigureAwait(false);
-            Counters.AddEncodeSeconds(run.ActiveSeconds);
-            facts.EncodeSeconds = run.ActiveSeconds;
+                var args = ArgsBuilder.BuildEncode(ep, plan, source, paths.Temp);
+                var run = new FfmpegRun(_tools.FfmpegPath, args, new RunOptions
+                {
+                    DurationSeconds = media.DurationSeconds,
+                    SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps,
+                    SourceBytes = srcBytes,
+                    // Eine kaputte Zieldatei wird in jedem Fall ersetzt, also kein Frühabbruch.
+                    EarlyAbortPercent = plan.VideoCopy || existingBroken ? 0 : _p.EarlyAbortPercent,
+                    EarlyAbortFromPercent = _p.EarlyAbortFromPercent,
+                    Priority = Priority,
+                });
+                res = await RunFfmpegAsync(slot, run, "Encoding", true, ct).ConfigureAwait(false);
+                Counters.AddEncodeSeconds(run.ActiveSeconds);
+                facts.EncodeSeconds += run.ActiveSeconds;
+                // GPU-Kette gescheitert (nicht an Platz, Lesefehler oder geänderter Quelle): einmal mit der normalen Kette.
+                if (plan.HwFrames is null || !GpuChainFailed(res, source, srcBytes)) break;
+                if (Planner.DecideWithoutGpu(media, _p, caps).Plan is not { } cpuPlan) break;
+                DeleteTempIfOwned(fileLock, paths);
+                ShowErrors(res.ErrorLines, false);
+                Info("GPU", L.T("GPU-Kette nicht möglich, normale Kette.", "GPU pipeline not possible, normal pipeline."), LineKind.Warn);
+                plan = cpuPlan;
+            }
 
             if (res.Cancelled) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             if (!res.Started) return FfmpegNotStarted(res, state);
@@ -728,11 +746,21 @@ public sealed class LibraryRun
                 facts.OutputHeight = ov.DisplayHeight;
             }
             if (check is not null) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Error, check), null); }
+            if (!plan.VideoCopy && media.Hdr != HdrKind.None) await CheckHdrMetadataAsync(source, paths.Temp, ct).ConfigureAwait(false);
 
-            var dec = new FfmpegRun(_tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(paths.Temp, _p.FullDecodeTest, FfmpegTools.NullTarget),
-                new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps, Priority = Priority });
+            var decodeOptions = new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps, Priority = Priority };
             if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
-            var dres = await RunFfmpegAsync(slot, dec, "Decode", _p.FullDecodeTest, ct).ConfigureAwait(false);
+            // NVIDIA mit Hardware-Dekodierung: die Prüfung dekodiert auf der Karte; scheitert die Hardware selbst, noch einmal mit dem Prozessor.
+            var hwTest = _p.Encoder == EncoderKind.Nvenc && _p.HardwareDecode;
+            var dres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath,
+                ArgsBuilder.BuildDecodeTest(paths.Temp, _p.FullDecodeTest, FfmpegTools.NullTarget, hwTest ? Planner.CudaHwFrames : null), decodeOptions),
+                "Decode", _p.FullDecodeTest, ct).ConfigureAwait(false);
+            if (hwTest && dres.Started && !dres.Cancelled && ArgsBuilder.IsHwaccelFailure(dres.ErrorLines))
+            {
+                Info("Test", L.T("Hardware-Dekodierung nicht möglich, prüfe mit dem Prozessor.", "Hardware decoding not possible, checking with the processor."), LineKind.Dim);
+                dres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(paths.Temp, _p.FullDecodeTest, FfmpegTools.NullTarget), decodeOptions),
+                    "Decode", _p.FullDecodeTest, ct).ConfigureAwait(false);
+            }
             if (dres.Cancelled) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             if (!dres.Started) { DeleteTempIfOwned(fileLock, paths); return FfmpegNotStarted(dres, state); }
             if (FfmpegErrors.ReadErrors(dres.ErrorLines) is { Count: > 0 } readErrors)
@@ -877,6 +905,29 @@ public sealed class LibraryRun
         }
     }
 
+    private bool GpuChainFailed(RunResult res, string source, long srcBytes)
+    {
+        if (!res.Started || res.Cancelled || res.Aborted || res.ExitCode == 0) return false;
+        if (FfmpegErrors.IsDiskFull(res.ErrorLines) || TargetFull() || FfmpegErrors.ReadErrors(res.ErrorLines).Count > 0) return false;
+        try { return new FileInfo(source).Length == srcBytes; } catch { return false; }
+    }
+
+    // HDR10: Mastering Display und MaxCLL/MaxFALL der Quelle sollen auch in der Ausgabe stehen. Fehlen sie, nur ein Hinweis.
+    private async Task CheckHdrMetadataAsync(string source, string output, CancellationToken ct)
+    {
+        var src = await _tools.ProbeHdrMetadataAsync(source, ct).ConfigureAwait(false);
+        if (src is null || (!src.Mastering && !src.ContentLight)) return;
+        var o = await _tools.ProbeHdrMetadataAsync(output, ct).ConfigureAwait(false);
+        var missing = new List<string>();
+        if (src.Mastering && o?.Mastering != true) missing.Add("Mastering Display");
+        if (src.ContentLight && o?.ContentLight != true) missing.Add("MaxCLL/MaxFALL");
+        if (missing.Count == 0)
+            Info("HDR", L.T("Helligkeitsangaben der Quelle übernommen", "brightness metadata of the source carried over"), LineKind.Dim);
+        else
+            Info("HDR", L.T($"In der Ausgabe fehlt: {string.Join(", ", missing)}. Das Bild bleibt HDR, der Fernseher stellt die Helligkeit dann aber nach eigenen Annahmen ein.",
+                            $"Missing in the output: {string.Join(", ", missing)}. The picture stays HDR, but the TV then sets brightness by its own assumptions."), LineKind.Warn);
+    }
+
     private bool TargetFull()
     {
         var free = Native.FreeBytes(_p.OutputDir);
@@ -971,7 +1022,8 @@ public sealed class LibraryRun
             if (!v.CodecName.Equals(src.Video?.CodecName, StringComparison.OrdinalIgnoreCase)) return L.T($"Video wurde verändert ({v.CodecName}).", $"Video was changed ({v.CodecName}).");
             if (v.Width != src.Video!.Width || v.Height != src.Video.Height) return L.T("Videoauflösung hat sich geändert.", "Video resolution changed.");
         }
-        else if (!v.CodecName.Equals("hevc", StringComparison.OrdinalIgnoreCase)) return L.T($"Ausgabe ist nicht HEVC ({v.CodecName}).", $"Output is not HEVC ({v.CodecName}).");
+        else if (!v.CodecName.Equals(_p.IsAv1 ? "av1" : "hevc", StringComparison.OrdinalIgnoreCase))
+            return _p.IsAv1 ? L.T($"Ausgabe ist nicht AV1 ({v.CodecName}).", $"Output is not AV1 ({v.CodecName}).") : L.T($"Ausgabe ist nicht HEVC ({v.CodecName}).", $"Output is not HEVC ({v.CodecName}).");
         if (v.Width <= 0 || v.Height <= 0) return L.T("Ausgabeauflösung fehlt.", "Output resolution missing.");
         if (plan.VideoCopy) goto Tracks;
         var (maxW, maxH) = Limits(v);
@@ -989,6 +1041,8 @@ public sealed class LibraryRun
 
     private void ShowErrors(IReadOnlyList<string> lines, bool red)
     {
+        // SVT-AV1 schreibt seine Startinfo immer auf stderr, das ist kein Fehler.
+        lines = lines.Where(l => !l.StartsWith("Svt[info]", StringComparison.Ordinal)).ToList();
         if (lines.Count == 0) return;
         var kind = red ? LineKind.Error : LineKind.Warn;
         if (lines.Count > 15) Info("ffmpeg", L.T($"... {lines.Count - 15} weitere Zeilen ausgeblendet", $"... {lines.Count - 15} more lines hidden"), LineKind.Dim);

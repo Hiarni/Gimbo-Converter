@@ -34,7 +34,9 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
         try
         {
             var media = await tools.ProbeAsync(source, ct) ?? throw new InvalidOperationException(L.T("Datei nicht lesbar.", "File not readable."));
-            var decision = Planner.Decide(media, profile);
+            var caps = await tools.EncodeCapsAsync(profile, ct);
+            if (profile.IsAv1 && !caps.Av1) throw new InvalidOperationException(caps.Av1Message);
+            var decision = Planner.Decide(media, profile, caps);
             if (decision.Plan is { VideoCopy: true })
             {
                 observer.FileFinished(start, new FileEnd(Outcome.Skipped, L.T($"{decision.Message} Hier würde nur der Ton umgewandelt, das Video bleibt: nichts zu testen.", $"{decision.Message} Only the audio would be converted here, the video stays: nothing to test.")));
@@ -72,7 +74,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                 if (p.Encoder == EncoderKind.Amf) { p.QpI = value.I; p.QpP = value.P; clipName = $"QP{value.I}-{value.P}"; }
                 else { p.Quality = value.I; clipName = (p.Encoder == EncoderKind.Cpu ? "CRF" : "CQ") + value.I; }
 
-                var clipDecision = Planner.Decide(media, p);
+                var clipDecision = Planner.Decide(media, p, caps);
                 if (clipDecision.Plan is not { } plan)
                 {
                     observer.Line(new InfoLine(L.T("Test", "Test"), L.T("Diese Datei würde mit dem Profil übersprungen: ", "This file would be skipped by the profile: ") + clipDecision.Message, LineKind.Warn));
@@ -83,11 +85,15 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                 var enc = p.AdjustedFor(plan.Video.DisplayWidth, plan.Video.DisplayHeight);
                 if (enc.QualityText != p.QualityText)
                     observer.Line(new InfoLine(clipName, L.T($"mit der Anpassung nach Auflösung: {enc.QualityText}", $"with the per-resolution adjustment: {enc.QualityText}"), LineKind.Dim));
-                var args = ArgsBuilder.BuildEncode(enc, plan, source, output, ["-ss", ss, "-t", tt]);
-                var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = len, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps });
-                _current = run;
-                var res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer.Progress(clipName, pi)), ct);
-                _current = null;
+                var res = await EncodeClipAsync(enc, plan, source, output, ss, tt, len, media.Fps, clipName, ct);
+                // Wie in der Bibliothek: scheitert die GPU-Kette, einmal mit der normalen Kette.
+                if (!res.Success && !res.Cancelled && !res.Aborted && res.Started && plan.HwFrames is not null && Planner.DecideWithoutGpu(media, p, caps).Plan is { } cpuPlan)
+                {
+                    observer.Line(new InfoLine(clipName, L.T("GPU-Kette nicht möglich, normale Kette.", "GPU pipeline not possible, normal pipeline."), LineKind.Warn));
+                    TryDelete(output);
+                    plan = cpuPlan;
+                    res = await EncodeClipAsync(enc, plan, source, output, ss, tt, len, media.Fps, clipName, ct);
+                }
                 if (res.Cancelled) { TryDelete(output); cancelled = true; break; }
                 if (!res.Success)
                 {
@@ -131,6 +137,15 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
             observer.FileFinished(start, new FileEnd(Outcome.Error, ex.Message));
         }
         return rows;
+    }
+
+    private async Task<RunResult> EncodeClipAsync(Profile enc, EncodePlan plan, string source, string output, string ss, string tt, double len, double fps, string clipName, CancellationToken ct)
+    {
+        var args = ArgsBuilder.BuildEncode(enc, plan, source, output, ["-ss", ss, "-t", tt]);
+        var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = len, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : fps });
+        _current = run;
+        try { return await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer.Progress(clipName, pi)), ct); }
+        finally { _current = null; }
     }
 
     private async Task<bool> CutReferenceAsync(string source, string reference, string ss, string tt, CancellationToken ct)

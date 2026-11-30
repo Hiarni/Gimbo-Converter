@@ -23,8 +23,8 @@ public static partial class FfmpegUpdate
 
     public const string MirrorRepo = "GyanD/codexffmpeg";
 
-    public static readonly string[] WantedEncoders = ["hevc_nvenc", "hevc_amf", "hevc_qsv", "libx265", "h264_nvenc", "h264_amf", "h264_qsv", "libx264", "av1_nvenc", "av1_amf", "av1_qsv", "libmp3lame", "aac", "ac3", "eac3", "flac"];
-    public static readonly string[] WantedFilters = ["scale", "zscale", "tonemap", "bwdif", "ssim"];
+    public static readonly string[] WantedEncoders = ["hevc_nvenc", "hevc_amf", "hevc_qsv", "libx265", "h264_nvenc", "h264_amf", "h264_qsv", "libx264", "av1_nvenc", "av1_amf", "av1_qsv", "libsvtav1", "libmp3lame", "aac", "ac3", "eac3", "flac"];
+    public static readonly string[] WantedFilters = ["scale", "zscale", "tonemap", "bwdif", "ssim", "scale_cuda", "bwdif_cuda"];
     public static readonly string[] WantedBsfs = ["dovi_rpu", "hevc_metadata", "h264_metadata"];
 
     [GeneratedRegex(@"\b[0-9a-fA-F]{64}\b")]
