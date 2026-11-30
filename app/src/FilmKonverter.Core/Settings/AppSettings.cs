@@ -247,13 +247,22 @@ public sealed class SettingsStore
     {
         try
         {
-            if (Directory.Exists(newFolder) || !Directory.Exists(oldFolder)) return;
+            // Solange im neuen Ordner noch keine Einstellungen liegen, fehlende Dateien (wieder) nachkopieren.
+            // So holt ein späterer Start nach, was ein abgebrochener erster Umzug nicht geschafft hat.
+            if (!Directory.Exists(oldFolder) || File.Exists(Path.Combine(newFolder, "settings.json"))) return;
             Directory.CreateDirectory(newFolder);
             foreach (var f in Directory.EnumerateFiles(oldFolder, "*", SearchOption.AllDirectories))
             {
-                var target = Path.Combine(newFolder, Path.GetRelativePath(oldFolder, f));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(f, target, overwrite: false);
+                try
+                {
+                    var target = Path.Combine(newFolder, Path.GetRelativePath(oldFolder, f));
+                    if (File.Exists(target)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.Copy(f, target, overwrite: false);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
             }
         }
         catch
@@ -277,7 +286,14 @@ public sealed class SettingsStore
                     if (s.Migrate()) SaveSettings(s);
                     return s;
                 }
-                break;
+                // Lesbar, aber ohne Profile (leer, "null", von Hand gekürzt): wie eine kaputte Datei behandeln,
+                // sonst bliebe das Speichern dauerhaft gesperrt.
+                TryBackup(SettingsFile);
+                if (TryLoadBackup() is { } fromBackup) return fromBackup;
+                if (s is null) return AppSettings.CreateDefault();
+                s.Profiles = AppSettings.DefaultProfiles();
+                s.Migrate();
+                return s;
             }
             catch (JsonException)
             {

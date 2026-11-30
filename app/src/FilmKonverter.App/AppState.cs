@@ -162,7 +162,7 @@ public sealed class AppState
         return upd;
     }
 
-    public bool WorkInProgress => Run.IsBusy || Convert.IsRunning || Rename.IsExecuting || Library.IsBusy;
+    public bool WorkInProgress => Run.IsBusy || Convert.IsRunning || Repair.IsRunning || Rename.IsExecuting || Library.IsBusy;
 
     public async Task SwitchBundledAsync(string updateDir, string previousDir)
     {

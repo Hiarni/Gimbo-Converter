@@ -14,7 +14,11 @@ public static class L
     private static readonly CultureInfo DeCulture = CultureInfo.GetCultureInfo("de-AT");
     private static readonly CultureInfo EnCulture = CultureInfo.GetCultureInfo("en-GB");
 
-    public static bool German { get; private set; } = Detect();
+    // Sprache des Systems beim Start merken: das Programm stellt die Thread-Kultur danach selbst um,
+    // eine spätere Abfrage würde sonst die eigene Einstellung statt der Windows-Sprache liefern.
+    private static readonly bool SystemGerman = DetectSystem();
+
+    public static bool German { get; private set; } = SystemGerman;
 
     public static CultureInfo Culture => German ? DeCulture : EnCulture;
 
@@ -27,7 +31,9 @@ public static class L
         _ => Detect(),
     };
 
-    public static bool Detect()
+    public static bool Detect() => SystemGerman;
+
+    private static bool DetectSystem()
     {
         try { return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("de", StringComparison.OrdinalIgnoreCase); }
         catch { return false; }

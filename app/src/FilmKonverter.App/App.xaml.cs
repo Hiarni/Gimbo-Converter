@@ -60,8 +60,37 @@ public partial class App : Application
             if (AppState.Instance.Repair.IsRunning) AppState.Instance.Repair.CancelAndWait(TimeSpan.FromSeconds(4));
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-            AppState.Instance.WriteLog("ABSTURZ " + args.ExceptionObject);
+        {
+            try { AppState.Instance.WriteLog("ABSTURZ " + args.ExceptionObject); } catch { }
+        };
 
+        try
+        {
+            StartUp(e, restarted);
+        }
+        catch (Exception ex)
+        {
+            // Ohne Fenster würde der Prozess unsichtbar weiterlaufen und den Mutex halten.
+            try { AppState.Instance.WriteLog("STARTFEHLER " + ex); } catch { }
+            if (ScreenshotFolder is not null)
+            {
+                try { File.WriteAllText(Path.Combine(ScreenshotFolder, "FEHLER.txt"), ex.ToString()); } catch { }
+            }
+            else
+            {
+                MessageBox.Show(L.T("Das Programm konnte nicht starten:\n\n", "The program could not start:\n\n") + ex.Message,
+                    Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+            Tray?.Dispose();
+            Tray = null;
+            _instance?.Dispose();
+            _instance = null;
+            Shutdown(1);
+        }
+    }
+
+    private void StartUp(StartupEventArgs e, bool restarted)
+    {
         if (ScreenshotFolder is null)
         {
             _instance = new SingleInstance(restarted ? TimeSpan.FromSeconds(20) : TimeSpan.Zero);
@@ -133,22 +162,27 @@ public partial class App : Application
 
     public void Restart() => Restart(null);
 
-    public void Restart(string? extra)
+    /// <summary>Schließt das Fenster und startet neu. Gibt false zurück, wenn das Schließen abgebrochen wurde.</summary>
+    public bool Restart(string? extra)
     {
         ExitRequested = true;
         if (MainWindow is MainWindow w && !w.ClosedForReal)
         {
             w.Close();
-            if (!w.ClosedForReal) { ExitRequested = false; return; }
+            if (!w.ClosedForReal) { ExitRequested = false; return false; }
         }
         try
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart" + (extra is null ? "" : " " + extra)) { UseShellExecute = false });
         }
-        catch
+        catch (Exception ex)
         {
+            try { AppState.Instance.WriteLog("Neustart fehlgeschlagen: " + ex.Message); } catch { }
+            MessageBox.Show(L.T("Gimbo konnte nicht automatisch neu gestartet werden. Bitte von Hand starten.\n\n", "Gimbo could not restart automatically. Please start it by hand.\n\n") + ex.Message,
+                Title, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         Shutdown(0);
+        return true;
     }
 
     private static string SettingsViewModel_Version() => typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
@@ -165,7 +199,7 @@ public partial class App : Application
 
     private void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        AppState.Instance.WriteLog("FEHLER " + e.Exception);
+        try { AppState.Instance.WriteLog("FEHLER " + e.Exception); } catch { }
         if (ScreenshotFolder is not null)
         {
             try { File.WriteAllText(Path.Combine(ScreenshotFolder, "FEHLER.txt"), e.Exception.ToString()); } catch { }

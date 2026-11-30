@@ -71,13 +71,22 @@ public static partial class AppUpdate
 
     public static AppRelease? CheckFolder(string? folder)
     {
-        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) return null;
-        var found = new List<AppRelease>();
-        foreach (var zip in Directory.EnumerateFiles(folder, "Gimbo-Converter*.zip").Concat(Directory.EnumerateFiles(folder, "Gimbo-Konverter*.zip")))
-            if (ParseVersion(Path.GetFileNameWithoutExtension(zip)) is { } v) found.Add(new AppRelease(v, folder, LocalFile: zip));
-        foreach (var exe in new[] { ExeName, OldExeName }.Select(n => Path.Combine(folder, n)))
-            if (File.Exists(exe) && ExeVersion(exe) is { } ev) found.Add(new AppRelease(ev, folder, LocalFile: exe));
-        return found.OrderByDescending(r => r.Version).FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(folder)) return null;
+        try
+        {
+            if (!Directory.Exists(folder)) return null;
+            var found = new List<AppRelease>();
+            foreach (var zip in Directory.EnumerateFiles(folder, "Gimbo-Converter*.zip").Concat(Directory.EnumerateFiles(folder, "Gimbo-Konverter*.zip")))
+                if (ParseVersion(Path.GetFileNameWithoutExtension(zip)) is { } v) found.Add(new AppRelease(v, folder, LocalFile: zip));
+            foreach (var exe in new[] { ExeName, OldExeName }.Select(n => Path.Combine(folder, n)))
+                if (File.Exists(exe) && ExeVersion(exe) is { } ev) found.Add(new AppRelease(ev, folder, LocalFile: exe));
+            return found.OrderByDescending(r => r.Version).FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // Update-Ordner (z. B. auf einem NAS) gerade nicht erreichbar: wie "nichts gefunden".
+            return null;
+        }
     }
 
     public static Version? ExeVersion(string exe)
@@ -186,6 +195,18 @@ public static partial class AppUpdate
             File.Move(old, exePath);
             throw;
         }
+    }
+
+    /// <summary>Macht <see cref="Swap"/> rückgängig: die neue Datei wird wieder zu .new, die alte (laufende) wieder zur EXE.</summary>
+    public static void Unswap(string exePath)
+    {
+        var old = exePath + ".old";
+        if (!File.Exists(old)) return;
+        var newExe = exePath + ".new";
+        if (File.Exists(newExe)) File.Delete(newExe);
+        File.Move(exePath, newExe);
+        File.Move(old, exePath);
+        try { File.Delete(newExe); } catch { }
     }
 
     public static void CleanupOld(string exePath)

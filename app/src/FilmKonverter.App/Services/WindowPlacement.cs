@@ -52,6 +52,9 @@ public static class WindowPlacement
         p.Flags = 0;
         p.ShowCmd = SwHide;
         p.NormalPosition = new Rect { Left = place.Left, Top = place.Top, Right = place.Right, Bottom = place.Bottom };
+        // Per-Monitor-DPI: Der erste Aufruf bringt das Fenster auf den Zielbildschirm (die DPI wechselt dabei),
+        // der zweite setzt die Größe in der dann gültigen DPI. Sonst wird sie auf Bildschirmen mit anderer Skalierung doppelt umgerechnet.
+        if (!SetWindowPlacement(hwnd, ref p)) return false;
         return SetWindowPlacement(hwnd, ref p);
     }
 }

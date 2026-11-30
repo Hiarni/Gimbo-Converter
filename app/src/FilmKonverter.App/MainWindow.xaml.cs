@@ -106,10 +106,14 @@ public partial class MainWindow
 
     private WindowPlace? _savedPlace;
     private bool _placeReady;
+    private WindowState _lastShownState = WindowState.Normal;
 
     private static bool IsOnScreen(WindowPlace place)
     {
-        var title = new System.Drawing.Rectangle(place.Left, place.Top, place.Right - place.Left, 40);
+        // Die gespeicherte Lage ist in Arbeitsbereich-Koordinaten (relativ zum Arbeitsbereich des Hauptbildschirms),
+        // die Bildschirme liefern Bildschirm-Koordinaten. Bei Taskleiste oben oder links unterscheiden sich beide.
+        var offset = Forms.Screen.PrimaryScreen?.WorkingArea.Location ?? System.Drawing.Point.Empty;
+        var title = new System.Drawing.Rectangle(place.Left + offset.X, place.Top + offset.Y, place.Right - place.Left, 40);
         return Forms.Screen.AllScreens.Any(s =>
         {
             var hit = System.Drawing.Rectangle.Intersect(s.WorkingArea, title);
@@ -121,7 +125,11 @@ public partial class MainWindow
     {
         if (App.ScreenshotFolder is not null) return;
         if (_savedPlace is { } place && WindowPlacement.Apply(new WindowInteropHelper(this).Handle, place) && place.Maximized)
-            WindowState = WindowState.Maximized;
+        {
+            // Minimiert gestartet (Autostart): minimiert lassen, beim Hervorholen aber maximiert zeigen.
+            if (WindowState == WindowState.Minimized) _lastShownState = WindowState.Maximized;
+            else WindowState = WindowState.Maximized;
+        }
         _placeReady = true;
     }
 
@@ -138,13 +146,14 @@ public partial class MainWindow
 
     private void OnStateChanged(object? sender, EventArgs e)
     {
+        if (WindowState != WindowState.Minimized) _lastShownState = WindowState;
         if (WindowState == WindowState.Minimized && AppState.Instance.Settings.MinimizeToTray && TrayAvailable) Hide();
     }
 
     public void ShowFromTray()
     {
         if (!IsVisible) Show();
-        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = _lastShownState;
         Activate();
         Topmost = true;
         Topmost = false;
@@ -187,7 +196,7 @@ public partial class MainWindow
             if (!s.TrayHintShown)
             {
                 s.TrayHintShown = true;
-                app.Save();
+                try { app.Save(); } catch (Exception ex) { app.WriteLog("Speichern fehlgeschlagen: " + ex.Message); }
                 CurrentApp?.Tray?.Notify(App.Title, L.T("Läuft im Infobereich weiter. Beenden über „Beenden“ unten in der Seitenleiste oder das Symbol (Rechtsklick → Beenden).", "Keeps running in the notification area. Exit via “Exit” at the bottom of the sidebar or the icon (right-click → Exit)."));
             }
             return;
@@ -219,7 +228,8 @@ public partial class MainWindow
         if (converting) app.Convert.CancelAndWait(TimeSpan.FromSeconds(10));
         if (repairing) app.Repair.CancelAndWait(TimeSpan.FromSeconds(10));
         RememberPlace();
-        app.Save();
+        // Ein Speicherfehler (z. B. Datei kurz gesperrt) darf das Beenden nicht verhindern.
+        try { app.Save(); } catch (Exception ex) { app.WriteLog("Speichern beim Beenden fehlgeschlagen: " + ex.Message); }
     }
 
     // ---------------- Fortschritt in der Taskleiste ----------------

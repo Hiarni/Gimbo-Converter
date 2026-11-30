@@ -351,6 +351,11 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         }
     }
 
+    private CancellationTokenSource? _appUpdateCts;
+
+    [RelayCommand]
+    private void CancelAppUpdate() => _appUpdateCts?.Cancel();
+
     [RelayCommand]
     private async Task InstallAppUpdateAsync()
     {
@@ -372,12 +377,14 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         AppUpdateProgress = 0;
         AppUpdateText = L.T($"Lade Version {offer.VersionText} …", $"Downloading version {offer.VersionText} …");
         string? newExe = null;
+        using var cts = new CancellationTokenSource();
+        _appUpdateCts = cts;
         try
         {
             using var http = AppUpdate.CreateClient();
             var loading = AppUpdateText;
             newExe = await AppUpdate.PrepareAsync(http, offer, exe, new Progress<double>(p => AppUpdateProgress = p * 100),
-                detail: new Progress<string>(d => AppUpdateText = loading + " " + d));
+                cts.Token, new Progress<string>(d => AppUpdateText = loading + " " + d));
             var ok = System.Windows.MessageBox.Show(
                 L.T($"Version {offer.VersionText} ist geladen und geprüft. Gimbo wird jetzt beendet und neu gestartet.", $"Version {offer.VersionText} is downloaded and checked. Gimbo now closes and restarts."),
                 App.Title, System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Information, System.Windows.MessageBoxResult.OK);
@@ -389,7 +396,18 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             }
             AppUpdate.Swap(exe, newExe);
             app.WriteLog($"Programm-Update: {CurrentVersion.ToString(3)} -> {offer.VersionText} ({SourceText(offer)})");
-            (System.Windows.Application.Current as App)?.Restart("--nach-update");
+            if ((System.Windows.Application.Current as App)?.Restart("--nach-update") == false)
+            {
+                // Beenden wurde abgelehnt: alte Version zurücklegen, damit der nächste Versuch sauber startet.
+                AppUpdate.Unswap(exe);
+                app.WriteLog("Programm-Update: Beenden abgebrochen, alte Version zurückgelegt");
+                AppUpdateText = L.T("Update abgebrochen, es wurde nichts geändert.", "Update cancelled, nothing was changed.");
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            AppUpdateText = L.T("Update abgebrochen, es wurde nichts geändert.", "Update cancelled, nothing was changed.");
+            AppUpdate.CleanupOld(exe);
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -399,6 +417,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         }
         finally
         {
+            _appUpdateCts = null;
             AppUpdating = false;
         }
     }

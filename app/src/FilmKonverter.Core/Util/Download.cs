@@ -26,6 +26,9 @@ public static class Download
 
     public const int MaxParts = 8;
 
+    /// <summary>So lange darf eine Verbindung ohne neue Daten bleiben, bevor sie als hängend gilt.</summary>
+    public static TimeSpan IdleTimeout { get; set; } = TimeSpan.FromSeconds(60);
+
     public static async Task DownloadAsync(HttpClient http, Uri url, string file, Action<DownloadStatus>? onProgress = null, int parts = MaxParts, CancellationToken ct = default)
     {
         long total = -1;
@@ -57,14 +60,34 @@ public static class Download
             var n = (int)Math.Clamp(total / (4L * 1024 * 1024), 2, parts);
             var size = (total + n - 1) / n;
             using (var handle = File.OpenHandle(file, FileMode.Create, FileAccess.Write, FileShare.None, FileOptions.Asynchronous, total))
+            using (var all = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
-                var tasks = Enumerable.Range(0, n).Select(i =>
+                var tasks = Enumerable.Range(0, n).Select(async i =>
                 {
                     var from = i * size;
                     var to = Math.Min(total, from + size) - 1;
-                    return PartAsync(http, finalUrl, handle, from, to, meter, ct);
+                    try
+                    {
+                        await PartAsync(http, finalUrl, url, handle, from, to, meter, all.Token).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // Ein endgültig gescheiterter Teil bricht die übrigen ab, statt sie fertig laden zu lassen.
+                        all.Cancel();
+                        throw;
+                    }
                 }).ToArray();
-                await Task.WhenAll(tasks).ConfigureAwait(false);
+                try
+                {
+                    await Task.WhenAll(tasks).ConfigureAwait(false);
+                }
+                catch when (!ct.IsCancellationRequested)
+                {
+                    var real = tasks.Where(t => t.IsFaulted).SelectMany(t => t.Exception!.InnerExceptions)
+                                    .FirstOrDefault(x => x is not OperationCanceledException);
+                    if (real is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(real);
+                    throw;
+                }
             }
             if (new FileInfo(file).Length != total)
                 throw new IOException(L.T("Der Download ist unvollständig.", "The download is incomplete."));
@@ -81,14 +104,28 @@ public static class Download
         await using var dst = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
         var buf = new byte[1 << 20];
         int read;
-        while ((read = await src.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
+        while ((read = await ReadAsync(src, buf, ct).ConfigureAwait(false)) > 0)
         {
             await dst.WriteAsync(buf.AsMemory(0, read), ct).ConfigureAwait(false);
             meter.Add(read);
         }
     }
 
-    private static async Task PartAsync(HttpClient http, Uri url, Microsoft.Win32.SafeHandles.SafeFileHandle handle, long from, long to, Meter meter, CancellationToken ct)
+    private static async Task<int> ReadAsync(Stream src, Memory<byte> buf, CancellationToken ct)
+    {
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        idle.CancelAfter(IdleTimeout);
+        try
+        {
+            return await src.ReadAsync(buf, idle.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new IOException(L.T("Die Verbindung liefert keine Daten mehr.", "The connection stopped delivering data."));
+        }
+    }
+
+    private static async Task PartAsync(HttpClient http, Uri url, Uri originalUrl, Microsoft.Win32.SafeHandles.SafeFileHandle handle, long from, long to, Meter meter, CancellationToken ct)
     {
         var pos = from;
         var buf = new byte[1 << 19];
@@ -96,14 +133,15 @@ public static class Download
         {
             try
             {
-                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                // Wiederholungen gehen über die ursprüngliche Adresse: die signierte Weiterleitung kann inzwischen abgelaufen sein.
+                using var req = new HttpRequestMessage(HttpMethod.Get, attempt == 0 ? url : originalUrl);
                 req.Headers.Range = new RangeHeaderValue(pos, to);
                 using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
                 if (resp.StatusCode != System.Net.HttpStatusCode.PartialContent)
                     throw new IOException(L.T("Der Server liefert keine Teilbereiche.", "The server does not deliver partial ranges."));
                 await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
                 int read;
-                while (pos <= to && (read = await src.ReadAsync(buf.AsMemory(0, (int)Math.Min(buf.Length, to - pos + 1)), ct).ConfigureAwait(false)) > 0)
+                while (pos <= to && (read = await ReadAsync(src, buf.AsMemory(0, (int)Math.Min(buf.Length, to - pos + 1)), ct).ConfigureAwait(false)) > 0)
                 {
                     await RandomAccess.WriteAsync(handle, buf.AsMemory(0, read), pos, ct).ConfigureAwait(false);
                     pos += read;
