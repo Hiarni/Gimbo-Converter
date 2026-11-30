@@ -347,6 +347,72 @@ public class DataStoreLocalTests
             DataStore.ResetUsable();
         }
     }
+
+    [Fact]
+    public void Vermerk_waehrend_eines_Aussetzers_geht_beim_naechsten_Abgleich_nicht_verloren()
+    {
+        var lib = NewLib();
+        MarkList.Mark(new LibraryPaths(lib.Source, lib.Target, Path.Combine(lib.Source, "Serie", "Alt.mkv")), "G95", "x", "CQ 27", 95);
+        DataStore.Sync(lib.Target);
+        var shared = DataStore.Marks(lib.Target);
+
+        var away = lib.Source + "-weg";
+        Directory.Move(lib.Source, away);
+        DataStore.ResetUsable();
+        try
+        {
+            var offline = new LibraryPaths(lib.Source, lib.Target, Path.Combine(lib.Source, "Serie", "Offline.mkv"));
+            Assert.StartsWith(DataStore.LocalBase, offline.MarkDir);
+            MarkList.Mark(offline, "G95", "x", "CQ 27", 95);
+            MarkList.MarkVerified(lib.Target, Path.Combine(lib.Target, "Serie", "Offline.mkv"), 7, "Test");
+        }
+        finally
+        {
+            Directory.Move(away, lib.Source);
+            DataStore.ResetUsable();
+        }
+
+        DataStore.Sync(lib.Target, force: true);
+        var back = new LibraryPaths(lib.Source, lib.Target, Path.Combine(lib.Source, "Serie", "Offline.mkv"));
+        Assert.Equal(shared, DataStore.Marks(lib.Target));
+        Assert.True(File.Exists(Path.Combine(shared, "Serie", "Offline.G95.txt")));
+        Assert.True(MarkList.IsMarked(back, "G95"));
+        Assert.True(MarkList.IsVerified(lib.Target, Path.Combine(lib.Target, "Serie", "Offline.mkv"), 7));
+        Assert.True(File.Exists(Path.Combine(DataStore.LocalRoot(lib.Target), "Merkliste", "Serie", "Offline.G95.txt")));
+        Assert.False(File.Exists(Path.Combine(DataStore.LocalRoot(lib.Target), "offline-seit.txt")));
+
+        // Danach gilt wieder der gemeinsame Ordner: dort Geloeschtes verschwindet auch lokal.
+        File.Delete(Path.Combine(shared, "Serie", "Offline.G95.txt"));
+        DataStore.Sync(lib.Target, force: true);
+        Assert.False(File.Exists(Path.Combine(DataStore.LocalRoot(lib.Target), "Merkliste", "Serie", "Offline.G95.txt")));
+    }
+
+    [Fact]
+    public void Lesefehler_der_Kennung_erzeugt_keine_neue_und_spielt_nichts_zurueck()
+    {
+        var lib = NewLib();
+        MarkList.Mark(new LibraryPaths(lib.Source, lib.Target, Path.Combine(lib.Source, "Serie", "Bleibt.mkv")), "G95", "x", "CQ 27", 95);
+        DataStore.Sync(lib.Target);
+        var idFile = Path.Combine(lib.Source, ".gimbo", "metadata", "kennung.txt");
+        var id = File.ReadAllText(idFile);
+        var local = Path.Combine(DataStore.LocalRoot(lib.Target), "Merkliste", "Serie", "Geloescht.G95.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+        File.WriteAllText(local, "auf einem anderen PC geloescht");
+
+        using (new FileStream(idFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal(SyncResult.Nothing, DataStore.Sync(lib.Target, force: true));
+        Assert.Equal(id, File.ReadAllText(idFile));
+
+        File.WriteAllText(idFile, "");
+        Assert.Equal(SyncResult.Nothing, DataStore.Sync(lib.Target, force: true));
+        Assert.Equal("", File.ReadAllText(idFile));
+        Assert.True(File.Exists(local));
+
+        File.WriteAllText(idFile, id);
+        Assert.False(DataStore.Sync(lib.Target, force: true).Restored);
+        Assert.False(File.Exists(Path.Combine(DataStore.Marks(lib.Target), "Serie", "Geloescht.G95.txt")));
+        Assert.False(File.Exists(local));
+    }
 }
 
 public class ErrorMarkPerPcTests

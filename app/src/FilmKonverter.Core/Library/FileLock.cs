@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Library;
@@ -5,6 +7,7 @@ namespace FilmKonverter.Core.Library;
 public sealed class FileLock : IDisposable
 {
     private static readonly TimeSpan Heartbeat = TimeSpan.FromMinutes(10);
+    private static readonly UTF8Encoding Utf8 = new(false);
 
     public string Folder { get; }
     private readonly string _token;
@@ -22,15 +25,37 @@ public sealed class FileLock : IDisposable
 
     public static string ComputerName => Environment.MachineName;
 
+    // Eindeutig je Installation: gleiche Rechnernamen (15 Zeichen, geklonte PCs) gelten so nicht als derselbe PC.
+    private static string? _machineId;
+
+    public static string MachineId
+    {
+        get => _machineId ??= LoadMachineId();
+        set => _machineId = value;
+    }
+
+    // Nur fuer Tests: verstellte PC-Uhr nachstellen.
+    public static Func<DateTime> LocalUtcNow { get; set; } = () => DateTime.UtcNow;
+
     private static readonly TimeSpan HeartbeatStale = TimeSpan.FromHours(1);
 
-    private static string? ReadShared(string file)
+    private static string InfoFile(string folder) => Path.Combine(folder, "info.txt");
+
+    private static string? ReadShared(string file) => ReadShared(file, out _);
+
+    private static string? ReadShared(string file, out bool missing)
     {
+        missing = false;
         try
         {
             using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var r = new StreamReader(fs);
             return r.ReadToEnd();
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            missing = true;
+            return null;
         }
         catch
         {
@@ -41,17 +66,31 @@ public sealed class FileLock : IDisposable
     public bool StillOwned()
     {
         if (_released) return false;
-        var text = ReadShared(Path.Combine(Folder, "info.txt"));
-        return text is null ? Directory.Exists(Folder) : text.Contains(_token, StringComparison.Ordinal);
+        var text = ReadShared(InfoFile(Folder), out var missing);
+        if (text is not null) return text.Contains(_token, StringComparison.Ordinal);
+        return !missing && Directory.Exists(Folder);
     }
 
     private void Beat()
     {
         if (_released) return;
-        var text = ReadShared(Path.Combine(Folder, "info.txt"));
-        if (text is not null && !text.Contains(_token, StringComparison.Ordinal)) { _timer.Change(Timeout.Infinite, Timeout.Infinite); return; }
-        if (_released) return;
-        WriteInfo(Folder, _token, _purpose);
+        try
+        {
+            // Lesen, pruefen und schreiben ueber dieselbe offene Datei: solange sie offen ist, kann kein anderer PC
+            // den Sperrordner wegschieben, und ein alter Token landet nie in der Sperre eines neuen Besitzers.
+            using var fs = new FileStream(InfoFile(Folder), FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+            string text;
+            using (var r = new StreamReader(fs, Utf8, false, 1024, leaveOpen: true)) text = r.ReadToEnd();
+            if (!text.Contains(_token, StringComparison.Ordinal)) { _timer.Change(Timeout.Infinite, Timeout.Infinite); return; }
+            if (_released) return;
+            var bytes = Utf8.GetBytes(InfoText(_token, _purpose));
+            fs.SetLength(0);
+            fs.Position = 0;
+            fs.Write(bytes, 0, bytes.Length);
+        }
+        catch
+        {
+        }
     }
 
     private static readonly string ProcessTag = MakeProcessTag();
@@ -69,9 +108,60 @@ public sealed class FileLock : IDisposable
         }
     }
 
+    private static string LoadMachineId()
+    {
+        string? stored = null;
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Settings.SettingsStore.FolderName);
+            var file = Path.Combine(dir, "maschine-id.txt");
+            stored = ReadShared(file)?.Trim();
+            if (stored is not { Length: >= 16 })
+            {
+                stored = Guid.NewGuid().ToString("N");
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                    using var fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    fs.Write(Utf8.GetBytes(stored));
+                }
+                catch (IOException) when (ReadShared(file)?.Trim() is { Length: >= 16 } other)
+                {
+                    stored = other;
+                }
+            }
+        }
+        catch
+        {
+            stored ??= Guid.NewGuid().ToString("N");
+        }
+        var machine = "";
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                using var hive = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64);
+                using var key = hive.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
+                machine = key?.GetValue("MachineGuid") as string ?? "";
+            }
+            catch { }
+        }
+        var hash = System.Security.Cryptography.SHA256.HashData(Utf8.GetBytes(stored + "|" + machine));
+        return Convert.ToHexString(hash)[..16].ToLowerInvariant();
+    }
+
+    private static readonly Regex MachineIdRx = new(@"(?:^|\s)mid=(?<m>[0-9A-Za-z]+)", RegexOptions.Compiled);
+
+    private static bool SamePc(string infoText, string owner)
+    {
+        var m = MachineIdRx.Match(infoText);
+        if (m.Success) return m.Groups["m"].Value.Equals(MachineId, StringComparison.OrdinalIgnoreCase);
+        return owner.Length > 0 && owner.Equals(ComputerName, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool OwnerProcessAlive(string infoText)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(infoText, @"pid=(?<pid>\d+):(?<t>\d+)");
+        var m = Regex.Match(infoText, @"pid=(?<pid>\d+):(?<t>\d+)");
         if (!m.Success) return false;
         System.Diagnostics.Process p;
         try { p = System.Diagnostics.Process.GetProcessById(int.Parse(m.Groups["pid"].Value)); }
@@ -100,12 +190,21 @@ public sealed class FileLock : IDisposable
                 return null;
             }
             var l = TryAcquireCore(lockFolder, staleHours, out owner, purpose);
-            if (l is not null) Held.Add(Key(lockFolder));
+            if (l is not null)
+            {
+                Held.Add(Key(lockFolder));
+                LiveTokens.Add(l._token);
+            }
             return l;
         }
     }
 
     private static readonly HashSet<string> Held = new(StringComparer.OrdinalIgnoreCase);
+
+    // Tokens aller lebenden Sperren dieses Prozesses, unabhaengig von der Schreibweise des Pfads (Z:\ oder \\nas\).
+    private static readonly HashSet<string> LiveTokens = new(StringComparer.Ordinal);
+
+    private static bool HeldByThisProcess(string infoText) => LiveTokens.Any(t => infoText.Contains(t, StringComparison.Ordinal));
 
     private static string Key(string folder)
     {
@@ -116,17 +215,17 @@ public sealed class FileLock : IDisposable
     private static FileLock? TryAcquireCore(string lockFolder, int staleHours, out string owner, string purpose)
     {
         owner = "";
-        if (Native.TryCreateDirectoryExclusive(lockFolder)) return Take(lockFolder, purpose);
+        if (Native.TryCreateDirectoryExclusive(lockFolder)) return Take(lockFolder, purpose, out owner);
 
         owner = ReadOwner(lockFolder);
         if (IsStale(lockFolder, owner, staleHours))
         {
-            var seen = ReadShared(Path.Combine(lockFolder, "info.txt")) ?? "";
+            var seen = ReadShared(InfoFile(lockFolder)) ?? "";
             var grave = lockFolder + ".alt-" + Guid.NewGuid().ToString("N")[..8];
             try
             {
                 Directory.Move(lockFolder, grave);
-                var moved = ReadShared(Path.Combine(grave, "info.txt")) ?? "";
+                var moved = ReadShared(InfoFile(grave)) ?? "";
                 var isLock = Directory.GetDirectories(grave).Length == 0
                              && Directory.GetFiles(grave).All(f => Path.GetFileName(f).Equals("info.txt", StringComparison.OrdinalIgnoreCase));
                 if (moved != seen || !isLock)
@@ -141,66 +240,117 @@ public sealed class FileLock : IDisposable
             catch
             {
             }
-            if (Native.TryCreateDirectoryExclusive(lockFolder)) return Take(lockFolder, purpose);
+            if (Native.TryCreateDirectoryExclusive(lockFolder)) return Take(lockFolder, purpose, out owner);
             owner = ReadOwner(lockFolder);
         }
         if (owner.Length == 0) owner = L.T("anderem PC", "another PC");
         return null;
     }
 
-    private static FileLock Take(string folder, string purpose)
+    private static FileLock? Take(string folder, string purpose, out string owner)
     {
+        owner = "";
         var token = "#" + Guid.NewGuid().ToString("N")[..10];
-        WriteInfo(folder, token, purpose);
-        return new FileLock(folder, token, purpose);
+        var bytes = Utf8.GetBytes(InfoText(token, purpose));
+        var info = InfoFile(folder);
+        for (var i = 0; ; i++)
+        {
+            FileStream fs;
+            try
+            {
+                // CreateNew: hat ein alter Besitzer (aeltere Version) inzwischen seine info.txt hineingeschrieben, gehoert die Sperre ihm.
+                fs = new FileStream(info, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            }
+            catch (IOException) when (File.Exists(info))
+            {
+                owner = ReadOwner(folder) is { Length: > 0 } o ? o : L.T("anderem PC", "another PC");
+                return null;
+            }
+            catch when (i < 2)
+            {
+                Thread.Sleep(200);
+                continue;
+            }
+            catch
+            {
+                try { Directory.Delete(folder); } catch { }
+                throw;
+            }
+            try
+            {
+                using (fs) fs.Write(bytes, 0, bytes.Length);
+                return new FileLock(folder, token, purpose);
+            }
+            catch
+            {
+                try { Directory.Delete(folder, recursive: true); } catch { }
+                throw;
+            }
+        }
     }
 
-    private static void WriteInfo(string folder, string token, string purpose)
-    {
-        try
-        {
-            var text = $"{ComputerName} {DateTime.Now:yyyy-MM-dd HH:mm}" + (purpose.Length > 0 ? " " + purpose : "") + " " + token + " " + ProcessTag;
-            File.WriteAllText(Path.Combine(folder, "info.txt"), text);
-        }
-        catch
-        {
-        }
-    }
+    private static string InfoText(string token, string purpose) =>
+        $"{ComputerName} {DateTime.Now:yyyy-MM-dd HH:mm}" + (purpose.Length > 0 ? " " + purpose : "") + " " + token + " " + ProcessTag + " mid=" + MachineId;
 
     public static string ReadOwner(string folder)
     {
-        var text = ReadShared(Path.Combine(folder, "info.txt"));
+        var text = ReadShared(InfoFile(folder));
         if (text is null) return "";
         var first = text.Split('\n').FirstOrDefault() ?? "";
         return first.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
     }
 
-    private static DateTime LastSign(string folder)
+    private static DateTime LastSignUtc(string folder)
     {
-        var t = Directory.GetCreationTime(folder);
-        var info = Path.Combine(folder, "info.txt");
+        var t = Directory.GetCreationTimeUtc(folder);
+        var info = InfoFile(folder);
         if (File.Exists(info))
         {
-            var w = File.GetLastWriteTime(info);
+            var w = File.GetLastWriteTimeUtc(info);
             if (w > t) t = w;
         }
         return t;
     }
 
+    // Die Zeitstempel der Sperre setzt der Server (NAS). Statt der PC-Uhr zaehlt dann dessen Uhr: eine frisch angelegte
+    // Probedatei neben der Sperre zeigt in ihrer Erstellzeit das "Jetzt" des Servers.
+    private static DateTime? ServerUtcNow(string folder)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(Path.GetFullPath(folder).TrimEnd('\\', '/'));
+            if (string.IsNullOrEmpty(dir)) return null;
+            var probe = Path.Combine(dir, ".gimbo-uhr-" + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+            using var fs = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose);
+            var t = File.GetCreationTimeUtc(fs.SafeFileHandle);
+            return t.Year < 2000 ? null : t;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static bool IsStale(string folder, string owner, int staleHours)
     {
-        var info = ReadShared(Path.Combine(folder, "info.txt")) ?? "";
-        if (owner.Length > 0 && owner.Equals(ComputerName, StringComparison.OrdinalIgnoreCase))
+        var info = ReadShared(InfoFile(folder)) ?? "";
+        if (SamePc(info, owner))
         {
-            if (info.Contains(ProcessTag, StringComparison.Ordinal)) return true;
+            if (info.Contains(ProcessTag, StringComparison.Ordinal)) return !HeldByThisProcess(info);
             if (!OwnerProcessAlive(info)) return true;
         }
         try
         {
-            var silent = DateTime.Now - LastSign(folder);
-            if (info.Contains("pid=", StringComparison.Ordinal) && silent >= HeartbeatStale) return true;
-            if (info.Length == 0 && silent >= HeartbeatStale) return true;
-            return staleHours > 0 && silent.TotalHours >= staleHours;
+            TimeSpan? limit = info.Contains("pid=", StringComparison.Ordinal) || info.Length == 0 ? HeartbeatStale : null;
+            if (staleHours > 0 && (limit is null || TimeSpan.FromHours(staleHours) < limit)) limit = TimeSpan.FromHours(staleHours);
+            if (limit is null) return false;
+            var last = LastSignUtc(folder);
+            var silent = LocalUtcNow() - last;
+            if (silent >= TimeSpan.Zero && silent < limit.Value) return false;
+            // Sieht nach verwaist aus oder liegt in der Zukunft: gegen die Uhr des Servers pruefen, damit eine falsch
+            // gehende PC-Uhr keine lebende Sperre uebernimmt.
+            if (ServerUtcNow(folder) is { } server) silent = server - last;
+            return silent >= limit.Value;
         }
         catch
         {
@@ -218,8 +368,14 @@ public sealed class FileLock : IDisposable
         }
         try
         {
-            var text = ReadShared(Path.Combine(Folder, "info.txt"));
-            if (text is not null && !text.Contains(_token, StringComparison.Ordinal)) return;
+            string? text = null;
+            for (var i = 0; i < 3; i++)
+            {
+                text = ReadShared(InfoFile(Folder), out var missing);
+                if (text is not null || missing) break;
+                Thread.Sleep(200);
+            }
+            if (text is null || !text.Contains(_token, StringComparison.Ordinal)) return;
             for (var i = 0; ; i++)
             {
                 try { Directory.Delete(Folder, recursive: true); break; }
@@ -232,7 +388,11 @@ public sealed class FileLock : IDisposable
         }
         finally
         {
-            lock (Held) Held.Remove(Key(Folder));
+            lock (Held)
+            {
+                Held.Remove(Key(Folder));
+                LiveTokens.Remove(_token);
+            }
         }
     }
 }

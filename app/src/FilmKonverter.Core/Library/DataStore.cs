@@ -115,7 +115,41 @@ public static class DataStore
     public static string? UsableSharedRoot(string outputRoot) =>
         SharedRoot(outputRoot) is { } shared && Usable(shared) ? shared : null;
 
-    public static string Root(string outputRoot) => UsableSharedRoot(outputRoot) ?? LocalRoot(outputRoot);
+    public static string Root(string outputRoot)
+    {
+        if (UsableSharedRoot(outputRoot) is { } shared) return shared;
+        var local = LocalRoot(outputRoot);
+        if (SharedRoot(outputRoot) is not null) NoteOffline(local);
+        return local;
+    }
+
+    // ---------------- Aussetzer des gemeinsamen Ordners ----------------
+
+    private const string OfflineFile = "offline-seit.txt";
+    private static readonly ConcurrentDictionary<string, byte> OfflineNoted = new(PathCmp);
+
+    // Merkt sich (auch ueber einen Neustart hinweg), seit wann wegen eines Aussetzers lokal geschrieben wird. Was danach
+    // lokal entsteht, uebernimmt der naechste Abgleich in den gemeinsamen Ordner, bevor er den lokalen Spiegel angleicht.
+    private static void NoteOffline(string local)
+    {
+        if (!OfflineNoted.TryAdd(local, 0)) return;
+        var file = Path.Combine(local, OfflineFile);
+        if (ReadOfflineSince(local) is null) WriteText(file, DateTime.UtcNow.Ticks.ToString());
+    }
+
+    private static DateTime? ReadOfflineSince(string local)
+    {
+        var t = ReadText(Path.Combine(local, OfflineFile));
+        return t is not null && long.TryParse(t, out var ticks) && ticks > 0 && ticks < DateTime.MaxValue.Ticks
+            ? new DateTime(ticks, DateTimeKind.Utc)
+            : null;
+    }
+
+    private static void ClearOffline(string local)
+    {
+        try { File.Delete(Path.Combine(local, OfflineFile)); } catch { }
+        OfflineNoted.TryRemove(local, out _);
+    }
 
     public static bool Reachable(string outputRoot)
     {
@@ -279,28 +313,102 @@ public static class DataStore
             return SyncResult.Nothing;
         }
         var local = LocalRoot(outputRoot);
-        var sharedId = ReadText(Path.Combine(shared, IdFile));
-        if (sharedId is null)
+        // Kennung nur neu anlegen, wenn sie wirklich fehlt. Ein kurzer Lesefehler wuerde sonst eine neue Kennung erzeugen
+        // und alle PCs ihre lokalen Spiegel zurueckspielen lassen (geloeschte Vermerke kaemen zurueck).
+        var sharedIdFile = Path.Combine(shared, IdFile);
+        var sharedState = ReadId(sharedIdFile, folderMustExist: true, out var sharedId);
+        if (sharedState == IdState.Empty && EmptyFor(sharedIdFile) >= EmptyIdHeal)
         {
-            WriteText(Path.Combine(shared, IdFile), Guid.NewGuid().ToString("N"));
-            sharedId = ReadText(Path.Combine(shared, IdFile));
+            WriteText(sharedIdFile, Guid.NewGuid().ToString("N"));
+            sharedState = ReadId(sharedIdFile, folderMustExist: true, out sharedId);
         }
-        var localId = ReadText(Path.Combine(local, IdFile));
-        var restore = sharedId is not null && !string.Equals(sharedId, localId, StringComparison.Ordinal);
+        if (sharedState == IdState.Missing) sharedId = CreateId(sharedIdFile);
+        else if (sharedState != IdState.Ok) return SyncResult.Nothing;
+        if (sharedId is null) return SyncResult.Nothing;
+        EmptySince.TryRemove(sharedIdFile, out _);
+
+        var localState = ReadId(Path.Combine(local, IdFile), folderMustExist: false, out var localId);
+        if (localState == IdState.Failed) return SyncResult.Nothing;
+        var restore = !string.Equals(sharedId, localId, StringComparison.Ordinal);
 
         var sharedMarks = Path.Combine(shared, MarksName);
         var localMarks = Path.Combine(local, MarksName);
         var marksRestored = restore ? CopyMissing(localMarks, sharedMarks) : 0;
         var logsRestored = SyncStats(Path.Combine(shared, StatsName), Path.Combine(local, StatsName));
 
-        var due = force || restore || !LastMirror.TryGetValue(shared, out var last) || DateTime.UtcNow - last >= MirrorEvery;
-        if (due)
+        var offlineSince = ReadOfflineSince(local);
+        var pushed = true;
+        if (offlineSince is { } since)
+        {
+            pushed &= PushNewer(localMarks, sharedMarks, since);
+            pushed &= PushNewer(Path.Combine(local, VerifyName), Path.Combine(shared, VerifyName), since);
+        }
+
+        var due = force || restore || offlineSince is not null || !LastMirror.TryGetValue(shared, out var last) || DateTime.UtcNow - last >= MirrorEvery;
+        if (due && pushed)
         {
             Mirror(sharedMarks, localMarks);
             LastMirror[shared] = DateTime.UtcNow;
+            if (offlineSince is not null) ClearOffline(local);
         }
-        if (restore && sharedId is not null) WriteText(Path.Combine(local, IdFile), sharedId);
+        if (restore) WriteText(Path.Combine(local, IdFile), sharedId);
         return new SyncResult(restore && (marksRestored > 0 || logsRestored > 0), marksRestored, logsRestored);
+    }
+
+    // ---------------- Kennung des gemeinsamen Ordners ----------------
+
+    private enum IdState { Ok, Missing, Empty, Failed }
+
+    private static readonly TimeSpan EmptyIdHeal = TimeSpan.FromMinutes(5);
+    private static readonly ConcurrentDictionary<string, DateTime> EmptySince = new(PathCmp);
+
+    private static TimeSpan EmptyFor(string file) => DateTime.UtcNow - EmptySince.GetOrAdd(file, _ => DateTime.UtcNow);
+
+    private static IdState ReadId(string file, bool folderMustExist, out string? id)
+    {
+        id = null;
+        try
+        {
+            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var r = new StreamReader(fs);
+            var t = r.ReadToEnd().Trim();
+            if (t.Length == 0) return folderMustExist ? IdState.Empty : IdState.Missing;
+            id = t;
+            return IdState.Ok;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            if (!folderMustExist) return IdState.Missing;
+            try { return Directory.Exists(Path.GetDirectoryName(file)) && !File.Exists(file) ? IdState.Missing : IdState.Failed; }
+            catch { return IdState.Failed; }
+        }
+        catch
+        {
+            return IdState.Failed;
+        }
+    }
+
+    private static string? CreateId(string file)
+    {
+        var id = Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes(id);
+                fs.Write(bytes, 0, bytes.Length);
+            }
+            return id;
+        }
+        catch (IOException) when (File.Exists(file))
+        {
+            // Ein anderer PC war schneller: dessen Kennung gilt.
+            return ReadId(file, folderMustExist: true, out var other) == IdState.Ok ? other : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     // ---------------- Statistik: Protokolle und Zuruecksetzen ----------------
@@ -498,6 +606,34 @@ public static class DataStore
             catch { }
         }
         return n;
+    }
+
+    // Uebernimmt lokal waehrend eines Aussetzers geschriebene Dateien (lokale Uhr, seit dem Vermerk) in den gemeinsamen
+    // Ordner, wenn sie dort fehlen oder anders sind. false, wenn etwas nicht uebernommen werden konnte.
+    private static bool PushNewer(string from, string to, DateTime sinceUtc)
+    {
+        if (!Directory.Exists(from)) return true;
+        List<FileInfo> files;
+        try { files = new DirectoryInfo(from).EnumerateFiles("*", SearchOption.AllDirectories).ToList(); }
+        catch { return false; }
+        var limit = sinceUtc - TimeSpan.FromSeconds(2);
+        var ok = true;
+        foreach (var fi in files)
+        {
+            try
+            {
+                if (fi.LastWriteTimeUtc < limit) continue;
+                var t = new FileInfo(Path.Combine(to, Path.GetRelativePath(from, fi.FullName)));
+                if (t.Exists && t.Length == fi.Length) continue;
+                Directory.CreateDirectory(t.DirectoryName!);
+                File.Copy(fi.FullName, t.FullName, overwrite: true);
+            }
+            catch
+            {
+                ok = false;
+            }
+        }
+        return ok;
     }
 
     private static void Mirror(string from, string to)

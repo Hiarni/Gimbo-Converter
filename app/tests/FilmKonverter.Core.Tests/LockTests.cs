@@ -1,0 +1,131 @@
+using System.Reflection;
+using FilmKonverter.Core.Library;
+
+namespace FilmKonverter.Core.Tests;
+
+[Collection("DataStoreLocal")]
+public sealed class LockTests
+{
+    private static string NewLockDir()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gimbo-lock-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        return Path.Combine(root, "Film.lock");
+    }
+
+    private static string Info(string dir) => Path.Combine(dir, "info.txt");
+
+    private static void Foreign(string dir, string text, TimeSpan age)
+    {
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Info(dir), text);
+        var t = DateTime.UtcNow - age;
+        File.SetLastWriteTimeUtc(Info(dir), t);
+        Directory.SetCreationTimeUtc(dir, t);
+    }
+
+    private static void Beat(FileLock l) =>
+        typeof(FileLock).GetMethod("Beat", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(l, null);
+
+    [Fact]
+    public void Gleicher_Rechnername_mit_anderer_Maschinen_ID_gilt_als_anderer_PC()
+    {
+        var dir = NewLockDir();
+        var other = FileLock.MachineId == "0123456789abcdef" ? "fedcba9876543210" : "0123456789abcdef";
+        Foreign(dir, $"{FileLock.ComputerName} 2026-01-01 12:00 #abcdefabcd pid=999999:1 mid={other}", TimeSpan.FromMinutes(5));
+        Assert.Null(FileLock.TryAcquire(dir, 24, out var owner));
+        Assert.Equal(FileLock.ComputerName, owner);
+
+        File.WriteAllText(Info(dir), $"{FileLock.ComputerName} 2026-01-01 12:00 #abcdefabcd pid=999999:1 mid={FileLock.MachineId}");
+        using var mine = FileLock.TryAcquire(dir, 24, out _);
+        Assert.NotNull(mine);
+        Assert.Contains("mid=" + FileLock.MachineId, File.ReadAllText(Info(dir)));
+    }
+
+    [Fact]
+    public void Eigene_laufende_Sperre_ueber_anderen_Pfad_gilt_nicht_als_verwaist()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var dir = NewLockDir();
+        var alias = @"\\?\" + Path.GetFullPath(dir);
+        var first = FileLock.TryAcquire(dir, 24, out _);
+        Assert.NotNull(first);
+        var text = File.ReadAllText(Info(dir));
+
+        Assert.Null(FileLock.TryAcquire(alias, 24, out var owner));
+        Assert.Equal(FileLock.ComputerName, owner);
+        Assert.Equal(text, File.ReadAllText(Info(dir)));
+        Assert.True(first!.StillOwned());
+
+        first.Dispose();
+        using var again = FileLock.TryAcquire(alias, 24, out _);
+        Assert.NotNull(again);
+    }
+
+    [Fact]
+    public void Verwaist_wird_nach_UTC_und_der_Uhr_des_Servers_bestimmt()
+    {
+        var dir = NewLockDir();
+        Foreign(dir, "ANDERERPC 2026-01-01 12:00 #abcdefabcd pid=1:1", TimeSpan.FromMinutes(30));
+        Assert.Null(FileLock.TryAcquire(dir, 24, out _));
+        try
+        {
+            // PC-Uhr geht fuenf Stunden vor: die lebende Sperre darf trotzdem nicht uebernommen werden.
+            FileLock.LocalUtcNow = () => DateTime.UtcNow.AddHours(5);
+            Assert.Null(FileLock.TryAcquire(dir, 24, out var owner));
+            Assert.Equal("ANDERERPC", owner);
+
+            // PC-Uhr geht drei Stunden nach: eine seit zwei Stunden stille Sperre ist trotzdem verwaist.
+            FileLock.LocalUtcNow = () => DateTime.UtcNow.AddHours(-3);
+            Foreign(dir, "ANDERERPC 2026-01-01 12:00 #abcdefabcd pid=1:1", TimeSpan.FromHours(2));
+            using var mine = FileLock.TryAcquire(dir, 24, out _);
+            Assert.NotNull(mine);
+        }
+        finally
+        {
+            FileLock.LocalUtcNow = () => DateTime.UtcNow;
+        }
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(dir)!, ".gimbo-uhr-*"));
+    }
+
+    [Fact]
+    public void Ohne_info_txt_gehoert_die_Sperre_nicht_mehr_und_der_Herzschlag_schreibt_nichts()
+    {
+        var dir = NewLockDir();
+        var l = FileLock.TryAcquire(dir, 24, out _);
+        Assert.NotNull(l);
+        var own = File.ReadAllText(Info(dir));
+
+        File.Delete(Info(dir));
+        Assert.False(l!.StillOwned());
+        Beat(l);
+        Assert.False(File.Exists(Info(dir)));
+
+        File.WriteAllText(Info(dir), "ANDERERPC 2026-01-01 12:00 #fremdfremd pid=1:1");
+        Beat(l);
+        Assert.Equal("ANDERERPC 2026-01-01 12:00 #fremdfremd pid=1:1", File.ReadAllText(Info(dir)));
+        Assert.False(l.StillOwned());
+
+        var token = System.Text.RegularExpressions.Regex.Match(own, "#[0-9a-f]{10}").Value;
+        Assert.NotEmpty(token);
+        File.WriteAllText(Info(dir), own + "  altinhalt");
+        Beat(l);
+        var beaten = File.ReadAllText(Info(dir));
+        Assert.Contains(token, beaten);
+        Assert.DoesNotContain("altinhalt", beaten);
+        Assert.True(l.StillOwned());
+        l.Dispose();
+        Assert.False(Directory.Exists(dir));
+    }
+
+    [Fact]
+    public void Fremde_Sperre_ohne_info_txt_wird_beim_Freigeben_nicht_geloescht()
+    {
+        var dir = NewLockDir();
+        var l = FileLock.TryAcquire(dir, 24, out _);
+        Assert.NotNull(l);
+        File.Delete(Info(dir));
+        l!.Dispose();
+        Assert.True(Directory.Exists(dir));
+    }
+}

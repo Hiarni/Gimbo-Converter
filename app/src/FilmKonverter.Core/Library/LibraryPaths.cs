@@ -103,9 +103,9 @@ public static class Scanner
     public static bool IsFresh(FileInfo fi, TimeSpan window)
     {
         if (window <= TimeSpan.Zero) return false;
-        var newest = DateTime.Now - window;
-        if (fi.LastWriteTime > newest) return true;
-        return fi.CreationTime > newest && StillBeingWritten(fi.FullName);
+        var newest = DateTime.UtcNow - window;
+        if (fi.LastWriteTimeUtc > newest) return true;
+        return fi.CreationTimeUtc > newest && StillBeingWritten(fi.FullName);
     }
 
     public static bool IsFresh(string file, TimeSpan window) => IsFresh(new FileInfo(file), window);
