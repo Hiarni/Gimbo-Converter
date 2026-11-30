@@ -288,7 +288,9 @@ public sealed class AudioRulesTests(TestMedia m)
             AudioPlanner.Plan(media, p).Tracks.Select(t => t.Convert));
 
         p.ConvertDts = false;
-        Assert.Equal([12, 13, 14, 15], AudioPlanner.Plan(media, p).Tracks.Where(t => t.Convert).Select(t => t.SourceIndex));
+        // AAC-LATM wird auch ohne Tonumwandlung nach AAC kodiert: kopiert landete es in der MKV als A_MS/ACM.
+        Assert.Equal([2, 12, 13, 14, 15], AudioPlanner.Plan(media, p).Tracks.Where(t => t.Convert).Select(t => t.SourceIndex));
+        Assert.Equal("aac", AudioPlanner.Plan(media, p).Tracks[1].Codec);
         p.ConvertDts = true;
         p.ConvertLosslessAudio = false;
         Assert.Equal([2, 7, 8, 9, 10, 11], AudioPlanner.Plan(media, p).Tracks.Where(t => t.Convert).Select(t => t.SourceIndex));

@@ -270,10 +270,10 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
 
     public static string? DurationMismatch(MediaInfo source, MediaInfo output, ConvertPlan plan)
     {
-        if (plan.Encodes) return LibraryRun.DurationMismatch(source, output);
         if (source.DurationSeconds <= 0 || output.DurationSeconds <= 0) return null;
-        var tolerance = source.DurationFromTimestamps ? DurationCheck.EncodeTolerance(source) : DurationCheck.CopyTolerance;
-        return DurationCheck.Matches(source, output.DurationSeconds, tolerance) ? null : L.T("Laufzeit passt nicht", "duration does not match");
+        var tolerance = plan.Encodes || source.DurationFromTimestamps ? DurationCheck.EncodeTolerance(source) : DurationCheck.CopyTolerance;
+        // Mit den Spurlaufzeiten: ein Untertitel, der länger läuft als das Video, verlängert die MKV-Laufzeit, die MP4-Laufzeit nicht.
+        return DurationCheck.Matches(source, output, tolerance) ? null : L.T("Laufzeit passt nicht", "duration does not match");
     }
 
     public static bool Unchanged(MediaInfo media, string path)

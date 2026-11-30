@@ -41,9 +41,10 @@ public sealed class ConvertGpuPlanTests
     {
         var p = ConvertPlanner.Plan(Hdr4k(), ConvertTarget.Compatible, Caps(), "x.mkv");
         Assert.True(p.Ok);
-        Assert.Equal(ConvertPlanner.PlaceboTonemap(1920, 1080, "yuv420p") + ",format=yuv420p", Vf(p));
+        Assert.Equal(ConvertPlanner.PlaceboTonemap(1920, 1080, "yuv420p") + "," + ConvertPlanner.DropHdrSideData(false) + ",format=yuv420p", Vf(p));
         Assert.StartsWith("libplacebo=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2:tonemapping=bt.2390:", Vf(p));
-        Assert.EndsWith(":format=yuv420p,hwdownload,format=yuv420p", Vf(p));
+        // HDR-Seitendaten werden hinter hwdownload (CPU-Bilder) gelöscht, die SDR-Ausgabe trägt sonst Mastering-Angaben.
+        Assert.EndsWith(":format=yuv420p,hwdownload," + ConvertPlanner.DropHdrSideData(false) + ",format=yuv420p", Vf(p));
         Assert.DoesNotContain("zscale", Vf(p));
         Assert.DoesNotContain("scale=1920:1080", Vf(p));
         Assert.True(HasSeq(p.PreInput, ConvertPlanner.PlaceboDevice));
@@ -54,7 +55,7 @@ public sealed class ConvertGpuPlanTests
 
         var fb = p.Fallback;
         Assert.NotNull(fb);
-        Assert.Equal("scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2," + ConvertPlanner.ZscaleTonemap + ",format=yuv420p", Vf(fb));
+        Assert.Equal("scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2," + ConvertPlanner.ZscaleTonemap + "," + ConvertPlanner.DropHdrSideData(false) + ",format=yuv420p", Vf(fb));
         Assert.Empty(fb.PreInput);
         Assert.Null(fb.Fallback);
     }
@@ -64,7 +65,7 @@ public sealed class ConvertGpuPlanTests
     {
         var p = ConvertPlanner.Plan(Hdr4k(), ConvertTarget.Mobile, Caps(gpuTonemap: false), "x.mkv");
         Assert.True(p.Ok);
-        Assert.Equal("scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2," + ConvertPlanner.ZscaleTonemap + ",format=yuv420p", Vf(p));
+        Assert.Equal("scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2," + ConvertPlanner.ZscaleTonemap + "," + ConvertPlanner.DropHdrSideData(false) + ",format=yuv420p", Vf(p));
         Assert.DoesNotContain("libplacebo", string.Join(" ", p.Output));
         Assert.Empty(p.PreInput);
         Assert.Null(p.Fallback);
@@ -74,7 +75,7 @@ public sealed class ConvertGpuPlanTests
     public void Hdr_NoScaleNeeded_LibplaceboKeepsSize()
     {
         var p = ConvertPlanner.Plan(Video("hevc", "yuv420p10le", 1920, 1080, "arib-std-b67"), ConvertTarget.Compatible, Caps(), "x.mkv");
-        Assert.Equal(ConvertPlanner.PlaceboTonemap(0, 0, "yuv420p") + ",format=yuv420p", Vf(p));
+        Assert.Equal(ConvertPlanner.PlaceboTonemap(0, 0, "yuv420p") + "," + ConvertPlanner.DropHdrSideData(false) + ",format=yuv420p", Vf(p));
         Assert.StartsWith("libplacebo=tonemapping=", Vf(p));
     }
 
@@ -95,7 +96,7 @@ public sealed class ConvertGpuPlanTests
     public void Hdr_Amf_LibplaceboWritesNv12()
     {
         var p = ConvertPlanner.Plan(Hdr4k(), ConvertTarget.Compatible, Caps(h264: "h264_amf"), "x.mkv");
-        Assert.EndsWith(":format=nv12,hwdownload,format=nv12", Vf(p));
+        Assert.EndsWith(":format=nv12,hwdownload," + ConvertPlanner.DropHdrSideData(false) + ",format=nv12", Vf(p));
     }
 
     [Fact]

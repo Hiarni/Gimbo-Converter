@@ -229,6 +229,7 @@ public static class ConvertPlanner
         "wmv3" => "WMV",
         "vp9" => "VP9",
         "aac" => "AAC",
+        "aac_latm" => "AAC-LATM",
         "ac3" => "AC3",
         "eac3" => "E-AC3",
         "dts" or "dca" => "DTS",
@@ -252,6 +253,14 @@ public static class ConvertPlanner
     private static string Channels(int ch) => ch switch { <= 0 => "", 1 => "Mono", 2 => "Stereo", 6 => "5.1", 8 => "7.1", _ => ch + "ch" };
 
     public static int AacKbit(int channels) => channels <= 1 ? 128 : channels <= 2 ? 192 : 384;
+
+    /// <summary>Kanäle der AAC-Ausgabe: wie die Quelle, höchstens <paramref name="max"/>; 3–5 Kanäle werden 5.1, unbekannt Stereo.</summary>
+    public static int AacChannels(int sourceChannels, int max)
+    {
+        if (sourceChannels <= 0) return 2;
+        var ch = Math.Min(max, sourceChannels);
+        return ch is 3 or 4 or 5 ? 6 : ch;
+    }
 
     public static StreamInfo? MainAudio(MediaInfo m, bool decodableOnly = false)
     {
@@ -352,6 +361,9 @@ public static class ConvertPlanner
                         changes.Add(L.T("HDR → SDR umgerechnet", "HDR → SDR converted"));
                     }
                     else warnings.Add(L.T("HDR → SDR ohne Farbumrechnung (Farben wirken blass)", "HDR → SDR without colour conversion (colours look washed out)"));
+                    // Die SDR-Ausgabe darf keine HDR-Angaben mehr tragen (Mastering-Display, Lichtwerte, HDR10+/DV), sonst schalten
+                    // Fernseher in den HDR-Modus oder Medienserver halten die Datei für HDR. Steht hinter hwdownload: CPU-Bilder.
+                    filters.Add(DropHdrSideData(dv));
                 }
                 else if (hdr && m.Hdr == HdrKind.DolbyVision) warnings.Add(L.T("Dolby Vision entfällt, HDR10 bleibt", "Dolby Vision is dropped, HDR10 stays"));
                 // Ohne jeden Filter bleiben die Bilder vom NVIDIA-Dekoder bis zum NVENC-Encoder auf der Karte.
@@ -394,12 +406,14 @@ public static class ConvertPlanner
         var audioArgs = new List<string>();
         var converted = new List<string>();
         var undecodable = new List<string>();
+        var mappedAudio = new List<StreamInfo>();
         var i = 0;
         foreach (var a in audioIn)
         {
             if (!mp4 && MkvAudioToFlac.Contains(a.CodecName))
             {
                 output.AddRange(["-map", "0:" + I(a.Index)]);
+                mappedAudio.Add(a);
                 audioArgs.AddRange([$"-c:a:{I(i)}", "flac"]);
                 converted.Add($"{CodecName(a.CodecName)} → FLAC");
                 i++;
@@ -407,7 +421,8 @@ public static class ConvertPlanner
             }
             var copy = target switch
             {
-                ConvertTarget.RemuxMkv or ConvertTarget.Av1 => true,
+                // AAC-LATM (DVB-T2) würde in MKV als A_MS/ACM abgelegt: nicht kopieren, sondern nach AAC kodieren.
+                ConvertTarget.RemuxMkv or ConvertTarget.Av1 => !AudioPlanner.IsLatm(a),
                 ConvertTarget.RemuxMp4 => Mp4Audio.Contains(a.CodecName),
                 ConvertTarget.Apple => a.CodecName is "aac" or "ac3" or "eac3" or "alac" && a.Channels <= 8,
                 ConvertTarget.Compatible => a.CodecName == "aac" && a.Channels <= 6,
@@ -415,17 +430,21 @@ public static class ConvertPlanner
             };
             if (!copy && !AudioPlanner.CanDecode(a)) { undecodable.Add(TrackName(a) is { Length: > 0 } n ? n : "#" + I(a.Index)); continue; }
             output.AddRange(["-map", "0:" + I(a.Index)]);
+            mappedAudio.Add(a);
             if (copy) { audioArgs.AddRange([$"-c:a:{I(i)}", "copy"]); i++; continue; }
-            var ch = target == ConvertTarget.Mobile ? Math.Min(2, Math.Max(1, a.Channels)) : Math.Min(6, Math.Max(1, a.Channels));
-            if (ch is 3 or 4 or 5) ch = 6;
-            if (a.Channels <= 0) ch = 2;
+            var ch = AacChannels(a.Channels, target == ConvertTarget.Mobile ? 2 : 6);
             audioArgs.AddRange([$"-c:a:{I(i)}", "aac", $"-b:a:{I(i)}", I(AacKbit(ch)) + "k"]);
             if (ch != a.Channels) audioArgs.AddRange([$"-ac:a:{I(i)}", I(ch)]);
-            converted.Add($"{CodecName(a.CodecName)} → AAC{(ch != a.Channels ? " " + Channels(ch) : "")}");
+            converted.Add($"{CodecName(a.CodecName)} → AAC{(ch != a.Channels ? " " + Channels(ch) : "")}"
+                          + (!mp4 && AudioPlanner.IsLatm(a) ? L.T(" (LATM ist in MKV nicht standardgemäß)", " (LATM is not standard in MKV)") : ""));
             foreach (var tag in ArgsBuilder.StatsTags.Take(4)) audioArgs.AddRange([$"-metadata:s:a:{I(i)}", tag + "="]);
             i++;
         }
         var audioOut = i;
+        // Kennzeichen immer ausdrücklich: ohne jedes -disposition setzt ffmpeg bei zwei und mehr Spuren eines Typs ohne Standard
+        // die erste selbst auf „default“ – bei Untertiteln hieße das: werden plötzlich immer eingeblendet.
+        var audioDisp = AudioPlanner.KeptAudioDispositions(mappedAudio);
+        for (var k = 0; k < audioDisp.Count; k++) audioArgs.AddRange([$"-disposition:a:{I(k)}", audioDisp[k]]);
         if (converted.Count > 0) changes.Add(L.T("Ton ", "audio ") + string.Join(", ", converted.Distinct()));
         else if (audioOut > 0) changes.Add(L.T("Ton kopiert", "audio copied"));
         if (undecodable.Count > 0)
@@ -448,7 +467,7 @@ public static class ConvertPlanner
                 continue;
             }
             output.AddRange(["-map", "0:" + I(s.Index)]);
-            subArgs.AddRange([$"-c:s:{I(subOut)}", codec]);
+            subArgs.AddRange([$"-c:s:{I(subOut)}", codec, $"-disposition:s:{I(subOut)}", AudioPlanner.CurrentDisposition(s)]);
             subOut++;
         }
         if (droppedImage > 0)
@@ -482,7 +501,16 @@ public static class ConvertPlanner
         };
     }
 
-    public const string ZscaleTonemap = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
+    /// <summary>Löscht die HDR-Seitendaten der Bilder (sidedata-Filter); bei Dolby Vision auch die DV-Daten.</summary>
+    public static string DropHdrSideData(bool dolbyVision)
+    {
+        string[] types = dolbyVision
+            ? ["MASTERING_DISPLAY_METADATA", "CONTENT_LIGHT_LEVEL", "DYNAMIC_HDR_PLUS", "DOVI_METADATA", "DOVI_RPU_BUFFER"]
+            : ["MASTERING_DISPLAY_METADATA", "CONTENT_LIGHT_LEVEL", "DYNAMIC_HDR_PLUS"];
+        return string.Join(",", types.Select(t => "sidedata=mode=delete:type=" + t));
+    }
+
+    public const string ZscaleTonemap ="zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
 
     /// <summary>Vulkan-Gerät „vk“ für libplacebo (vor -i).</summary>
     public static readonly string[] PlaceboDevice = ["-init_hw_device", "vulkan=vk", "-filter_hw_device", "vk"];
@@ -509,6 +537,8 @@ public static class ConvertPlanner
     {
         if (v.Rotation != 0 || v.IsInterlaced || v.Width <= 0 || v.Height <= 0) return false;
         var codec = v.CodecName.ToLowerInvariant();
+        // Außerhalb der NVDEC-Bildgrößen bricht ffmpeg ab; der Rückfall auf den Prozessor kostet dann einen ganzen Versuch.
+        if (!Planner.NvdecSizeOk(codec, v.Width, v.Height)) return false;
         return tenBit
             ? v.PixFmt == "yuv420p10le" && codec is "hevc" or "av1" or "vp9"
             : v.PixFmt == "yuv420p" && codec is "h264" or "hevc" or "av1" or "vp9" or "mpeg2video";

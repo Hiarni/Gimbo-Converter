@@ -152,7 +152,7 @@ public sealed class ReviewFixTests
         var plan = AudioPlanner.Plan(info, p);
         Assert.Equal("flac", plan.Tracks[0].Codec);
         Assert.Equal(0, plan.Converted);
-        Assert.Equal(new[] { "-c:a:0", "flac" }, plan.Args().ToArray());
+        Assert.Equal(new[] { "-c:a:0", "flac", "-disposition:a:0", "default" }, plan.Args().ToArray());
         Assert.Equal("ac3", AudioPlanner.Plan(info, Profile.Nvidia()).Tracks[0].Codec);
     }
 

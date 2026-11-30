@@ -140,7 +140,7 @@ public sealed class FfmpegRun
                 if (key != "progress") continue;
 
                 var final = values[key] == "end";
-                var info = Compute(values, sw.Elapsed.TotalSeconds, final);
+                var info = Compute(values, sw.Elapsed.TotalSeconds, final, _opt.DurationSeconds, _opt.SourceFps);
                 progress?.Report(info);
 
                 if (!final && _opt.EarlyAbortPercent > 0 && _opt.SourceBytes > 0
@@ -174,16 +174,21 @@ public sealed class FfmpegRun
         return new RunResult(proc.ExitCode, aborted, abortMsg, cancelled, errors);
     }
 
-    private ProgressInfo Compute(Dictionary<string, string> v, double elapsed, bool final)
+    /// <summary>
+    /// Fortschritt aus einem Block von -progress. Maßgeblich ist out_time (Zeitstempel der Ausgabe); Bilder ÷ mittlere Bildrate
+    /// nur, solange ffmpeg noch keine Zeit meldet (N/A, 0): bei variabler Bildrate liefe der Fortschritt damit zu schnell oder zu langsam.
+    /// progress=end ist immer fertig (1).
+    /// </summary>
+    public static ProgressInfo Compute(IReadOnlyDictionary<string, string> v, double elapsed, bool final, double durationSeconds, double sourceFps)
     {
         var t = Fmt.ParseDouble(v.GetValueOrDefault("out_time_us"), 0) / 1_000_000d;
-        if (t < 0) t = 0;
+        if (!(t > 0)) t = 0;
         var frames = Fmt.ParseDouble(v.GetValueOrDefault("frame"), 0);
-        if (_opt.SourceFps > 0 && frames > 0) t = Math.Max(t, frames / _opt.SourceFps);
+        if (t <= 0 && sourceFps > 0 && frames > 0) t = frames / sourceFps;
 
-        var dur = _opt.DurationSeconds;
+        var dur = durationSeconds;
         var frac = dur > 0 ? Math.Min(1.0, t / dur) : -1;
-        if (final && frac > 0.99) frac = 1.0;
+        if (final) frac = 1.0;
 
         var size = (long)Fmt.ParseDouble(v.GetValueOrDefault("total_size"), 0);
         var eta = frac > 0.005 && elapsed > 3 ? elapsed * (1 - frac) / frac : -1;

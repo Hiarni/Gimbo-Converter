@@ -20,6 +20,8 @@ public sealed class StreamInfo
     public bool IsInterlaced => FieldOrder is "tt" or "bb" or "tb" or "bt";
     public long BitRate { get; init; }
     public int Channels { get; init; }
+    /// <summary>Laufzeit der Spur (ffprobe duration, bei MKV der Tag DURATION); 0 = unbekannt.</summary>
+    public double DurationSeconds { get; init; }
     public bool AttachedPic { get; init; }
     public Dictionary<string, string> Tags { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> SideDataTypes { get; init; } = [];
@@ -97,6 +99,12 @@ public sealed class MediaInfo
 
     public double Fps => Fmt.ParseRate(Video?.AvgFrameRate);
 
+    /// <summary>Laufzeit der Videospur; 0 = unbekannt.</summary>
+    public double VideoSeconds => Video?.DurationSeconds ?? 0;
+
+    /// <summary>Laufzeit der längsten Tonspur; 0 = unbekannt oder kein Ton.</summary>
+    public double AudioSeconds => Audio.Select(a => a.DurationSeconds).DefaultIfEmpty(0).Max();
+
     public double StartSeconds { get; init; }
 
     public string FormatName { get; init; } = "";
@@ -168,7 +176,8 @@ public sealed class MediaInfo
             {
                 var tags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 ReadTags(st, tags);
-                streamDuration = Math.Max(streamDuration, StreamDuration(st, tags));
+                var ownDuration = StreamDuration(st, tags);
+                streamDuration = Math.Max(streamDuration, ownDuration);
                 var side = new List<string>();
                 int rotation = 0, dvProfile = -1, dvCompat = -1;
                 if (st.TryGetProperty("side_data_list", out var sdl) && sdl.ValueKind == JsonValueKind.Array)
@@ -201,6 +210,7 @@ public sealed class MediaInfo
                     FieldOrder = Str(st, "field_order"),
                     BitRate = (long)Fmt.ParseDouble(Str(st, "bit_rate"), 0),
                     Channels = Int(st, "channels"),
+                    DurationSeconds = ownDuration,
                     AttachedPic = D("attached_pic"),
                     IsDefault = D("default"),
                     IsForced = D("forced"),

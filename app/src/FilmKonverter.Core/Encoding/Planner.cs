@@ -118,7 +118,7 @@ public static class Planner
         _ => (0, 0, 0, 0, 0),
     };
 
-    private static bool NvdecSizeOk(string codec, int w, int h)
+    public static bool NvdecSizeOk(string codec, int w, int h)
     {
         if (w <= 0 || h <= 0) return true;
         var (minW, minH, maxW, maxH, maxMb) = NvdecLimits(codec);

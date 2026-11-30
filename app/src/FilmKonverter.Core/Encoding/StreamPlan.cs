@@ -11,7 +11,13 @@ public sealed record AudioTrackPlan(int OutputIndex, string SourceText, bool Con
     public int SourceChannels { get; init; }
     public bool Lossless { get; init; }
     public string Codec { get; init; } = "eac3";
+    /// <summary>Gewollte Änderung der Kennzeichen (z. B. Standard-Tonspur nach Sprache); null = unverändert.</summary>
     public string? Disposition { get; init; }
+    /// <summary>
+    /// Kennzeichen, die ohne gewollte Änderung geschrieben werden. Sie stehen immer im Aufruf: ohne jedes -disposition setzt
+    /// ffmpeg bei zwei und mehr Spuren eines Typs ohne Standard die erste selbst auf „default“ (auch Untertitel).
+    /// </summary>
+    public string Current { get; init; } = "0";
     public string SourceTitle { get; init; } = "";
     public string? NewTitle { get; init; }
 
@@ -21,6 +27,7 @@ public sealed record AudioTrackPlan(int OutputIndex, string SourceText, bool Con
         {
             var t = Convert
                 ? Codec == "flac" ? $"{SourceText} → FLAC"
+                : Codec == "aac" ? $"{SourceText} → AAC {AudioPlanner.ChannelText(OutChannels)} {BitrateKbit}k" + L.T(" (LATM ist in MKV nicht standardgemäß)", " (LATM is not standard in MKV)")
                 : $"{SourceText} → {(Codec == "ac3" ? "AC3" : "E-AC3")} {AudioPlanner.ChannelText(OutChannels)} {BitrateKbit}k"
                 : L.T($"{SourceText} kopiert", $"{SourceText} copied");
             return Disposition is not null && Disposition.Contains("default") ? t + L.T(" (Standard)", " (default)") : t;
@@ -38,7 +45,8 @@ public sealed record AudioPlan(IReadOnlyList<AudioTrackPlan> Tracks)
 
     public string Note { get; init; } = "";
 
-    public int Converted => Tracks.Count(t => t.Convert && t.Codec != "flac");
+    // Nicht mitgezählt: was nur der Behälter verlangt (PCM → FLAC, AAC-LATM → AAC), keine Umwandlung für Fernseher.
+    public int Converted => Tracks.Count(t => t.Convert && t.Codec is not ("flac" or "aac"));
     public int LosslessConverted => Tracks.Count(t => t.Convert && t.Lossless);
     public bool Changed => Tracks.Any(t => t.Convert) || Removed.Count > 0 || Tracks.Any(t => t.Disposition is not null) || MovedFirst || Note.Length > 0;
 
@@ -68,6 +76,11 @@ public sealed record AudioPlan(IReadOnlyList<AudioTrackPlan> Tracks)
             {
                 yield return $"-c:a:{i}"; yield return "flac";
             }
+            else if (t.Convert && t.Codec == "aac")
+            {
+                yield return $"-c:a:{i}"; yield return "aac";
+                yield return $"-b:a:{i}"; yield return $"{t.BitrateKbit}k";
+            }
             else if (t.Convert)
             {
                 yield return $"-c:a:{i}"; yield return t.Codec;
@@ -75,7 +88,7 @@ public sealed record AudioPlan(IReadOnlyList<AudioTrackPlan> Tracks)
                 yield return $"-ar:a:{i}"; yield return "48000";
                 if (t.OutChannels == 6 && t.SourceChannels > 6) { yield return $"-ac:a:{i}"; yield return "6"; }
             }
-            if (t.Disposition is not null) { yield return $"-disposition:a:{i}"; yield return t.Disposition; }
+            yield return $"-disposition:a:{i}"; yield return t.Disposition ?? t.Current;
             if (t.NewTitle is not null) { yield return $"-metadata:s:a:{i}"; yield return "title=" + t.NewTitle; }
         }
     }
@@ -84,7 +97,10 @@ public sealed record AudioPlan(IReadOnlyList<AudioTrackPlan> Tracks)
 public sealed record SubtitleTrackPlan(int OutputIndex, int SourceIndex, string SourceText)
 {
     public string? Codec { get; init; }
+    /// <summary>Gewollte Änderung der Kennzeichen; null = unverändert.</summary>
     public string? Disposition { get; init; }
+    /// <summary>Kennzeichen der Quelle; stehen ohne gewollte Änderung immer im Aufruf (siehe AudioTrackPlan.Current).</summary>
+    public string Current { get; init; } = "0";
     public bool Forced { get; init; }
     public bool DefaultRemoved { get; init; }
 
@@ -121,7 +137,7 @@ public sealed record SubtitlePlan(IReadOnlyList<SubtitleTrackPlan> Tracks)
         foreach (var t in Tracks)
         {
             if (t.Codec is not null) { yield return $"-c:s:{t.OutputIndex}"; yield return t.Codec; }
-            if (t.Disposition is not null) { yield return $"-disposition:s:{t.OutputIndex}"; yield return t.Disposition; }
+            yield return $"-disposition:s:{t.OutputIndex}"; yield return t.Disposition ?? t.Current;
         }
     }
 }
@@ -169,6 +185,7 @@ public static partial class AudioPlanner
         {
             "truehd" => "TrueHD",
             "dts" when !string.IsNullOrEmpty(a.Profile) => a.Profile,
+            "aac_latm" => "AAC-LATM",
             "hdmv_pgs_subtitle" => "PGS",
             "dvd_subtitle" => "VobSub",
             "subrip" => "SRT",
@@ -182,6 +199,22 @@ public static partial class AudioPlanner
     }
 
     public static string CurrentDisposition(StreamInfo s) => Disposition(s.IsDefault, s.IsForced, s.IsComment, s.IsVisualImpaired, s.IsHearingImpaired);
+
+    /// <summary>Kennzeichen der Quelle mit gesetztem oder gelöschtem „default“.</summary>
+    public static string DispositionWith(StreamInfo s, bool isDefault) => Disposition(isDefault, s.IsForced, s.IsComment, s.IsVisualImpaired, s.IsHearingImpaired);
+
+    /// <summary>
+    /// Kennzeichen der behaltenen Tonspuren ohne gewollte Änderung: die der Quelle. Ist keine davon Standard (Standardspur vom
+    /// Sprachfilter entfernt, TS-Aufnahme ohne Kennzeichen), wird die erste Standard – das hat ffmpeg bisher selbst getan.
+    /// </summary>
+    public static List<string> KeptAudioDispositions(IReadOnlyList<StreamInfo> kept)
+    {
+        var anyDefault = kept.Any(a => a.IsDefault);
+        return kept.Select((a, k) => DispositionWith(a, a.IsDefault || (!anyDefault && k == 0))).ToList();
+    }
+
+    /// <summary>AAC-LATM (DVB-T2) landet beim Kopieren in MKV als A_MS/ACM, das viele Abspieler nicht kennen: dort nach AAC kodieren.</summary>
+    public static bool IsLatm(StreamInfo s) => s.CodecName.Equals("aac_latm", StringComparison.OrdinalIgnoreCase);
 
     private static string Disposition(bool isDefault, bool forced, bool comment, bool visual, bool hearing)
     {
@@ -239,6 +272,7 @@ public static partial class AudioPlanner
 
         var ac3 = profile.AudioTarget == AudioTarget.Ac3;
         var tracks = new List<AudioTrackPlan>();
+        var current = KeptAudioDispositions(keep);
         var i = 0;
         foreach (var a in keep)
         {
@@ -261,7 +295,7 @@ public static partial class AudioPlanner
                 var codec = ac3 ? "ac3" : "eac3";
                 tracks.Add(new AudioTrackPlan(i, Describe(a), true, c > 6 ? 6 : c, br)
                 {
-                    SourceIndex = a.Index, SourceChannels = c, Lossless = lossless, Codec = codec, Disposition = disp,
+                    SourceIndex = a.Index, SourceChannels = c, Lossless = lossless, Codec = codec, Disposition = disp, Current = current[i],
                     SourceTitle = a.Title, NewTitle = TrackTitles.CleanAudio(a.Title, a.CodecName, codec, c > 6),
                 });
             }
@@ -269,13 +303,21 @@ public static partial class AudioPlanner
             {
                 tracks.Add(new AudioTrackPlan(i, Describe(a), true, c, 0)
                 {
-                    SourceIndex = a.Index, SourceChannels = c, Lossless = true, Codec = "flac", Disposition = disp,
+                    SourceIndex = a.Index, SourceChannels = c, Lossless = true, Codec = "flac", Disposition = disp, Current = current[i],
                     SourceTitle = a.Title, NewTitle = TrackTitles.CleanAudio(a.Title, a.CodecName, "flac", false),
+                });
+            }
+            else if (IsLatm(a))
+            {
+                var ch = Converting.ConvertPlanner.AacChannels(c, 6);
+                tracks.Add(new AudioTrackPlan(i, Describe(a), true, ch, Converting.ConvertPlanner.AacKbit(ch))
+                {
+                    SourceIndex = a.Index, SourceChannels = c, Codec = "aac", Disposition = disp, Current = current[i],
                 });
             }
             else
             {
-                tracks.Add(new AudioTrackPlan(i, Describe(a), false, c, 0) { SourceIndex = a.Index, SourceChannels = c, Lossless = lossless, Disposition = disp });
+                tracks.Add(new AudioTrackPlan(i, Describe(a), false, c, 0) { SourceIndex = a.Index, SourceChannels = c, Lossless = lossless, Disposition = disp, Current = current[i] });
             }
             i++;
         }
@@ -341,6 +383,7 @@ public static partial class AudioPlanner
             {
                 Codec = Converting.ConvertPlanner.MkvSubs.Contains(s.CodecName) ? null : "srt",
                 Disposition = disp,
+                Current = CurrentDisposition(s),
                 Forced = forced,
                 DefaultRemoved = image && s.IsDefault,
             });

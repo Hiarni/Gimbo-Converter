@@ -62,9 +62,11 @@ public sealed class AnalysisTests(TestMedia m)
         Assert.True(plan.Tracks[3].Convert);
         Assert.Equal(6, plan.Tracks[3].OutChannels);
         Assert.Equal(
-            new[] {"-c:a:0", "eac3", "-b:a:0", "640k", "-ar:a:0", "48000", "-ac:a:0", "6",
-             "-c:a:2", "eac3", "-b:a:2", "256k", "-ar:a:2", "48000",
-             "-c:a:3", "eac3", "-b:a:3", "640k", "-ar:a:3", "48000"},
+            // Kennzeichen stehen immer im Aufruf (die der Quelle), sonst setzt ffmpeg bei mehreren Spuren ohne Standard selbst eine.
+            new[] {"-c:a:0", "eac3", "-b:a:0", "640k", "-ar:a:0", "48000", "-ac:a:0", "6", "-disposition:a:0", "default",
+             "-disposition:a:1", "0",
+             "-c:a:2", "eac3", "-b:a:2", "256k", "-ar:a:2", "48000", "-disposition:a:2", "0",
+             "-c:a:3", "eac3", "-b:a:3", "640k", "-ar:a:3", "48000", "-disposition:a:3", "0"},
             plan.Args().ToArray());
 
         p.ConvertLosslessAudio = false;
