@@ -32,7 +32,7 @@
 
             <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Auswahl', 'Selection'}" />
             <c:SettingCard Header="{l:T 'Welche Version verwenden', 'Which version to use'}" Description="{Binding ModeHint}" Icon="Options24">
-                <ComboBox Width="280" DisplayMemberPath="Text" ItemsSource="{Binding Modes}" SelectedValue="{Binding Mode}" SelectedValuePath="Mode" />
+                <ComboBox MinWidth="340" DisplayMemberPath="Text" ItemsSource="{Binding Modes}" SelectedValue="{Binding Mode}" SelectedValuePath="Mode" />
             </c:SettingCard>
             <c:SettingCard Header="{l:T 'Eigener Ordner', 'Custom folder'}" Description="{l:T 'Muss ffmpeg.exe und ffprobe.exe enthalten.', 'Must contain ffmpeg.exe and ffprobe.exe.'}" Icon="Folder24" IsEnabled="{Binding IsCustom}" Wide="True">
                 <DockPanel>

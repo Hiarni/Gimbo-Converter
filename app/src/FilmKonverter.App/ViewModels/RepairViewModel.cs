@@ -84,6 +84,7 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
     private Task? _runTask;
     private readonly Dictionary<string, RepairRow> _active = new(StringComparer.OrdinalIgnoreCase);
     private bool _loading;
+    private bool _bulk;
 
     public event Action<string, string, bool>? Notify;
 
@@ -123,7 +124,7 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         TargetAc3 = s.RepairTarget != AudioTarget.Eac3;
         Bitrate = s.RepairBitrate is 448 or 640 or 768 or 1024 ? s.RepairBitrate : 640;
         _loading = false;
-        Rows.CollectionChanged += (_, _) => { HasRows = Rows.Count > 0; UpdateSummary(); };
+        Rows.CollectionChanged += (_, _) => { HasRows = Rows.Count > 0; if (!_bulk) UpdateSummary(); };
     }
 
     partial void OnTargetAc3Changed(bool value) => OptionsChanged();
@@ -138,7 +139,8 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         s.RepairBitrate = Bitrate;
         _app.Save();
         if (IsRunning) return;
-        foreach (var r in Rows.Where(r => r.Media is not null && r.State is not (RepairRowState.Running or RepairRowState.Queued))) PlanRow(r);
+        // Reparierte Zeilen nicht neu planen: ihr Media beschreibt noch die Datei vor der Reparatur, sie wären sonst wieder "bereit".
+        foreach (var r in Rows.Where(r => r.Media is not null && r.State is not (RepairRowState.Running or RepairRowState.Queued or RepairRowState.Repaired))) PlanRow(r);
         UpdateSummary();
     }
 
@@ -198,13 +200,17 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         }
         var known = new HashSet<string>(Rows.Select(r => r.Source), StringComparer.OrdinalIgnoreCase);
         var added = new List<RepairRow>();
-        foreach (var file in found.OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        // Zusammenfassung erst am Ende: je Zeile neu gezählt würde ein großer Ordner quadratisch langsam.
+        Bulk(() =>
         {
-            if (FileConverter.IsTempName(file) || Scanner.IsTemp(file) || !known.Add(file)) continue;
-            var row = new RepairRow(file);
-            Rows.Add(row);
-            added.Add(row);
-        }
+            foreach (var file in found.OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+            {
+                if (FileConverter.IsTempName(file) || Scanner.IsTemp(file) || !known.Add(file)) continue;
+                var row = new RepairRow(file);
+                Rows.Add(row);
+                added.Add(row);
+            }
+        });
         if (added.Count == 0)
         {
             Message = found.Count == 0 ? L.T("Keine MKV- oder MP4-Dateien gefunden.", "No MKV or MP4 files found.") : L.T("Schon in der Liste.", "Already in the list.");
@@ -281,13 +287,27 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
     [RelayCommand]
     private void RemoveFinished()
     {
-        foreach (var r in Rows.Where(r => r.State is RepairRowState.Repaired or RepairRowState.Fine).ToList()) Rows.Remove(r);
+        Bulk(() => { foreach (var r in Rows.Where(r => r.State is RepairRowState.Repaired or RepairRowState.Fine).ToList()) Rows.Remove(r); });
+    }
+
+    private void Bulk(Action change)
+    {
+        _bulk = true;
+        try
+        {
+            change();
+        }
+        finally
+        {
+            _bulk = false;
+            UpdateSummary();
+        }
     }
 
     [RelayCommand]
     private void Clear()
     {
-        foreach (var r in Rows.Where(r => r.CanRemove).ToList()) Rows.Remove(r);
+        Bulk(() => { foreach (var r in Rows.Where(r => r.CanRemove).ToList()) Rows.Remove(r); });
         Message = "";
     }
 
@@ -402,7 +422,8 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         Message = text;
         TotalPercent = 0;
         UpdateSummary();
-        if (!cancelled) Notify?.Invoke(title, string.Join(", ", parts), failed > 0 || error is not null);
+        // Ein Lauf, der mit einer Ausnahme abbricht, setzt seine Zeilen auf "bereit" zurück und gilt damit als abgebrochen: trotzdem melden.
+        if (!cancelled || error is not null) Notify?.Invoke(title, (error is null ? "" : error + " · ") + string.Join(", ", parts), failed > 0 || error is not null);
     }
 
     [RelayCommand]

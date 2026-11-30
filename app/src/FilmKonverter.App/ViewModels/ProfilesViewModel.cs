@@ -427,8 +427,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
     };
 
     public string EarlyAbortText => Selected is null || Selected.EarlyAbortPercent <= 0
-        ? L.T("Frühabbruch aus: es wird immer bis zum Ende kodiert.", "Early abort off: always encodes to the end. Finished files are still checked against the limit.")
-        : L.T($"Bricht ab, sobald absehbar ist, dass die neue Datei über {Selected.EarlyAbortPercent} % der Quelle liegt.", $"Aborts as soon as it is foreseeable that the new file will exceed {Selected.EarlyAbortPercent} % of the source, and discards finished files above the limit.");
+        ? L.T("Frühabbruch aus: es wird immer bis zum Ende kodiert. Fertige Dateien werden trotzdem mit der Grenze verglichen.", "Early abort off: always encodes to the end. Finished files are still checked against the limit.")
+        : L.T($"Bricht ab, sobald absehbar ist, dass die neue Datei über {Selected.EarlyAbortPercent} % der Quelle liegt, und verwirft fertige Dateien über der Grenze.", $"Aborts as soon as it is foreseeable that the new file will exceed {Selected.EarlyAbortPercent} % of the source, and discards finished files above the limit.");
 
     public string SsimMinText
     {

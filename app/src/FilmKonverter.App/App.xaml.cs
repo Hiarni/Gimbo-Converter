@@ -120,15 +120,21 @@ public partial class App : Application
         if (ScreenshotFolder is null)
         {
             Tray = new TrayIcon(app.Run, ShowMainWindow, ExitApp) { Visible = s.ShowTrayIcon };
-            void Notify(string title, string text, bool warn)
+            void Deliver(string title, string text, bool warn)
             {
-                if (!app.Settings.Notifications && !warn) return;
                 Tray?.Notify(title, text, warn);
                 var push = app.Settings.PushUrl;
                 if (push.Length > 0)
                     PushNotify.Fire(push, title, text, warn, err => { try { app.WriteLog("Handy-Benachrichtigung fehlgeschlagen: " + err); } catch { } });
             }
+            void Notify(string title, string text, bool warn)
+            {
+                if (!app.Settings.Notifications && !warn) return;
+                Deliver(title, text, warn);
+            }
             app.Run.Notify += Notify;
+            // Meldungen je Datei hängen nur an "Für jede fertige Datei" (prüft der Lauf selbst), nicht an "Wenn ein Lauf fertig ist".
+            app.Run.NotifyFile += (title, text) => Deliver(title, text, false);
             app.Convert.Notify += Notify;
             app.Repair.Notify += Notify;
         }
@@ -136,7 +142,9 @@ public partial class App : Application
         var hidden = (StartedByAutostart && s.AutostartMinimized) || s.StartMinimized;
         if (hidden && ScreenshotFolder is null)
         {
-            window.StartHidden = s.ShowTrayIcon;
+            // Ganz in den Infobereich nur beim Windows-Start mit "nur im Infobereich" oder wenn Minimieren ohnehin dorthin führt;
+            // sonst minimiert in der Taskleiste.
+            window.StartHidden = s.ShowTrayIcon && ((StartedByAutostart && s.AutostartMinimized) || s.MinimizeToTray);
             window.WindowState = WindowState.Minimized;
         }
         window.Show();
@@ -150,13 +158,28 @@ public partial class App : Application
 
     public void ExitApp()
     {
-        ExitRequested = true;
-        if (MainWindow is MainWindow w && !w.ClosedForReal)
-        {
-            w.Close();
-            if (!w.ClosedForReal) { ExitRequested = false; return; }
-        }
+        if (!CloseMainWindowForExit()) return;
         Shutdown(0);
+    }
+
+    /// <summary>Schließt das Hauptfenster zum Beenden. false, wenn das Schließen abgelehnt wurde oder schon eine
+    /// Beenden-Rückfrage offen ist (die entscheidet dann; ein zweites Close() würde mitten im Schließen werfen).</summary>
+    private bool CloseMainWindowForExit()
+    {
+        if (MainWindow is not MainWindow w || w.ClosedForReal) { ExitRequested = true; return true; }
+        if (w.IsClosing) return false;
+        ExitRequested = true;
+        var closed = false;
+        try
+        {
+            closed = w.CloseForExit();
+        }
+        finally
+        {
+            // Sonst schlösse später ein Klick auf X das Programm ganz statt in den Infobereich.
+            if (!closed) ExitRequested = false;
+        }
+        return closed;
     }
 
     public void Restart() => Restart(null);
@@ -164,12 +187,7 @@ public partial class App : Application
     /// <summary>Schließt das Fenster und startet neu. Gibt false zurück, wenn das Schließen abgebrochen wurde.</summary>
     public bool Restart(string? extra)
     {
-        ExitRequested = true;
-        if (MainWindow is MainWindow w && !w.ClosedForReal)
-        {
-            w.Close();
-            if (!w.ClosedForReal) { ExitRequested = false; return false; }
-        }
+        if (!CloseMainWindowForExit()) return false;
         try
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart" + (extra is null ? "" : " " + extra)) { UseShellExecute = false });

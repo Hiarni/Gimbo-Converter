@@ -104,6 +104,7 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
     private Task? _runTask;
     private readonly Dictionary<int, ConvertRow> _jobRows = [];
     private bool _loading;
+    private bool _bulk;
 
     public static readonly string[] Extensions =
     [
@@ -172,7 +173,7 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         Parallel = Math.Clamp(s.ConvertParallel, 1, 4);
         foreach (var t in AllTargets) t.IsSelected = t.Target == Target;
         _loading = false;
-        Rows.CollectionChanged += (_, _) => { HasRows = Rows.Count > 0; UpdateSummary(); };
+        Rows.CollectionChanged += (_, _) => { HasRows = Rows.Count > 0; if (!_bulk) UpdateSummary(); };
     }
 
     private void Select(TargetOption opt)
@@ -328,13 +329,17 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         }
         var known = new HashSet<string>(Rows.Select(r => r.Source), StringComparer.OrdinalIgnoreCase);
         var added = new List<ConvertRow>();
-        foreach (var (file, b) in found)
+        // Zusammenfassung erst am Ende: je Zeile neu gezählt würde ein großer Ordner quadratisch langsam.
+        Bulk(() =>
         {
-            if (FileConverter.IsTempName(file) || !known.Add(file)) continue;
-            var row = new ConvertRow(file, b);
-            Rows.Add(row);
-            added.Add(row);
-        }
+            foreach (var (file, b) in found)
+            {
+                if (FileConverter.IsTempName(file) || !known.Add(file)) continue;
+                var row = new ConvertRow(file, b);
+                Rows.Add(row);
+                added.Add(row);
+            }
+        });
         if (added.Count == 0)
         {
             Message = found.Count == 0 ? L.T("Keine Video- oder Tondateien gefunden.", "No video or audio files found.") : L.T("Schon in der Liste.", "Already in the list.");
@@ -422,14 +427,28 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
     [RelayCommand]
     private void RemoveFinished()
     {
-        foreach (var r in Rows.Where(r => r.State is ConvertRowState.Done or ConvertRowState.Exists).ToList()) Rows.Remove(r);
+        Bulk(() => { foreach (var r in Rows.Where(r => r.State is ConvertRowState.Done or ConvertRowState.Exists).ToList()) Rows.Remove(r); });
     }
 
     [RelayCommand]
     private void Clear()
     {
-        foreach (var r in Rows.Where(r => r.CanRemove).ToList()) Rows.Remove(r);
+        Bulk(() => { foreach (var r in Rows.Where(r => r.CanRemove).ToList()) Rows.Remove(r); });
         Message = "";
+    }
+
+    private void Bulk(Action change)
+    {
+        _bulk = true;
+        try
+        {
+            change();
+        }
+        finally
+        {
+            _bulk = false;
+            UpdateSummary();
+        }
     }
 
     [RelayCommand]

@@ -78,6 +78,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     public event Action<string, string, bool>? Notify;
 
+    /// <summary>Meldung je fertiger Datei (nur bei "Für jede fertige Datei"), unabhängig von "Wenn ein Lauf fertig ist".</summary>
+    public event Action<string, string>? NotifyFile;
+
     // ---------------- Aktuelle Datei(en), zusammengefasst fuer Tray und Taskleiste ----------------
     [ObservableProperty] private string _currentName = "";
     [ObservableProperty] private string _currentPosition = "";
@@ -1147,8 +1150,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
         UpdateSummary();
         if (_app.Settings.NotifyEachFile && _kind is not (RunKind.Verify or RunKind.Test) && end.Outcome is Outcome.Encoded or Outcome.Replaced)
-            Notify?.Invoke(_kind == RunKind.TouchUp ? L.T("Nachgebessert", "Touched up") : end.Outcome == Outcome.Replaced ? L.T("Ersetzt", "Replaced") : L.T("Fertig", "Done"),
-                L.T($"{Path.GetFileName(start.RelativePath)}\n{RunTexts.Gain(end.GainBytes)} gespart", $"{Path.GetFileName(start.RelativePath)}\n{RunTexts.Gain(end.GainBytes)} saved"), false);
+            NotifyFile?.Invoke(_kind == RunKind.TouchUp ? L.T("Nachgebessert", "Touched up") : end.Outcome == Outcome.Replaced ? L.T("Ersetzt", "Replaced") : L.T("Fertig", "Done"),
+                L.T($"{Path.GetFileName(start.RelativePath)}\n{RunTexts.Gain(end.GainBytes)} gespart", $"{Path.GetFileName(start.RelativePath)}\n{RunTexts.Gain(end.GainBytes)} saved"));
         if (!_tally.ShowInHistory(start.RelativePath, end)) return;
         History.Insert(0, new HistoryItem(DateTime.Now, end.Badge, end.Outcome, start.RelativePath, end.Message));
         while (History.Count > 1000) History.RemoveAt(History.Count - 1);

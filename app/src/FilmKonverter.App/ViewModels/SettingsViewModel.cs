@@ -79,6 +79,14 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         OnPropertyChanged(name);
     }
 
+    /// <summary>Für begrenzte Zahlen: meldet immer eine Änderung, damit das Feld den begrenzten Wert zeigt
+    /// (Eingabe 0 → 1 bei schon gespeicherter 1 sähe Set sonst nicht als Änderung, im Feld bliebe 0 stehen).</summary>
+    private void SetClamped(int current, int value, Action<int> apply, [CallerMemberName] string? name = null)
+    {
+        Set(current, value, apply, name);
+        OnPropertyChanged(name);
+    }
+
     // ---------------- Darstellung ----------------
 
     public ThemeMode Theme
@@ -135,7 +143,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     public WorkPriority Priority { get => S.Priority; set => Set(S.Priority, value, v => S.Priority = v); }
     public bool PreventSleep { get => S.PreventSleep; set => Set(S.PreventSleep, value, v => S.PreventSleep = v); }
     public bool ContinuousMode { get => S.ContinuousMode; set => Set(S.ContinuousMode, value, v => S.ContinuousMode = v); }
-    public int ParallelFiles { get => S.ParallelFiles; set => Set(S.ParallelFiles, Math.Clamp(value, 1, 3), v => S.ParallelFiles = v); }
+    public int ParallelFiles { get => S.ParallelFiles; set => SetClamped(S.ParallelFiles, Math.Clamp(value, 1, 3), v => S.ParallelFiles = v); }
     public bool PauseWhenFullscreen { get => S.PauseWhenFullscreen; set => Set(S.PauseWhenFullscreen, value, v => S.PauseWhenFullscreen = v); }
     public string FullscreenIgnore
     {
@@ -148,7 +156,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     }
 
     public bool PauseWhenUserActive { get => S.PauseWhenUserActive; set => Set(S.PauseWhenUserActive, value, v => S.PauseWhenUserActive = v); }
-    public int UserIdleMinutes { get => S.UserIdleMinutes; set => Set(S.UserIdleMinutes, Math.Clamp(value, 1, 240), v => S.UserIdleMinutes = v); }
+    public int UserIdleMinutes { get => S.UserIdleMinutes; set => SetClamped(S.UserIdleMinutes, Math.Clamp(value, 1, 240), v => S.UserIdleMinutes = v); }
     public bool ShareStatus { get => S.ShareStatus; set => Set(S.ShareStatus, value, v => S.ShareStatus = v); }
 
     public bool ShareData
@@ -165,7 +173,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     public int RescanMinutes
     {
         get => S.RescanMinutes;
-        set => Set(S.RescanMinutes, Math.Clamp(value, 1, 24 * 60), v => S.RescanMinutes = v);
+        set => SetClamped(S.RescanMinutes, Math.Clamp(value, 1, 24 * 60), v => S.RescanMinutes = v);
     }
 
     public bool ScheduleEnabled
@@ -222,7 +230,15 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     public bool Notifications { get => S.Notifications; set => Set(S.Notifications, value, v => S.Notifications = v); }
     public bool NotifyEachFile { get => S.NotifyEachFile; set => Set(S.NotifyEachFile, value, v => S.NotifyEachFile = v); }
-    public bool TaskbarProgress { get => S.TaskbarProgress; set => Set(S.TaskbarProgress, value, v => S.TaskbarProgress = v); }
+    public bool TaskbarProgress
+    {
+        get => S.TaskbarProgress;
+        set => Set(S.TaskbarProgress, value, v =>
+        {
+            S.TaskbarProgress = v;
+            (System.Windows.Application.Current?.MainWindow as MainWindow)?.UpdateTaskbar();
+        });
+    }
     public bool ConfirmExit { get => S.ConfirmExit; set => Set(S.ConfirmExit, value, v => S.ConfirmExit = v); }
 
     public string PushUrl
@@ -262,7 +278,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     public int LogRetentionDays
     {
         get => S.LogRetentionDays;
-        set => Set(S.LogRetentionDays, Math.Max(0, value), v => S.LogRetentionDays = v);
+        set => SetClamped(S.LogRetentionDays, Math.Max(0, value), v => S.LogRetentionDays = v);
     }
 
     // ---------------- Daten ----------------

@@ -161,7 +161,11 @@ public partial class MainWindow
 
     public void ShowFromTray()
     {
-        if (!IsVisible) Show();
+        if (!IsVisible)
+        {
+            if (IsClosing) return;
+            Show();
+        }
         if (WindowState == WindowState.Minimized) WindowState = _lastShownState;
         Activate();
         Topmost = true;
@@ -190,10 +194,52 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>true, solange OnClosing läuft (z. B. die Beenden-Rückfrage offen ist) und nachdem das Schließen nicht abgebrochen wurde.
+    /// WPF wirft dann bei Close() und Show().</summary>
+    public bool IsClosing { get; private set; }
+
+    private static bool NeedsExitPrompt()
+    {
+        var app = AppState.Instance;
+        return app.Rename.IsExecuting || ((app.Run.IsRunning || app.Convert.IsRunning || app.Repair.IsRunning) && app.Settings.ConfirmExit);
+    }
+
+    /// <summary>Schließt das Fenster zum Beenden. Gibt zurück, ob es wirklich geschlossen wurde.</summary>
+    public bool CloseForExit()
+    {
+        if (ClosedForReal) return true;
+        if (IsClosing) return false;
+        // Eine Rückfrage braucht das Fenster sichtbar; während des Schließens lässt WPF kein Show() mehr zu.
+        if (!IsVisible && NeedsExitPrompt()) ShowFromTray();
+        try
+        {
+            Close();
+        }
+        catch (InvalidOperationException ex)
+        {
+            try { AppState.Instance.WriteLog("Beenden: Fenster ließ sich nicht schließen: " + ex.Message); } catch { }
+            return false;
+        }
+        return ClosedForReal;
+    }
+
     private void OnClosing(object? sender, CancelEventArgs e)
     {
         if (App.ScreenshotFolder is not null) return;
         if (CurrentApp?.SessionIsEnding == true) return;
+        IsClosing = true;
+        try
+        {
+            DecideClosing(e);
+        }
+        finally
+        {
+            if (e.Cancel) IsClosing = false;
+        }
+    }
+
+    private void DecideClosing(CancelEventArgs e)
+    {
         var app = AppState.Instance;
         var s = app.Settings;
 
@@ -214,16 +260,15 @@ public partial class MainWindow
         var run = app.Run;
         var converting = app.Convert.IsRunning;
         var repairing = app.Repair.IsRunning;
+        // Kein ShowFromTray() hier: während des Schließens wirft Show(). Sichtbar macht CloseForExit das Fenster vorher.
         if (app.Rename.IsExecuting)
         {
-            if (!IsVisible) ShowFromTray();
             MessageBox.Show(L.T("Gerade wird umbenannt. Bitte warten, bis es fertig ist.", "Renaming is in progress. Please wait until it has finished."), App.Title, MessageBoxButton.OK, MessageBoxImage.Information);
             e.Cancel = true;
             return;
         }
         if ((run.IsRunning || converting || repairing) && s.ConfirmExit)
         {
-            if (!IsVisible) ShowFromTray();
             var answer = MessageBox.Show(
                 L.T("Es wird gerade gearbeitet. Beim Beenden wird die laufende Arbeit abgebrochen (Temp-Dateien werden gelöscht, nichts geht verloren).\n\nTrotzdem beenden?", "Work is in progress. Exiting cancels the running work (temp files are deleted, nothing is lost).\n\nExit anyway?"),
                 App.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning);
@@ -248,6 +293,13 @@ public partial class MainWindow
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => OnRunChanged(sender, e)); return; }
         if (e.PropertyName is not (nameof(RunViewModel.IsRunning) or nameof(RunViewModel.ActiveFraction) or nameof(RunViewModel.Done)
             or nameof(RunViewModel.Total) or nameof(RunViewModel.IsPaused) or nameof(RunViewModel.CountErrors))) return;
+        UpdateTaskbar();
+    }
+
+    /// <summary>Grün beim Arbeiten, gelb bei Pause, rot sobald im Lauf ein Fehler auftrat. Auch nach dem Umschalten der Einstellung aufrufen.</summary>
+    public void UpdateTaskbar()
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(UpdateTaskbar); return; }
         var run = AppState.Instance.Run;
         var info = TaskbarItemInfo;
         if (info is null) return;
@@ -257,7 +309,9 @@ public partial class MainWindow
             return;
         }
         info.ProgressValue = Math.Clamp((run.Done + run.ActiveFraction) / run.Total, 0, 1);
-        info.ProgressState = run.IsPaused ? TaskbarItemProgressState.Paused : TaskbarItemProgressState.Normal;
+        info.ProgressState = run.IsPaused ? TaskbarItemProgressState.Paused
+            : run.CountErrors > 0 ? TaskbarItemProgressState.Error
+            : TaskbarItemProgressState.Normal;
     }
 
     // ---------------- Screenshot-Modus (fuer den automatischen Test beim Build) ----------------
@@ -266,11 +320,14 @@ public partial class MainWindow
     {
         Directory.CreateDirectory(folder);
         SetResourceReference(BackgroundProperty, "ApplicationBackgroundBrush");
+        // Nur der temporäre Einstellungsspeicher des Screenshot-Modus (AppState.Store), nie die echten Einstellungen.
         foreach (var p in AppState.Instance.Settings.Profiles)
         {
             p.InputDir = DemoText.T(@"\\NAS\Serien");
             p.OutputDir = DemoText.T(@"\\NAS\Komprimiert");
+            p.TargetQualityMode = true;
         }
+        AppState.Instance.SettingsPage.PushUrl = "https://ntfy.sh/gimbo-demo";
         await AppState.Instance.EnsureToolsAsync();
         AppState.Instance.Run.FillDemo();
         AppState.Instance.ToolsPage.FillDemo();
@@ -297,6 +354,7 @@ public partial class MainWindow
         {
             RootNavigation.Navigate(page);
             await Task.Delay(2000);
+            if (page == typeof(FfmpegPage)) await ShowDemoFfmpegAsync();
             SavePng(this, Path.Combine(folder, name + ".png"));
 
             if (FindChild<TabControl>(RootNavigation, _ => true) is { } tabs)
@@ -338,6 +396,34 @@ public partial class MainWindow
         SavePng(this, Path.Combine(folder, "7-profile-hell.png"));
     }
 
+    /// <summary>Ersetzt auf der ffmpeg-Seite die echten Ordner dieses PCs (mit Benutzernamen) durch neutrale Demo-Pfade.
+    /// Nur die Anzeige im Screenshot-Modus; die Seite liest die Pfade beim Öffnen neu, darum nach jedem Navigieren aufrufen.</summary>
+    private static async Task ShowDemoFfmpegAsync()
+    {
+        var app = AppState.Instance;
+        var vm = app.Ffmpeg;
+        var items = vm.Installations.ToList();
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var installed = 0;
+        foreach (var i in items)
+        {
+            if (map.ContainsKey(i.Folder)) continue;
+            map[i.Folder] = i.Bundled
+                ? @"C:\Users\Gimbo\AppData\Local\GimboKonverter\ffmpeg\" + Path.GetFileName(i.Folder.TrimEnd('\\', '/'))
+                : installed++ == 0 ? @"C:\Program Files\ffmpeg\bin" : $@"C:\Tools\ffmpeg-{installed}\bin";
+        }
+        if (app.Tools is { } t && !map.ContainsKey(t.Folder)) map[t.Folder] = @"C:\Program Files\ffmpeg\bin";
+        string Demo(string folder) => folder.Length == 0 ? folder : map.TryGetValue(folder, out var d) ? d : @"C:\Program Files\ffmpeg\bin";
+
+        vm.Installations.Clear();
+        foreach (var i in items) vm.Installations.Add(i with { Folder = Demo(i.Folder) });
+        // Längste Pfade zuerst, damit ein Ordner nicht als Teil eines anderen ersetzt wird.
+        foreach (var (real, demo) in map.OrderByDescending(m => m.Key.Length))
+            vm.ActiveText = vm.ActiveText.Replace(real, demo, StringComparison.OrdinalIgnoreCase);
+        vm.Folder = Demo(vm.Folder);
+        await Task.Delay(300);
+    }
+
     // ---------------- Praesentations-Bilder ----------------
 
     private async Task ShowcaseAllAsync(string folder)
@@ -354,11 +440,14 @@ public partial class MainWindow
             (typeof(StatsPage), "06-statistik", -1, 900, true),
             (typeof(ProfilesPage), "07-profil-qualitaet", 1, 900, false),
             (typeof(ProfilesPage), "08-profil-ton", 3, 900, false),
+            (typeof(ProfilesPage), "18-profil-video", 2, 900, false),
+            (typeof(ProfilesPage), "19-profil-erweitert", 6, 900, false),
             (typeof(RenamePage), "09-umbenennen-serien", -1, 860, true),
             (typeof(ToolsPage), "11-werkzeuge", -1, 900, false),
             (typeof(ConvertPage), "16-konvertieren", -1, 900, true),
             (typeof(RepairPage), "17-reparieren", -1, 760, false),
             (typeof(SettingsPage), "12-einstellungen-arbeitsweise", 1, 900, false),
+            (typeof(SettingsPage), "20-einstellungen-hinweise", 2, 900, false),
             (typeof(FfmpegPage), "13-ffmpeg", -1, 760, false),
         };
         foreach (var (page, name, tab, height, alsoOpen) in shots)
@@ -383,6 +472,7 @@ public partial class MainWindow
         RootNavigation.IsPaneOpen = paneOpen;
         RootNavigation.Navigate(page);
         await Task.Delay(1200);
+        if (page == typeof(FfmpegPage)) await ShowDemoFfmpegAsync();
         if (tab >= 0 && FindChild<TabControl>(RootNavigation, _ => true) is { } tabs && tab < tabs.Items.Count)
         {
             tabs.SelectedIndex = tab;

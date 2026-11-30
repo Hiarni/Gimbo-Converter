@@ -5,7 +5,7 @@
     xmlns:l="clr-namespace:FilmKonverter.App"
     xmlns:b="clr-namespace:FilmKonverter.App.Behaviors"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-    Title="Statistik"
+    Title="{l:T 'Statistik', 'Statistics'}"
     ScrollViewer.CanContentScroll="False">
     <Page.Resources>
         <DataTemplate x:Key="RankRowTemplate">

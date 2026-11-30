@@ -51,10 +51,45 @@ public sealed class TrayIcon : IDisposable
         _run.PropertyChanged += OnRunChanged;
     }
 
+    private bool _visible;
+    private bool _disposed;
+
+    /// <summary>Ob das Symbol nach Wunsch des Nutzers sichtbar ist. Ein nur kurz für eine Warnung gezeigtes Symbol zählt nicht,
+    /// sonst verschwände das Fenster beim Minimieren in einen Infobereich, aus dem das Symbol gleich wieder geht.</summary>
     public bool Visible
     {
-        get => _icon.Visible;
-        set => _icon.Visible = value;
+        get => _visible;
+        set
+        {
+            _visible = value;
+            _hideTimer?.Stop();
+            _icon.Visible = value;
+        }
+    }
+
+    // Ohne sichtbares Symbol zeigt Windows keine Hinweise. Warnungen (Fehler, Speicher voll) sollen trotzdem kommen:
+    // das Symbol dafür kurz einblenden und danach wieder verbergen.
+    private System.Windows.Threading.DispatcherTimer? _hideTimer;
+
+    private void ShowTemporarily()
+    {
+        _icon.Visible = true;
+        _hideTimer ??= CreateHideTimer();
+        _hideTimer.Stop();
+        _hideTimer.Start();
+    }
+
+    private System.Windows.Threading.DispatcherTimer CreateHideTimer()
+    {
+        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        t.Tick += (_, _) => HideTemporary();
+        return t;
+    }
+
+    private void HideTemporary()
+    {
+        _hideTimer?.Stop();
+        if (!_visible) _icon.Visible = false;
     }
 
     private static System.Drawing.Icon LoadIcon()
@@ -96,7 +131,17 @@ public sealed class TrayIcon : IDisposable
 
     public void Notify(string title, string text, bool warning = false)
     {
-        if (!_icon.Visible) return;
+        if (System.Windows.Application.Current?.Dispatcher is { } d && !d.CheckAccess())
+        {
+            d.BeginInvoke(() => Notify(title, text, warning));
+            return;
+        }
+        if (_disposed) return;
+        if (!_visible)
+        {
+            if (!warning) return;
+            ShowTemporarily();
+        }
         _icon.ShowBalloonTip(5000, title, Shorten(text, 250), warning ? Forms.ToolTipIcon.Warning : Forms.ToolTipIcon.Info);
     }
 
@@ -104,7 +149,9 @@ public sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _run.PropertyChanged -= OnRunChanged;
+        _hideTimer?.Stop();
         _icon.Visible = false;
         _icon.Dispose();
     }
