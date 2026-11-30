@@ -900,8 +900,9 @@ public sealed class LibraryRun
             var probePlan = VideoOnly(plan);
             var cpuFallbackTried = false;
             var (outW, outH) = (0, 0);
-            Info(label, L.T($"Suche ab {ep.QualityValueText} (bis +{Profile.TargetQualityRange}), Ziel SSIM {target.ToString("0.000", Fmt.De)} · {clips.Count} Ausschnitte à {clips[0].Length.ToString("0", Fmt.De)} s",
-                            $"Searching from {ep.QualityValueText} (up to +{Profile.TargetQualityRange}), target SSIM {target.ToString("0.000", Fmt.De)} · {clips.Count} clips of {clips[0].Length.ToString("0", Fmt.De)} s"), LineKind.Dim, slot);
+            var secs = clips[0].Length.ToString("0", Fmt.De);
+            Info(label, L.T($"Suche ab {ep.QualityValueText} (bis +{Profile.TargetQualityRange}), Ziel SSIM {target.ToString("0.000", Fmt.De)} · " + (clips.Count == 1 ? $"1 Ausschnitt von {secs} s" : $"{clips.Count} Ausschnitte à {secs} s"),
+                            $"Searching from {ep.QualityValueText} (up to +{Profile.TargetQualityRange}), target SSIM {target.ToString("0.000", Fmt.De)} · " + (clips.Count == 1 ? $"1 clip of {secs} s" : $"{clips.Count} clips of {secs} s")), LineKind.Dim, slot);
 
             async Task<double?> Measure(int offset, CancellationToken token)
             {
