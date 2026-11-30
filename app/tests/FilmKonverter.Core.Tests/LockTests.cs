@@ -119,6 +119,77 @@ public sealed class LockTests
     }
 
     [Fact]
+    public void Geklonter_PC_mit_gleicher_Maschinen_ID_aber_anderem_Namen_gilt_als_anderer_PC()
+    {
+        var dir = NewLockDir();
+        // Gleiche mid (Klon ohne sysprep), aber anderer Rechnername: die PID dort ist hier nicht zu finden, die Sperre lebt trotzdem.
+        Foreign(dir, $"KLON-PC 2026-01-01 12:00 #abcdefabcd pid=999999:1 mid={FileLock.MachineId}", TimeSpan.FromMinutes(5));
+        Assert.Null(FileLock.TryAcquire(dir, 24, out var owner));
+        Assert.Equal("KLON-PC", owner);
+        Assert.Contains("KLON-PC", File.ReadAllText(Info(dir)));
+    }
+
+    [Fact]
+    public void Herzschlag_laesst_den_Token_jederzeit_lesbar_und_kuerzt_danach()
+    {
+        var dir = NewLockDir();
+        using var l = FileLock.TryAcquire(dir, 24, out _);
+        Assert.NotNull(l);
+        var own = File.ReadAllText(Info(dir));
+        File.WriteAllText(Info(dir), own + new string(' ', 200) + "rest");
+        Beat(l!);
+        var beaten = File.ReadAllText(Info(dir));
+        Assert.DoesNotContain("rest", beaten);
+        Assert.Equal(own.Length, beaten.Length);
+        Assert.True(l!.StillOwned());
+    }
+
+    [Fact]
+    public async Task Kurz_leere_info_txt_wird_nach_kurzem_Warten_nochmal_gelesen()
+    {
+        var dir = NewLockDir();
+        using var l = FileLock.TryAcquire(dir, 24, out _);
+        Assert.NotNull(l);
+        var own = File.ReadAllText(Info(dir));
+        File.WriteAllText(Info(dir), "");
+        var writer = Task.Run(async () =>
+        {
+            await Task.Delay(60);
+            File.WriteAllText(Info(dir), own);
+        });
+        Assert.True(l!.StillOwned());
+        await writer;
+    }
+
+    private static FileLock? Take(string folder)
+    {
+        var args = new object?[] { folder, "Test", null };
+        return (FileLock?)typeof(FileLock).GetMethod("Take", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, args);
+    }
+
+    [Fact]
+    public void Eigene_leere_info_txt_nach_verlorener_Antwort_wird_uebernommen()
+    {
+        var dir = NewLockDir();
+        Directory.CreateDirectory(dir);
+        // Das NAS hat das CreateNew ausgefuehrt, nur die Antwort ging verloren: leere info.txt im selbst angelegten Ordner.
+        File.WriteAllText(Info(dir), "");
+        using (var l = Take(dir))
+        {
+            Assert.NotNull(l);
+            Assert.Contains("mid=" + FileLock.MachineId, File.ReadAllText(Info(dir)));
+            Assert.True(l!.StillOwned());
+        }
+        Assert.False(Directory.Exists(dir));
+
+        // Hat dagegen eine aeltere Version ihren Text hineingeschrieben, gehoert die Sperre ihr.
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Info(dir), "ALTPC 2026-01-01 12:00");
+        Assert.Null(Take(dir));
+        Assert.Equal("ALTPC 2026-01-01 12:00", File.ReadAllText(Info(dir)));
+    }
+
+    [Fact]
     public void Fremde_Sperre_ohne_info_txt_wird_beim_Freigeben_nicht_geloescht()
     {
         var dir = NewLockDir();

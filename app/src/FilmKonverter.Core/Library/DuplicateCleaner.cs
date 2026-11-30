@@ -204,14 +204,11 @@ public static class DuplicateCleaner
         if (len < keepLen - tol)
         {
             var times = L.T($"{Fmt.Time(len)} statt {Fmt.Time(keepLen)}", $"{Fmt.Time(len)} instead of {Fmt.Time(keepLen)}");
+            // Samples stammen meist aus der Filmmitte: ein Bildvergleich an denselben Zeitpunkten passt dann nie. Der Name
+            // (ohne „sample“ gleich dem Original) und die Länge (höchstens die Hälfte) reichen.
             if (DuplicateNames.IsSample(x.Path) && !DuplicateNames.IsSample(keep.Path) && len <= keepLen * 0.5
                 && DuplicateNames.SampleIdentity(x.Path) == DuplicateNames.SampleIdentity(keep.Path))
-            {
-                var sample = await ContentCheck.SamePictureAsync(tools, keep.Path, x.Path, len, keep.VideoIndex, x.VideoIndex, ct).ConfigureAwait(false);
-                if (sample == PictureMatch.Same)
-                    return (L.T($"kurzer Ausschnitt (Sample) neben dem Original ({times}), das Bild stimmt überein", $"short excerpt (sample) next to its original ({times}), the picture matches"), null);
-                return (null, L.T($"Sample ({times}), das Bild passt nicht sicher zum Original: bitte selbst prüfen", $"sample ({times}), the picture does not clearly match the original: please check yourself"));
-            }
+                return (L.T($"kurzer Ausschnitt (Sample) neben dem Original ({times}), gleicher Name", $"short excerpt (sample) next to its original ({times}), same name"), null);
             if (!sameName)
                 return (null, L.T($"andere Laufzeit ({times}): andere Folge oder Fassung", $"different duration ({times}): another episode or version"));
             if (WhyNot(keep.Media, x.Media, keep.Size, x.Size, sameLength: false) is { } other) return (null, L.T($"kürzer ({times}); ", $"shorter ({times}); ") + other);
@@ -322,10 +319,16 @@ public static class DuplicateCleaner
 
     private static bool Exists(string path) => Directory.Exists(path) || File.Exists(path);
 
-    private static readonly string[] VideoExtensions = [".mkv", ".mp4", ".m4v", ".avi", ".m2ts", ".ts", ".mov", ".wmv", ".mpg", ".mpeg", ".webm"];
+    // Großzügig: alle Endungen, die ein Profil als Quelle haben kann. Ein übersehenes Geschwister würde seine Ausgabe verlieren.
+    private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mkv", ".mk3d", ".mp4", ".m4v", ".avi", ".divx", ".xvid", ".m2ts", ".mts", ".ts", ".tp", ".trp", ".m2t", ".mov", ".qt", ".wmv", ".asf",
+        ".mpg", ".mpeg", ".mpe", ".m1v", ".m2v", ".mpv", ".vob", ".evo", ".webm", ".flv", ".f4v", ".ogm", ".ogv", ".3gp", ".3g2", ".rm", ".rmvb",
+        ".dv", ".mxf", ".nut", ".y4m", ".h264", ".h265", ".hevc", ".264", ".265", ".av1", ".ivf", ".wtv", ".dvr-ms",
+    };
 
     /// <summary>Liegt neben der gelöschten Datei noch ein Video mit demselben Stamm? Dann kann die komprimierte Fassung (sie hängt nur am Stamm) von diesem stammen.</summary>
-    private static bool OtherVideoWithStem(string deleted)
+    private static bool OtherVideoWithStem(string deleted, IReadOnlyCollection<string>? extensions)
     {
         var dir = Path.GetDirectoryName(deleted) ?? "";
         var stem = Path.GetFileNameWithoutExtension(deleted);
@@ -333,12 +336,19 @@ public static class DuplicateCleaner
         {
             return Directory.EnumerateFiles(dir, stem + ".*").Any(f => !PathComparer.Equals(f, deleted)
                 && string.Equals(Path.GetFileNameWithoutExtension(f), stem, StringComparison.OrdinalIgnoreCase)
-                && VideoExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase));
+                && (VideoExtensions.Contains(Path.GetExtension(f))
+                    || extensions?.Any(e => string.Equals(NormalizeExtension(e), Path.GetExtension(f), StringComparison.OrdinalIgnoreCase)) == true));
         }
         catch
         {
             return true;
         }
+    }
+
+    private static string NormalizeExtension(string e)
+    {
+        e = e.Trim().TrimStart('*');
+        return e.StartsWith('.') ? e : "." + e;
     }
 
     public static bool IsBusy(string file, string? inputRoot, string? outputRoot)
@@ -362,8 +372,9 @@ public static class DuplicateCleaner
         return Exists(p.Lock) || File.Exists(p.Temp) || File.Exists(Jobs.CleanupRun.TempFor(p.Output));
     }
 
-    public static DuplicateResult Execute(IEnumerable<DuplicateDecision> plan, string? inputRoot, string? outputRoot)
+    public static DuplicateResult Execute(IEnumerable<DuplicateDecision> plan, string? inputRoot, string? outputRoot, IEnumerable<string>? extensions = null)
     {
+        var exts = extensions?.Where(e => !string.IsNullOrWhiteSpace(e)).ToList();
         var todo = plan.Where(d => d.WillDelete && !d.IsKept).ToList();
         var result = new DuplicateResult();
         var keeps = new HashSet<string>(todo.Where(d => d.Keep.Length > 0).Select(d => d.Keep), PathComparer);
@@ -404,7 +415,7 @@ public static class DuplicateCleaner
                 var keepPaths = new LibraryPaths(inputRoot!, outputRoot!, d.Keep);
                 if (PathComparer.Equals(paths.Output, keepPaths.Output) || keeps.Contains(paths.Output)) continue;
                 if (Scanner.IsInside(paths.Output, inputRoot!) && !Scanner.IsInside(outputRoot!, inputRoot!)) continue;
-                if (OtherVideoWithStem(d.File)) continue;
+                if (OtherVideoWithStem(d.File, exts)) continue;
                 MarkList.Clear(outputRoot!, paths.Output);
                 if (!File.Exists(paths.Output) || Exists(paths.Lock) || !(File.Exists(keepPaths.Output) || File.Exists(d.Keep))) continue;
                 var size = new FileInfo(paths.Output).Length;

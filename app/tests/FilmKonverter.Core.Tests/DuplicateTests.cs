@@ -14,6 +14,7 @@ public sealed class DuplicateMedia : IAsyncLifetime
     public string Reencoded => Path.Combine(Dir, "reencoded.mkv");
     public string OtherPicture => Path.Combine(Dir, "other.mkv");
     public string Sample => Path.Combine(Dir, "sample.mkv");
+    public string MidSample => Path.Combine(Dir, "midsample.mkv");
     public string HalfCopied => Path.Combine(Dir, "half.mkv");
     public string LowRes => Path.Combine(Dir, "lowres.mkv");
     public string English => Path.Combine(Dir, "english.mkv");
@@ -37,6 +38,7 @@ public sealed class DuplicateMedia : IAsyncLifetime
         await Ff(["-f", "lavfi", "-i", "mandelbrot=size=320x180:rate=24", .. sine, "-t", "30", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20",
             "-c:a", "aac", "-b:a", "64k", "-ac", "2", "-metadata:s:a:0", "language=ger", OtherPicture]);
         await Ff(["-i", Original, "-map", "0", "-t", "4", "-c", "copy", Sample]);
+        await Ff(["-ss", "14", "-i", Original, "-map", "0", "-t", "4", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "12", "-c:a", "copy", MidSample]);
         await Ff(["-i", Original, "-map", "0", "-vf", "scale=160:90", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-c:a", "copy", LowRes]);
         await Ff(["-i", Original, "-map", "0", "-c", "copy", "-metadata:s:a:0", "language=eng", English]);
         await Ff(["-i", Original, "-map", "0", "-c", "copy", "-metadata:s:a:0", "language=", OriginalNoLang]);
@@ -264,6 +266,18 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.Contains(L.T("andere Laufzeit", "different duration"), Of(plan, lib.Source("Show/Show.S01E09.Vorschau.mkv")).Reason);
         AssertAllThere(lib, "Show/Show.S01E07.German.720p.mkv", "Show/Show.S01E08.German.720p.mkv", "Show/Show.S01E09.German.720p.mkv", "Show/Show.S01E09.Vorschau.mkv");
         Assert.Empty(result.Errors);
+    }
+
+    [Fact]
+    public async Task Sample_aus_der_Filmmitte_wird_ohne_Bildvergleich_geloescht()
+    {
+        var lib = NewLibrary(("Show/Show.S01E10.German.720p.mkv", m.Original), ("Show/Show.S01E10.German.720p.sample.mkv", m.MidSample));
+        var (_, plan, result) = await Clean(lib);
+        var gone = Assert.Single(result.Deleted);
+        Assert.Equal(lib.Source("Show/Show.S01E10.German.720p.sample.mkv"), gone.File);
+        Assert.Contains(L.T("Sample", "sample"), gone.Why);
+        Assert.True(Of(plan, lib.Source("Show/Show.S01E10.German.720p.mkv")).IsKept);
+        AssertAllThere(lib, "Show/Show.S01E10.German.720p.mkv");
     }
 
     [Fact]
@@ -715,16 +729,17 @@ public sealed class DuplicateTests(DuplicateMedia m)
     }
 
     [Fact]
-    public async Task Sample_mit_anderem_Bild_bleibt()
+    public async Task Sample_mit_gleichem_Namen_braucht_keinen_Bildvergleich()
     {
+        // Samples stammen meist aus der Filmmitte, ein Bildvergleich an denselben Zeitpunkten passt dann nie: Name und Länge reichen.
         var other = Path.Combine(m.Dir, "othersample-" + Guid.NewGuid().ToString("N")[..8] + ".mkv");
         await m.Ff(["-i", m.OtherPicture, "-map", "0", "-t", "4", "-c", "copy", other]);
         var lib = NewLibrary(("Show/Show.S01E07.German.720p.mkv", m.Original), ("Show/Show.S01E07.German.720p.sample.mkv", other));
         var (_, plan, result) = await Clean(lib);
-        Assert.Empty(result.Deleted);
+        var gone = Assert.Single(result.Deleted);
+        Assert.Equal(lib.Source("Show/Show.S01E07.German.720p.sample.mkv"), gone.File);
         Assert.True(Of(plan, lib.Source("Show/Show.S01E07.German.720p.mkv")).IsKept, Describe(plan));
-        Assert.False(Of(plan, lib.Source("Show/Show.S01E07.German.720p.sample.mkv")).WillDelete, Describe(plan));
-        AssertAllThere(lib, "Show/Show.S01E07.German.720p.mkv", "Show/Show.S01E07.German.720p.sample.mkv");
+        AssertAllThere(lib, "Show/Show.S01E07.German.720p.mkv");
     }
 
     // ---------------- Angaben der Dateien ----------------

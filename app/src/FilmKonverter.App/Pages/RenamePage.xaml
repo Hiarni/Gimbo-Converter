@@ -195,7 +195,7 @@
                                     ToolTip="{Binding OldPath}" />
                                 <DockPanel Grid.Column="3" Margin="8,0,0,0">
                                     <TextBlock Margin="4,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Right" Style="{StaticResource Muted}" Text="{Binding Extension}" />
-                                    <TextBox VerticalAlignment="Center" Text="{Binding NewName, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" ToolTip="{Binding NewName}" />
+                                    <TextBox VerticalAlignment="Center" IsEnabled="{Binding DataContext.IsBusy, ElementName=Root, Converter={StaticResource Not}}" Text="{Binding NewName, UpdateSourceTrigger=LostFocus}" TextWrapping="Wrap" ToolTip="{Binding NewName}" />
                                 </DockPanel>
                                 <StackPanel Grid.Column="4" Margin="4,0,0,0" VerticalAlignment="Center" Orientation="Horizontal">
                                     <ui:Button

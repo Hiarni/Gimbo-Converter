@@ -33,11 +33,14 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,3})(?<p>[a-d](?![A-Za-z]))?(?:(?:[ ._-]?-?[ ._-]?E(?<e2>[0-9]{1,3})|-(?<d2>[0-9]{1,3})(?=$|[\s._\-\[\](),]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SxE();
 
-    // 1x01, 1x01-02, 1x01x02, 1x01-1x02; danach muss ein Trenner oder das Ende folgen (nicht "4x100m").
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<s>[0-9]{1,2})x(?<e>[0-9]{2,3})(?<p>[a-d](?![A-Za-z]))?(?:(?:x|-[0-9]{1,2}x)(?<e2>[0-9]{2,3})|-(?<d2>[0-9]{2,3}))*(?=$|[\s._\-\[\](),])", RegexOptions.IgnoreCase)]
+    // 1x01, 1x01-02, 1x01x02, 1x01-1x02; danach darf alles folgen ("1x01Pilot", "1x01–Titel", "1x01+…"), nur keine weitere
+    // Ziffer und kein "m"/"min" als Einheit ("4x100m", "2x45min" sind keine Folgen). "-02" ohne x zählt nur mit Trenner danach (siehe MultiEnd).
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<s>[0-9]{1,2})x(?<e>[0-9]{2,3})(?<p>[a-d](?![A-Za-z]))?(?:(?:x|-[0-9]{1,2}x)(?<e2>[0-9]{2,3})|-(?<d2>[0-9]{2,3})(?=$|[\s._\-\[\](),–—'+&!]))*(?![0-9])(?!m(?:in)?\b)", RegexOptions.IgnoreCase)]
     private static partial Regex NxN();
 
-    private const int MaxDashGap = 3;
+    // "-NN" ohne E zählt nur mit Trenner danach (das prüft das Muster) und bei kleinem Abstand: Sammeldateien wie
+    // "S01E01-05" oder "S02E10-14" sind Mehrfachfolgen, "S01E05-24 Stunden" (Abstand 19) bleibt Folge 5 mit Titel.
+    private const int MaxDashGap = 10;
 
     private static (int End, int? Last) MultiEnd(Match m, int first)
     {

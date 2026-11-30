@@ -387,6 +387,109 @@ public class DataStoreLocalTests
         Assert.False(File.Exists(Path.Combine(DataStore.LocalRoot(lib.Target), "Merkliste", "Serie", "Offline.G95.txt")));
     }
 
+    private static LibraryPaths Paths((string Source, string Target) lib, params string[] rel) =>
+        new(lib.Source, lib.Target, Path.Combine([lib.Source, .. rel]));
+
+    // Gemeinsamen Ordner voruebergehend wegnehmen, in der Zeit 'during' ausfuehren, danach wieder anbieten.
+    private static void Outage((string Source, string Target) lib, Action during)
+    {
+        var away = lib.Source + "-weg";
+        Directory.Move(lib.Source, away);
+        DataStore.ResetUsable();
+        try
+        {
+            during();
+        }
+        finally
+        {
+            Directory.Move(away, lib.Source);
+            DataStore.ResetUsable();
+        }
+    }
+
+    [Fact]
+    public void Sicherungen_nach_dem_Aussetzer_holen_anderswo_geloeschte_Vermerke_nicht_zurueck()
+    {
+        var lib = NewLib();
+        MarkList.Mark(Paths(lib, "Serie", "Alt.mkv"), "G95", "x", "CQ 27", 95);
+        DataStore.Sync(lib.Target);
+        var shared = DataStore.Marks(lib.Target);
+        var localMarks = Path.Combine(DataStore.LocalRoot(lib.Target), "Merkliste");
+
+        Outage(lib, () => MarkList.Mark(Paths(lib, "Serie", "Offline.mkv"), "G95", "x", "CQ 27", 95));
+
+        // Der gemeinsame Ordner ist zurueck (das merkt sich Root als Ende des Aussetzers): ein neuer Vermerk landet dort und
+        // lokal als Sicherung (mit der Zeit der gemeinsamen Datei).
+        Assert.Equal(shared, DataStore.Marks(lib.Target));
+        Thread.Sleep(100);
+        MarkList.Mark(Paths(lib, "Serie", "Danach.mkv"), "G95", "x", "CQ 27", 95);
+        Assert.True(File.Exists(Path.Combine(shared, "Serie", "Danach.G95.txt")));
+        Assert.True(File.Exists(Path.Combine(localMarks, "Serie", "Danach.G95.txt")));
+
+        // Ein anderer PC loescht ihn, bevor hier abgeglichen wird.
+        File.Delete(Path.Combine(shared, "Serie", "Danach.G95.txt"));
+        DataStore.Sync(lib.Target, force: true);
+
+        Assert.True(File.Exists(Path.Combine(shared, "Serie", "Offline.G95.txt")));
+        Assert.False(File.Exists(Path.Combine(shared, "Serie", "Danach.G95.txt")));
+        Assert.False(File.Exists(Path.Combine(localMarks, "Serie", "Danach.G95.txt")));
+        Assert.False(File.Exists(Path.Combine(DataStore.LocalRoot(lib.Target), "offline-seit.txt")));
+    }
+
+    [Fact]
+    public void Neuere_gemeinsame_Datei_wird_vom_Aussetzer_nicht_ueberschrieben()
+    {
+        var lib = NewLib();
+        var p = Paths(lib, "Serie", "Folge.mkv");
+        MarkList.Mark(p, "G95", "x", "CQ 27", 95);
+        DataStore.Sync(lib.Target);
+        var sharedFile = Path.Combine(DataStore.Marks(lib.Target), "Serie", "Folge.G95.txt");
+
+        Outage(lib, () => MarkList.Mark(Paths(lib, "Serie", "Folge.mkv"), "G95", "lokal waehrend des Aussetzers", "CQ 27", 95));
+
+        // Inzwischen hat ein anderer PC die gemeinsame Datei neu geschrieben.
+        File.WriteAllText(sharedFile, "neu von PC-B");
+        File.SetLastWriteTimeUtc(sharedFile, DateTime.UtcNow.AddMinutes(1));
+        DataStore.Sync(lib.Target, force: true);
+        Assert.Equal("neu von PC-B", File.ReadAllText(sharedFile));
+    }
+
+    [Fact]
+    public void Eine_nicht_uebertragbare_Datei_haelt_den_Abgleich_nicht_dauerhaft_an()
+    {
+        var lib = NewLib();
+        MarkList.Mark(Paths(lib, "Serie", "Alt.mkv"), "G95", "x", "CQ 27", 95);
+        DataStore.Sync(lib.Target);
+        var shared = DataStore.Marks(lib.Target);
+        var local = DataStore.LocalRoot(lib.Target);
+        var localMarks = Path.Combine(local, "Merkliste");
+        Thread.Sleep(400);
+
+        Outage(lib, () =>
+        {
+            MarkList.Mark(Paths(lib, "Serie", "Kaputt.mkv"), "G95", "x", "CQ 27", 95);
+            MarkList.Mark(Paths(lib, "Serie", "Gut.mkv"), "G95", "x", "CQ 27", 95);
+        });
+        // Auf dem NAS steht dem einen Vermerk etwas im Weg (wie fehlende Rechte), und ein anderer PC hat "Alt" geloescht.
+        var blocker = Path.Combine(shared, "Serie", "Kaputt.G95.txt");
+        Directory.CreateDirectory(blocker);
+        File.Delete(Path.Combine(shared, "Serie", "Alt.G95.txt"));
+
+        DataStore.Sync(lib.Target, force: true);
+        Assert.True(File.Exists(Path.Combine(shared, "Serie", "Gut.G95.txt")));
+        Assert.False(File.Exists(Path.Combine(local, "offline-seit.txt")));
+        Assert.False(File.Exists(Path.Combine(localMarks, "Serie", "Alt.G95.txt")));
+        Assert.True(File.Exists(Path.Combine(localMarks, "Serie", "Kaputt.G95.txt")));
+        Assert.Contains("Kaputt.G95.txt", File.ReadAllText(Path.Combine(local, "abgleich-offen.txt")));
+        Assert.Contains("Kaputt.G95.txt", File.ReadAllText(Path.Combine(local, "abgleich-fehler.log")));
+
+        // Ist das Hindernis weg, wird die Datei beim naechsten Abgleich nachgereicht.
+        Directory.Delete(blocker);
+        DataStore.Sync(lib.Target, force: true);
+        Assert.True(File.Exists(Path.Combine(shared, "Serie", "Kaputt.G95.txt")));
+        Assert.False(File.Exists(Path.Combine(local, "abgleich-offen.txt")));
+    }
+
     [Fact]
     public void Lesefehler_der_Kennung_erzeugt_keine_neue_und_spielt_nichts_zurueck()
     {

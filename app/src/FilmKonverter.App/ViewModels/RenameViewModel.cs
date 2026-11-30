@@ -207,7 +207,7 @@ public sealed partial class RenameViewModel : ObservableObject
             Rows.Clear();
             UpdateSummary();
             if (Sources.Count == 0) return;
-            if (IsBusy) _reanalyze = true;
+            if (Working) _reanalyze = true;
             else _ = AnalyzeAsync();
         }
     }
@@ -396,7 +396,7 @@ public sealed partial class RenameViewModel : ObservableObject
         OnPropertyChanged(nameof(HasRecent));
         SourcesChanged();
         if (AnalyzeCommand.CanExecute(null)) AnalyzeCommand.Execute(null);
-        else if (IsBusy) _reanalyze = true;
+        else if (Working) _reanalyze = true;
     }
 
     private void SourcesChanged()
@@ -424,7 +424,7 @@ public sealed partial class RenameViewModel : ObservableObject
         return q.Length == 0 || r.OldPath.Contains(q, StringComparison.OrdinalIgnoreCase) || r.NewName.Contains(q, StringComparison.OrdinalIgnoreCase);
     }
 
-    private bool CanAnalyze() => !IsBusy && Sources.Count > 0;
+    private bool CanAnalyze() => !Working && Sources.Count > 0;
 
     private bool _reanalyze;
 
@@ -432,7 +432,7 @@ public sealed partial class RenameViewModel : ObservableObject
     private async Task AnalyzeAsync()
     {
         // Schon vor der (bis zu 15 s langen) Erreichbarkeits-Prüfung belegt, damit keine zweite Analyse parallel startet.
-        if (IsBusy) { _reanalyze = true; return; }
+        if (Working) { _reanalyze = true; return; }
         IsBusy = true;
         ProgressKnown = false;
         Message = L.T("Analysiere …", "Analysing …");
@@ -453,13 +453,7 @@ public sealed partial class RenameViewModel : ObservableObject
         {
             IsBusy = false;
         }
-        if (_reanalyze)
-        {
-            _reanalyze = false;
-            if (Sources.Count > 0) await AnalyzeAsync();
-            return;
-        }
-        if (_rerenderPending) await RerenderAsync();
+        await FollowUpAsync();
     }
 
     private async Task AnalyzeReachableAsync(List<string> sources, List<string> missing)
@@ -498,7 +492,7 @@ public sealed partial class RenameViewModel : ObservableObject
 
     private async Task RerenderAsync()
     {
-        if (IsBusy) { _rerenderPending = true; return; }
+        if (Working) { _rerenderPending = true; return; }
         _rerenderPending = false;
         if (Rows.Count == 0) return;
         IsBusy = true;
@@ -519,6 +513,69 @@ public sealed partial class RenameViewModel : ObservableObject
         {
             IsBusy = false;
         }
+        await FollowUpAsync();
+    }
+
+    // Zeilen, die neu geprüft werden wollen (Wert: danach auswählen). Läuft gerade etwas, wird nur vorgemerkt.
+    private readonly Dictionary<RenameRow, bool> _revalidate = [];
+
+    // Prüfen läuft im Hintergrund (Datei- und Zielordner-Prüfungen können auf einem toten NAS hängen), ohne die Namensfelder
+    // zu sperren. Andere Aktionen warten so lange.
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AnalyzeCommand), nameof(ExecuteCommand), nameof(UndoCommand), nameof(DeleteJournalCommand), nameof(DeleteAllJournalsCommand))] private bool _isValidating;
+
+    private bool Working => IsBusy || IsValidating;
+
+    public void Revalidate(RenameRow row, bool select = true)
+    {
+        _revalidate[row] = select || (_revalidate.TryGetValue(row, out var s) && s);
+        if (!Working) _ = RevalidatePendingAsync();
+    }
+
+    private async Task RevalidatePendingAsync()
+    {
+        while (_revalidate.Count > 0 && !IsBusy)
+        {
+            var batch = _revalidate.Where(kv => Rows.Contains(kv.Key)).ToList();
+            _revalidate.Clear();
+            if (batch.Count == 0) break;
+            IsValidating = true;
+            try
+            {
+                var rows = batch.Select(b => b.Key).ToHashSet();
+                var items = Rows.Select(r => r.Item).ToList();
+                // Auch die bisherigen Konflikte neu prüfen: hat die geänderte Zeile vorher mit einer anderen kollidiert, ist die jetzt vielleicht frei.
+                var before = Rows.Where(r => !rows.Contains(r) && r.Status == RenameStatus.Conflict).Select(r => r.Item).ToList();
+                List<RenameItem> check = [.. rows.Select(r => r.Item), .. before];
+                var t = Template;
+                await Task.Run(() =>
+                {
+                    RenamePlanner.Render(check, t);
+                    RenamePlanner.Validate(items, check);
+                });
+                foreach (var (r, select) in batch)
+                    if (select && r.Item.CanRename) r.Item.Selected = true;
+                foreach (var it in before.Where(i => i.CanRename && i.Status == RenameStatus.Ready)) it.Selected = true;
+                var names = rows.Select(r => r.Item.NewName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var r in Rows.Where(r => rows.Contains(r) || r.Status == RenameStatus.Conflict || before.Contains(r.Item) || names.Contains(r.Item.NewName)))
+                    r.Refresh();
+                UpdateSummary();
+            }
+            catch (Exception ex)
+            {
+                Message = ex.Message;
+            }
+            finally
+            {
+                IsValidating = false;
+            }
+        }
+        await FollowUpAsync();
+    }
+
+    // Was während einer Aktion vorgemerkt wurde, danach nachholen.
+    private async Task FollowUpAsync()
+    {
+        if (Working) return;
         if (_reanalyze)
         {
             _reanalyze = false;
@@ -529,22 +586,16 @@ public sealed partial class RenameViewModel : ObservableObject
         {
             _rerenderPending = false;
             await RerenderAsync();
+            return;
         }
+        if (_revalidate.Count > 0) await RevalidatePendingAsync();
     }
 
-    public void Revalidate(RenameRow row)
+    // Vor dem Umbenennen oder Rückgängig: eine laufende Prüfung abwarten. false, wenn danach etwas anderes läuft.
+    private async Task<bool> IdleAfterValidationAsync()
     {
-        var items = Rows.Select(r => r.Item).ToList();
-        // Auch die bisherigen Konflikte neu prüfen: hat die geänderte Zeile vorher mit einer anderen kollidiert, ist die jetzt vielleicht frei.
-        var before = Rows.Where(r => r != row && r.Status == RenameStatus.Conflict).Select(r => r.Item).ToList();
-        List<RenameItem> check = [row.Item, .. before];
-        RenamePlanner.Render(check, Template);
-        RenamePlanner.Validate(items, check);
-        if (row.Item.CanRename) row.Item.Selected = true;
-        foreach (var it in before.Where(i => i.CanRename && i.Status == RenameStatus.Ready)) it.Selected = true;
-        foreach (var r in Rows.Where(r => r == row || r.Status == RenameStatus.Conflict || before.Contains(r.Item) || r.Item.NewName.Equals(row.Item.NewName, StringComparison.OrdinalIgnoreCase)))
-            r.Refresh();
-        UpdateSummary();
+        while (IsValidating) await Task.Delay(50);
+        return !IsBusy;
     }
 
     public void RowChanged() => UpdateSummary();
@@ -612,10 +663,7 @@ public sealed partial class RenameViewModel : ObservableObject
     {
         if (row is null) return;
         row.Item.Edited = false;
-        RenamePlanner.Render([row.Item], Template);
-        RenamePlanner.Validate(Rows.Select(r => r.Item).ToList(), row.Item);
-        row.Refresh();
-        UpdateSummary();
+        Revalidate(row, select: false);
     }
 
     [RelayCommand]
@@ -628,7 +676,7 @@ public sealed partial class RenameViewModel : ObservableObject
 
     // ---------------- Ausfuehren und rueckgaengig ----------------
 
-    private bool CanExecute() => !IsBusy && SelectedCount > 0;
+    private bool CanExecute() => !Working && SelectedCount > 0;
 
     [ObservableProperty] private bool _isExecuting;
 
@@ -645,6 +693,7 @@ public sealed partial class RenameViewModel : ObservableObject
         if (answer != System.Windows.MessageBoxResult.Yes) return;
         if (BlockedByRun(selected.SelectMany(RenameGuard.Touched))) return;
 
+        if (!await IdleAfterValidationAsync()) return;
         IsBusy = true;
         IsExecuting = true;
         ProgressKnown = true;
@@ -708,8 +757,8 @@ public sealed partial class RenameViewModel : ObservableObject
         DeleteAllJournalsCommand.NotifyCanExecuteChanged();
     }
 
-    private bool CanDeleteJournal() => !IsBusy && SelectedJournal is { File.Length: > 0 };
-    private bool CanDeleteAllJournals() => !IsBusy && Journals.Any(j => j.File.Length > 0);
+    private bool CanDeleteJournal() => !Working && SelectedJournal is { File.Length: > 0 };
+    private bool CanDeleteAllJournals() => !Working && Journals.Any(j => j.File.Length > 0);
 
     [RelayCommand(CanExecute = nameof(CanDeleteJournal))]
     private async Task DeleteJournalAsync()
@@ -746,7 +795,7 @@ public sealed partial class RenameViewModel : ObservableObject
         L.T($"{time:dd.MM.yyyy HH:mm} · {computer} · {RunTexts.Files(moves)} · {root}", $"{time:yyyy-MM-dd HH:mm} · {computer} · {RunTexts.Files(moves)} · {root}")
         + (undone ? L.T(" · rückgängig gemacht", " · undone") : "");
 
-    private bool CanUndo() => !IsBusy && SelectedJournal is { Undone: false };
+    private bool CanUndo() => !Working && SelectedJournal is { Undone: false };
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
     private async Task UndoAsync()
@@ -777,6 +826,7 @@ public sealed partial class RenameViewModel : ObservableObject
                 return;
             }
         }
+        if (!await IdleAfterValidationAsync()) return;
         IsBusy = true;
         IsExecuting = true;
         string msg;

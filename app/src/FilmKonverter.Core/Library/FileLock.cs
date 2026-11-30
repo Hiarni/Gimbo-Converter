@@ -37,6 +37,8 @@ public sealed class FileLock : IDisposable
     // Nur fuer Tests: verstellte PC-Uhr nachstellen.
     public static Func<DateTime> LocalUtcNow { get; set; } = () => DateTime.UtcNow;
 
+    private static readonly TimeSpan StillOwnedRetry = TimeSpan.FromMilliseconds(200);
+
     private static readonly TimeSpan HeartbeatStale = TimeSpan.FromHours(1);
 
     private static string InfoFile(string folder) => Path.Combine(folder, "info.txt");
@@ -67,6 +69,13 @@ public sealed class FileLock : IDisposable
     {
         if (_released) return false;
         var text = ReadShared(InfoFile(Folder), out var missing);
+        // Leerer Text: ein Lesen genau zwischen zwei Schreibschritten (aeltere Versionen kuerzen erst, dann schreiben sie).
+        // Einmal kurz warten und nochmal lesen, bevor die Sperre als verloren gilt.
+        if (text is { Length: 0 } && !_released)
+        {
+            Thread.Sleep(StillOwnedRetry);
+            text = ReadShared(InfoFile(Folder), out missing);
+        }
         if (text is not null) return text.Contains(_token, StringComparison.Ordinal);
         return !missing && Directory.Exists(Folder);
     }
@@ -84,9 +93,12 @@ public sealed class FileLock : IDisposable
             if (!text.Contains(_token, StringComparison.Ordinal)) { _timer.Change(Timeout.Infinite, Timeout.Infinite); return; }
             if (_released) return;
             var bytes = Utf8.GetBytes(InfoText(_token, _purpose));
-            fs.SetLength(0);
+            // Erst ueberschreiben, dann auf die neue Laenge kuerzen: so steht zu jedem Zeitpunkt ein Text mit dem Token in der
+            // Datei (zwei getrennte SMB-Schritte; erst kuerzen liesse dazwischen eine leere Datei sehen).
             fs.Position = 0;
             fs.Write(bytes, 0, bytes.Length);
+            fs.Flush();
+            if (fs.Length != bytes.Length) fs.SetLength(bytes.Length);
         }
         catch
         {
@@ -152,11 +164,14 @@ public sealed class FileLock : IDisposable
 
     private static readonly Regex MachineIdRx = new(@"(?:^|\s)mid=(?<m>[0-9A-Za-z]+)", RegexOptions.Compiled);
 
+    // Derselbe PC nur, wenn Kennung UND Rechnername passen: geklonte PCs (ohne sysprep) haben dieselbe MachineGuid und
+    // dieselbe kopierte maschine-id.txt, aber verschiedene Rechnernamen. Ihre fremde PID waere hier nicht zu finden und
+    // eine lebende Sperre wuerde sonst sofort uebernommen.
     private static bool SamePc(string infoText, string owner)
     {
+        if (owner.Length == 0 || !owner.Equals(ComputerName, StringComparison.OrdinalIgnoreCase)) return false;
         var m = MachineIdRx.Match(infoText);
-        if (m.Success) return m.Groups["m"].Value.Equals(MachineId, StringComparison.OrdinalIgnoreCase);
-        return owner.Length > 0 && owner.Equals(ComputerName, StringComparison.OrdinalIgnoreCase);
+        return !m.Success || m.Groups["m"].Value.Equals(MachineId, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool OwnerProcessAlive(string infoText)
@@ -263,6 +278,10 @@ public sealed class FileLock : IDisposable
             }
             catch (IOException) when (File.Exists(info))
             {
+                // Den Ordner hat dieser Aufruf selbst exklusiv angelegt. Liegt darin eine leere info.txt, hat das NAS das
+                // CreateNew ausgefuehrt und nur die Antwort ging verloren (der Fehler kommt dann mit oder vor dem naechsten
+                // Versuch): das ist die eigene Datei. Uebernehmen statt den Ordner (eine Stunde lang blockierend) liegen zu lassen.
+                if (TakeOwnEmpty(folder, bytes, token, purpose) is { } mine) return mine;
                 owner = ReadOwner(folder) is { Length: > 0 } o ? o : L.T("anderem PC", "another PC");
                 return null;
             }
@@ -287,6 +306,32 @@ public sealed class FileLock : IDisposable
                 throw;
             }
         }
+    }
+
+    private static FileLock? TakeOwnEmpty(string folder, byte[] bytes, string token, string purpose)
+    {
+        var info = InfoFile(folder);
+        if (ReadShared(info) is not { } first || first.Trim().Length > 0) return null;
+        try
+        {
+            // Eine aeltere Version koennte gerade selbst hineinschreiben: kurz warten, dann nur eine weiterhin leere Datei nehmen.
+            Thread.Sleep(StillOwnedRetry);
+            using var fs = new FileStream(info, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+            if (fs.Length > 0)
+            {
+                string text;
+                using (var r = new StreamReader(fs, Utf8, false, 1024, leaveOpen: true)) text = r.ReadToEnd();
+                if (text.Trim().Length > 0) return null;
+            }
+            fs.Position = 0;
+            fs.Write(bytes, 0, bytes.Length);
+            fs.SetLength(bytes.Length);
+        }
+        catch
+        {
+            return null;
+        }
+        return new FileLock(folder, token, purpose);
     }
 
     private static string InfoText(string token, string purpose) =>

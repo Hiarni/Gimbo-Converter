@@ -117,7 +117,11 @@ public static class DataStore
 
     public static string Root(string outputRoot)
     {
-        if (UsableSharedRoot(outputRoot) is { } shared) return shared;
+        if (UsableSharedRoot(outputRoot) is { } shared)
+        {
+            NoteOnline(LocalRoot(outputRoot));
+            return shared;
+        }
         var local = LocalRoot(outputRoot);
         if (SharedRoot(outputRoot) is not null) NoteOffline(local);
         return local;
@@ -126,29 +130,74 @@ public static class DataStore
     // ---------------- Aussetzer des gemeinsamen Ordners ----------------
 
     private const string OfflineFile = "offline-seit.txt";
+    private const string PendingFile = "abgleich-offen.txt";
+    private const string SyncErrorFile = "abgleich-fehler.log";
     private static readonly ConcurrentDictionary<string, byte> OfflineNoted = new(PathCmp);
+    private static readonly ConcurrentDictionary<string, byte> OnlineNoted = new(PathCmp);
+    private static readonly object OfflineLock = new();
+
+    // Ein Aussetzer: lokal geschrieben ab Since bis Until (null: dauert noch an). Je Zeile "since[ until]" in UTC-Ticks.
+    private readonly record struct Outage(DateTime Since, DateTime? Until);
 
     // Merkt sich (auch ueber einen Neustart hinweg), seit wann wegen eines Aussetzers lokal geschrieben wird. Was danach
     // lokal entsteht, uebernimmt der naechste Abgleich in den gemeinsamen Ordner, bevor er den lokalen Spiegel angleicht.
     private static void NoteOffline(string local)
     {
         if (!OfflineNoted.TryAdd(local, 0)) return;
-        var file = Path.Combine(local, OfflineFile);
-        if (ReadOfflineSince(local) is null) WriteText(file, DateTime.UtcNow.Ticks.ToString());
+        OnlineNoted.TryRemove(local, out _);
+        lock (OfflineLock)
+        {
+            var list = ReadOutages(local);
+            if (list.Count > 0 && list[^1].Until is null) return;
+            list.Add(new Outage(DateTime.UtcNow, null));
+            WriteOutages(local, list);
+        }
     }
 
-    private static DateTime? ReadOfflineSince(string local)
+    // Ende des Aussetzers festhalten: ab jetzt schreibt dieser PC wieder in den gemeinsamen Ordner. Was danach lokal
+    // entsteht (Sicherungen per Backup tragen die Zeit der gemeinsamen Datei), gehoert nicht mehr zum Aussetzer.
+    private static void NoteOnline(string local)
     {
-        var t = ReadText(Path.Combine(local, OfflineFile));
-        return t is not null && long.TryParse(t, out var ticks) && ticks > 0 && ticks < DateTime.MaxValue.Ticks
-            ? new DateTime(ticks, DateTimeKind.Utc)
-            : null;
+        if (!OnlineNoted.TryAdd(local, 0)) return;
+        OfflineNoted.TryRemove(local, out _);
+        lock (OfflineLock)
+        {
+            var list = ReadOutages(local);
+            if (list.Count == 0 || list[^1].Until is not null) return;
+            list[^1] = list[^1] with { Until = DateTime.UtcNow };
+            WriteOutages(local, list);
+        }
     }
+
+    private static List<Outage> ReadOutages(string local)
+    {
+        var list = new List<Outage>();
+        var t = ReadText(Path.Combine(local, OfflineFile));
+        if (t is null) return list;
+        foreach (var line in t.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0 || Ticks(parts[0]) is not { } since) continue;
+            list.Add(new Outage(since, parts.Length > 1 ? Ticks(parts[1]) : null));
+        }
+        return list;
+    }
+
+    private static DateTime? Ticks(string s) =>
+        long.TryParse(s, out var ticks) && ticks > 0 && ticks < DateTime.MaxValue.Ticks ? new DateTime(ticks, DateTimeKind.Utc) : null;
+
+    private static void WriteOutages(string local, List<Outage> list) =>
+        WriteText(Path.Combine(local, OfflineFile), string.Join("\n", list.Select(o => o.Until is { } u ? $"{o.Since.Ticks} {u.Ticks}" : o.Since.Ticks.ToString())));
+
+    private static DateTime? ReadOfflineSince(string local) => ReadOutages(local) is { Count: > 0 } l ? l.Min(o => o.Since) : null;
 
     private static void ClearOffline(string local)
     {
-        try { File.Delete(Path.Combine(local, OfflineFile)); } catch { }
-        OfflineNoted.TryRemove(local, out _);
+        lock (OfflineLock)
+        {
+            try { File.Delete(Path.Combine(local, OfflineFile)); } catch { }
+            OfflineNoted.TryRemove(local, out _);
+        }
     }
 
     public static bool Reachable(string outputRoot)
@@ -336,21 +385,31 @@ public static class DataStore
         var marksRestored = restore ? CopyMissing(localMarks, sharedMarks) : 0;
         var logsRestored = SyncStats(Path.Combine(shared, StatsName), Path.Combine(local, StatsName));
 
-        var offlineSince = ReadOfflineSince(local);
-        var pushed = true;
-        if (offlineSince is { } since)
+        // Der gemeinsame Ordner ist (wieder) da: spaetestens jetzt endet ein Aussetzer.
+        NoteOnline(local);
+        var outages = ReadOutages(local);
+        var pending = ReadPending(local);
+        var failed = new HashSet<string>(PathCmp);
+        if (outages.Count > 0 || pending.Count > 0)
         {
-            pushed &= PushNewer(localMarks, sharedMarks, since);
-            pushed &= PushNewer(Path.Combine(local, VerifyName), Path.Combine(shared, VerifyName), since);
+            var now = DateTime.UtcNow;
+            var windows = outages.Select(o => (o.Since, o.Until ?? now)).ToList();
+            PushNewer(local, MarksName, shared, windows, pending, failed);
+            PushNewer(local, VerifyName, shared, windows, pending, failed);
         }
 
-        var due = force || restore || offlineSince is not null || !LastMirror.TryGetValue(shared, out var last) || DateTime.UtcNow - last >= MirrorEvery;
-        if (due && pushed)
+        var due = force || restore || outages.Count > 0 || !LastMirror.TryGetValue(shared, out var last) || DateTime.UtcNow - last >= MirrorEvery;
+        if (due)
         {
-            Mirror(sharedMarks, localMarks);
+            // Einzelne Dateien, die nicht uebernommen werden konnten (z. B. Rechte auf dem NAS), bleiben lokal unangetastet
+            // und werden bei jedem Abgleich erneut versucht. Alles andere gleicht sich trotzdem an.
+            var keep = failed.Where(f => f.StartsWith(MarksName + Path.DirectorySeparatorChar, PathCmp == StringComparer.Ordinal ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+                .Select(f => f[(MarksName.Length + 1)..]).ToHashSet(PathCmp);
+            Mirror(sharedMarks, localMarks, keep);
             LastMirror[shared] = DateTime.UtcNow;
-            if (offlineSince is not null) ClearOffline(local);
+            if (outages.Count > 0) ClearOffline(local);
         }
+        if (outages.Count > 0 || pending.Count > 0) WritePending(local, failed);
         if (restore) WriteText(Path.Combine(local, IdFile), sharedId);
         return new SyncResult(restore && (marksRestored > 0 || logsRestored > 0), marksRestored, logsRestored);
     }
@@ -608,35 +667,85 @@ public static class DataStore
         return n;
     }
 
-    // Uebernimmt lokal waehrend eines Aussetzers geschriebene Dateien (lokale Uhr, seit dem Vermerk) in den gemeinsamen
-    // Ordner, wenn sie dort fehlen oder anders sind. false, wenn etwas nicht uebernommen werden konnte.
-    private static bool PushNewer(string from, string to, DateTime sinceUtc)
+    // Uebernimmt lokal waehrend eines Aussetzers geschriebene Dateien (lokale Uhr, innerhalb eines Aussetzers) in den
+    // gemeinsamen Ordner. Spaetere lokale Dateien sind Sicherungen (Backup) des gemeinsamen Ordners: wuerden sie
+    // geschoben, kaemen dort inzwischen geloeschte oder geaenderte Vermerke anderer PCs zurueck. Eine gemeinsame Datei,
+    // die gleich alt oder neuer ist, wird nie ueberschrieben. Was nicht klappt, landet einzeln in failed (relativ zu local).
+    private static void PushNewer(string local, string name, string shared, List<(DateTime Since, DateTime Until)> windows,
+        HashSet<string> pending, HashSet<string> failed)
     {
-        if (!Directory.Exists(from)) return true;
+        var from = Path.Combine(local, name);
+        var to = Path.Combine(shared, name);
+        if (!Directory.Exists(from)) return;
         List<FileInfo> files;
         try { files = new DirectoryInfo(from).EnumerateFiles("*", SearchOption.AllDirectories).ToList(); }
-        catch { return false; }
-        var limit = sinceUtc - TimeSpan.FromSeconds(2);
-        var ok = true;
+        catch (Exception ex)
+        {
+            // Ordner nicht lesbar: alle offenen Dateien bleiben offen.
+            foreach (var p in pending.Where(p => p.StartsWith(name + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))) failed.Add(p);
+            LogSyncError(local, $"{from}: {ex.Message}");
+            return;
+        }
+        // Nur eine kleine Toleranz fuer die grobe Zeitaufloesung der Dateizeiten: kurz vor dem Aussetzer entstandene
+        // Sicherungen sollen nicht als dessen Vermerke gelten.
+        var slack = TimeSpan.FromMilliseconds(200);
         foreach (var fi in files)
         {
+            var rel = Path.Combine(name, Path.GetRelativePath(from, fi.FullName));
             try
             {
-                if (fi.LastWriteTimeUtc < limit) continue;
+                var w = fi.LastWriteTimeUtc;
+                var inOutage = windows.Any(o => w >= o.Since - slack && w <= o.Until);
+                if (!inOutage && !pending.Contains(rel)) continue;
                 var t = new FileInfo(Path.Combine(to, Path.GetRelativePath(from, fi.FullName)));
-                if (t.Exists && t.Length == fi.Length) continue;
+                if (t.Exists && t.LastWriteTimeUtc >= w) continue;
                 Directory.CreateDirectory(t.DirectoryName!);
                 File.Copy(fi.FullName, t.FullName, overwrite: true);
             }
-            catch
+            catch (Exception ex)
             {
-                ok = false;
+                failed.Add(rel);
+                LogSyncError(local, $"{fi.FullName}: {ex.Message}");
             }
         }
-        return ok;
     }
 
-    private static void Mirror(string from, string to)
+    private static HashSet<string> ReadPending(string local)
+    {
+        var set = new HashSet<string>(PathCmp);
+        var t = ReadText(Path.Combine(local, PendingFile));
+        if (t is null) return set;
+        foreach (var line in t.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (!Path.IsPathRooted(line) && !line.StartsWith("..", StringComparison.Ordinal)) set.Add(line);
+        return set;
+    }
+
+    private static void WritePending(string local, HashSet<string> failed)
+    {
+        var file = Path.Combine(local, PendingFile);
+        if (failed.Count == 0)
+        {
+            try { File.Delete(file); } catch { }
+            return;
+        }
+        WriteText(file, string.Join("\n", failed.OrderBy(f => f, StringComparer.Ordinal)));
+    }
+
+    // Fehler beim Abgleich protokollieren (lokal, klein gehalten), statt sie still zu schlucken.
+    private static void LogSyncError(string local, string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(local);
+            var file = Path.Combine(local, SyncErrorFile);
+            var fi = new FileInfo(file);
+            if (fi.Exists && fi.Length > 256 * 1024) File.Move(file, file + ".alt", overwrite: true);
+            File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {FileLock.ComputerName} {message}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    private static void Mirror(string from, string to, IReadOnlySet<string>? keep = null)
     {
         if (!Directory.Exists(from)) return;
         var cmp = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -651,6 +760,7 @@ public static class DataStore
         foreach (var (rel, len) in source)
         {
             if (have.TryGetValue(rel, out var l) && l == len) continue;
+            if (keep?.Contains(rel) == true) continue;
             try
             {
                 var t = Path.Combine(to, rel);
@@ -661,7 +771,7 @@ public static class DataStore
         }
         foreach (var rel in have.Keys)
         {
-            if (source.ContainsKey(rel)) continue;
+            if (source.ContainsKey(rel) || keep?.Contains(rel) == true) continue;
             try { File.Delete(Path.Combine(to, rel)); } catch { }
         }
         RemoveEmptyDirs(to, keepRoot: true);

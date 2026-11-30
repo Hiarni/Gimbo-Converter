@@ -19,7 +19,8 @@ public static partial class DuplicateNames
 
     [GeneratedRegex(@"(?<![A-Za-z0-9])S[0-9]{1,2}[ ._-]?E[0-9]{1,3}(?:(?:[ ._-]?-?[ ._-]?E|-)[0-9]{1,3}(?![0-9A-DF-Za-df-z]))*(?:(?<part>[a-f])(?![A-Za-z0-9]))?(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SxE();
-    [GeneratedRegex(@"(?<![A-Za-z0-9])[0-9]{1,2}x[0-9]{2,3}(?:(?:x|-(?:[0-9]{1,2}x)?)[0-9]{2,3}(?![0-9]))*(?:(?<part>[a-f])(?![A-Za-z0-9]))?(?![A-Za-z0-9])", RegexOptions.IgnoreCase)]
+    // Danach darf alles folgen ("1x01Pilot", "1x01–Titel"), nur keine weitere Ziffer und kein "m"/"min" als Einheit ("4x100m", "2x45min").
+    [GeneratedRegex(@"(?<![A-Za-z0-9])[0-9]{1,2}x[0-9]{2,3}(?:(?:x|-(?:[0-9]{1,2}x)?)[0-9]{2,3}(?![0-9]))*(?:(?<part>[a-f])(?![A-Za-z0-9]))?(?![0-9])(?!m(?:in)?\b)", RegexOptions.IgnoreCase)]
     private static partial Regex NxN();
     [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?[0-9]{1,3}(?:(?<part>[a-f])(?![A-Za-z0-9]))?(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex EpOnly();

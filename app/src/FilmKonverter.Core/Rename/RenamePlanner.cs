@@ -579,14 +579,15 @@ public static class RenamePlanner
         moves.Add(new FileMove(item.Source, Swap(item.Source)));
         foreach (var c in Companions(item.Source)) moves.Add(new FileMove(c, Swap(c)));
 
-        if (item.Library is { } lib && Directory.Exists(lib.OutputRoot))
+        if (item.Library is { } lib)
         {
             var paths = new LibraryPaths(lib.InputRoot, lib.OutputRoot, item.Source);
-            if (File.Exists(paths.Output))
+            if (Directory.Exists(lib.OutputRoot) && File.Exists(paths.Output))
             {
                 moves.Add(new FileMove(paths.Output, Path.Combine(paths.TargetDir, newName + ".mkv")));
                 foreach (var c in Companions(paths.Output)) moves.Add(new FileMove(c, Swap(c)));
             }
+            // Merkliste und Prüfvermerke liegen im .gimbo der Quelle, nicht im Zielordner: auch ohne Zielordner mitziehen.
             foreach (var f in MarkList.OwnMarks(paths.MarkDir, oldName)) moves.Add(new FileMove(f, Swap(f)));
             var verifyDir = paths.RelativeDir.Length == 0
                 ? DataStore.VerifyMarks(paths.OutputRoot)
@@ -614,14 +615,25 @@ public static class RenamePlanner
         libraries.Where(l => Scanner.IsInside(file, l.InputRoot)).OrderByDescending(l => l.InputRoot.TrimEnd('\\', '/').Length).FirstOrDefault();
 
     /// <summary>
-    /// Zielordner erreichbar? Fehlt nur der Ordner selbst, das Laufwerk oder die Freigabe ist aber da, wurde noch nichts komprimiert:
-    /// dann gibt es dort nichts mitzuziehen. Fehlt auch das Laufwerk, darf die Quelle nicht umbenannt werden.
+    /// Zielordner erreichbar? Fehlt nur der Ordner selbst, sein Elternordner ist aber da und lesbar, wurde noch nichts komprimiert:
+    /// dann gibt es dort nichts mitzuziehen. Fehlt auch der Elternordner (Laufwerk, Freigabe oder Unterordner weg) oder lässt er
+    /// sich nicht lesen, darf die Quelle nicht umbenannt werden.
     /// </summary>
     public static bool TargetReachable(RenameLibrary lib)
     {
         if (Directory.Exists(lib.OutputRoot)) return true;
-        try { return Path.GetPathRoot(Path.GetFullPath(lib.OutputRoot)) is { Length: > 0 } root && Directory.Exists(root); }
-        catch { return false; }
+        try
+        {
+            var parent = Path.GetDirectoryName(Path.GetFullPath(lib.OutputRoot).TrimEnd('\\', '/'));
+            if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) return false;
+            using var e = Directory.EnumerateFileSystemEntries(parent).GetEnumerator();
+            e.MoveNext();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static string TargetUnreachableText(RenameLibrary lib) =>
@@ -741,7 +753,7 @@ public static class RenamePlanner
         foreach (var item in list)
         {
             ct.ThrowIfCancellationRequested();
-            FileLock? lk = null;
+            FileLock? lk = null, newLk = null;
             try
             {
                 if (item.Library is { } target && !TargetReachable(target)) throw new IOException(TargetUnreachableText(target));
@@ -754,8 +766,14 @@ public static class RenamePlanner
                         if (lk is null) throw new IOException(L.T($"gerade bei {owner} in Arbeit", $"currently in progress on {owner}"));
                         if (File.Exists(paths.Temp)) throw new IOException(L.T("wird gerade kodiert (.part.mkv vorhanden)", "being encoded right now (.part.mkv exists)"));
                         var newLock = Path.Combine(paths.TargetDir, item.NewName + ".lock");
-                        if (!string.Equals(newLock, paths.Lock, StringComparison.OrdinalIgnoreCase) && (Directory.Exists(newLock) || File.Exists(newLock)))
-                            throw new IOException(L.T($"unter dem neuen Namen läuft gerade etwas im Zielordner ({Path.GetFileName(newLock)})", $"something is running under the new name in the target folder ({Path.GetFileName(newLock)})"));
+                        if (!string.Equals(newLock, paths.Lock, StringComparison.OrdinalIgnoreCase))
+                        {
+                            // Auch den neuen Namen sperren, solange verschoben wird: sonst koennte ein anderer PC zwischen dem
+                            // Umbenennen der Quelle und dem der Ausgabe unter dem neuen Namen zu kodieren beginnen.
+                            if (File.Exists(newLock)) throw NewNameBusy(newLock);
+                            newLk = FileLock.TryAcquire(newLock, 24, out _, "Umbenennen");
+                            if (newLk is null) throw NewNameBusy(newLock);
+                        }
                         var newTemp = Path.Combine(paths.TargetDir, item.NewName + ".part.mkv");
                         if (!string.Equals(newTemp, paths.Temp, StringComparison.OrdinalIgnoreCase) && File.Exists(newTemp))
                             throw new IOException(L.T($"unter dem neuen Namen wird gerade kodiert ({Path.GetFileName(newTemp)})", $"being encoded under the new name right now ({Path.GetFileName(newTemp)})"));                    }
@@ -799,12 +817,16 @@ public static class RenamePlanner
             }
             finally
             {
+                newLk?.Dispose();
                 lk?.Dispose();
                 progress?.Report((++done, list.Count));
             }
         }
         return new RenameResult(renamed, files, failed, errors, journal);
     }
+
+    private static IOException NewNameBusy(string newLock) =>
+        new(L.T($"unter dem neuen Namen läuft gerade etwas im Zielordner ({Path.GetFileName(newLock)})", $"something is running under the new name in the target folder ({Path.GetFileName(newLock)})"));
 
     public sealed record JournalHeader(string InputRoot, string OutputRoot, string Computer, DateTime Time, int Count)
     {
@@ -877,6 +899,10 @@ public static class RenamePlanner
             if (!File.Exists(m.To))
             {
                 if (File.Exists(m.From)) continue;
+                // Beide fehlen, der Ordner ist aber erreichbar: die Datei (Vermerk, nfo, Ausgabe) ist inzwischen legitim
+                // verschwunden. Als erledigt verwerfen, sonst liesse sich der Lauf nie abschliessen. Nur bei nicht
+                // erreichbarem Ordner (NAS weg) bleibt der Schritt offen.
+                if (FolderReachable(Path.GetDirectoryName(m.To))) continue;
                 open.Insert(0, m);
                 errors.Add(L.T($"nicht gefunden: {Path.GetFileName(m.To)}", $"not found: {Path.GetFileName(m.To)}"));
                 continue;
@@ -906,6 +932,27 @@ public static class RenamePlanner
             catch (Exception ex) { errors.Add(L.T($"Protokoll nicht aktualisiert: {ex.Message}", $"journal not updated: {ex.Message}")); }
         }
         return new RenameResult(ok, ok, open.Count, errors, journalFile);
+    }
+
+    /// <summary>
+    /// Ordner da, oder zumindest ein Elternordner unterhalb von Laufwerk/Freigabe (ein leer gewordener Unterordner, z. B. in der
+    /// Merkliste, darf verschwunden sein)? Laufwerk oder Freigabe allein zählen nicht: dann ist eher das NAS weg.
+    /// </summary>
+    private static bool FolderReachable(string? dir)
+    {
+        if (string.IsNullOrEmpty(dir)) return false;
+        try
+        {
+            var full = Path.GetFullPath(dir).TrimEnd('\\', '/');
+            var root = (Path.GetPathRoot(full) ?? "").TrimEnd('\\', '/');
+            for (var d = full; !string.IsNullOrEmpty(d) && d.Length > root.Length; d = Path.GetDirectoryName(d)?.TrimEnd('\\', '/'))
+                if (Directory.Exists(d)) return true;
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>Hin- und Rückeintrag (a→b, später b→a, vom Zurückrollen in Execute) heben sich auf.</summary>
