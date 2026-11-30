@@ -128,8 +128,10 @@ public sealed class ReviewFixTests
     {
         var info = Parse("""{"format":{"duration":"10","size":"1000"},"streams":[{"index":0,"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p","width":1920,"height":1080,"avg_frame_rate":"30/1","side_data_list":[{"side_data_type":"Display Matrix","rotation":-90}]}]}""");
         Assert.Equal((1080, 1920), (info.Video!.DisplayWidth, info.Video.DisplayHeight));
-        var plan = Planner.Decide(info, Profile.Nvidia()).Plan!;
-        Assert.NotNull(plan.VideoFilter);
+        var p = Profile.Nvidia();
+        var plan = Planner.Decide(info, p).Plan!;
+        Assert.Null(plan.VideoFilter);
+        Assert.Equal((1080, 1920), plan.OutputSize(p));
     }
 
     [Fact]

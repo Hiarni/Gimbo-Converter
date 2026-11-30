@@ -83,6 +83,8 @@ public sealed class MediaInfo
     public string Path { get; init; } = "";
     public double DurationSeconds { get; init; }
     public long SizeBytes { get; init; }
+
+    public long FileWriteTicks { get; init; }
     public List<StreamInfo> Streams { get; init; } = [];
     public Dictionary<string, string> FormatTags { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -140,7 +142,7 @@ public sealed class MediaInfo
 
     // ---------------- JSON von ffprobe einlesen ----------------
 
-    public static MediaInfo Parse(string path, string json, long fileSize)
+    public static MediaInfo Parse(string path, string json, long fileSize, long fileWriteTicks = 0)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -159,12 +161,14 @@ public sealed class MediaInfo
         }
 
         var streams = new List<StreamInfo>();
+        double streamDuration = 0;
         if (root.TryGetProperty("streams", out var arr) && arr.ValueKind == JsonValueKind.Array)
         {
             foreach (var st in arr.EnumerateArray())
             {
                 var tags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 ReadTags(st, tags);
+                streamDuration = Math.Max(streamDuration, StreamDuration(st, tags));
                 var side = new List<string>();
                 int rotation = 0, dvProfile = -1, dvCompat = -1;
                 if (st.TryGetProperty("side_data_list", out var sdl) && sdl.ValueKind == JsonValueKind.Array)
@@ -211,7 +215,31 @@ public sealed class MediaInfo
                 });
             }
         }
-        return new MediaInfo { Path = path, DurationSeconds = duration, StartSeconds = start, FormatName = formatName, SizeBytes = size, Streams = streams, FormatTags = formatTags };
+        if (!(duration > 0)) duration = streamDuration;
+        return new MediaInfo { Path = path, DurationSeconds = duration, StartSeconds = start, FormatName = formatName, SizeBytes = size, FileWriteTicks = fileWriteTicks, Streams = streams, FormatTags = formatTags };
+    }
+
+    private static double StreamDuration(JsonElement st, Dictionary<string, string> tags)
+    {
+        var d = Fmt.ParseDouble(Str(st, "duration"), 0);
+        if (d > 0) return d;
+        foreach (var (k, v) in tags)
+            if (k.Equals("DURATION", StringComparison.OrdinalIgnoreCase) || k.StartsWith("DURATION-", StringComparison.OrdinalIgnoreCase))
+                d = Math.Max(d, ParseClock(v));
+        return d;
+    }
+
+    public static double ParseClock(string? text)
+    {
+        var parts = (text ?? "").Trim().Split(':');
+        if (parts.Length is < 1 or > 3) return 0;
+        double total = 0;
+        foreach (var p in parts)
+        {
+            if (!double.TryParse(p, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var v) || v < 0) return 0;
+            total = total * 60 + v;
+        }
+        return total;
     }
 
     private static void ReadTags(JsonElement e, Dictionary<string, string> into)

@@ -7,8 +7,11 @@ namespace FilmKonverter.Core.Media;
 
 public sealed class ProbeCache
 {
+    public const int CurrentVersion = 2;
+
     public sealed class Entry
     {
+        public int Version { get; set; }
         public long Size { get; set; }
         public long MtimeTicks { get; set; }
         public MediaInfo Media { get; set; } = new();
@@ -42,7 +45,7 @@ public sealed class ProbeCache
             var data = JsonSerializer.Deserialize<Dictionary<string, Entry>>(gz, Json);
             if (data is not null)
                 foreach (var (k, v) in data)
-                    if (v?.Media is not null) c._map[k] = v;
+                    if (v?.Media is not null && v.Version == CurrentVersion) c._map[k] = v;
         }
         catch
         {
@@ -106,7 +109,7 @@ public sealed class ProbeCache
     public void Put(string path, MediaInfo media, long size, DateTime lastWriteUtc)
     {
         Trim(media);
-        _map[path] = new Entry { Size = size, MtimeTicks = Ticks(lastWriteUtc), Media = media };
+        _map[path] = new Entry { Version = CurrentVersion, Size = size, MtimeTicks = Ticks(lastWriteUtc), Media = media };
         _dirty = true;
     }
 

@@ -1,5 +1,6 @@
 using FilmKonverter.Core.Encoding;
 using FilmKonverter.Core.Jobs;
+using FilmKonverter.Core.Library;
 using FilmKonverter.Core.Media;
 using FilmKonverter.Core.Util;
 
@@ -107,7 +108,9 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
     {
         var src = job.Source;
         if (!File.Exists(src)) return new ConvertResult(Outcome.Error, L.T("Quelle nicht gefunden.", "Source not found."));
-        var media = job.Media ?? await tools.ProbeAsync(src, ct).ConfigureAwait(false);
+        if (OperatingSystem.IsWindows() && Scanner.StillBeingWritten(src))
+            return new ConvertResult(Outcome.Error, L.T("Wird gerade noch geschrieben, später erneut versuchen.", "Still being written, try again later."));
+        var media = job.Media is { } known && Unchanged(known, src) ? known : await tools.ProbeAsync(src, ct).ConfigureAwait(false);
         if (media is null) return new ConvertResult(Outcome.Error, L.T("Datei nicht lesbar.", "File not readable."));
         var plan = ConvertPlanner.Plan(media, opt.Target, caps, src);
         if (!plan.Ok) return new ConvertResult(Outcome.Skipped, plan.Error!);
@@ -144,11 +147,15 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
             var stalled = false;
             var watch = Task.Run(async () =>
             {
+                (long, long) seen = (-1, -1);
                 while (!jobCts.IsCancellationRequested)
                 {
                     try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(5, StallTimeout.TotalSeconds / 4)), jobCts.Token).ConfigureAwait(false); }
                     catch (OperationCanceledException) { return; }
                     if (_paused || run.IsPaused) { lastSign = DateTime.UtcNow; continue; }
+                    // Lebenszeichen auch ohne Fortschrittszeilen: +faststart schreibt die Datei am Ende um, ohne zu melden
+                    var now = FileState(temp);
+                    if (now != seen) { if (seen != (-1, -1)) lastSign = DateTime.UtcNow; seen = now; }
                     if (DateTime.UtcNow - lastSign > StallTimeout) { stalled = true; jobCts.Cancel(); return; }
                 }
             }, CancellationToken.None);
@@ -200,7 +207,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         if (o is null) return L.T("Ergebnis nicht lesbar", "result not readable");
         if (plan.HasVideo && o.Video is null) return L.T("Video fehlt", "video missing");
         if (o.Audio.Count() < plan.AudioCount) return L.T("Tonspuren fehlen", "audio tracks missing");
-        if (LibraryRun.DurationMismatch(source.DurationSeconds, o.DurationSeconds) is not null)
+        if (DurationMismatch(source, o, plan) is not null)
             return L.T($"Laufzeit {Fmt.Time(o.DurationSeconds)} statt {Fmt.Time(source.DurationSeconds)}", $"duration {Fmt.Time(o.DurationSeconds)} instead of {Fmt.Time(source.DurationSeconds)}");
         if (plan.HasVideo)
         {
@@ -209,6 +216,40 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
                 return L.T("Dekodierprüfung fehlgeschlagen", "decoding check failed");
         }
         return null;
+    }
+
+    public static string? DurationMismatch(MediaInfo source, MediaInfo output, ConvertPlan plan)
+    {
+        if (plan.Encodes) return LibraryRun.DurationMismatch(source, output);
+        if (source.DurationSeconds <= 0 || output.DurationSeconds <= 0) return null;
+        var tolerance = source.DurationFromTimestamps ? DurationCheck.EncodeTolerance(source) : DurationCheck.CopyTolerance;
+        return DurationCheck.Matches(source, output.DurationSeconds, tolerance) ? null : L.T("Laufzeit passt nicht", "duration does not match");
+    }
+
+    public static bool Unchanged(MediaInfo media, string path)
+    {
+        try
+        {
+            var fi = new FileInfo(path);
+            return media.FileWriteTicks != 0 && fi.Exists && fi.Length == media.SizeBytes && fi.LastWriteTimeUtc.Ticks == media.FileWriteTicks;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static (long, long) FileState(string f)
+    {
+        try
+        {
+            var fi = new FileInfo(f);
+            return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc.Ticks) : (0, 0);
+        }
+        catch
+        {
+            return (0, 0);
+        }
     }
 
     private static void TryDelete(string f)

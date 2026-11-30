@@ -324,7 +324,7 @@ public static partial class AudioPlanner
             if (profile.ForcedSubtitles == ForcedSubtitleMode.First)
             {
                 forced = image ? s.IsForced : s == firstText;
-                disp = Disposition(false, forced, false, false, false);
+                disp = Disposition(false, forced, s.IsComment, s.IsVisualImpaired, s.IsHearingImpaired);
             }
             else if (auto)
             {

@@ -185,7 +185,11 @@ public static class ConvertPlanner
 
     public static int AacKbit(int channels) => channels <= 1 ? 128 : channels <= 2 ? 192 : 384;
 
-    public static StreamInfo? MainAudio(MediaInfo m) => m.Audio.FirstOrDefault(a => a.IsDefault) ?? m.Audio.FirstOrDefault();
+    public static StreamInfo? MainAudio(MediaInfo m, bool decodableOnly = false)
+    {
+        var list = decodableOnly && m.Audio.Any(AudioPlanner.CanDecode) ? m.Audio.Where(AudioPlanner.CanDecode).ToList() : m.Audio.ToList();
+        return list.FirstOrDefault(a => a.IsDefault) ?? list.FirstOrDefault();
+    }
 
     public static ConvertPlan Plan(MediaInfo m, ConvertTarget target, ConvertCaps caps, string sourcePath)
     {
@@ -285,18 +289,20 @@ public static class ConvertPlanner
         }
 
         // ---------------- Ton ----------------
-        var audioIn = target == ConvertTarget.Mobile ? (MainAudio(m) is { } main ? [main] : []) : m.Audio.ToList();
-        if (target == ConvertTarget.Mobile && m.Audio.Count() > 1) changes.Add(L.T($"nur Tonspur „{TrackName(audioIn[0])}“", $"only audio track “{TrackName(audioIn[0])}”"));
+        var audioIn = target == ConvertTarget.Mobile ? (MainAudio(m, decodableOnly: true) is { } main ? [main] : []) : m.Audio.ToList();
+        if (target == ConvertTarget.Mobile && m.Audio.Count() > 1 && audioIn.Count > 0) changes.Add(L.T($"nur Tonspur „{TrackName(audioIn[0])}“", $"only audio track “{TrackName(audioIn[0])}”"));
         var audioArgs = new List<string>();
         var converted = new List<string>();
-        for (var i = 0; i < audioIn.Count; i++)
+        var undecodable = new List<string>();
+        var i = 0;
+        foreach (var a in audioIn)
         {
-            var a = audioIn[i];
-            output.AddRange(["-map", "0:" + I(a.Index)]);
             if (!mp4 && MkvAudioToFlac.Contains(a.CodecName))
             {
+                output.AddRange(["-map", "0:" + I(a.Index)]);
                 audioArgs.AddRange([$"-c:a:{I(i)}", "flac"]);
                 converted.Add($"{CodecName(a.CodecName)} → FLAC");
+                i++;
                 continue;
             }
             var copy = target switch
@@ -307,7 +313,9 @@ public static class ConvertPlanner
                 ConvertTarget.Compatible => a.CodecName == "aac" && a.Channels <= 6,
                 _ => a.CodecName == "aac" && a.Channels <= 2,
             };
-            if (copy) { audioArgs.AddRange([$"-c:a:{I(i)}", "copy"]); continue; }
+            if (!copy && !AudioPlanner.CanDecode(a)) { undecodable.Add(TrackName(a) is { Length: > 0 } n ? n : "#" + I(a.Index)); continue; }
+            output.AddRange(["-map", "0:" + I(a.Index)]);
+            if (copy) { audioArgs.AddRange([$"-c:a:{I(i)}", "copy"]); i++; continue; }
             var ch = target == ConvertTarget.Mobile ? Math.Min(2, Math.Max(1, a.Channels)) : Math.Min(6, Math.Max(1, a.Channels));
             if (ch is 3 or 4 or 5) ch = 6;
             if (a.Channels <= 0) ch = 2;
@@ -315,9 +323,14 @@ public static class ConvertPlanner
             if (ch != a.Channels) audioArgs.AddRange([$"-ac:a:{I(i)}", I(ch)]);
             converted.Add($"{CodecName(a.CodecName)} → AAC{(ch != a.Channels ? " " + Channels(ch) : "")}");
             foreach (var tag in ArgsBuilder.StatsTags.Take(4)) audioArgs.AddRange([$"-metadata:s:a:{I(i)}", tag + "="]);
+            i++;
         }
+        var audioOut = i;
         if (converted.Count > 0) changes.Add(L.T("Ton ", "audio ") + string.Join(", ", converted.Distinct()));
-        else if (audioIn.Count > 0) changes.Add(L.T("Ton kopiert", "audio copied"));
+        else if (audioOut > 0) changes.Add(L.T("Ton kopiert", "audio copied"));
+        if (undecodable.Count > 0)
+            warnings.Add(L.T($"Tonspur entfällt (Format nicht lesbar, z.B. AC-4/MPEG-H): {string.Join(", ", undecodable)}",
+                             $"audio track dropped (format cannot be decoded, e.g. AC-4/MPEG-H): {string.Join(", ", undecodable)}"));
 
         // ---------------- Untertitel ----------------
         var subArgs = new List<string>();
@@ -363,20 +376,21 @@ public static class ConvertPlanner
         return new ConvertPlan
         {
             Extension = Extension(target), PreInput = pre, Output = output, Changes = changes, Warnings = warnings,
-            HasVideo = true, AudioCount = audioIn.Count, Encodes = encodes || converted.Count > 0,
+            HasVideo = true, AudioCount = audioOut, Encodes = encodes || converted.Count > 0,
         };
     }
 
     public static bool IsCompatibleH264(MediaInfo m) => m.Video is { } v
         && v.CodecName.Equals("h264", StringComparison.OrdinalIgnoreCase)
         && v.PixFmt is "yuv420p" or "yuvj420p"
-        && v.DisplayWidth <= 1920 && v.DisplayHeight <= 1080
+        && Math.Max(v.DisplayWidth, v.DisplayHeight) <= 1920 && Math.Min(v.DisplayWidth, v.DisplayHeight) <= 1080
         && !v.IsInterlaced && m.Hdr == HdrKind.None;
 
     private static ConvertPlan PlanAudioOnly(MediaInfo m, ConvertTarget target)
     {
-        var a = MainAudio(m);
+        var a = MainAudio(m, decodableOnly: true);
         if (a is null) return ConvertPlan.Fail(L.T("Keine Tonspur gefunden.", "No audio track found."));
+        if (!AudioPlanner.CanDecode(a)) return ConvertPlan.Fail(L.T($"Tonspur nicht lesbar ({CodecName(a.CodecName)}), z.B. AC-4/MPEG-H.", $"Audio track cannot be decoded ({CodecName(a.CodecName)}), e.g. AC-4/MPEG-H."));
         var output = new List<string> { "-map", "0:" + I(a.Index), "-vn", "-sn", "-dn", "-map_metadata", "0" };
         var changes = new List<string>();
         var ch = a.Channels <= 0 ? 2 : a.Channels;
@@ -426,8 +440,7 @@ public static class ConvertPlanner
     {
         "libx264" => "yuv420p",
         "libx265" or "libsvtav1" => tenBit ? "yuv420p10le" : "yuv420p",
-        _ when encoder.EndsWith("_amf", StringComparison.Ordinal) => "nv12",
-        _ when encoder.EndsWith("_qsv", StringComparison.Ordinal) => tenBit ? "p010le" : "nv12",
+        _ when encoder.EndsWith("_amf", StringComparison.Ordinal) || encoder.EndsWith("_qsv", StringComparison.Ordinal) => tenBit ? "p010le" : "nv12",
         _ => tenBit ? "p010le" : "yuv420p",
     };
 

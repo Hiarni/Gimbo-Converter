@@ -403,7 +403,9 @@ public sealed class ConvertTests(TestMedia m)
         if (OperatingSystem.IsWindows()) return;
         var mk = await ProcessRunner.RunAsync("mkfifo", [fifo], TimeSpan.FromSeconds(10));
         if (mk.ExitCode != 0) return;
-        var info = (await m.Tools.ProbeAsync(m.Sdr8))!;
+        var probed = (await m.Tools.ProbeAsync(m.Sdr8))!;
+        var fi = new FileInfo(fifo);
+        var info = new MediaInfo { Path = fifo, DurationSeconds = probed.DurationSeconds, FormatName = probed.FormatName, Streams = probed.Streams, SizeBytes = fi.Length, FileWriteTicks = fi.LastWriteTimeUtc.Ticks };
         var conv = new FileConverter(m.Tools, await Caps()) { StallTimeout = TimeSpan.FromSeconds(4) };
         var r = await conv.ConvertAsync(new ConvertJob(1, fifo, null, info), new ConvertOptions { Target = ConvertTarget.RemuxMkv, OutputDir = Path.Combine(dir, "o") }, null, CancellationToken.None);
         Assert.Equal(Outcome.Error, r.Outcome);

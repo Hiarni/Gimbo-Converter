@@ -35,9 +35,12 @@ public sealed record EncodePlan(
 
     public HevcLevel.Level? FixLevel { get; init; }
 
-    public (int W, int H) OutputSize(Settings.Profile p) => p.LimitsResolution
-        ? HevcLevel.Fit(Video.DisplayWidth, Video.DisplayHeight, p.MaxWidth, p.MaxHeight)
-        : (Video.DisplayWidth, Video.DisplayHeight);
+    public (int W, int H) OutputSize(Settings.Profile p)
+    {
+        if (!p.LimitsResolution) return (Video.DisplayWidth, Video.DisplayHeight);
+        var (maxW, maxH) = Planner.MaxSize(Video, p);
+        return HevcLevel.Fit(Video.DisplayWidth, Video.DisplayHeight, maxW, maxH);
+    }
 
     public HevcLevel.Level TargetLevel(Settings.Profile p)
     {
@@ -63,6 +66,9 @@ public static class Planner
 {
     public const string ScaleFilterTemplate =
         "scale={0}:{1}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos";
+
+    public static (int W, int H) MaxSize(StreamInfo video, Profile p) =>
+        video.DisplayHeight > video.DisplayWidth ? (p.MaxHeight, p.MaxWidth) : (p.MaxWidth, p.MaxHeight);
 
     public static string DeinterlaceFilter(bool all) => $"bwdif=mode=send_frame:parity=auto:deint={(all ? "all" : "interlaced")}";
 
@@ -169,10 +175,11 @@ public static class Planner
             outFps = profile.MaxFps;
             notes.Add(L.T($"{srcFps.ToString("0.###", Fmt.De)} → {profile.MaxFps} fps", $"{srcFps.ToString("0.###", Fmt.De)} → {profile.MaxFps} fps"));
         }
-        if (profile.LimitsResolution && (v.DisplayWidth > profile.MaxWidth || v.DisplayHeight > profile.MaxHeight))
+        var (maxW, maxH) = MaxSize(v, profile);
+        if (profile.LimitsResolution && (v.DisplayWidth > maxW || v.DisplayHeight > maxH))
         {
-            filters.Add(string.Format(Fmt.Inv, ScaleFilterTemplate, profile.MaxWidth, profile.MaxHeight));
-            notes.Add(L.T($"skaliert auf max. {profile.MaxWidth}x{profile.MaxHeight}, Lanczos", $"scaled to max. {profile.MaxWidth}x{profile.MaxHeight}, Lanczos"));
+            filters.Add(string.Format(Fmt.Inv, ScaleFilterTemplate, maxW, maxH));
+            notes.Add(L.T($"skaliert auf max. {maxW}x{maxH}, Lanczos", $"scaled to max. {maxW}x{maxH}, Lanczos"));
         }
         if (profile.Encoder == EncoderKind.Amf) filters.Add("format=nv12");
         var filter = filters.Count == 0 ? null : string.Join(",", filters);

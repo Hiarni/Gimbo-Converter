@@ -13,14 +13,15 @@ public sealed partial class FfmpegTools
     public HashSet<string> Encoders { get; } = new(StringComparer.OrdinalIgnoreCase);
     public HashSet<string> Bsfs { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public int Major
+    public int Major => MajorOf(Version);
+
+    public static int MajorOf(string? version)
     {
-        get
-        {
-            if (Version.StartsWith("N-", StringComparison.Ordinal)) return 99;
-            var digits = new string(Version.TakeWhile(char.IsAsciiDigit).ToArray());
-            return int.TryParse(digits, out var m) ? m : 0;
-        }
+        version ??= "";
+        if (version.StartsWith("N-", StringComparison.Ordinal)) return 99;
+        if (FfmpegLocator.ParseVersion(version) is { } v) return v.Major;
+        var digits = new string(version.TakeWhile(char.IsAsciiDigit).ToArray());
+        return int.TryParse(digits, out var m) ? m : 0;
     }
 
     public bool CanStripDolbyVision => Bsfs.Contains("dovi_rpu");
@@ -158,15 +159,20 @@ public sealed partial class FfmpegTools
 
     public async Task<MediaInfo?> ProbeAsync(string file, CancellationToken ct = default)
     {
+        long size = 0, writeTicks = 0;
+        try
+        {
+            var fi = new FileInfo(file);
+            if (fi.Exists) { size = fi.Length; writeTicks = fi.LastWriteTimeUtc.Ticks; }
+        }
+        catch { }
         var r = await ProcessRunner.RunAsync(FfprobePath,
             ["-v", "error", "-show_format", "-show_streams", "-of", "json", file],
             TimeSpan.FromMinutes(2), ct);
         if (string.IsNullOrWhiteSpace(r.StdOut)) return null;
-        long size = 0;
-        try { size = new FileInfo(file).Length; } catch { }
         try
         {
-            var info = MediaInfo.Parse(file, r.StdOut, size);
+            var info = MediaInfo.Parse(file, r.StdOut, size, writeTicks);
             return info.Streams.Count == 0 && info.DurationSeconds <= 0 ? null : info;
         }
         catch
