@@ -168,7 +168,10 @@ public sealed class LibraryRun
                         (end, reason) = await ProcessFileAsync(file, ct, slot, facts, chosen).ConfigureAwait(false);
                         // Fehler, weil Quelle oder Ziel weg sind (NAS, WLAN, Standby): warten und dieselbe Datei noch einmal, statt sie als Fehler zu zählen.
                         if (end.Outcome != Outcome.Error || ct.IsCancellationRequested || _halt || netRetries >= MaxNetworkRetries) break;
-                        if (await MissingRootAsync(ct).ConfigureAwait(false) is null) break;
+                        string? missing;
+                        try { missing = await MissingRootAsync(ct).ConfigureAwait(false); }
+                        catch (OperationCanceledException) { break; }
+                        if (missing is null) break;
                         netRetries++;
                         Info(L.T("Netzwerk", "Network"), L.T($"{end.Message} · Quelle oder Ziel nicht erreichbar: warte und versuche die Datei danach erneut.", $"{end.Message} · Source or target not reachable: waiting, then trying the file again."), LineKind.Warn, slot);
                         if (!await WaitForRootsAsync(ct).ConfigureAwait(false))
