@@ -750,8 +750,9 @@ public sealed class LibraryRun
 
             var decodeOptions = new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps, Priority = Priority };
             if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
-            // NVIDIA mit Hardware-Dekodierung: die Prüfung dekodiert auf der Karte; scheitert die Hardware selbst, noch einmal mit dem Prozessor.
-            var hwTest = _p.Encoder == EncoderKind.Nvenc && _p.HardwareDecode;
+            // Die Prüfung dekodiert bewusst mit dem Prozessor: NVDEC war zwar rund 1,6- bis 3,7-mal schneller, hat aber in Tests
+            // manche Fehler mitten in den Bilddaten nicht gemeldet (z. B. 0 statt 4). Vor dem Übernehmen zählt Sicherheit.
+            const bool hwTest = false;
             var dres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath,
                 ArgsBuilder.BuildDecodeTest(paths.Temp, _p.FullDecodeTest, FfmpegTools.NullTarget, hwTest ? Planner.CudaHwFrames : null), decodeOptions),
                 "Decode", _p.FullDecodeTest, ct).ConfigureAwait(false);
