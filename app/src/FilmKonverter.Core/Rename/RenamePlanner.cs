@@ -188,7 +188,7 @@ public static class RenamePlanner
             }
             info = info with { Series = show.Title, Year = show.Year };
 
-            var library = opt.IncludeTarget ? opt.Libraries.FirstOrDefault(l => Scanner.IsInside(f, l.InputRoot)) : null;
+            var library = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
             var display = Path.GetRelativePath(Path.GetDirectoryName(seriesDir) is { Length: > 0 } p ? p : seriesDir, f);
             var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library };
             item.AnalysisNotes.AddRange(notes);
@@ -303,7 +303,7 @@ public static class RenamePlanner
                 notes.Add(L.T("Sample oder Trailer: wird nicht umbenannt", "Sample or trailer: not renamed"));
             }
 
-            var library = opt.IncludeTarget ? opt.Libraries.FirstOrDefault(l => Scanner.IsInside(f, l.InputRoot)) : null;
+            var library = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
             var display = Path.GetRelativePath(Path.GetDirectoryName(dir) is { Length: > 0 } p ? p : dir, f);
             var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library };
             item.AnalysisNotes.AddRange(notes);
@@ -610,7 +610,27 @@ public static class RenamePlanner
         catch { return []; }
     }
 
-    public static void Validate(List<RenameItem> items, RenameItem? only = null)
+    public static RenameLibrary? LibraryFor(string file, IEnumerable<RenameLibrary> libraries) =>
+        libraries.Where(l => Scanner.IsInside(file, l.InputRoot)).OrderByDescending(l => l.InputRoot.TrimEnd('\\', '/').Length).FirstOrDefault();
+
+    /// <summary>
+    /// Zielordner erreichbar? Fehlt nur der Ordner selbst, das Laufwerk oder die Freigabe ist aber da, wurde noch nichts komprimiert:
+    /// dann gibt es dort nichts mitzuziehen. Fehlt auch das Laufwerk, darf die Quelle nicht umbenannt werden.
+    /// </summary>
+    public static bool TargetReachable(RenameLibrary lib)
+    {
+        if (Directory.Exists(lib.OutputRoot)) return true;
+        try { return Path.GetPathRoot(Path.GetFullPath(lib.OutputRoot)) is { Length: > 0 } root && Directory.Exists(root); }
+        catch { return false; }
+    }
+
+    private static string TargetUnreachableText(RenameLibrary lib) =>
+        L.T($"Zielordner nicht erreichbar ({lib.OutputRoot}): die komprimierte Fassung würde nicht mit umbenannt",
+            $"target folder not reachable ({lib.OutputRoot}): the compressed version would not be renamed along");
+
+    public static void Validate(List<RenameItem> items, RenameItem? only = null) => Validate(items, only is null ? null : [only]);
+
+    public static void Validate(List<RenameItem> items, IReadOnlyCollection<RenameItem>? only)
     {
         void Conflict(RenameItem it, string note)
         {
@@ -626,16 +646,40 @@ public static class RenamePlanner
             if (!wanted.TryGetValue(key, out var l)) wanted[key] = l = [];
             l.Add(it);
         }
-        foreach (var (_, list) in wanted.Where(w => w.Value.Count > 1 && (only is null || w.Value.Contains(only))))
+        foreach (var (_, list) in wanted.Where(w => w.Value.Count > 1 && (only is null || w.Value.Any(only.Contains))))
             foreach (var it in list.Where(i => i.Changes))
                 Conflict(it, L.T($"{list.Count} Folgen ergeben denselben Namen", $"{list.Count} episodes end up with the same name"));
 
-        foreach (var it in items.Where(i => i.CanRename && (only is null || i == only)))
+        var reachable = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var videosIn = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        List<string> VideosIn(string dir)
         {
-            var newFile = Path.Combine(Path.GetDirectoryName(it.Source)!, it.NewName + Path.GetExtension(it.Source));
+            if (videosIn.TryGetValue(dir, out var v)) return v;
+            try { v = Directory.EnumerateFiles(dir).Where(f => VideoExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)).ToList(); }
+            catch { v = []; }
+            return videosIn[dir] = v;
+        }
+
+        foreach (var it in items.Where(i => i.CanRename && (only is null || only.Contains(i))))
+        {
+            var dir = Path.GetDirectoryName(it.Source)!;
+            var newFile = Path.Combine(dir, it.NewName + Path.GetExtension(it.Source));
             if (File.Exists(newFile) && !string.Equals(newFile, it.Source, StringComparison.OrdinalIgnoreCase))
             {
                 Conflict(it, L.T("Eine Datei mit dem neuen Namen gibt es schon", "A file with the new name already exists"));
+                continue;
+            }
+            if (!string.Equals(it.NewName, it.OldName, StringComparison.OrdinalIgnoreCase)
+                && VideosIn(dir).FirstOrDefault(f => !string.Equals(f, it.Source, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(Nfc(Path.GetFileNameWithoutExtension(f)), Nfc(it.NewName), StringComparison.OrdinalIgnoreCase)) is { } same)
+            {
+                Conflict(it, L.T($"Ein anderes Video heißt schon so ({Path.GetFileName(same)}): Ausgabe und Sperre hängen am Namen ohne Endung",
+                    $"another video already has this name ({Path.GetFileName(same)}): output and lock depend on the name without extension"));
+                continue;
+            }
+            if (it.Library is { } target && !(reachable.TryGetValue(target.OutputRoot, out var up) ? up : reachable[target.OutputRoot] = TargetReachable(target)))
+            {
+                Conflict(it, TargetUnreachableText(target));
                 continue;
             }
             if (it.Library is { } lib && Directory.Exists(lib.OutputRoot))
@@ -663,6 +707,23 @@ public static class RenamePlanner
         return Path.Combine(first is null ? Path.GetTempPath() : ResolveFolders(first.Source).SeriesDir, JournalFolder);
     }
 
+    private static string? OtherVideoNamed(RenameItem item)
+    {
+        if (string.Equals(item.NewName, item.OldName, StringComparison.OrdinalIgnoreCase)) return null;
+        var want = Nfc(item.NewName);
+        try
+        {
+            return Directory.EnumerateFiles(Path.GetDirectoryName(item.Source)!)
+                .FirstOrDefault(f => !string.Equals(f, item.Source, StringComparison.OrdinalIgnoreCase)
+                    && VideoExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)
+                    && string.Equals(Nfc(Path.GetFileNameWithoutExtension(f)), want, StringComparison.OrdinalIgnoreCase));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public static RenameResult Execute(IEnumerable<RenameItem> items, RenameOptions opt,
         IProgress<(int Done, int Total)>? progress = null, CancellationToken ct = default)
     {
@@ -683,6 +744,7 @@ public static class RenamePlanner
             FileLock? lk = null;
             try
             {
+                if (item.Library is { } target && !TargetReachable(target)) throw new IOException(TargetUnreachableText(target));
                 if (item.Library is { } lib && Directory.Exists(lib.OutputRoot))
                 {
                     var paths = new LibraryPaths(lib.InputRoot, lib.OutputRoot, item.Source);
@@ -691,8 +753,15 @@ public static class RenamePlanner
                         lk = FileLock.TryAcquire(paths.Lock, 24, out var owner, "Umbenennen");
                         if (lk is null) throw new IOException(L.T($"gerade bei {owner} in Arbeit", $"currently in progress on {owner}"));
                         if (File.Exists(paths.Temp)) throw new IOException(L.T("wird gerade kodiert (.part.mkv vorhanden)", "being encoded right now (.part.mkv exists)"));
-                    }
+                        var newLock = Path.Combine(paths.TargetDir, item.NewName + ".lock");
+                        if (!string.Equals(newLock, paths.Lock, StringComparison.OrdinalIgnoreCase) && (Directory.Exists(newLock) || File.Exists(newLock)))
+                            throw new IOException(L.T($"unter dem neuen Namen läuft gerade etwas im Zielordner ({Path.GetFileName(newLock)})", $"something is running under the new name in the target folder ({Path.GetFileName(newLock)})"));
+                        var newTemp = Path.Combine(paths.TargetDir, item.NewName + ".part.mkv");
+                        if (!string.Equals(newTemp, paths.Temp, StringComparison.OrdinalIgnoreCase) && File.Exists(newTemp))
+                            throw new IOException(L.T($"unter dem neuen Namen wird gerade kodiert ({Path.GetFileName(newTemp)})", $"being encoded under the new name right now ({Path.GetFileName(newTemp)})"));                    }
                 }
+                if (OtherVideoNamed(item) is { } taken)
+                    throw new IOException(L.T($"ein anderes Video heißt schon so: {Path.GetFileName(taken)}", $"another video already has this name: {Path.GetFileName(taken)}"));
                 var moves = Moves(item);
                 foreach (var m in moves)
                     if (File.Exists(m.To) && !string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase))
@@ -708,14 +777,17 @@ public static class RenamePlanner
                         w.WriteLine(JsonSerializer.Serialize(m));
                     }
                 }
-                catch
+                catch (Exception moveError)
                 {
+                    var stuck = new List<string>();
                     for (var i = doneMoves.Count - 1; i >= 0; i--)
                     {
                         try { File.Move(doneMoves[i].To, doneMoves[i].From); w.WriteLine(JsonSerializer.Serialize(new FileMove(doneMoves[i].To, doneMoves[i].From))); }
-                        catch { }
+                        catch (Exception ex) { stuck.Add($"{Path.GetFileName(doneMoves[i].To)} ({ex.Message})"); }
                     }
-                    throw;
+                    if (stuck.Count == 0) throw;
+                    throw new IOException(L.T($"{moveError.Message}; teilweise umbenannt, bitte Rückgängig: nicht zurückbenannt {string.Join(", ", stuck)}",
+                        $"{moveError.Message}; partly renamed, please undo: not renamed back {string.Join(", ", stuck)}"), moveError);
                 }
                 renamed++;
                 files += moves.Count;
@@ -786,9 +858,7 @@ public static class RenamePlanner
     public static RenameResult Undo(string journalFile, CancellationToken ct = default)
     {
         var lines = File.ReadAllLines(journalFile);
-        var moves = lines.Skip(1).Select(l => JsonSerializer.Deserialize<FileMove>(l)).Where(m => m is not null).Select(m => m!).ToList();
-        int ok = 0, skipped = 0;
-        var errors = new List<string>();
+        var moves = WithoutRolledBack(lines.Skip(1).Select(l => JsonSerializer.Deserialize<FileMove>(l)).Where(m => m is not null).Select(m => m!));
         foreach (var m in moves)
         {
             var dir = Path.GetDirectoryName(m.To) ?? "";
@@ -796,16 +866,58 @@ public static class RenamePlanner
             if (Directory.Exists(Path.Combine(dir, stem + ".lock")) || File.Exists(Path.Combine(dir, stem + ".part.mkv")))
                 return new RenameResult(0, 0, moves.Count, [L.T($"{Path.GetFileName(m.To)} wird gerade bearbeitet. Bitte später erneut rückgängig machen.", $"{Path.GetFileName(m.To)} is being processed right now. Please undo again later.")], journalFile);
         }
+        var ok = 0;
+        var open = new List<FileMove>();
+        var errors = new List<string>();
         for (var i = moves.Count - 1; i >= 0; i--)
         {
             ct.ThrowIfCancellationRequested();
             var m = moves[i];
-            if (!File.Exists(m.To)) { skipped++; continue; }
-            if (File.Exists(m.From) && !string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase)) { skipped++; errors.Add(L.T($"alter Name belegt: {Path.GetFileName(m.From)}", $"old name taken: {Path.GetFileName(m.From)}")); continue; }
+            var caseOnly = string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase);
+            if (!File.Exists(m.To))
+            {
+                if (File.Exists(m.From)) continue;
+                open.Insert(0, m);
+                errors.Add(L.T($"nicht gefunden: {Path.GetFileName(m.To)}", $"not found: {Path.GetFileName(m.To)}"));
+                continue;
+            }
+            if (File.Exists(m.From) && !caseOnly)
+            {
+                open.Insert(0, m);
+                errors.Add(L.T($"alter Name belegt: {Path.GetFileName(m.From)}", $"old name taken: {Path.GetFileName(m.From)}"));
+                continue;
+            }
             try { File.Move(m.To, m.From); ok++; }
-            catch (Exception ex) { skipped++; errors.Add($"{Path.GetFileName(m.To)}: {ex.Message}"); }
+            catch (Exception ex) { open.Insert(0, m); errors.Add($"{Path.GetFileName(m.To)}: {ex.Message}"); }
         }
-        try { File.Move(journalFile, journalFile.Replace(".jsonl", ".rueckgaengig.jsonl")); } catch { }
-        return new RenameResult(ok, ok, skipped, errors, journalFile);
+        if (open.Count == 0)
+        {
+            try { File.Move(journalFile, journalFile.Replace(".jsonl", ".rueckgaengig.jsonl")); }
+            catch (Exception ex) { errors.Add(L.T($"Protokoll nicht als erledigt markiert: {ex.Message}", $"journal not marked as done: {ex.Message}")); }
+        }
+        else
+        {
+            try
+            {
+                var temp = journalFile + ".tmp";
+                File.WriteAllLines(temp, [lines.Length > 0 ? lines[0] : "{}", .. open.Select(m => JsonSerializer.Serialize(m))], new UTF8Encoding(false));
+                File.Move(temp, journalFile, overwrite: true);
+            }
+            catch (Exception ex) { errors.Add(L.T($"Protokoll nicht aktualisiert: {ex.Message}", $"journal not updated: {ex.Message}")); }
+        }
+        return new RenameResult(ok, ok, open.Count, errors, journalFile);
+    }
+
+    /// <summary>Hin- und Rückeintrag (a→b, später b→a, vom Zurückrollen in Execute) heben sich auf.</summary>
+    private static List<FileMove> WithoutRolledBack(IEnumerable<FileMove> entries)
+    {
+        var kept = new List<FileMove>();
+        foreach (var e in entries)
+        {
+            var j = kept.FindLastIndex(k => string.Equals(k.From, e.To, StringComparison.Ordinal) && string.Equals(k.To, e.From, StringComparison.Ordinal));
+            if (j >= 0) kept.RemoveAt(j);
+            else kept.Add(e);
+        }
+        return kept;
     }
 }

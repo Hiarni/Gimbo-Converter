@@ -29,11 +29,32 @@ public sealed record EpisodeInfo
 
 public static partial class EpisodeParser
 {
-    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,3})(?<p>[a-d](?![A-Za-z]))?(?:(?:[ ._-]?-?[ ._-]?E|-)(?<e2>[0-9]{1,3})(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
+    // e2: weitere Folge mit E davor (E02, -E02). d2: nur "-02" ohne E, zählt nur bei Trenner danach und kleinem Abstand (siehe MultiEnd).
+    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,3})(?<p>[a-d](?![A-Za-z]))?(?:(?:[ ._-]?-?[ ._-]?E(?<e2>[0-9]{1,3})|-(?<d2>[0-9]{1,3})(?=$|[\s._\-\[\](),]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SxE();
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<s>[0-9]{1,2})x(?<e>[0-9]{2,3})(?![0-9])", RegexOptions.IgnoreCase)]
+    // 1x01, 1x01-02, 1x01x02, 1x01-1x02; danach muss ein Trenner oder das Ende folgen (nicht "4x100m").
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<s>[0-9]{1,2})x(?<e>[0-9]{2,3})(?<p>[a-d](?![A-Za-z]))?(?:(?:x|-[0-9]{1,2}x)(?<e2>[0-9]{2,3})|-(?<d2>[0-9]{2,3}))*(?=$|[\s._\-\[\](),])", RegexOptions.IgnoreCase)]
     private static partial Regex NxN();
+
+    private const int MaxDashGap = 3;
+
+    private static (int End, int? Last) MultiEnd(Match m, int first)
+    {
+        var parts = m.Groups["e2"].Captures.Select(c => (C: c, Dash: false))
+            .Concat(m.Groups["d2"].Captures.Select(c => (C: c, Dash: true)))
+            .OrderBy(x => x.C.Index);
+        int? last = null;
+        var prev = first;
+        foreach (var (c, dash) in parts)
+        {
+            var n = int.Parse(c.Value);
+            if (dash && (n <= prev || n - prev > MaxDashGap)) return (c.Index - 1, last);
+            last = n;
+            prev = n;
+        }
+        return (m.Index + m.Length, last);
+    }
 
     [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex EpOnly();
@@ -85,9 +106,8 @@ public static partial class EpisodeParser
         {
             season = int.Parse(m.Groups["s"].Value);
             ep = int.Parse(m.Groups["e"].Value);
-            if (m.Groups["e2"].Success) ep2 = int.Parse(m.Groups["e2"].Value);
             if (m.Groups["p"].Success) part = m.Groups["p"].Value.ToLowerInvariant();
-            titleStart = m.Index + m.Length;
+            (titleStart, ep2) = MultiEnd(m, ep.Value);
             if (part.Length == 0 && PartAfter().Match(name[titleStart..]) is { Success: true } pm2)
             {
                 part = ((char)('a' + int.Parse(pm2.Groups["n"].Value) - 1)).ToString();
@@ -99,7 +119,8 @@ public static partial class EpisodeParser
         {
             season = int.Parse(m.Groups["s"].Value);
             ep = int.Parse(m.Groups["e"].Value);
-            titleStart = m.Index + m.Length;
+            if (m.Groups["p"].Success) part = m.Groups["p"].Value.ToLowerInvariant();
+            (titleStart, ep2) = MultiEnd(m, ep.Value);
         }
         else if (folderSeason is not null && (m = LeadingNumber().Match(name)).Success && !LeadingIsNotEpisode(m.Groups["t"].Value))
         {

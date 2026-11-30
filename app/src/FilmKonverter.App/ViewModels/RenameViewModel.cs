@@ -206,7 +206,9 @@ public sealed partial class RenameViewModel : ObservableObject
             LoadPresets();
             Rows.Clear();
             UpdateSummary();
-            if (Sources.Count > 0) _ = AnalyzeAsync();
+            if (Sources.Count == 0) return;
+            if (IsBusy) _reanalyze = true;
+            else _ = AnalyzeAsync();
         }
     }
 
@@ -429,35 +431,19 @@ public sealed partial class RenameViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanAnalyze))]
     private async Task AnalyzeAsync()
     {
-        var srcs = Sources.ToList();
-        var missing = await Io.RunAsync(() => srcs.Where(s => !Directory.Exists(s) && !File.Exists(s)).ToList(), srcs, 15000);
-        if (missing.Count == Sources.Count)
-        {
-            Message = L.T("Nicht erreichbar: ", "Not reachable: ") + string.Join(", ", missing);
-            return;
-        }
+        // Schon vor der (bis zu 15 s langen) Erreichbarkeits-Prüfung belegt, damit keine zweite Analyse parallel startet.
+        if (IsBusy) { _reanalyze = true; return; }
         IsBusy = true;
         ProgressKnown = false;
         Message = L.T("Analysiere …", "Analysing …");
         _rerenderPending = false;
         try
         {
-            var opt = Options();
             var sources = Sources.ToList();
-            var items = await Task.Run(() => RenamePlanner.Analyze(sources, opt));
+            var missing = await Io.RunAsync(() => sources.Where(s => !Directory.Exists(s) && !File.Exists(s)).ToList(), sources, 15000);
             if (!Sources.SequenceEqual(sources, StringComparer.OrdinalIgnoreCase)) _reanalyze = true;
-            else
-            {
-                Fill(items);
-                if (items.Count > 0) SchemaExpanded = false;
-                var inLib = items.Count(i => i.Library is not null);
-                LibraryText = !IncludeTarget ? L.T("Nur die gewählten Dateien werden umbenannt (Ziel mitziehen ist aus).", "Only the chosen files are renamed (target sync is off).")
-                    : inLib == 0 ? L.T("Liegt in keinem Profil-Quellordner: nur die gewählten Dateien werden umbenannt.", "Not inside any profile source folder: only the chosen files are renamed.")
-                    : inLib == items.Count ? L.T("Liegt im Quellordner eines Profils: komprimierte Dateien und Konverter-Vermerke werden mit umbenannt.", "Inside a profile source folder: compressed files and converter notes are renamed too.")
-                    : PartlyInLibraryText(inLib, items.Count);
-                Message = missing.Count > 0 ? L.T("Nicht erreichbar: ", "Not reachable: ") + string.Join(", ", missing) : "";
-                LoadJournals();
-            }
+            else if (missing.Count == sources.Count) Message = L.T("Nicht erreichbar: ", "Not reachable: ") + string.Join(", ", missing);
+            else await AnalyzeReachableAsync(sources, missing);
         }
         catch (Exception ex)
         {
@@ -474,6 +460,26 @@ public sealed partial class RenameViewModel : ObservableObject
             return;
         }
         if (_rerenderPending) await RerenderAsync();
+    }
+
+    private async Task AnalyzeReachableAsync(List<string> sources, List<string> missing)
+    {
+        var opt = Options();
+        var items = await Task.Run(() => RenamePlanner.Analyze(sources, opt));
+        if (!Sources.SequenceEqual(sources, StringComparer.OrdinalIgnoreCase))
+        {
+            _reanalyze = true;
+            return;
+        }
+        Fill(items);
+        if (items.Count > 0) SchemaExpanded = false;
+        var inLib = items.Count(i => i.Library is not null);
+        LibraryText = !IncludeTarget ? L.T("Nur die gewählten Dateien werden umbenannt (Ziel mitziehen ist aus).", "Only the chosen files are renamed (target sync is off).")
+            : inLib == 0 ? L.T("Liegt in keinem Profil-Quellordner: nur die gewählten Dateien werden umbenannt.", "Not inside any profile source folder: only the chosen files are renamed.")
+            : inLib == items.Count ? L.T("Liegt im Quellordner eines Profils: komprimierte Dateien und Konverter-Vermerke werden mit umbenannt.", "Inside a profile source folder: compressed files and converter notes are renamed too.")
+            : PartlyInLibraryText(inLib, items.Count);
+        Message = missing.Count > 0 ? L.T("Nicht erreichbar: ", "Not reachable: ") + string.Join(", ", missing) : "";
+        LoadJournals();
     }
 
     private string PartlyInLibraryText(int inLib, int all) =>
@@ -513,6 +519,12 @@ public sealed partial class RenameViewModel : ObservableObject
         {
             IsBusy = false;
         }
+        if (_reanalyze)
+        {
+            _reanalyze = false;
+            if (Sources.Count > 0) await AnalyzeAsync();
+            return;
+        }
         if (_rerenderPending)
         {
             _rerenderPending = false;
@@ -523,10 +535,14 @@ public sealed partial class RenameViewModel : ObservableObject
     public void Revalidate(RenameRow row)
     {
         var items = Rows.Select(r => r.Item).ToList();
-        RenamePlanner.Render([row.Item], Template);
-        RenamePlanner.Validate(items, row.Item);
+        // Auch die bisherigen Konflikte neu prüfen: hat die geänderte Zeile vorher mit einer anderen kollidiert, ist die jetzt vielleicht frei.
+        var before = Rows.Where(r => r != row && r.Status == RenameStatus.Conflict).Select(r => r.Item).ToList();
+        List<RenameItem> check = [row.Item, .. before];
+        RenamePlanner.Render(check, Template);
+        RenamePlanner.Validate(items, check);
         if (row.Item.CanRename) row.Item.Selected = true;
-        foreach (var r in Rows.Where(r => r == row || r.Status == RenameStatus.Conflict || r.Item.NewName.Equals(row.Item.NewName, StringComparison.OrdinalIgnoreCase)))
+        foreach (var it in before.Where(i => i.CanRename && i.Status == RenameStatus.Ready)) it.Selected = true;
+        foreach (var r in Rows.Where(r => r == row || r.Status == RenameStatus.Conflict || before.Contains(r.Item) || r.Item.NewName.Equals(row.Item.NewName, StringComparison.OrdinalIgnoreCase)))
             r.Refresh();
         UpdateSummary();
     }

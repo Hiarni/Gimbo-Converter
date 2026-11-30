@@ -701,6 +701,32 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.True(MarkList.IsOk(paths, lib.P.MarkTag, 1, 2));
     }
 
+    [Fact]
+    public async Task Kuerzere_aber_bis_zum_Ende_lesbare_Fassung_mit_gleichem_Bild_bleibt()
+    {
+        var cut = Path.Combine(m.Dir, "cut-" + Guid.NewGuid().ToString("N")[..8] + ".mkv");
+        await m.Ff(["-i", m.Original, "-map", "0", "-t", "15", "-c", "copy", cut]);
+        var lib = NewLibrary(("Privat/Film.mkv", m.Original), ("Privat/Film (1).mkv", cut));
+        var (_, plan, result) = await Clean(lib);
+        Assert.Empty(result.Deleted);
+        Assert.True(Of(plan, lib.Source("Privat/Film.mkv")).IsKept, Describe(plan));
+        Assert.True(Of(plan, lib.Source("Privat/Film (1).mkv")).Reason?.Contains(L.T("bis zum Ende lesbar", "readable to its end")) == true, Describe(plan));
+        AssertAllThere(lib, "Privat/Film.mkv", "Privat/Film (1).mkv");
+    }
+
+    [Fact]
+    public async Task Sample_mit_anderem_Bild_bleibt()
+    {
+        var other = Path.Combine(m.Dir, "othersample-" + Guid.NewGuid().ToString("N")[..8] + ".mkv");
+        await m.Ff(["-i", m.OtherPicture, "-map", "0", "-t", "4", "-c", "copy", other]);
+        var lib = NewLibrary(("Show/Show.S01E07.German.720p.mkv", m.Original), ("Show/Show.S01E07.German.720p.sample.mkv", other));
+        var (_, plan, result) = await Clean(lib);
+        Assert.Empty(result.Deleted);
+        Assert.True(Of(plan, lib.Source("Show/Show.S01E07.German.720p.mkv")).IsKept, Describe(plan));
+        Assert.False(Of(plan, lib.Source("Show/Show.S01E07.German.720p.sample.mkv")).WillDelete, Describe(plan));
+        AssertAllThere(lib, "Show/Show.S01E07.German.720p.mkv", "Show/Show.S01E07.German.720p.sample.mkv");
+    }
+
     // ---------------- Angaben der Dateien ----------------
 
     private static MediaInfo Info(double dur, int w = 1920, int h = 1080, string[]? audio = null, int channels = 2, int subs = 0, string transfer = "", string path = "x.mkv") => new()

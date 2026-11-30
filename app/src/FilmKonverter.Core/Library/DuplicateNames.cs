@@ -19,7 +19,7 @@ public static partial class DuplicateNames
 
     [GeneratedRegex(@"(?<![A-Za-z0-9])S[0-9]{1,2}[ ._-]?E[0-9]{1,3}(?:(?:[ ._-]?-?[ ._-]?E|-)[0-9]{1,3}(?![0-9A-DF-Za-df-z]))*(?:(?<part>[a-f])(?![A-Za-z0-9]))?(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SxE();
-    [GeneratedRegex(@"(?<![A-Za-z0-9])[0-9]{1,2}x[0-9]{2,3}(?:(?<part>[a-f])(?![A-Za-z0-9]))?(?![0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])[0-9]{1,2}x[0-9]{2,3}(?:(?:x|-(?:[0-9]{1,2}x)?)[0-9]{2,3}(?![0-9]))*(?:(?<part>[a-f])(?![A-Za-z0-9]))?(?![A-Za-z0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex NxN();
     [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?[0-9]{1,3}(?:(?<part>[a-f])(?![A-Za-z0-9]))?(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex EpOnly();
@@ -61,6 +61,9 @@ public static partial class DuplicateNames
     }
 
     public static bool IsSample(string file) => SampleWord().IsMatch(Path.GetFileName(file));
+
+    /// <summary>Name ohne Kopier-Zusätze und ohne das Wort „sample“: ein Sample und sein Original haben denselben Wert.</summary>
+    public static string SampleIdentity(string file) => Fold(string.Concat(Words(CleanName(file)).Where(w => w != "sample")));
 
     public static Dictionary<string, string> Identities(IEnumerable<string> filesOfOneFolder)
     {
