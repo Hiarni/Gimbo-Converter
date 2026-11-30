@@ -28,6 +28,17 @@ public sealed class ConvertCaps
     public bool DoviStrip { get; init; }
     public bool DoviSafeH264 { get; init; }
     public bool Tonemap { get; init; }
+    /// <summary>HDR → SDR über libplacebo (Vulkan, Grafikkarte); per Probelauf geprüft.</summary>
+    public bool GpuTonemap { get; init; }
+    /// <summary>ffmpeg kennt -hwaccel cuda (Dekodierung auf NVIDIA-Karten, Bilder bleiben für NVENC auf der Karte).</summary>
+    public bool CudaDecode { get; init; }
+
+    /// <summary>Dieselben Fähigkeiten ohne die Grafikkarten-Wege; Grundlage für den Ersatzplan, wenn der GPU-Weg scheitert.</summary>
+    public ConvertCaps WithoutGpuPaths() => new()
+    {
+        H264 = H264, Hevc = Hevc, Av1 = Av1, Mp3 = Mp3, Hevc10 = Hevc10,
+        DoviStrip = DoviStrip, DoviSafeH264 = DoviSafeH264, Tonemap = Tonemap,
+    };
 
     public static readonly string[] H264Order = ["h264_nvenc", "h264_qsv", "h264_amf", "libx264"];
     public static readonly string[] HevcOrder = ["hevc_nvenc", "hevc_qsv", "hevc_amf", "libx265"];
@@ -55,18 +66,52 @@ public sealed class ConvertCaps
             var p = l.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
             return p.Length >= 2 && p[1] == name;
         });
+        var hwaccels = "";
+        try { hwaccels = (await ProcessRunner.RunAsync(tools.FfmpegPath, ["-hide_banner", "-hwaccels"], TimeSpan.FromSeconds(20), ct)).StdOut; }
+        catch (Exception ex) when (ex is not OperationCanceledException) { }
         var hevc = await First(HevcOrder);
+        var h264 = await First(H264Order);
+        var av1 = await First(Av1Order, tenBit: true);
+        var nvenc = new[] { h264, hevc, av1 }.Any(e => e?.EndsWith("_nvenc", StringComparison.Ordinal) == true);
         return new ConvertCaps
         {
-            H264 = await First(H264Order),
+            H264 = h264,
             Hevc = hevc,
             Hevc10 = hevc is not null && (await tools.TestCodecAsync(hevc, ct, tenBit: true)).Ok,
-            Av1 = await First(Av1Order, tenBit: true),
+            Av1 = av1,
             Mp3 = tools.Encoders.Contains("libmp3lame"),
             DoviStrip = tools.CanStripDolbyVision,
             DoviSafeH264 = tools.Major >= 8,
             Tonemap = HasFilter("zscale") && HasFilter("tonemap"),
+            GpuTonemap = HasFilter("libplacebo") && await TestLibplaceboAsync(tools, ct),
+            CudaDecode = nvenc && hwaccels.Split('\n').Any(l => l.Trim() == "cuda"),
         };
+    }
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> PlaceboCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// libplacebo braucht ein funktionierendes Vulkan-Gerät; dass der Filter eingebaut ist, reicht nicht.
+    /// Ein Einzelbild aus einer HDR-markierten 10-Bit-Testquelle wird genau mit der Kette umgerechnet, die die Planung nutzt.
+    /// Das Ergebnis gilt je ffmpeg-Datei für die Laufzeit der App.
+    /// </summary>
+    public static async Task<bool> TestLibplaceboAsync(FfmpegTools tools, CancellationToken ct = default)
+    {
+        if (PlaceboCache.TryGetValue(tools.FfmpegPath, out var known)) return known;
+        bool ok;
+        try
+        {
+            var r = await ProcessRunner.RunAsync(tools.FfmpegPath,
+            [
+                "-hide_banner", "-nostdin", "-v", "error", .. ConvertPlanner.PlaceboDevice,
+                "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=1:duration=1,format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv",
+                "-vf", ConvertPlanner.PlaceboTonemap(0, 0, "yuv420p") + ",format=yuv420p", "-frames:v", "1", "-f", "null", "-",
+            ], TimeSpan.FromSeconds(30), ct);
+            ok = r.ExitCode == 0;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { ok = false; }
+        PlaceboCache[tools.FfmpegPath] = ok;
+        return ok;
     }
 
     public bool Available(ConvertTarget t) => t switch
@@ -90,6 +135,8 @@ public sealed class ConvertPlan
     public bool HasVideo { get; init; }
     public int AudioCount { get; init; }
     public bool Encodes { get; init; }
+    /// <summary>Plan ohne Grafikkarten-Wege (libplacebo, CUDA-Dekodierung); FileConverter nimmt ihn, wenn der GPU-Lauf scheitert.</summary>
+    public ConvertPlan? Fallback { get; init; }
 
     public bool Ok => Error is null;
 
@@ -207,6 +254,7 @@ public static class ConvertPlanner
         var changes = new List<string>();
         var warnings = new List<string>();
         var encodes = false;
+        bool gpuDecode = false, gpuPath = false;
 
         // ---------------- Video ----------------
         var videoArgs = new List<string>();
@@ -254,30 +302,53 @@ public static class ConvertPlanner
                 var hdr = m.Hdr != HdrKind.None;
                 var tenBit = target == ConvertTarget.Av1 || (hdr && target == ConvertTarget.Apple && caps.Hevc10);
                 var tonemap = hdr && !tenBit;
+                var pix = PixFmt(encoder, tenBit);
                 var filters = new List<string>();
                 if (v.IsInterlaced) { filters.Add("bwdif=mode=send_frame"); changes.Add(L.T("Halbbilder entfernt", "deinterlaced")); }
-                if (maxW > 0 && (v.DisplayWidth > maxW || v.DisplayHeight > maxH))
+                var scale = maxW > 0 && (v.DisplayWidth > maxW || v.DisplayHeight > maxH);
+                // libplacebo rechnet HDR → SDR auf der Grafikkarte und verkleinert dabei gleich mit.
+                var placebo = tonemap && caps.GpuTonemap;
+                if (scale)
                 {
-                    filters.Add($"scale={I(maxW)}:{I(maxH)}:force_original_aspect_ratio=decrease:force_divisible_by=2");
+                    if (!placebo) filters.Add($"scale={I(maxW)}:{I(maxH)}:force_original_aspect_ratio=decrease:force_divisible_by=2");
                     changes.Add(L.T($"verkleinert auf höchstens {Math.Min(maxW, maxH)}p", $"scaled down to at most {Math.Min(maxW, maxH)}p"));
                 }
                 if (tonemap)
                 {
-                    if (caps.Tonemap)
+                    if (placebo)
                     {
-                        filters.Add("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv");
+                        pre.AddRange(PlaceboDevice);
+                        // Ohne Prozessor-Filter davor (Halbbilder, Drehung) dekodiert schon Vulkan: die 10-Bit-Bilder müssen dann nicht
+                        // erst in den Arbeitsspeicher und wieder hoch, zurück kommt nur das fertige 8-Bit-Bild.
+                        if (filters.Count == 0 && v.Rotation == 0) pre.AddRange(VulkanDecode);
+                        filters.Add(PlaceboTonemap(scale ? maxW : 0, scale ? maxH : 0, pix));
+                        changes.Add(L.T("HDR → SDR umgerechnet (Grafikkarte)", "HDR → SDR converted (GPU)"));
+                    }
+                    else if (caps.Tonemap)
+                    {
+                        filters.Add(ZscaleTonemap);
                         changes.Add(L.T("HDR → SDR umgerechnet", "HDR → SDR converted"));
                     }
                     else warnings.Add(L.T("HDR → SDR ohne Farbumrechnung (Farben wirken blass)", "HDR → SDR without colour conversion (colours look washed out)"));
                 }
                 else if (hdr && m.Hdr == HdrKind.DolbyVision) warnings.Add(L.T("Dolby Vision entfällt, HDR10 bleibt", "Dolby Vision is dropped, HDR10 stays"));
-                var pix = PixFmt(encoder, tenBit);
-                filters.Add("format=" + pix);
-                videoArgs.AddRange(["-vf", string.Join(",", filters)]);
+                // Ohne jeden Filter bleiben die Bilder vom NVIDIA-Dekoder bis zum NVENC-Encoder auf der Karte.
+                gpuDecode = filters.Count == 0 && caps.CudaDecode && encoder.EndsWith("_nvenc", StringComparison.Ordinal) && NvdecFeedsEncoder(v, tenBit);
+                gpuPath = placebo || gpuDecode;
+                if (gpuDecode)
+                {
+                    pre.AddRange(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
+                    changes.Add(L.T("Dekodierung auf der Grafikkarte", "decoded on the GPU"));
+                }
+                else
+                {
+                    filters.Add("format=" + pix);
+                    videoArgs.AddRange(["-vf", string.Join(",", filters)]);
+                }
                 var (outW, outH) = maxW > 0 ? HevcLevel.Fit(v.DisplayWidth, v.DisplayHeight, maxW, maxH) : (v.DisplayWidth, v.DisplayHeight);
                 var level = NeedsLevelLabel(encoder) ? HevcLevel.For(outW, outH, HevcLevel.FpsFor(v)) : null;
                 videoArgs.AddRange(VideoEncoderArgs(encoder, target, tenBit, level));
-                videoArgs.AddRange(["-pix_fmt", pix]);
+                if (!gpuDecode) videoArgs.AddRange(["-pix_fmt", pix]);
                 if (tonemap) videoArgs.AddRange(["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"]);
                 if (mp4 && codec == "HEVC") videoArgs.AddRange(["-tag:v", "hvc1"]);
                 if (VideoBitstreamFilters(encoder, dv && codec != "H.264", level) is { } bsf) videoArgs.AddRange(["-bsf:v", bsf]);
@@ -377,7 +448,40 @@ public static class ConvertPlanner
         {
             Extension = Extension(target), PreInput = pre, Output = output, Changes = changes, Warnings = warnings,
             HasVideo = true, AudioCount = audioOut, Encodes = encodes || converted.Count > 0,
+            Fallback = gpuPath ? Plan(m, target, caps.WithoutGpuPaths(), sourcePath) : null,
         };
+    }
+
+    public const string ZscaleTonemap = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
+
+    /// <summary>Vulkan-Gerät „vk“ für libplacebo (vor -i).</summary>
+    public static readonly string[] PlaceboDevice = ["-init_hw_device", "vulkan=vk", "-filter_hw_device", "vk"];
+
+    /// <summary>Dekodierung über Vulkan; die Bilder bleiben bis libplacebo auf der Karte. Kann der Dekoder den Codec nicht, dekodiert ffmpeg selbst auf dem Prozessor weiter.</summary>
+    public static readonly string[] VulkanDecode = ["-hwaccel", "vulkan", "-hwaccel_device", "vk", "-hwaccel_output_format", "vulkan"];
+
+    /// <summary>
+    /// HDR → SDR (BT.709, begrenzter Bereich) mit libplacebo; mit maxW/maxH &gt; 0 zugleich verkleinert wie scale=…:force_original_aspect_ratio=decrease.
+    /// Ergebnis sind Vulkan-Bilder, hwdownload holt sie in den Arbeitsspeicher (danach muss format=… folgen).
+    /// </summary>
+    public static string PlaceboTonemap(int maxW, int maxH, string pixFmt)
+    {
+        var size = maxW > 0 && maxH > 0 ? $"w={I(maxW)}:h={I(maxH)}:force_original_aspect_ratio=decrease:force_divisible_by=2:" : "";
+        return $"libplacebo={size}tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format={pixFmt},hwdownload";
+    }
+
+    /// <summary>
+    /// Kann der NVIDIA-Dekoder dem Encoder die Bilder direkt liefern (ohne Umwandlung des Pixelformats)?
+    /// 8 Bit 4:2:0 für 8-Bit-Ziele, 10 Bit 4:2:0 für 10-Bit-Ziele; H.264 nur in 8 Bit (NVDEC kann kein High 10).
+    /// Gedrehte Videos brauchen den transpose-Filter und bleiben deshalb auf dem Prozessor.
+    /// </summary>
+    public static bool NvdecFeedsEncoder(StreamInfo v, bool tenBit)
+    {
+        if (v.Rotation != 0 || v.IsInterlaced || v.Width <= 0 || v.Height <= 0) return false;
+        var codec = v.CodecName.ToLowerInvariant();
+        return tenBit
+            ? v.PixFmt == "yuv420p10le" && codec is "hevc" or "av1" or "vp9"
+            : v.PixFmt == "yuv420p" && codec is "h264" or "hevc" or "av1" or "vp9" or "mpeg2video";
     }
 
     public static bool IsCompatibleH264(MediaInfo m) => m.Video is { } v

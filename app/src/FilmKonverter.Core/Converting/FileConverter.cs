@@ -125,49 +125,13 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         try
         {
             TryDelete(temp);
-            var args = new List<string> { "-hide_banner", "-y" };
-            args.AddRange(plan.PreInput);
-            args.AddRange(["-i", src]);
-            args.AddRange(plan.Output);
-            args.AddRange(["-f", Muxer(plan.Extension), temp]);
-            var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions
+            var (res, stalled) = await RunPlanAsync(job, src, temp, media, plan, opt, observer, ct).ConfigureAwait(false);
+            // Grafikkarten-Weg gescheitert (libplacebo/Vulkan, CUDA-Dekodierung): einmal mit dem Prozessor-Weg wiederholen.
+            if (plan.Fallback is { } fallback && !stalled && !res.Cancelled && !ct.IsCancellationRequested && (!res.Success || !File.Exists(temp)))
             {
-                DurationSeconds = media.DurationSeconds,
-                SourceFps = plan.HasVideo ? media.Fps : 0,
-                Priority = opt.Priority,
-            });
-            lock (_lock)
-            {
-                _running.Add(run);
-                if (_paused) run.Pause();
-            }
-            RunResult res;
-            using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            var lastSign = DateTime.UtcNow;
-            var stalled = false;
-            var watch = Task.Run(async () =>
-            {
-                (long, long) seen = (-1, -1);
-                while (!jobCts.IsCancellationRequested)
-                {
-                    try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(5, StallTimeout.TotalSeconds / 4)), jobCts.Token).ConfigureAwait(false); }
-                    catch (OperationCanceledException) { return; }
-                    if (_paused || run.IsPaused) { lastSign = DateTime.UtcNow; continue; }
-                    // Lebenszeichen auch ohne Fortschrittszeilen: +faststart schreibt die Datei am Ende um, ohne zu melden
-                    var now = FileState(temp);
-                    if (now != seen) { if (seen != (-1, -1)) lastSign = DateTime.UtcNow; seen = now; }
-                    if (DateTime.UtcNow - lastSign > StallTimeout) { stalled = true; jobCts.Cancel(); return; }
-                }
-            }, CancellationToken.None);
-            try
-            {
-                res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => { lastSign = DateTime.UtcNow; observer?.Progress(job, pi); }), jobCts.Token).ConfigureAwait(false);
-            }
-            finally
-            {
-                lock (_lock) _running.Remove(run);
-                jobCts.Cancel();
-                await watch.ConfigureAwait(false);
+                TryDelete(temp);
+                plan = fallback;
+                (res, stalled) = await RunPlanAsync(job, src, temp, media, plan, opt, observer, ct).ConfigureAwait(false);
             }
             if (stalled && !ct.IsCancellationRequested)
             {
@@ -199,6 +163,60 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
             TryDelete(temp);
             throw;
         }
+    }
+
+    public static List<string> BuildArgs(string src, string temp, ConvertPlan plan)
+    {
+        var args = new List<string> { "-hide_banner", "-y" };
+        args.AddRange(plan.PreInput);
+        args.AddRange(["-i", src]);
+        args.AddRange(plan.Output);
+        args.AddRange(["-f", Muxer(plan.Extension), temp]);
+        return args;
+    }
+
+    private async Task<(RunResult Res, bool Stalled)> RunPlanAsync(ConvertJob job, string src, string temp, MediaInfo media, ConvertPlan plan, ConvertOptions opt, IConvertObserver? observer, CancellationToken ct)
+    {
+        var run = new FfmpegRun(tools.FfmpegPath, BuildArgs(src, temp, plan), new RunOptions
+        {
+            DurationSeconds = media.DurationSeconds,
+            SourceFps = plan.HasVideo ? media.Fps : 0,
+            Priority = opt.Priority,
+        });
+        lock (_lock)
+        {
+            _running.Add(run);
+            if (_paused) run.Pause();
+        }
+        RunResult res;
+        using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var lastSign = DateTime.UtcNow;
+        var stalled = false;
+        var watch = Task.Run(async () =>
+        {
+            (long, long) seen = (-1, -1);
+            while (!jobCts.IsCancellationRequested)
+            {
+                try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(5, StallTimeout.TotalSeconds / 4)), jobCts.Token).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return; }
+                if (_paused || run.IsPaused) { lastSign = DateTime.UtcNow; continue; }
+                // Lebenszeichen auch ohne Fortschrittszeilen: +faststart schreibt die Datei am Ende um, ohne zu melden
+                var now = FileState(temp);
+                if (now != seen) { if (seen != (-1, -1)) lastSign = DateTime.UtcNow; seen = now; }
+                if (DateTime.UtcNow - lastSign > StallTimeout) { stalled = true; jobCts.Cancel(); return; }
+            }
+        }, CancellationToken.None);
+        try
+        {
+            res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => { lastSign = DateTime.UtcNow; observer?.Progress(job, pi); }), jobCts.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_lock) _running.Remove(run);
+            jobCts.Cancel();
+            await watch.ConfigureAwait(false);
+        }
+        return (res, stalled);
     }
 
     private async Task<string?> CheckAsync(string file, MediaInfo source, ConvertPlan plan, CancellationToken ct)
