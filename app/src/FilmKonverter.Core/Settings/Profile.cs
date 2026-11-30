@@ -170,6 +170,36 @@ public sealed class Profile : IJsonOnDeserialized
 
     public int SsimSamples { get; set; } = 3;
 
+    // Zielqualität je Datei: vor dem Kodieren wird an kurzen Ausschnitten der sparsamste Wert gesucht
+    // (Quality bzw. QpI/QpP bis +TargetQualityRange), der TargetSsim noch erreicht. Fehlt in alten Einstellungen: aus.
+    public bool TargetQualityMode { get; set; }
+
+    public double TargetSsim { get; set; } = 0.985;
+
+    public const int TargetQualityRange = 8;
+
+    // Derselbe Profilwert, um d Stufen sparsamer (größere Zahl = kleinere Datei). AMF: QpI und QpP gemeinsam.
+    public Profile WithQualityOffset(int d)
+    {
+        if (d == 0) return this;
+        var c = Clone();
+        var max = IsAv1 && Encoder == EncoderKind.Cpu ? 63 : 51;
+        c.Quality = Math.Clamp(Quality + d, 0, max);
+        c.QpI = Math.Clamp(QpI + d, 0, 51);
+        c.QpP = Math.Clamp(QpP + d, 0, 51);
+        return c;
+    }
+
+    // Der reine Qualitätswert ohne Encodernamen, z. B. "CQ 31", "CRF 24", "QP 23/25".
+    [JsonIgnore]
+    public string QualityValueText => Encoder switch
+    {
+        EncoderKind.Amf => $"QP {QpI}/{QpP}",
+        EncoderKind.Nvenc => $"CQ {Quality}",
+        EncoderKind.Qsv => Util.L.T($"Qualität {Quality}", $"quality {Quality}"),
+        _ => $"CRF {Quality}",
+    };
+
     // ---------------- Regeln ----------------
     public int EarlyAbortPercent { get; set; } = 95;
 

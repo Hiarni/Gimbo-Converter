@@ -18,18 +18,18 @@ public static partial class QualityCheck
     private static partial Regex SsimAll();
 
     public static async Task<SsimResult?> MeasureAsync(FfmpegTools tools, string source, string output, EncodePlan plan,
-        int outWidth, int outHeight, double sourceOffset, double outputDuration, int samples, CancellationToken ct)
+        int outWidth, int outHeight, double sourceOffset, double outputDuration, int samples, CancellationToken ct, double sampleSeconds = 5)
     {
         if (plan.VideoCopy || outWidth <= 0 || outHeight <= 0 || outputDuration <= 2) return null;
         samples = Math.Clamp(samples, 1, 10);
-        const double len = 5;
+        var len = Math.Clamp(sampleSeconds, 1, Math.Max(1, outputDuration));
         var values = new List<double>();
         for (var i = 0; i < samples; i++)
         {
             ct.ThrowIfCancellationRequested();
             var t = Math.Max(0, outputDuration * (i + 1) / (samples + 1) - len / 2);
             if (t + len > outputDuration) t = Math.Max(0, outputDuration - len);
-            var pre = plan.VideoFilter is { Length: > 0 } f ? f.Replace("format=nv12", "null") + "," : "";
+            var pre = PreFilter(plan.VideoFilter) is { Length: > 0 } f ? f + "," : "";
             var graph = string.Create(CultureInfo.InvariantCulture,
                 $"[0:{plan.Video.Index}]{pre}scale={outWidth}:{outHeight}:flags=bicubic,format=yuv420p[a];" +
                 $"[1:v:0]format=yuv420p[b];[a][b]ssim");
@@ -46,6 +46,23 @@ public static partial class QualityCheck
                 values.Add(v);
         }
         return values.Count == 0 ? null : new SsimResult(values.Average(), values.Min(), values.Count);
+    }
+
+    // Die Kette des Plans für die Quelle nachbilden, aber auf dem Prozessor: der Vergleich dekodiert ohne Grafikkarte.
+    // GPU-Kette: bwdif_cuda wird bwdif, scale_cuda entfällt (skaliert wird danach ohnehin auf die Ausgabegröße).
+    public static string PreFilter(string? videoFilter)
+    {
+        if (string.IsNullOrEmpty(videoFilter)) return "";
+        var parts = new List<string>();
+        foreach (var raw in videoFilter.Split(','))
+        {
+            var f = raw.Trim();
+            if (f.Length == 0 || f.StartsWith("scale_cuda", StringComparison.Ordinal)) continue;
+            if (f.StartsWith("bwdif_cuda", StringComparison.Ordinal)) f = "bwdif" + f["bwdif_cuda".Length..];
+            else if (f == "format=nv12") f = "null";
+            parts.Add(f);
+        }
+        return string.Join(",", parts);
     }
 
     public static async Task<bool> ExtractFrameAsync(FfmpegTools tools, string input, double seconds, int width, int height, string outPng, CancellationToken ct)

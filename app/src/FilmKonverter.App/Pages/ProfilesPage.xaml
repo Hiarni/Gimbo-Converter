@@ -339,6 +339,12 @@
                         <c:SettingCard Header="{l:T 'Stichproben', 'Samples'}" Description="{l:T 'Je 5 Sekunden, gleichmäßig verteilt', '5 seconds each, evenly spread'}" Icon="ImageSearch24">
                             <TextBox Width="80" Text="{Binding Selected.SsimSamples, UpdateSourceTrigger=LostFocus}" />
                         </c:SettingCard>
+                        <c:SettingCard Header="{l:T 'Zielqualität je Datei', 'Target quality per file'}" Description="{l:T 'Statt eines festen Werts: vor jeder Datei werden bis zu drei kurze Ausschnitte kodiert und mit dem Original verglichen. Genommen wird der sparsamste Wert (Profilwert bis +8), der die Ziel-SSIM noch erreicht. Kostet je Datei etwa eine Minute, spart bei sauberen Quellen oft deutlich Platz', 'Instead of a fixed value: before each file up to three short clips are encoded and compared with the original. The most economical value (profile value up to +8) that still reaches the target SSIM is used. Costs about a minute per file, often saves a lot of space with clean sources'}" Icon="TargetArrow24">
+                            <ui:ToggleSwitch IsChecked="{Binding Selected.TargetQualityMode}" />
+                        </c:SettingCard>
+                        <c:SettingCard Header="{l:T 'Ziel-SSIM', 'Target SSIM'}" Description="{l:T 'SSIM 0–1, Mittel der Ausschnitte. Richtwert: 0,985 kaum von der Quelle zu unterscheiden, 0,98 sparsamer. Erreicht schon der Profilwert das Ziel nicht, bleibt es beim Profilwert', 'SSIM 0–1, average of the clips. Guide: 0.985 hardly distinguishable from the source, 0.98 more economical. If even the profile value misses the target, the profile value is used'}" Icon="TargetArrow24">
+                            <TextBox Width="80" Text="{Binding TargetSsimText, UpdateSourceTrigger=LostFocus}" />
+                        </c:SettingCard>
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Dateien', 'Files'}" />
                         <c:SettingCard Header="{l:T 'Änderungsdatum der Quelle übernehmen', 'Keep the source modification date'}" Description="{l:T 'Sortierung nach Datum bleibt richtig', 'Sorting by date stays correct'}" Icon="Calendar24">
                             <ui:ToggleSwitch IsChecked="{Binding Selected.PreserveDates}" />

@@ -672,6 +672,9 @@ public sealed class LibraryRun
             if (Scanner.StillBeingWritten(source))
                 return (new FileEnd(Outcome.Skipped, L.T("Zu neu: die Quelle wird gerade noch geschrieben oder kopiert. Beim nächsten Lauf.", "Too new: the source is still being written or copied. Next run.")), "zu neu");
 
+            if (_p.TargetQualityMode && !plan.VideoCopy)
+                ep = await ChooseTargetQualityAsync(source, media, plan, ep, caps, slot, ct).ConfigureAwait(false);
+
             DeleteTempIfOwned(fileLock, paths);
             RunResult res;
             facts.EncodeSeconds = 0;
@@ -869,6 +872,138 @@ public sealed class LibraryRun
             if (ex is Win32Exception or TimeoutException) state.NotTheFile = true;
             if (ex is Win32Exception) Halt(L.T($"Werkzeug nicht startbar ({ex.Message}). Lauf angehalten.", $"Tool could not be started ({ex.Message}). Run stopped."));
             return (new FileEnd(Outcome.Error, ex.Message), null);
+        }
+    }
+
+    // ---------------- Zielqualität je Datei ----------------
+
+    public static string TargetQualityTempRoot => Path.Combine(Path.GetTempPath(), "GimboZielqualitaet");
+
+    // Kodiert kurze Ausschnitte mit derselben Kette wie der echte Plan (nur Video) und sucht den sparsamsten Wert,
+    // der die Ziel-SSIM noch erreicht. Jeder Fehler hier führt zum Profilwert, nie zu einem Fehler der Datei.
+    private async Task<Profile> ChooseTargetQualityAsync(string source, MediaInfo media, EncodePlan plan, Profile ep, EncodeCaps caps, int slot, CancellationToken ct)
+    {
+        var label = L.T("Zielqualität", "Target quality");
+        var clips = TargetQuality.Clips(media.DurationSeconds);
+        if (clips.Count == 0)
+        {
+            Info(label, L.T($"Datei zu kurz für Proben, bleibt bei {ep.QualityValueText}", $"File too short for probes, stays at {ep.QualityValueText}"), LineKind.Dim, slot);
+            return ep;
+        }
+        var target = _p.TargetSsim;
+        var dir = Path.Combine(TargetQualityTempRoot, Guid.NewGuid().ToString("N")[..12]);
+        var watch = Stopwatch.StartNew();
+        CleanOldTargetQualityFolders();
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var probePlan = VideoOnly(plan);
+            var cpuFallbackTried = false;
+            var (outW, outH) = (0, 0);
+            Info(label, L.T($"Suche ab {ep.QualityValueText} (bis +{Profile.TargetQualityRange}), Ziel SSIM {target.ToString("0.000", Fmt.De)} · {clips.Count} Ausschnitte à {clips[0].Length.ToString("0", Fmt.De)} s",
+                            $"Searching from {ep.QualityValueText} (up to +{Profile.TargetQualityRange}), target SSIM {target.ToString("0.000", Fmt.De)} · {clips.Count} clips of {clips[0].Length.ToString("0", Fmt.De)} s"), LineKind.Dim, slot);
+
+            async Task<double?> Measure(int offset, CancellationToken token)
+            {
+                var prof = ep.WithQualityOffset(offset);
+                var values = new List<double>();
+                for (var i = 0; i < clips.Count; i++)
+                {
+                    var clip = clips[i];
+                    if (!await WaitWhilePausedAsync(token).ConfigureAwait(false) && token.IsCancellationRequested) throw new OperationCanceledException(token);
+                    token.ThrowIfCancellationRequested();
+                    var output = Path.Combine(dir, $"q{offset}_{i}.mkv");
+                    var stage = L.T($"Zielqualität {prof.QualityValueText} · {i + 1}/{clips.Count}", $"Target quality {prof.QualityValueText} · {i + 1}/{clips.Count}");
+                    var res = await EncodeProbeAsync(prof, probePlan, source, output, clip, media, slot, stage, token).ConfigureAwait(false);
+                    if (!res.Success && !res.Cancelled && res.Started && probePlan.HwFrames is not null && !cpuFallbackTried)
+                    {
+                        cpuFallbackTried = true;
+                        if (Planner.DecideWithoutGpu(media, _p, caps).Plan is { } cpu)
+                        {
+                            probePlan = VideoOnly(cpu);
+                            TryDelete(output);
+                            res = await EncodeProbeAsync(prof, probePlan, source, output, clip, media, slot, stage, token).ConfigureAwait(false);
+                        }
+                    }
+                    if (res.Cancelled) throw new OperationCanceledException(token);
+                    if (!res.Success || !File.Exists(output))
+                    {
+                        Info(label, L.T($"Probe mit {prof.QualityValueText} fehlgeschlagen (Exit-Code {res.ExitCode})", $"Probe with {prof.QualityValueText} failed (exit code {res.ExitCode})") + (res.ErrorLines.LastOrDefault() is { } e ? ": " + e : ""), LineKind.Dim, slot);
+                        return null;
+                    }
+                    if (outW <= 0 && (await _tools.ProbeAsync(output, token).ConfigureAwait(false))?.Video is { } v) (outW, outH) = (v.Width, v.Height);
+                    if (outW <= 0) return null;
+                    if (!await WaitWhilePausedAsync(token).ConfigureAwait(false) && token.IsCancellationRequested) throw new OperationCanceledException(token);
+                    var q = await QualityCheck.MeasureAsync(_tools, source, output, probePlan, outW, outH, clip.Start, clip.Length, 1, token, clip.Length).ConfigureAwait(false);
+                    TryDelete(output);
+                    if (q is null)
+                    {
+                        Info(label, L.T("SSIM eines Ausschnitts nicht messbar", "SSIM of a clip not measurable"), LineKind.Dim, slot);
+                        return null;
+                    }
+                    values.Add(q.Average);
+                }
+                var avg = values.Average();
+                Info(label, $"{prof.QualityValueText}: SSIM {avg.ToString("0.0000", Fmt.De)}" + (avg >= target ? " ✓" : ""), LineKind.Dim, slot);
+                return avg;
+            }
+
+            var r = await TargetQuality.SearchAsync(Profile.TargetQualityRange, target, Measure, TargetQuality.MaxProbes, ct).ConfigureAwait(false);
+            var chosen = r.Outcome == TargetQualityOutcome.Found ? ep.WithQualityOffset(r.Offset) : ep;
+            Info(label, TargetQuality.Text(chosen, r, target, watch.Elapsed.TotalSeconds),
+                r.Outcome == TargetQualityOutcome.Found ? LineKind.Ok : r.Outcome == TargetQualityOutcome.NotReached ? LineKind.Warn : LineKind.Dim, slot);
+            return chosen;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Info(label, L.T($"Suche nicht möglich ({ex.Message}), bleibt bei {ep.QualityValueText}", $"Search not possible ({ex.Message}), stays at {ep.QualityValueText}"), LineKind.Dim, slot);
+            return ep;
+        }
+        finally
+        {
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    // Nur das Video: Ton, Untertitel und Anhänge kosten bei den Proben nur Zeit.
+    private static EncodePlan VideoOnly(EncodePlan plan) => plan with
+    {
+        Audio = new AudioPlan([]) { AllMapped = false },
+        Subtitles = new SubtitlePlan([]) { AllMapped = false },
+        Attachments = [],
+        Covers = [],
+        ExtraVideo = [],
+    };
+
+    private async Task<RunResult> EncodeProbeAsync(Profile prof, EncodePlan plan, string source, string output, ProbeClip clip, MediaInfo media, int slot, string stage, CancellationToken ct)
+    {
+        var args = ArgsBuilder.BuildEncode(prof, plan, source, output,
+            ["-ss", clip.Start.ToString("0.###", Fmt.Inv), "-t", clip.Length.ToString("0.###", Fmt.Inv)]);
+        var run = new FfmpegRun(_tools.FfmpegPath, args, new RunOptions
+        {
+            DurationSeconds = clip.Length,
+            SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps,
+            Priority = Priority,
+        });
+        return await RunFfmpegAsync(slot, run, stage, true, ct).ConfigureAwait(false);
+    }
+
+    private static void CleanOldTargetQualityFolders()
+    {
+        try
+        {
+            var root = new DirectoryInfo(TargetQualityTempRoot);
+            if (!root.Exists) return;
+            foreach (var d in root.EnumerateDirectories())
+                if (DateTime.UtcNow - d.LastWriteTimeUtc > TimeSpan.FromDays(1))
+                    try { d.Delete(true); } catch { }
+        }
+        catch
+        {
         }
     }
 

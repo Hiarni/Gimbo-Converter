@@ -199,7 +199,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         nameof(IsCpu), nameof(IsQsv), nameof(QualityLabel), nameof(QualityHint), nameof(Basis), nameof(Order), nameof(ExtensionsText),
         nameof(Quality), nameof(QpI), nameof(QpP), nameof(SelectedSummary), nameof(EarlyAbortText), nameof(HdrHint),
         nameof(ForcedMode), nameof(Target), nameof(ForcedHint), nameof(Name), nameof(Resolution), nameof(IsCustomResolution), nameof(CustomWidth),
-        nameof(CustomHeight), nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(SsimMinText),
+        nameof(CustomHeight), nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(SsimMinText), nameof(TargetSsimText),
         nameof(TargetCodec), nameof(CodecHint),
         nameof(InputDir), nameof(OutputDir))]
     private Profile? _selected;
@@ -441,6 +441,22 @@ public sealed partial class ProfilesViewModel : ObservableObject
             {
                 if (v > 1 && v <= 100) v /= 100;
                 Selected.SsimMin = Math.Clamp(v, 0.5, 0.999);
+            }
+            OnPropertyChanged();
+        }
+    }
+
+    public string TargetSsimText
+    {
+        get => Selected?.TargetSsim.ToString("0.000", Fmt.De) ?? "";
+        set
+        {
+            if (Selected is null) return;
+            var t = (value ?? "").Trim().Replace(',', '.');
+            if (double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v))
+            {
+                if (v > 1 && v <= 100) v /= 100;
+                Selected.TargetSsim = Math.Clamp(v, 0.9, 0.999);
             }
             OnPropertyChanged();
         }
