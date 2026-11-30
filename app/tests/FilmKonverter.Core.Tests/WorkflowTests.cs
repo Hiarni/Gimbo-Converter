@@ -438,6 +438,48 @@ public sealed class ReviewFix110Tests(TestMedia m)
         Assert.Equal(27, p.AdjustedFor(1280, 536).Quality);
         Assert.Equal(24, p.AdjustedFor(720, 576).Quality);
     }
+
+    [Fact]
+    public void Hochkant_zaehlt_nach_der_kurzen_Seite()
+    {
+        // 1080x1920 ist 1080p (wie Planner.MaxSize), nicht 4K.
+        Assert.Equal(1080, Profile.ClassHeight(1080, 1920));
+        Assert.Equal(1080, Profile.ClassHeight(1920, 1080));
+        Assert.Equal(2160, Profile.ClassHeight(2160, 3840));
+        Assert.Equal(720, Profile.ClassHeight(720, 1280));
+        Assert.Equal(1080, Profile.ClassHeight(1080, 1080));
+        var p = Profile.Nvidia();
+        p.Quality = 27; p.QualityAdjust4K = 3; p.QualityAdjust1080 = -1;
+        Assert.Equal(26, p.AdjustedFor(1080, 1920).Quality);
+        Assert.Equal(30, p.AdjustedFor(2160, 3840).Quality);
+        Assert.Equal(-1, p.QualityAdjustFor(1080, 1920));
+    }
+
+    [Fact]
+    public void Aufloesungsregel_nutzt_den_Bereich_von_AV1()
+    {
+        var nv = Profile.Nvidia();
+        nv.TargetCodec = VideoCodec.Av1;
+        nv.Quality = 50; nv.QualityAdjust4K = 6;
+        Assert.Equal(56, nv.AdjustedFor(3840, 2160).Quality);
+        nv.Quality = 60;
+        Assert.Equal(63, nv.AdjustedFor(3840, 2160).Quality);
+        var cpu = Profile.Cpu();
+        cpu.TargetCodec = VideoCodec.Av1;
+        cpu.Quality = 50; cpu.QualityAdjust4K = 6;
+        Assert.Equal(56, cpu.AdjustedFor(2160).Quality);
+        var hevc = Profile.Nvidia();
+        hevc.Quality = 50; hevc.QualityAdjust4K = 6;
+        Assert.Equal(51, hevc.AdjustedFor(2160).Quality);
+        // AMF rechnet in HEVC-QP (AV1 mal 5 auf 0-255): 51 bleibt die Grenze.
+        var amd = Profile.Amd();
+        amd.TargetCodec = VideoCodec.Av1;
+        amd.QpI = 48; amd.QpP = 50; amd.QualityAdjust4K = 6;
+        var a = amd.AdjustedFor(2160);
+        Assert.Equal((51, 51), (a.QpI, a.QpP));
+        Assert.Equal((63, 63, 51, 51, 51), (Profile.MaxQuality(EncoderKind.Nvenc, VideoCodec.Av1), Profile.MaxQuality(EncoderKind.Cpu, VideoCodec.Av1),
+            Profile.MaxQuality(EncoderKind.Qsv, VideoCodec.Av1), Profile.MaxQuality(EncoderKind.Amf, VideoCodec.Av1), Profile.MaxQuality(EncoderKind.Nvenc, VideoCodec.Hevc)));
+    }
 }
 
 public sealed class StatsPeriodTests

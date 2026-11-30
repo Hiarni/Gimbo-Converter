@@ -76,8 +76,10 @@ public static class ArgsBuilder
                     "-qp_p", I(av1 ? Av1AmfQ(p.QpP) : p.QpP),
                     "-profile:v", av1 ? "main" : ten ? "main10" : "main",
                     "-pix_fmt", ten ? "p010le" : "nv12",
-                    "-bf", plan.AmfBFrames ? "3" : "0",
                 ]);
+                // av1_amf: B-Frames brauchen -max_b_frames (sonst wirkt -bf nicht) und ein eigenes -qp_b, sonst nimmt der Treiber
+                // seinen Standard-QP und Profil/Zielqualität wirken nicht auf sie. hevc_amf kennt keine B-Frame-Optionen: -bf 0.
+                a.AddRange(av1 && plan.AmfBFrames ? AmfAv1BFrameArgs(p.QpP) : ["-bf", "0"]);
                 if (!av1)
                 {
                     a.AddRange(["-level:v", plan.TargetLevel(p).Name]);
@@ -143,6 +145,12 @@ public static class ArgsBuilder
 
     // AMF AV1 rechnet in Quantisierungsindex 0–255, die Profile in HEVC-QP 0–51: etwa Faktor 5.
     public static int Av1AmfQ(int hevcQp) => Math.Clamp(hevcQp * 5, 0, 255);
+
+    // B-Frames zwei HEVC-Stufen gröber als P-Frames (übliche Staffelung), auf der AV1-Skala.
+    public const int AmfBQpOffset = 2;
+
+    public static string[] AmfAv1BFrameArgs(int qpP) =>
+        ["-qp_b", I(Av1AmfQ(qpP + AmfBQpOffset)), "-max_b_frames", "3", "-bf", "3"];
 
     // SVT-AV1: 6 = gründlich, 8 = schnell; die x265-Namen des Profils grob übertragen.
     public static int SvtPreset(string x265Preset) => x265Preset switch

@@ -95,14 +95,34 @@ public sealed partial class FfmpegTools
 
     public bool HasEncoder(Profile p) => Encoders.Contains(EncoderName(p));
 
-    // ---------------- Fähigkeiten für die Bibliothek (je Encoder und Codec einmal geprüft) ----------------
+    // ---------------- Fähigkeiten für die Bibliothek (je Encoder und Codec geprüft) ----------------
 
-    private readonly ConcurrentDictionary<string, Lazy<Task<Encoding.EncodeCaps>>> _caps = new();
+    // Erfolge bleiben gemerkt. Gescheiterte Prüfungen (NVENC-Sitzungen kurz belegt, Zeitüberschreitung unter Last …)
+    // gelten nur so lange und werden danach erneut geprüft, statt bis zum Neustart „läuft nicht“ zu bleiben.
+    public static readonly TimeSpan CapsRetryAfter = TimeSpan.FromMinutes(10);
+
+    // Uhr für die Wiederholung (Tests stellen sie vor).
+    public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
+
+    private sealed class CapsEntry(Func<Task<(Encoding.EncodeCaps Caps, bool Final)>> detect, DateTime created)
+    {
+        public Lazy<Task<(Encoding.EncodeCaps Caps, bool Final)>> Result { get; } = new(detect);
+        public DateTime Created { get; } = created;
+    }
+
+    private readonly ConcurrentDictionary<string, CapsEntry> _caps = new();
     private Lazy<Task<HashSet<string>>>? _filters;
 
     public Task<HashSet<string>> FiltersAsync(CancellationToken ct = default)
     {
-        var lazy = _filters ??= new Lazy<Task<HashSet<string>>>(() => LoadFiltersAsync());
+        var lazy = _filters;
+        // Leere Liste: ffmpeg -filters ist gescheitert. Nicht merken, beim nächsten Aufruf neu fragen.
+        if (lazy is null || (lazy.IsValueCreated && lazy.Value.IsCompleted && (!lazy.Value.IsCompletedSuccessfully || lazy.Value.Result.Count == 0)))
+        {
+            var fresh = new Lazy<Task<HashSet<string>>>(() => LoadFiltersAsync());
+            var prev = Interlocked.CompareExchange(ref _filters, fresh, lazy);
+            lazy = ReferenceEquals(prev, lazy) ? fresh : prev!;
+        }
         return ct.CanBeCanceled ? lazy.Value.WaitAsync(ct) : lazy.Value;
     }
 
@@ -124,31 +144,91 @@ public sealed partial class FfmpegTools
 
     public Task<Encoding.EncodeCaps> EncodeCapsAsync(Profile p, CancellationToken ct = default)
     {
-        var key = p.Encoder + "|" + p.TargetCodec;
-        var lazy = _caps.GetOrAdd(key, _ => new Lazy<Task<Encoding.EncodeCaps>>(() => DetectCapsAsync(p.Encoder, p.TargetCodec)));
-        return ct.CanBeCanceled ? lazy.Value.WaitAsync(ct) : lazy.Value;
+        var (kind, codec) = (p.Encoder, p.TargetCodec);
+        var key = kind + "|" + codec;
+        var entry = _caps.GetOrAdd(key, _ => NewCapsEntry(kind, codec));
+        if (NeedsRecheck(entry))
+        {
+            var fresh = NewCapsEntry(kind, codec);
+            entry = _caps.TryUpdate(key, fresh, entry) ? fresh : _caps.GetOrAdd(key, _ => fresh);
+        }
+        var task = CapsOf(entry.Result.Value);
+        return ct.CanBeCanceled ? task.WaitAsync(ct) : task;
     }
 
+    private CapsEntry NewCapsEntry(EncoderKind kind, VideoCodec codec) => new(() => DetectCapsAsync(kind, codec), Clock());
+
+    private bool NeedsRecheck(CapsEntry e)
+    {
+        if (!e.Result.IsValueCreated || !e.Result.Value.IsCompleted) return false;
+        if (!e.Result.Value.IsCompletedSuccessfully) return true;
+        return !e.Result.Value.Result.Final && Clock() - e.Created >= CapsRetryAfter;
+    }
+
+    private static async Task<Encoding.EncodeCaps> CapsOf(Task<(Encoding.EncodeCaps Caps, bool Final)> t) => (await t.ConfigureAwait(false)).Caps;
+
     // Ohne CancellationToken, damit ein Abbruch nicht das gemerkte Ergebnis verdirbt.
-    private async Task<Encoding.EncodeCaps> DetectCapsAsync(EncoderKind kind, VideoCodec codec)
+    // Final = keine Prüfung ist gescheitert (dann dauerhaft gemerkt); sonst nach CapsRetryAfter neu.
+    private async Task<(Encoding.EncodeCaps Caps, bool Final)> DetectCapsAsync(EncoderKind kind, VideoCodec codec)
     {
         var filters = await FiltersAsync().ConfigureAwait(false);
+        var final = filters.Count > 0;
         var caps = new Encoding.EncodeCaps { CudaFilters = filters.Contains("scale_cuda") && filters.Contains("bwdif_cuda") };
         var name = EncoderName(kind, codec);
         if (codec == VideoCodec.Av1)
         {
+            // Kennt dieses ffmpeg den Encoder nicht, ändert sich das bis zum nächsten ffmpeg nicht: endgültig.
             if (!Encoders.Contains(name))
                 caps = caps with { Av1 = false, Av1Message = Av1Text(kind, L.T($"Dieses ffmpeg ({Version}) kennt {name} nicht.", $"This ffmpeg ({Version}) does not know {name}.")) };
             else if ((await TestCodecAsync(name, tenBit: kind == EncoderKind.Cpu).ConfigureAwait(false)) is { Ok: false } t)
+            {
                 caps = caps with { Av1 = false, Av1Message = Av1Text(kind, t.Message) };
+                final = false;
+            }
         }
         if (kind == EncoderKind.Amf && Encoders.Contains(name))
         {
             var ten = (await TestCodecAsync(name, tenBit: true).ConfigureAwait(false)).Ok;
-            var bf = (await TestCodecAsync(name, extra: ["-bf", "3"]).ConfigureAwait(false)).Ok;
+            // B-Frames nur für av1_amf: hevc_amf hat in ffmpeg keine B-Frame-Optionen, ein -bf 3 dort sagt nichts aus.
+            var bf = false;
+            if (codec == VideoCodec.Av1)
+            {
+                var (ran, supported) = await AmfBFramesTestAsync(name).ConfigureAwait(false);
+                bf = supported;
+                final &= ran;
+            }
+            final &= ten;
             caps = caps with { AmfTenBit = ten, AmfHdr = ten && Major >= 8, AmfBFrames = bf };
         }
-        return caps;
+        return (caps, final);
+    }
+
+    // Derselbe B-Frame-Aufruf wie beim Kodieren. Mit -v warning, weil av1_amf eine nicht unterstützte B-Frame-Zahl nur
+    // mit einer Warnung umstellt ("B-frames=3 is not supported by this GPU, switched to 0") und trotzdem durchläuft.
+    public static List<string> AmfBFramesTestArgs(string encoder, string nullTarget) =>
+    [
+        "-hide_banner", "-v", "warning", "-nostdin", "-f", "lavfi", "-i", "color=black:s=640x360:d=0.5", "-pix_fmt", "nv12",
+        "-c:v", encoder, "-usage", "transcoding", "-rc", "cqp",
+        "-qp_i", Encoding.ArgsBuilder.Av1AmfQ(23).ToString(Fmt.Inv), "-qp_p", Encoding.ArgsBuilder.Av1AmfQ(25).ToString(Fmt.Inv),
+        .. Encoding.ArgsBuilder.AmfAv1BFrameArgs(25),
+        "-f", "null", nullTarget,
+    ];
+
+    public static bool AmfBFramesRejected(string stderr) =>
+        stderr.Contains("not supported", StringComparison.OrdinalIgnoreCase) || stderr.Contains("switched to", StringComparison.OrdinalIgnoreCase);
+
+    // Ran: der Aufruf lief durch (Antwort gilt); Supported: dabei keine Ablehnung der B-Frames.
+    private async Task<(bool Ran, bool Supported)> AmfBFramesTestAsync(string encoder)
+    {
+        try
+        {
+            var r = await ProcessRunner.RunAsync(FfmpegPath, AmfBFramesTestArgs(encoder, NullTarget), TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+            return r.ExitCode == 0 ? (true, !AmfBFramesRejected(r.StdErr)) : (false, false);
+        }
+        catch (Exception)
+        {
+            return (false, false);
+        }
     }
 
     public static string Av1Text(EncoderKind kind, string detail)

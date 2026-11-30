@@ -123,6 +123,18 @@ public sealed class TargetQualitySearchTests
         Assert.Equal("CRF 51", cpu.WithQualityOffset(8).QualityValueText);
         cpu.TargetCodec = VideoCodec.Av1;
         Assert.Equal(57, cpu.WithQualityOffset(8).Quality);
+
+        // av1_nvenc -cq geht wie SVT-AV1 bis 63, av1_qsv bleibt bei 51.
+        var nvAv1 = Profile.Nvidia();
+        nvAv1.TargetCodec = VideoCodec.Av1;
+        nvAv1.Quality = 49;
+        Assert.Equal(57, nvAv1.WithQualityOffset(8).Quality);
+        nvAv1.Quality = 60;
+        Assert.Equal(63, nvAv1.WithQualityOffset(8).Quality);
+        var qsvAv1 = Profile.Intel();
+        qsvAv1.TargetCodec = VideoCodec.Av1;
+        qsvAv1.Quality = 49;
+        Assert.Equal(51, qsvAv1.WithQualityOffset(8).Quality);
     }
 
     [Fact]

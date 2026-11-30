@@ -113,6 +113,56 @@ public sealed class GpuAv1PlanTests
     }
 
     [Fact]
+    public void NVDEC_Bildgroessen_je_Codec()
+    {
+        StreamInfo V(string c, int w, int h) => new() { CodecType = "video", CodecName = c, PixFmt = "yuv420p", Width = w, Height = h };
+        // H.264 über 4096: "Video width 5120 not within range from 48 to 4096".
+        Assert.True(Planner.NvdecCanDecode(V("h264", 4096, 2160)));
+        Assert.False(Planner.NvdecCanDecode(V("h264", 5120, 2880)));
+        Assert.False(Planner.NvdecCanDecode(V("h264", 4352, 2176)));
+        Assert.False(Planner.NvdecCanDecode(V("h264", 32, 32)));
+        Assert.True(Planner.NvdecCanDecode(V("hevc", 7680, 4320)));
+        Assert.False(Planner.NvdecCanDecode(V("hevc", 8704, 4352)));
+        Assert.False(Planner.NvdecCanDecode(V("hevc", 128, 96)));
+        Assert.True(Planner.NvdecCanDecode(V("av1", 5120, 2880)));
+        Assert.True(Planner.NvdecCanDecode(V("vp9", 8192, 4320)));
+        Assert.False(Planner.NvdecCanDecode(V("mpeg2video", 4096, 2160)));
+        Assert.True(Planner.NvdecCanDecode(V("mpeg2video", 1920, 1080)));
+        // VC-1: Blu-ray 1080p bleibt auf der Karte (8160 Makroblöcke), größer nicht.
+        Assert.True(Planner.NvdecCanDecode(V("vc1", 1920, 1080)));
+        Assert.True(Planner.NvdecCanDecode(V("vc1", 2048, 1024)));
+        Assert.False(Planner.NvdecCanDecode(V("vc1", 2048, 1088)));
+        Assert.False(Planner.NvdecCanDecode(V("vc1", 2560, 1440)));
+        // Unbekannte Größe: wie bisher erlaubt.
+        Assert.True(Planner.NvdecCanDecode(V("h264", 0, 0)));
+
+        // Der Planner nimmt dann gleich die normale Kette (kein Abbruch und Rückfall).
+        var plan = Planner.Decide(Media("h264", "yuv420p", 5120, 2880), NvGpu()).Plan!;
+        Assert.Null(plan.HwFrames);
+        Assert.Equal(string.Format(Planner.ScaleFilterTemplate, 1920, 1080), plan.VideoFilter);
+        Assert.Equal("cuda", Planner.Decide(Media("hevc", "yuv420p", 5120, 2880), NvGpu()).Plan!.HwFrames);
+    }
+
+    [Fact]
+    public void Bittiefe_aus_dem_Pixelformat()
+    {
+        Assert.Equal(8, Planner.PixelDepth("yuv420p"));
+        Assert.Equal(8, Planner.PixelDepth("nv12"));
+        Assert.Equal(8, Planner.PixelDepth("yuv422p"));
+        Assert.Equal(10, Planner.PixelDepth("yuv420p10le"));
+        Assert.Equal(10, Planner.PixelDepth("yuv422p10le"));
+        Assert.Equal(10, Planner.PixelDepth("yuv444p10le"));
+        Assert.Equal(10, Planner.PixelDepth("yuv420p12le"));
+        Assert.Equal(10, Planner.PixelDepth("p010le"));
+        Assert.Equal(10, Planner.PixelDepth("p016le"));
+        Assert.Equal(10, Planner.PixelDepth("gray10le"));
+        Assert.Equal(8, Planner.PixelDepth("rgb565le"));
+        Assert.Equal(0, Planner.PixelDepth(""));
+        Assert.Equal((8, 10, 0, 0), (Planner.SupportedSourceDepth("yuvj420p"), Planner.SupportedSourceDepth("p010le"),
+            Planner.SupportedSourceDepth("yuv422p10le"), Planner.SupportedSourceDepth("yuv420p12le")));
+    }
+
+    [Fact]
     public void Dekodiertest_mit_Grafikkarte_und_Fehlstart_Erkennung()
     {
         Assert.Equal(new[] { "-hide_banner", "-v", "error", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-i", "F", "-map", "0:v:0", "-f", "null", "NUL" },
@@ -259,8 +309,12 @@ public sealed class GpuAv1PlanTests
         var plan = Planner.Decide(hdr, amd, caps).Plan!;
         Assert.Equal((10, "p010le"), (plan.BitDepth, plan.PixFmtOut));
         Assert.EndsWith(",format=p010le", plan.VideoFilter);
+        Assert.False(plan.AmfBFrames);
         var a = ArgsBuilder.BuildEncode(amd, plan, "IN", "OUT");
-        Assert.Equal(("main10", "p010le", "3"), (a[Index(a, "-profile:v") + 1], a[Index(a, "-pix_fmt") + 1], a[Index(a, "-bf") + 1]));
+        // hevc_amf hat keine B-Frame-Optionen: auch mit erkannter Fähigkeit -bf 0, kein -qp_b/-max_b_frames.
+        Assert.Equal(("main10", "p010le", "0"), (a[Index(a, "-profile:v") + 1], a[Index(a, "-pix_fmt") + 1], a[Index(a, "-bf") + 1]));
+        Assert.DoesNotContain("-qp_b", a);
+        Assert.DoesNotContain("-max_b_frames", a);
         // Rate-Control der Nutzer bleibt.
         Assert.Equal(("cqp", "23", "25"), (a[Index(a, "-rc") + 1], a[Index(a, "-qp_i") + 1], a[Index(a, "-qp_p") + 1]));
 
@@ -273,6 +327,77 @@ public sealed class GpuAv1PlanTests
         amd.TenBit = true;
         var sdr = Planner.Decide(Media("h264", "yuv420p", 1920, 1080), amd, old).Plan!;
         Assert.Equal((10, "p010le", false), (sdr.BitDepth, sdr.PixFmtOut, sdr.AmfBFrames));
+    }
+
+    [Fact]
+    public void AMF_AV1_B_Frames_mit_eigenem_QP_nur_nach_bestaetigtem_Test()
+    {
+        var amd = Profile.Amd();
+        amd.TargetCodec = VideoCodec.Av1;
+        var src = Media("h264", "yuv420p", 1920, 1080);
+        var plan = Planner.Decide(src, amd, new EncodeCaps { AmfBFrames = true }).Plan!;
+        Assert.True(plan.AmfBFrames);
+        var a = ArgsBuilder.BuildEncode(amd, plan, "IN", "OUT");
+        // QP 23/25 → 115/125, B-Frames zwei Stufen gröber als P: (25 + 2) × 5 = 135.
+        Assert.Equal(new[] { "-qp_b", "135", "-max_b_frames", "3", "-bf", "3" }, a.Skip(Index(a, "-qp_b")).Take(6).ToArray());
+        Assert.Equal(("115", "125"), (a[Index(a, "-qp_i") + 1], a[Index(a, "-qp_p") + 1]));
+        Assert.Single(a, x => x == "-bf");
+        // Zielqualität/Auflösungsregel wirken auch auf die B-Frames.
+        var b = ArgsBuilder.BuildEncode(amd.WithQualityOffset(4), plan, "IN", "OUT");
+        Assert.Equal("155", b[Index(b, "-qp_b") + 1]);
+
+        // Ohne bestätigten Test: wie bisher -bf 0, kein -qp_b.
+        var off = ArgsBuilder.BuildEncode(amd, Planner.Decide(src, amd).Plan!, "IN", "OUT");
+        Assert.Equal("0", off[Index(off, "-bf") + 1]);
+        Assert.DoesNotContain("-qp_b", off);
+        Assert.DoesNotContain("-max_b_frames", off);
+    }
+
+    [Fact]
+    public void AMF_B_Frame_Test_prueft_die_echten_Optionen()
+    {
+        var args = FfmpegTools.AmfBFramesTestArgs("av1_amf", "NUL");
+        Assert.Equal("warning", args[args.IndexOf("-v") + 1]);
+        Assert.Equal(new[] { "-rc", "cqp", "-qp_i", "115", "-qp_p", "125", "-qp_b", "135", "-max_b_frames", "3", "-bf", "3" },
+            args.Skip(args.IndexOf("-rc")).Take(12).ToArray());
+        Assert.True(FfmpegTools.AmfBFramesRejected("[av1_amf @ 0x1] B-frames=3 is not supported by this GPU, switched to 0"));
+        Assert.False(FfmpegTools.AmfBFramesRejected(""));
+    }
+
+    [Fact]
+    public void AMF_ueberspringt_nicht_unterstuetzte_Pixelformate_wie_die_anderen()
+    {
+        var amd = Profile.Amd();
+        amd.SkipHdr = false;
+        amd.SkipHevc = false;
+        amd.AudioOnlyForSkipped = false;
+        var caps = new EncodeCaps { AmfTenBit = true, AmfHdr = true };
+        foreach (var pix in new[] { "yuv422p10le", "yuv420p12le", "yuv444p10le", "yuv422p" })
+        {
+            var d = Planner.Decide(Media("hevc", pix, 1920, 1080, ""","color_transfer":"smpte2084" """), amd, caps);
+            Assert.Equal(SkipReason.PixelFormat, d.Skip);
+            Assert.Equal(SkipReason.PixelFormat, Planner.Decide(Media("h264", pix, 1920, 1080), amd, caps).Skip);
+            Assert.Equal(SkipReason.PixelFormat, Planner.Decide(Media("h264", pix, 1920, 1080), Profile.Nvidia()).Skip);
+        }
+        // HDR in 10 Bit ohne erkannte 10-Bit-Fähigkeit nie in 8 Bit.
+        var noTen = new EncodeCaps { AmfTenBit = false, AmfHdr = true };
+        var hdr = Planner.Decide(Media("hevc", "yuv420p10le", 1920, 1080, ""","color_transfer":"smpte2084" """), amd, noTen);
+        Assert.Equal(SkipReason.Hdr, hdr.Skip);
+        Assert.Contains("AMD kann HDR nicht erhalten", hdr.Message);
+        // SDR 10 Bit ohne Fähigkeit weiter in 8 Bit (wie bisher).
+        Assert.Equal(8, Planner.Decide(Media("hevc", "yuv420p10le", 1920, 1080), amd, noTen).Plan!.BitDepth);
+    }
+
+    [Fact]
+    public void Nur_Video_kopieren_nimmt_die_Tiefe_aus_dem_Pixelformat()
+    {
+        var p = Profile.Nvidia();
+        p.SkipHevc = true;
+        var m = MediaInfo.Parse("x.mkv",
+            """{"format":{"duration":"100","size":"500000000"},"streams":[{"index":0,"codec_type":"video","codec_name":"hevc","pix_fmt":"yuv420p12le","width":1920,"height":1080,"avg_frame_rate":"24/1"},{"index":1,"codec_type":"audio","codec_name":"truehd","channels":8,"tags":{"language":"ger"}}]}""", 500_000_000);
+        var d = Planner.Decide(m, p);
+        Assert.True(d.Plan?.VideoCopy, d.Message);
+        Assert.Equal(10, d.Plan!.BitDepth);
     }
 
     [Fact]
@@ -298,6 +423,37 @@ internal static class MediaTestExtensions
             AvgFrameRate = fps + "/1", RFrameRate = fps + "/1", FieldOrder = v.FieldOrder,
         };
         return new MediaInfo { Path = m.Path, DurationSeconds = m.DurationSeconds, SizeBytes = m.SizeBytes, Streams = [nv] };
+    }
+}
+
+// Fähigkeiten-Cache: Erfolge dauerhaft, Fehlschläge nur bis FfmpegTools.CapsRetryAfter.
+[Collection("media")]
+public sealed class EncodeCapsCacheTests(TestMedia m)
+{
+    [Fact]
+    public async Task Erfolge_bleiben_gemerkt_Fehlschlaege_werden_spaeter_neu_geprueft()
+    {
+        var tools = (await FfmpegTools.TryLoadAsync(m.Tools.Folder))!;
+        var now = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        tools.Clock = () => now;
+        // HEVC mit NVENC prüft nur die Filterliste: nichts kann scheitern, bleibt gemerkt.
+        var nv = Profile.Nvidia();
+        var first = await tools.EncodeCapsAsync(nv);
+        now += TimeSpan.FromHours(1);
+        Assert.Same(first, await tools.EncodeCapsAsync(nv));
+
+        // AMF ohne AMD-Karte: der 10-Bit-Test scheitert, das Ergebnis gilt nur bis CapsRetryAfter.
+        if (!tools.Encoders.Contains("hevc_amf")) return;
+        var amd = Profile.Amd();
+        var a1 = await tools.EncodeCapsAsync(amd);
+        if (a1.AmfTenBit) return; // mit AMD-Karte: Erfolg, bleibt gemerkt
+        now += TimeSpan.FromMinutes(5);
+        Assert.Same(a1, await tools.EncodeCapsAsync(amd));
+        now += FfmpegTools.CapsRetryAfter;
+        var a2 = await tools.EncodeCapsAsync(amd);
+        Assert.NotSame(a1, a2);
+        Assert.Equal(a1, a2);
+        Assert.Same(a2, await tools.EncodeCapsAsync(amd));
     }
 }
 
@@ -385,14 +541,36 @@ public sealed class GpuHardwareTests(TestMedia m)
     }
 
     [Fact]
-    public async Task GPU_Kette_faellt_auf_die_normale_Kette_zurueck()
+    public async Task GPU_Kette_H264_breiter_als_4096_gleich_normale_Kette()
     {
         if (!await NvidiaAsync()) return;
-        // H.264 breiter als 4096: NVDEC kann es nicht, der Planner sieht das nicht voraus.
+        // H.264 breiter als 4096 kann NVDEC nicht: der Planner erkennt das, kein Abbruch mit Rückfall.
         var src = await MakeAsync("gpu-wide.mkv", "-f", "lavfi", "-i", "testsrc2=size=4352x2176:rate=24", "-t", "1", "-c:v", "libx264", "-preset", "ultrafast");
         var (end, rec, o) = await RunAsync("Breit", src);
         Assert.True(end.Outcome == Outcome.Encoded, end.Message + " | " + Log(rec));
+        Assert.DoesNotContain(rec.Lines, l => l.Text.Contains("GPU-Kette nicht möglich"));
+        Assert.DoesNotContain(rec.Lines, l => l.Text.Contains("(Grafikkarte)"));
+        Assert.Equal(1920, o!.Video!.Width);
+    }
+
+    [Fact]
+    public async Task GPU_Kette_faellt_auf_die_normale_Kette_zurueck()
+    {
+        if (!await NvidiaAsync()) return;
+        // Auflösung wechselt mitten im Strom auf über 4096 (ffprobe sieht nur den Anfang): NVDEC scheitert erst beim Kodieren.
+        var src = Path.Combine(m.Dir, "gpu-switch.mkv");
+        if (!File.Exists(src))
+        {
+            var a = await MakeAsync("gpu-switch-a.ts", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24", "-t", "1", "-c:v", "libx264", "-preset", "ultrafast", "-f", "mpegts");
+            var b = await MakeAsync("gpu-switch-b.ts", "-f", "lavfi", "-i", "testsrc2=size=4352x2176:rate=24", "-t", "1", "-c:v", "libx264", "-preset", "ultrafast", "-f", "mpegts");
+            var ab = Path.Combine(m.Dir, "gpu-switch-ab.ts");
+            await File.WriteAllBytesAsync(ab, [.. await File.ReadAllBytesAsync(a), .. await File.ReadAllBytesAsync(b)]);
+            await m.Ff(["-i", ab, "-c", "copy", src]);
+        }
+        // Ohne "Hardware-Dekodierung" (-hwaccel auto): DXVA2 scheitert am Größenwechsel genauso, hier geht es um den Rückfall der GPU-Kette.
+        var (end, rec, o) = await RunAsync("Wechsel", src, p => p.HardwareDecode = false);
         Assert.Contains(rec.Lines, l => l.Text.Contains("GPU-Kette nicht möglich, normale Kette"));
+        Assert.True(end.Outcome == Outcome.Encoded, end.Message + " | " + Log(rec));
         Assert.Equal(1920, o!.Video!.Width);
     }
 

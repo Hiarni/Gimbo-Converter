@@ -137,7 +137,12 @@ public sealed class Profile : IJsonOnDeserialized
     [JsonIgnore]
     public bool HasQualityRules => QualityAdjustSd != 0 || QualityAdjust720 != 0 || QualityAdjust1080 != 0 || QualityAdjust4K != 0;
 
-    public static int ClassHeight(int width, int height) => Math.Max(height, (int)Math.Round(width * 9 / 16d));
+    // Auflösungsklasse unabhängig von der Ausrichtung (wie Planner.MaxSize): Hochkant 1080x1920 ist 1080p, nicht 4K.
+    public static int ClassHeight(int width, int height)
+    {
+        var (longSide, shortSide) = (Math.Max(width, height), Math.Min(width, height));
+        return Math.Max(shortSide, (int)Math.Round(longSide * 9 / 16d));
+    }
 
     public int QualityAdjustFor(int width, int height) => QualityAdjustFor(ClassHeight(width, height));
 
@@ -156,10 +161,22 @@ public sealed class Profile : IJsonOnDeserialized
     {
         var d = QualityAdjustFor(height);
         if (d == 0) return this;
+        return WithQuality(d);
+    }
+
+    // Größter Wert für Quality (größte Zahl = kleinste Datei): av1_nvenc -cq und libsvtav1 -crf gehen bis 63,
+    // av1_qsv -global_quality (ICQ) wie HEVC bis 51. AMF nutzt QpI/QpP auf der HEVC-Skala (AV1: ×5 auf 0–255), also 51.
+    public static int MaxQuality(EncoderKind encoder, VideoCodec codec) =>
+        codec == VideoCodec.Av1 && encoder is EncoderKind.Nvenc or EncoderKind.Cpu ? 63 : 51;
+
+    public const int MaxQp = 51;
+
+    private Profile WithQuality(int d)
+    {
         var c = Clone();
-        c.Quality = Math.Clamp(Quality + d, 0, 51);
-        c.QpI = Math.Clamp(QpI + d, 0, 51);
-        c.QpP = Math.Clamp(QpP + d, 0, 51);
+        c.Quality = Math.Clamp(Quality + d, 0, MaxQuality(Encoder, TargetCodec));
+        c.QpI = Math.Clamp(QpI + d, 0, MaxQp);
+        c.QpP = Math.Clamp(QpP + d, 0, MaxQp);
         return c;
     }
 
@@ -181,13 +198,7 @@ public sealed class Profile : IJsonOnDeserialized
     // Derselbe Profilwert, um d Stufen sparsamer (größere Zahl = kleinere Datei). AMF: QpI und QpP gemeinsam.
     public Profile WithQualityOffset(int d)
     {
-        if (d == 0) return this;
-        var c = Clone();
-        var max = IsAv1 && Encoder == EncoderKind.Cpu ? 63 : 51;
-        c.Quality = Math.Clamp(Quality + d, 0, max);
-        c.QpI = Math.Clamp(QpI + d, 0, 51);
-        c.QpP = Math.Clamp(QpP + d, 0, 51);
-        return c;
+        return d == 0 ? this : WithQuality(d);
     }
 
     // Der reine Qualitätswert ohne Encodernamen, z. B. "CQ 31", "CRF 24", "QP 23/25".

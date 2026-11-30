@@ -38,7 +38,7 @@ public sealed record EncodePlan(
     // "cuda": die Bilder bleiben auf der NVIDIA-Karte (NVDEC → CUDA-Filter → NVENC), kein -pix_fmt.
     public string? HwFrames { get; init; }
 
-    // AMF mit B-Frames (nur wenn der Test mit -bf 3 gelang).
+    // av1_amf mit B-Frames (nur wenn der Fähigkeitstest mit -max_b_frames 3 -bf 3 -qp_b gelang).
     public bool AmfBFrames { get; init; }
 
     public (int W, int H) OutputSize(Settings.Profile p)
@@ -87,18 +87,66 @@ public static class Planner
 
     // Was NVDEC sicher dekodiert (4:2:0, 8 Bit; HEVC/AV1/VP9 auch 10 Bit). Gedrehte Videos nicht:
     // ffmpeg dreht sie mit einem Prozessor-Filter, der keine Grafikkarten-Bilder annimmt.
+    // Außerhalb der Bildgrößen bricht ffmpeg ab ("Video width 5120 not within range from 48 to 4096"), der Rückfall kostet Zeit.
     public static bool NvdecCanDecode(StreamInfo v)
     {
         if (v.Rotation != 0) return false;
         var pix = v.PixFmt.ToLowerInvariant();
         var eight = pix is "yuv420p" or "yuvj420p";
         var ten = pix is "yuv420p10le" or "p010le";
-        return v.CodecName.ToLowerInvariant() switch
+        var codec = v.CodecName.ToLowerInvariant();
+        var formatOk = codec switch
         {
             "h264" or "mpeg2video" or "vc1" => eight,
             "hevc" or "av1" or "vp9" => eight || ten,
             _ => false,
         };
+        return formatOk && NvdecSizeOk(codec, v.Width, v.Height);
+    }
+
+    // Grenzen laut NVIDIA (NVDEC Application Note, alle Generationen ab Pascal, vorsichtig gewählt):
+    // H.264 48x16–4096x4096, MPEG-2 48x16–4080x4080, HEVC 144x144–8192x8192, VP9/AV1 128x128–8192x8192.
+    // VC-1 steht dort mit 2048x1024, das ist eine Makroblock-Grenze (8192 MB): 1920x1080 (8160 MB) geht, 2560x1440 nicht.
+    // Unbekannte Größe (0): wie bisher erlaubt, der Rückfall fängt es ab.
+    public static (int MinW, int MinH, int MaxW, int MaxH, int MaxMacroblocks) NvdecLimits(string codec) => codec.ToLowerInvariant() switch
+    {
+        "h264" => (48, 16, 4096, 4096, 0),
+        "mpeg2video" => (48, 16, 4080, 4080, 0),
+        "vc1" => (48, 16, 2048, 2048, 8192),
+        "hevc" => (144, 144, 8192, 8192, 0),
+        "vp9" or "av1" => (128, 128, 8192, 8192, 0),
+        _ => (0, 0, 0, 0, 0),
+    };
+
+    private static bool NvdecSizeOk(string codec, int w, int h)
+    {
+        if (w <= 0 || h <= 0) return true;
+        var (minW, minH, maxW, maxH, maxMb) = NvdecLimits(codec);
+        var macroblocks = ((w + 15) / 16) * ((h + 15) / 16);
+        return w >= minW && h >= minH && w <= maxW && h <= maxH && (maxMb == 0 || macroblocks <= maxMb);
+    }
+
+    // 4:2:0 in 8 bzw. 10 Bit: das kodieren alle Encoder ohne Farbverlust; 0 = nicht unterstützt (4:2:2, 4:4:4, 12 Bit, RGB …).
+    public static int SupportedSourceDepth(string pixFmt) => pixFmt.ToLowerInvariant() switch
+    {
+        "yuv420p" or "yuvj420p" => 8,
+        "yuv420p10le" or "p010le" => 10,
+        _ => 0,
+    };
+
+    // Bittiefe eines beliebigen Pixelformats für die Kodierung: 8 oder 10 (alles über 8 Bit, auch 12/16 Bit und p010/p016), 0 = unbekannt.
+    // Formate mit mehreren Bytes je Wert enden auf le/be; die Zahl davor ist die Tiefe (yuv420p10le, p016le, gray12le, rgb48le).
+    public static int PixelDepth(string pixFmt)
+    {
+        var p = pixFmt.Trim().ToLowerInvariant();
+        if (p.Length == 0) return 0;
+        if (!p.EndsWith("le", StringComparison.Ordinal) && !p.EndsWith("be", StringComparison.Ordinal)) return 8;
+        var end = p.Length - 2;
+        var start = end;
+        while (start > 0 && char.IsAsciiDigit(p[start - 1])) start--;
+        if (start == end || !int.TryParse(p.AsSpan(start, end - start), out var bits)) return 8;
+        // rgb565le, bgr444le: gepackte Formate mit weniger als 8 Bit je Farbe.
+        return bits > 8 && bits <= 64 ? 10 : 8;
     }
 
     public static Decision Decide(MediaInfo media, Profile profile, EncodeCaps? caps = null)
@@ -133,7 +181,7 @@ public static class Planner
         {
             if (profile.AudioOnlyForSkipped && (audio.Converted > 0 || audio.Removed.Count > 0))
             {
-                var depth = v.PixFmt.Contains("10", StringComparison.Ordinal) ? 10 : 8;
+                var depth = PixelDepth(v.PixFmt) == 10 ? 10 : 8;
                 return new(SkipReason.None, message, new EncodePlan(v, null, depth, v.PixFmt, "",
                     audio, L.T("Video unverändert kopiert", "video copied unchanged"), rateText,
                     AudioPlanner.PlanSubtitles(media, profile), AudioPlanner.PlanAttachments(media, profile), media.Fps, VideoCopy: true)
@@ -159,24 +207,24 @@ public static class Planner
                 ? L.T("AMD kann HDR nicht erhalten.", "AMD cannot keep HDR.")
                 : L.T("HDR wird übersprungen.", "HDR is skipped.")));
 
-        var srcDepth = v.PixFmt.ToLowerInvariant() switch
-        {
-            "yuv420p" or "yuvj420p" => 8,
-            "yuv420p10le" or "p010le" => 10,
-            _ => 0,
-        };
+        // Alle Encoder gleich: 4:2:2/4:4:4/12 Bit werden übersprungen statt still auf 4:2:0 bzw. 8 Bit verkleinert.
+        // (AMF hat sie früher per format=nv12 umgewandelt, bei HDR sogar in 8 Bit.)
+        var srcDepth = SupportedSourceDepth(v.PixFmt);
+        if (srcDepth == 0)
+            return SkipOrAudioOnly(SkipReason.PixelFormat, L.T($"Pixelformat nicht unterstützt: {v.PixFmt}", $"Pixel format not supported: {v.PixFmt}"));
         int depth;
         string pixOut;
         if (profile.Encoder == EncoderKind.Amf)
         {
-            // AMF wandelt jedes Format selbst um (format=…); 10 Bit nur, wenn die Karte es kann.
+            // AMF braucht nv12/p010le (format=…); 10 Bit nur, wenn die Karte es kann.
             depth = caps.AmfTenBit && (srcDepth == 10 || profile.TenBit) ? 10 : 8;
             pixOut = depth == 10 ? "p010le" : "nv12";
+            // HDR nie in weniger Bit als die Quelle (ohne erkannte 10-Bit-Fähigkeit).
+            if (hdr != HdrKind.None && depth < srcDepth)
+                return SkipOrAudioOnly(SkipReason.Hdr, $"{MediaInfo.HdrText(hdr)}: " + L.T("AMD kann HDR nicht erhalten.", "AMD cannot keep HDR."));
         }
         else
         {
-            if (srcDepth == 0)
-                return SkipOrAudioOnly(SkipReason.PixelFormat, L.T($"Pixelformat nicht unterstützt: {v.PixFmt}", $"Pixel format not supported: {v.PixFmt}"));
             depth = profile.TenBit ? 10 : srcDepth;
             // SVT-AV1 kodiert immer 10 Bit: kaum größer, weniger Farbstufen.
             if (profile.IsAv1 && profile.Encoder == EncoderKind.Cpu) depth = 10;
@@ -236,7 +284,8 @@ public static class Planner
             AudioPlanner.PlanSubtitles(media, profile), AudioPlanner.PlanAttachments(media, profile), outFps)
             {
                 HwFrames = gpu ? CudaHwFrames : null,
-                AmfBFrames = profile.Encoder == EncoderKind.Amf && caps.AmfBFrames,
+                // Nur av1_amf hat eigene B-Frame-Optionen (-max_b_frames, -qp_b); hevc_amf bleibt ohne.
+                AmfBFrames = profile.Encoder == EncoderKind.Amf && profile.IsAv1 && caps.AmfBFrames,
             });
     }
 
