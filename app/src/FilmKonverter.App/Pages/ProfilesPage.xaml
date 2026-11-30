@@ -346,13 +346,13 @@
                             <TextBox Width="80" Text="{Binding TargetSsimText, UpdateSourceTrigger=LostFocus}" />
                         </c:SettingCard>
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Dateien', 'Files'}" />
-                        <c:SettingCard Header="{l:T 'Änderungsdatum der Quelle übernehmen', 'Keep the source modification date'}" Description="{l:T 'Sortierung nach Datum bleibt richtig', 'Sorting by date stays correct'}" Icon="Calendar24">
+                        <c:SettingCard Header="{l:T 'Änderungsdatum der Quelle übernehmen', 'Keep the source modification date'}" Description="{l:T 'Sortierung nach Datum bleibt richtig', 'Sorting by date stays correct'}" Icon="History24">
                             <ui:ToggleSwitch IsChecked="{Binding Selected.PreserveDates}" />
                         </c:SettingCard>
                         <c:SettingCard Header="{l:T 'Begleitdateien mitkopieren', 'Copy companion files'}" Description="{l:T 'Untertitel, .nfo und Bilder mit gleichem Namen', 'Subtitles, .nfo and images with the same name'}" Icon="DocumentCopy24">
                             <ui:ToggleSwitch IsChecked="{Binding Selected.CopySidecars}" />
                         </c:SettingCard>
-                        <c:SettingCard Header="{l:T 'Mindestens frei im Ziel', 'Minimum free in the target'}" Description="{l:T 'Sonst hält der Lauf an', 'Otherwise the run stops'}" Icon="HardDrive24">
+                        <c:SettingCard Header="{l:T 'Mindestens frei im Ziel', 'Minimum free in the target'}" Description="{l:T 'Sonst hält der Lauf an', 'Otherwise the run stops'}" Icon="DataUsage24">
                             <StackPanel Orientation="Horizontal">
                                 <TextBox Width="80" Text="{Binding Selected.MinFreeSpaceGb, UpdateSourceTrigger=LostFocus}" />
                                 <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="GB" />
