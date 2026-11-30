@@ -109,6 +109,8 @@ public sealed class LibraryRun
                     if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false)) return;
                     if (StopAfterCurrent || _halt || ct.IsCancellationRequested) return;
                     if (!await WaitForRootsAsync(ct).ConfigureAwait(false)) return;
+                    // Das Warten auf Quelle und Ziel kann Stunden dauern: danach das Zeitfenster erneut prüfen (Platz folgt direkt).
+                    if (!WindowOpen()) continue;
                     if (!EnoughSpace(out var spaceText))
                     {
                         if (!_halt)
@@ -163,25 +165,53 @@ public sealed class LibraryRun
                     FileEnd end;
                     string? reason;
                     var netRetries = 0;
+                    Attempt attempt;
                     while (true)
                     {
-                        (end, reason) = await ProcessFileAsync(file, ct, slot, facts, chosen).ConfigureAwait(false);
+                        attempt = await ProcessOnceAsync(file, ct, slot, facts, chosen).ConfigureAwait(false);
+                        (end, reason) = (attempt.End, attempt.Reason);
                         // Fehler, weil Quelle oder Ziel weg sind (NAS, WLAN, Standby): warten und dieselbe Datei noch einmal, statt sie als Fehler zu zählen.
+                        // Der Fehlversuch wird erst nach dem letzten Versuch vermerkt, sonst sperrt ein flackerndes NAS die Datei in einem Lauf.
                         if (end.Outcome != Outcome.Error || ct.IsCancellationRequested || _halt || netRetries >= MaxNetworkRetries) break;
                         string? missing;
                         try { missing = await MissingRootAsync(ct).ConfigureAwait(false); }
                         catch (OperationCanceledException) { break; }
                         if (missing is null) break;
+                        attempt.Release();
                         netRetries++;
                         Info(L.T("Netzwerk", "Network"), L.T($"{end.Message} · Quelle oder Ziel nicht erreichbar: warte und versuche die Datei danach erneut.", $"{end.Message} · Source or target not reachable: waiting, then trying the file again."), LineKind.Warn, slot);
+                        string? stop = null;
                         if (!await WaitForRootsAsync(ct).ConfigureAwait(false))
+                            stop = L.T("Angehalten, während auf Quelle oder Ziel gewartet wurde.", "Stopped while waiting for the source or target.");
+                        // Das Warten kann Stunden dauern: Zeitfenster und freien Platz vor dem neuen Versuch erneut prüfen.
+                        else if (!WindowOpen() && !await WaitForWindowAsync(slot, ct).ConfigureAwait(false))
+                            stop = L.T("Angehalten, während auf das Zeitfenster gewartet wurde.", "Stopped while waiting for the time window.");
+                        else if (!EnoughSpace(out var lowSpace))
                         {
-                            end = new FileEnd(Outcome.Cancelled, L.T("Angehalten, während auf Quelle oder Ziel gewartet wurde.", "Stopped while waiting for the source or target."));
+                            if (!_halt)
+                            {
+                                _halt = true;
+                                Counters.DiskFull = true;
+                                _obs.Status(lowSpace);
+                            }
+                            stop = L.T("Angehalten: im Ziel ist zu wenig Platz frei.", "Stopped: not enough free space in the target.");
+                        }
+                        if (stop is not null)
+                        {
+                            end = new FileEnd(Outcome.Cancelled, stop);
                             reason = null;
                             break;
                         }
                         facts = new FileFacts();
                         Info(L.T("Netzwerk", "Network"), L.T("Wieder erreichbar, neuer Versuch.", "Reachable again, trying again."), LineKind.Info, slot);
+                    }
+                    try
+                    {
+                        end = Remember(file, attempt.Paths, attempt.State, end, slot);
+                    }
+                    finally
+                    {
+                        attempt.Release();
                     }
                     Counters.Count(end, reason);
                     WriteStats(start, end, reason, facts);
@@ -301,7 +331,7 @@ public sealed class LibraryRun
                 if (!exts.Contains(Path.GetExtension(path)) || Scanner.IsTemp(path)) return ([], false);
                 if (Scanner.IsFresh(path, filter.SkipNewerThan)) return ([], true);
                 var single = Path.GetFullPath(path);
-                if (LargerTwin(single, exts) is { } twin)
+                if (LargerTwin(single, exts, filter) is { } twin)
                 {
                     _obs.Status(TwinText(single, twin));
                     return ([], false);
@@ -403,7 +433,7 @@ public sealed class LibraryRun
                 if (!exts.Contains(Path.GetExtension(src)) || Scanner.IsTemp(src)) { excluded++; continue; }
                 if (Scanner.IsFresh(src, filter.SkipNewerThan)) { fresh++; continue; }
                 var full = Path.GetFullPath(src);
-                if (LargerTwin(full, exts) is { } twin)
+                if (LargerTwin(full, exts, filter) is { } twin)
                 {
                     dupes++;
                     _obs.Status(TwinText(full, twin));
@@ -432,16 +462,33 @@ public sealed class LibraryRun
         new(_p.Extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
 
     // Gegenstück zu Scanner.Find: von gleichnamigen Quellen im selben Ordner zählt nur die größte (sie teilen sich die Zieldatei).
-    private static string? LargerTwin(string file, HashSet<string> exts)
+    // Mit denselben Filtern wie der Scanner: ein per Muster ausgeschlossener, zu kleiner oder zu neuer Zwilling zählt nicht.
+    private static string? LargerTwin(string file, HashSet<string> exts, ScanFilter filter)
     {
         try
         {
             var dir = Path.GetDirectoryName(file);
             if (dir is null) return null;
             var stem = Path.GetFileNameWithoutExtension(file);
+            var patterns = Scanner.ParsePatterns(filter.ExcludePatterns);
+            bool Counts(FileInfo f)
+            {
+                if (PathComparer.Equals(f.FullName, file)) return true;
+                if (patterns.Count > 0 && patterns.Any(p => Scanner.WildcardMatch(f.Name, p))) return false;
+                try
+                {
+                    if (filter.MinBytes > 0 && f.Length < filter.MinBytes) return false;
+                    return !Scanner.IsFresh(f, filter.SkipNewerThan);
+                }
+                catch
+                {
+                    return false;
+                }
+            }
             var keep = new DirectoryInfo(dir).EnumerateFiles()
                 .Where(f => exts.Contains(f.Extension) && !Scanner.IsTemp(f.FullName)
-                            && Path.GetFileNameWithoutExtension(f.Name).Equals(stem, StringComparison.OrdinalIgnoreCase))
+                            && Path.GetFileNameWithoutExtension(f.Name).Equals(stem, StringComparison.OrdinalIgnoreCase)
+                            && Counts(f))
                 .OrderByDescending(f => f.Length).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
                 .FirstOrDefault();
             return keep is null || PathComparer.Equals(keep.FullName, file) ? null : keep.FullName;
@@ -527,6 +574,8 @@ public sealed class LibraryRun
         }
     }
 
+    private bool WindowOpen() => Window is null || Window.IsOpen(DateTime.Now);
+
     private async Task<bool> WaitForWindowAsync(int slot, CancellationToken ct)
     {
         if (Window is null || Window.IsOpen(DateTime.Now)) return true;
@@ -583,6 +632,29 @@ public sealed class LibraryRun
 
     public async Task<(FileEnd End, string? SkipReason)> ProcessFileAsync(string source, CancellationToken ct, int slot = 0, FileFacts? facts = null, bool chosen = false)
     {
+        var attempt = await ProcessOnceAsync(source, ct, slot, facts, chosen).ConfigureAwait(false);
+        try
+        {
+            return (Remember(source, attempt.Paths, attempt.State, attempt.End, slot), attempt.Reason);
+        }
+        finally
+        {
+            attempt.Release();
+        }
+    }
+
+    // Ein Versuch ohne Fehlversuch-Vermerk; die Sperre bleibt bis Release gehalten.
+    private sealed record Attempt(FileEnd End, string? Reason, LibraryPaths Paths, FileState State)
+    {
+        public void Release()
+        {
+            State.Lock?.Dispose();
+            State.Lock = null;
+        }
+    }
+
+    private async Task<Attempt> ProcessOnceAsync(string source, CancellationToken ct, int slot, FileFacts? facts, bool chosen)
+    {
         facts ??= new FileFacts();
         CurrentSlot.Value = slot;
         var paths = new LibraryPaths(_p.InputDir, _p.OutputDir, source);
@@ -590,15 +662,16 @@ public sealed class LibraryRun
         try
         {
             var (end, reason) = await ProcessCoreAsync(source, paths, ct, slot, facts, chosen, state).ConfigureAwait(false);
-            return (Remember(source, paths, state, end), reason);
+            return new Attempt(end, reason, paths, state);
         }
-        finally
+        catch
         {
             state.Lock?.Dispose();
+            throw;
         }
     }
 
-    private FileEnd Remember(string source, LibraryPaths paths, FileState state, FileEnd end)
+    private FileEnd Remember(string source, LibraryPaths paths, FileState state, FileEnd end, int slot)
     {
         if (end.Outcome is Outcome.Encoded or Outcome.Replaced)
         {
@@ -613,7 +686,7 @@ public sealed class LibraryRun
         var n = ErrorMarks.Get(paths, state.SourceBytes)?.OwnCount ?? 1;
         if (n < ErrorMarks.MaxFailures)
         {
-            Info(L.T("Fehlversuch", "Failed attempt"), L.T($"{n} von {ErrorMarks.MaxFailures} vermerkt, der nächste Lauf versucht es noch einmal.", $"{n} of {ErrorMarks.MaxFailures} noted, the next run tries once more."), LineKind.Warn);
+            Info(L.T("Fehlversuch", "Failed attempt"), L.T($"{n} von {ErrorMarks.MaxFailures} vermerkt, der nächste Lauf versucht es noch einmal.", $"{n} of {ErrorMarks.MaxFailures} noted, the next run tries once more."), LineKind.Warn, slot);
             return end;
         }
         return end with
@@ -679,14 +752,22 @@ public sealed class LibraryRun
             var marked = _p.UseMarkList && MarkList.IsMarked(paths, tag);
             var replace = false;
             var existingBroken = false;
+            var existingNoVideo = false;
             long oldBytes = 0;
 
             if (outputExists)
             {
                 oldBytes = new FileInfo(paths.Output).Length;
-                var (ok, text, unreadable) = await CheckExistingAsync(source, paths.Output, oldBytes, srcBytes, ct).ConfigureAwait(false);
-                existingBroken = unreadable;
+                var (ok, text, unreadable, noVideo, offline) = await CheckExistingAsync(source, paths.Output, oldBytes, srcBytes, ct).ConfigureAwait(false);
                 Info(L.T("Vorhanden", "Existing"), text, ok ? LineKind.Ok : LineKind.Warn);
+                if (offline)
+                {
+                    // Wie ein Netzproblem: kein Fehlversuch, der Lauf wartet auf das Ziel und versucht die Datei erneut.
+                    state.NotTheFile = true;
+                    return (new FileEnd(Outcome.Error, L.T("Vorhandene Zieldatei nicht erreichbar (Netzwerk?).", "Existing target file not reachable (network?).")), null);
+                }
+                existingBroken = unreadable;
+                existingNoVideo = noVideo;
                 if (ok)
                 {
                     MarkList.MarkOk(paths, tag, srcBytes, oldBytes);
@@ -758,6 +839,9 @@ public sealed class LibraryRun
             if (_p.TargetQualityMode && !plan.VideoCopy)
                 ep = await ChooseTargetQualityAsync(source, media, plan, ep, caps, slot, ct).ConfigureAwait(false);
 
+            // Die Zielqualitätssuche kann Minuten dauern, und "-y" überschreibt die für alle PCs gleiche Temp-Datei.
+            if (fileLock is not null && !fileLock.StillOwned())
+                return (new FileEnd(Outcome.OtherPc, L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Nicht gestartet.", "The lock was taken over by another PC meanwhile. Not started.")), null);
             DeleteTempIfOwned(fileLock, paths);
             RunResult res;
             facts.EncodeSeconds = 0;
@@ -780,6 +864,8 @@ public sealed class LibraryRun
                 // GPU-Kette gescheitert (nicht an Platz, Lesefehler oder geänderter Quelle): einmal mit der normalen Kette.
                 if (plan.HwFrames is null || !GpuChainFailed(res, source, srcBytes)) break;
                 if (Planner.DecideWithoutGpu(media, _p, caps).Plan is not { } cpuPlan) break;
+                if (fileLock is not null && !fileLock.StillOwned())
+                    return (new FileEnd(Outcome.OtherPc, L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Ergebnis verworfen.", "The lock was taken over by another PC meanwhile. Result discarded.")), null);
                 DeleteTempIfOwned(fileLock, paths);
                 ShowErrors(res.ErrorLines, false);
                 Info("GPU", L.T("GPU-Kette nicht möglich, normale Kette.", "GPU pipeline not possible, normal pipeline."), LineKind.Warn);
@@ -811,15 +897,21 @@ public sealed class LibraryRun
                     state.NotTheFile = true;
                     return (new FileEnd(Outcome.Error, L.T("Kodieren abgebrochen: im Ziel ist kein Platz mehr.", "Encoding stopped: no space left in the target.")), null);
                 }
-                if (FfmpegErrors.ReadErrors(res.ErrorLines).Count > 0) state.NotTheFile = true;
+                if (IsIoReadError(FfmpegErrors.ReadErrors(res.ErrorLines))) state.NotTheFile = true;
                 return (new FileEnd(Outcome.Error, L.T($"Kodieren fehlgeschlagen (Exit-Code {res.ExitCode}).", $"Encoding failed (exit code {res.ExitCode}).")), null);
             }
-            if (FfmpegErrors.ReadErrors(res.ErrorLines).Count > 0)
+            if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } encodeReadErrors)
             {
                 DeleteTempIfOwned(fileLock, paths);
                 ShowErrors(res.ErrorLines, true);
-                state.NotTheFile = true;
-                return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Kodieren (Netzwerk oder Datenträger?): das Ergebnis wäre unvollständig. Verworfen.", "Read error while encoding (network or disk?): the result would be incomplete. Discarded.")), null);
+                // Nur echte Ein-/Ausgabe- oder Netzfehler zählen nicht als Fehlversuch; eine kaputte Quelle meldet ähnliche Zeilen.
+                // Ist Quelle oder Ziel danach weg, sorgen die Erreichbarkeitsprüfungen (Wiederholung, Remember) dafür, dass nichts vermerkt wird.
+                if (IsIoReadError(encodeReadErrors))
+                {
+                    state.NotTheFile = true;
+                    return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Kodieren (Netzwerk oder Datenträger?): das Ergebnis wäre unvollständig. Verworfen.", "Read error while encoding (network or disk?): the result would be incomplete. Discarded.")), null);
+                }
+                return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Kodieren: die Quelle ist wohl beschädigt oder unvollständig, das Ergebnis wäre unvollständig. Verworfen.", "Read error while encoding: the source is probably damaged or incomplete, the result would be incomplete. Discarded.")), null);
             }
             ShowErrors(res.ErrorLines, false);
             if (!File.Exists(paths.Temp)) return (new FileEnd(Outcome.Error, L.T("Temp-Datei fehlt.", "Temp file missing.")), null);
@@ -854,8 +946,12 @@ public sealed class LibraryRun
             {
                 ShowErrors(readErrors, true);
                 DeleteTempIfOwned(fileLock, paths);
-                state.NotTheFile = true;
-                return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Prüfen (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "Read error while checking (network or disk?). Discarded, tried again next run.")), null);
+                if (IsIoReadError(readErrors))
+                {
+                    state.NotTheFile = true;
+                    return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Prüfen (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "Read error while checking (network or disk?). Discarded, tried again next run.")), null);
+                }
+                return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Prüfen: die neue Datei ist nicht vollständig lesbar. Verworfen.", "Read error while checking: the new file cannot be read completely. Discarded.")), null);
             }
             var decodeErrors = ArgsBuilder.DecodeErrors(dres.ErrorLines);
             if (dres.ExitCode != 0 || decodeErrors.Count > 0)
@@ -887,6 +983,37 @@ public sealed class LibraryRun
                 }
             }
 
+            // Galt die vorhandene Datei als unlesbar, vor dem Ersetzen noch einmal nachsehen: war es nur ein Aussetzer,
+            // gelten die Schutzregeln (Grenze, nicht kleiner als vorhanden) wieder.
+            if (existingNoVideo && File.Exists(paths.Output))
+            {
+                var again = await CheckExistingAsync(source, paths.Output, oldBytes, srcBytes, ct).ConfigureAwait(false);
+                if (again.Offline)
+                {
+                    DeleteTempIfOwned(fileLock, paths);
+                    state.NotTheFile = true;
+                    return (new FileEnd(Outcome.Error, L.T("Vorhandene Zieldatei nicht erreichbar (Netzwerk?).", "Existing target file not reachable (network?).")), null);
+                }
+                if (!again.NoVideo)
+                {
+                    Info(L.T("Vorhanden", "Existing"), L.T("doch lesbar: ", "readable after all: ") + again.Text, again.Ok ? LineKind.Ok : LineKind.Warn);
+                    existingBroken = again.Unreadable;
+                    if (again.Ok)
+                    {
+                        DeleteTempIfOwned(fileLock, paths);
+                        MarkList.MarkOk(paths, tag, srcBytes, oldBytes);
+                        ErrorMarks.Clear(paths);
+                        CopySidecars(source, paths);
+                        return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhandene Datei erfüllt die Vorgaben.", "Existing file meets the requirements.")), null);
+                    }
+                    if (marked && !again.Unreadable)
+                    {
+                        DeleteTempIfOwned(fileLock, paths);
+                        return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhanden. Neukodierung schon versucht, laut Ausnahmeliste nicht kleiner.", "Exists. Re-encoding already tried, not smaller according to the skip list.")), null);
+                    }
+                }
+            }
+
             var newBytes = new FileInfo(paths.Temp).Length;
             var change = (newBytes - srcBytes) * 100d / srcBytes;
             var sizeText = FileCard.Size(srcBytes, newBytes, replace ? oldBytes : null);
@@ -895,7 +1022,9 @@ public sealed class LibraryRun
             if (plan.VideoCopy && newBytes >= srcBytes)
                 Info(L.T("Hinweis", "Note"), L.T("Nicht kleiner als die Quelle, wird trotzdem übernommen: hier geht es um Ton, den Fernseher direkt abspielen, nicht um Platz.",
                                                    "Not smaller than the source, kept anyway: this is about audio TVs play directly, not about space."), LineKind.Dim);
-            if (srcBytes <= newBytes && !plan.VideoCopy)
+            if (existingBroken && newBytes >= srcBytes && !plan.VideoCopy)
+                Info(L.T("Hinweis", "Note"), L.T("Nicht kleiner als die Quelle, ersetzt trotzdem die kaputte Zieldatei.", "Not smaller than the source, replaces the broken target file anyway."), LineKind.Dim);
+            if (srcBytes <= newBytes && !existingBroken && !plan.VideoCopy)
             {
                 DeleteTempIfOwned(fileLock, paths);
                 if (_p.UseMarkList) MarkList.Mark(paths, tag, "nicht kleiner als Quelle", ep.QualityText, Limit);
@@ -1104,6 +1233,21 @@ public sealed class LibraryRun
         _obs.Status(text);
     }
 
+    // Lesefehler-Zeilen, die auf ein weggefallenes Netz oder einen Datenträgerfehler deuten, nicht auf eine kaputte Datei.
+    private static readonly string[] IoReadPatterns =
+    [
+        "Input/output error",
+        "I/O error",
+        "network",
+        "Connection reset",
+        "Connection timed out",
+        "unreachable",
+        "semaphore timeout",
+    ];
+
+    public static bool IsIoReadError(IEnumerable<string> lines) =>
+        lines.Any(l => IoReadPatterns.Any(p => l.Contains(p, StringComparison.OrdinalIgnoreCase)));
+
     private (FileEnd, string?) FfmpegNotStarted(RunResult res, FileState state)
     {
         state.NotTheFile = true;
@@ -1163,14 +1307,20 @@ public sealed class LibraryRun
         if (n > 0) Info(L.T("Begleitdateien", "Companion files"), L.T($"{n} kopiert (Untertitel, NFO, Bilder)", $"{n} copied (subtitles, NFO, images)"), LineKind.Ok);
     }
 
-    private async Task<(bool Ok, string Text, bool Unreadable)> CheckExistingAsync(string source, string output, long outBytes, long srcBytes, CancellationToken ct)
+    // Unreadable: kaputt oder abgeschnitten, wird in jedem Fall ersetzt. NoVideo: der Grund war, dass ffprobe kein Video las.
+    // Offline: ffprobe las nichts, und die Zieldatei ist gerade nicht erreichbar (SMB-Aussetzer) - das ist ein Netzproblem, kein Defekt.
+    private sealed record ExistingCheck(bool Ok, string Text, bool Unreadable, bool NoVideo = false, bool Offline = false);
+
+    private static bool Readable(MediaInfo? info) => info?.Video is { Width: > 0, Height: > 0 };
+
+    private async Task<ExistingCheck> CheckExistingAsync(string source, string output, long outBytes, long srcBytes, CancellationToken ct)
     {
         var why = new List<string>();
         var pct = srcBytes > 0 ? outBytes * 100d / srcBytes : 0;
         var text = L.T($"{Fmt.Size(outBytes)} = {pct.ToString("N0", Fmt.De)} % der Quelle", $"{Fmt.Size(outBytes)} = {pct.ToString("N0", Fmt.De)} % of the source");
         if (pct > Limit || (Limit >= 100 && pct >= 100)) why.Add(L.T($"über {Limit} %", $"above {Limit} %"));
         var info = await _tools.ProbeAsync(output, ct).ConfigureAwait(false);
-        if (info?.Video is null)
+        if (!Readable(info))
         {
             await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
             info = await _tools.ProbeAsync(output, ct).ConfigureAwait(false);
@@ -1178,8 +1328,11 @@ public sealed class LibraryRun
         var v = info?.Video;
         if (v is null || v.Width <= 0 || v.Height <= 0)
         {
+            // Nur als kaputt werten, wenn die Datei selbst erreichbar ist; sonst fielen bei einem kurzen Aussetzer alle Schutzregeln weg.
+            if (!NetPath.FileReachable(output, RootTimeout))
+                return new ExistingCheck(false, text + L.T("   » nicht erreichbar (Netzwerk?)", "   » not reachable (network?)"), false, Offline: true);
             why.Add(L.T("Video nicht lesbar", "video not readable"));
-            return (false, text + L.T("   » neu kodieren: ", "   » re-encode: ") + string.Join(", ", why), true);
+            return new ExistingCheck(false, text + L.T("   » neu kodieren: ", "   » re-encode: ") + string.Join(", ", why), true, NoVideo: true);
         }
         var unreadable = false;
         {
@@ -1207,7 +1360,7 @@ public sealed class LibraryRun
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { }
         }
-        return why.Count == 0 ? (true, text + "   » ok", false) : (false, text + L.T("   » neu kodieren: ", "   » re-encode: ") + string.Join(", ", why), unreadable);
+        return why.Count == 0 ? new ExistingCheck(true, text + "   » ok", false) : new ExistingCheck(false, text + L.T("   » neu kodieren: ", "   » re-encode: ") + string.Join(", ", why), unreadable);
     }
 
     public static string? DurationMismatch(double source, double output)
@@ -1225,6 +1378,10 @@ public sealed class LibraryRun
 
     // Bei "nur Ton" bleibt das Video unverändert, nur der Ton wird neu kodiert (wie RepairRun).
     public const double AudioOnlyTolerance = 1.0;
+
+    // Bei mpegts/m2ts ist die Laufzeit nur aus Zeitstempeln geschätzt: dort die großzügigere Kodier-Toleranz (wie FileConverter).
+    public static double AudioOnlyToleranceFor(MediaInfo source) =>
+        source.DurationFromTimestamps ? DurationCheck.EncodeTolerance(source) : AudioOnlyTolerance;
 
     // Hochkant-Ausgaben (wie im Planner): Breiten- und Höhengrenze tauschen.
     private (int MaxW, int MaxH) Limits(StreamInfo v) =>
@@ -1253,7 +1410,7 @@ public sealed class LibraryRun
         var okPix = plan.BitDepth == 10 ? pix is "yuv420p10le" or "p010le" : pix is "yuv420p" or "nv12";
         if (!okPix) return L.T($"Falsches Pixelformat in der Ausgabe: {v.PixFmt}.", $"Wrong pixel format in the output: {v.PixFmt}.");
         Tracks:
-        if (DurationMismatch(src, o, plan.VideoCopy ? AudioOnlyTolerance : null) is { } dm) return dm;
+        if (DurationMismatch(src, o, plan.VideoCopy ? AudioOnlyToleranceFor(src) : null) is { } dm) return dm;
         if (o.Audio.Count() < plan.Audio.Tracks.Count) return L.T($"Tonspuren fehlen in der Ausgabe ({o.Audio.Count()} statt {plan.Audio.Tracks.Count}).", $"Audio tracks missing in the output ({o.Audio.Count()} instead of {plan.Audio.Tracks.Count}).");
         if (o.Subtitles.Count() < plan.Subs.Tracks.Count) return L.T($"Untertitel fehlen in der Ausgabe ({o.Subtitles.Count()} statt {plan.Subs.Tracks.Count}).", $"Subtitles missing in the output ({o.Subtitles.Count()} instead of {plan.Subs.Tracks.Count}).");
         return null;

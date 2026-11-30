@@ -188,10 +188,11 @@ public sealed class BibliothekslaufTests(TestMedia m)
         var (p, input, output) = NewLibrary();
         var file = Path.Combine(input, "Serie", "Folge.mkv");
         File.Copy(m.Sdr8, file);
+        // Ein Lesefehler ohne Ein-/Ausgabe- oder Netzmeldung liegt an der Datei und wird als Fehlversuch vermerkt.
         var tools = await WrappedFfmpeg("""
             "$REAL" "$@"; rc=$?
             for a in "$@"; do if [ "$a" = "libx265" ]; then
-              echo "[in#0/matroska,webm @ 0x2] Error during demuxing: Input/output error" >&2
+              echo "[matroska,webm @ 0x2] Read error at pos. 1204593 (0x12616f)" >&2
             fi; done
             exit $rc
             """);
@@ -199,7 +200,7 @@ public sealed class BibliothekslaufTests(TestMedia m)
         var end = rec.EndOf("Folge");
         Assert.Equal(Outcome.Error, end.Outcome);
         Assert.Contains("Lesefehler", end.Message);
-        Assert.Contains(rec.Lines, l => l.Kind == LineKind.Error && l.Text.Contains("Error during demuxing"));
+        Assert.Contains(rec.Lines, l => l.Kind == LineKind.Error && l.Text.Contains("Read error at pos"));
         var paths = new LibraryPaths(input, output, file);
         Assert.False(File.Exists(paths.Output));
         Assert.False(File.Exists(paths.Temp));
@@ -376,6 +377,63 @@ public sealed class BibliothekslaufTests(TestMedia m)
         Assert.Empty(q.Files);
         Assert.Contains(q.Statuses, s => s.Contains("Film.mkv ausgelassen"));
         Assert.False(File.Exists(new LibraryPaths(input, output, small).Output));
+    }
+
+    [Fact]
+    public async Task Ausgeschlossener_groesserer_Zwilling_verhindert_die_gewaehlte_Datei_nicht()
+    {
+        var (p, input, output) = NewLibrary();
+        var small = Path.Combine(input, "Serie", "Film.mkv");
+        File.Copy(m.Sdr8, small);
+        await m.Ff(["-i", m.Long720, "-c", "copy", Path.Combine(input, "Serie", "Film.mp4")]);
+        p.ExcludePatterns = "*.mp4";
+
+        var rec = await Run(p, sources: [small]);
+        Assert.Equal(Outcome.Encoded, rec.EndOf("Film").Outcome);
+        Assert.DoesNotContain(rec.Statuses, s => s.Contains("Film.mkv ausgelassen"));
+        Assert.True(File.Exists(new LibraryPaths(input, output, small).Output));
+    }
+
+    [Fact]
+    public void Nur_Ton_bei_mpegts_nutzt_die_geschaetzte_Laufzeit_grosszuegig()
+    {
+        static MediaInfo M(double duration, string format) => new() { DurationSeconds = duration, FormatName = format };
+        Assert.Equal(LibraryRun.AudioOnlyTolerance, LibraryRun.AudioOnlyToleranceFor(M(2700, "matroska,webm")));
+        Assert.Equal(DurationCheck.EncodeTolerance(M(2700, "mpegts")), LibraryRun.AudioOnlyToleranceFor(M(2700, "mpegts")));
+        Assert.Null(LibraryRun.DurationMismatch(M(2700, "mpegts"), M(2690, "matroska,webm"), LibraryRun.AudioOnlyToleranceFor(M(2700, "mpegts"))));
+        Assert.NotNull(LibraryRun.DurationMismatch(M(2700, "matroska,webm"), M(2696, "matroska,webm"), LibraryRun.AudioOnlyToleranceFor(M(2700, "matroska,webm"))));
+    }
+
+    [Fact]
+    public void Nur_Ein_Ausgabe_und_Netzfehler_gelten_als_nicht_an_der_Datei()
+    {
+        Assert.True(LibraryRun.IsIoReadError(["[in#0/matroska,webm @ 0x2] Error during demuxing: Input/output error"]));
+        Assert.True(LibraryRun.IsIoReadError(["[avi @ 0x1] I/O error occurred"]));
+        Assert.True(LibraryRun.IsIoReadError(["[file @ 0x1] Error reading: The specified network name is no longer available."]));
+        Assert.False(LibraryRun.IsIoReadError(["[matroska,webm @ 0x1] Read error at pos. 1204593 (0x12616f)"]));
+        Assert.False(LibraryRun.IsIoReadError(["[mov,mp4,m4a,3gp,3g2,mj2 @ 0x1] error reading header"]));
+        Assert.False(LibraryRun.IsIoReadError(["[in#0/matroska,webm @ 0x2] Error during demuxing: Invalid data found when processing input"]));
+        Assert.False(LibraryRun.IsIoReadError([]));
+    }
+
+    [Fact]
+    public async Task Kaputte_Zieldatei_wird_ersetzt_auch_wenn_die_neue_nicht_kleiner_als_die_Quelle_ist()
+    {
+        var (p, input, output) = NewLibrary();
+        var file = Path.Combine(input, "Serie", "Folge.mkv");
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-t", "2", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "45", file]);
+        var paths = new LibraryPaths(input, output, file);
+        Directory.CreateDirectory(paths.TargetDir);
+        File.WriteAllBytes(paths.Output, Enumerable.Range(0, 5000).Select(i => (byte)(i * 37)).ToArray());
+        p.Quality = 0;
+        p.MinRateMbit = 0;
+
+        var rec = await Run(p);
+        var end = rec.EndOf("Folge");
+        Assert.True(end.Outcome == Outcome.Replaced, end.Message + " | " + string.Join(" | ", rec.Lines.Select(l => l.Text)));
+        Assert.True(new FileInfo(paths.Output).Length >= new FileInfo(file).Length);
+        Assert.NotNull((await m.Tools.ProbeAsync(paths.Output))?.Video);
+        Assert.Contains(rec.Lines, l => l.Text.Contains("ersetzt trotzdem die kaputte Zieldatei"));
     }
 
     [Fact]

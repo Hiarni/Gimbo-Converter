@@ -13,6 +13,8 @@ public static class NetPath
         try
         {
             var done = await Task.WhenAny(t, Task.Delay(timeout, ct)).ConfigureAwait(false);
+            // WhenAny liefert bei Abbruch die abgebrochene Warteaufgabe, ohne zu werfen: sonst hieße Abbruch "nicht erreichbar".
+            ct.ThrowIfCancellationRequested();
             return done == t && await t.ConfigureAwait(false);
         }
         catch (OperationCanceledException)

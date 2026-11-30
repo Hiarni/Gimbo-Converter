@@ -267,13 +267,20 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
                                                                    $"Discarded: read error, the file was not read completely ({readErrors[0]}). The original stays."));
             }
 
+            var own = Stamp(temp);
             var problem = await CheckAsync(media, plan, file, temp, pictures.Count, ct);
             if (problem is null)
             {
                 fi.Refresh();
                 if (!fi.Exists || fi.Length != oldBytes || fi.LastWriteTimeUtc != written) problem = L.T("Original wurde während der Reparatur verändert", "original was changed during the repair");
             }
-            if (problem is null && !lk.StillOwned()) problem = L.T("Sperre wurde von einem anderen PC übernommen", "lock was taken over by another PC");
+            if (!lk.StillOwned())
+            {
+                // Der Temp-Name ist für alle PCs gleich: nach einer Übernahme nur die eigene Fassung löschen (wie CleanupRun).
+                if (Stamp(temp) == own) TryDelete(temp);
+                problem ??= L.T("Sperre wurde von einem anderen PC übernommen", "lock was taken over by another PC");
+                return new RepairResult(RepairOutcome.Failed, L.T($"Verworfen: {problem}. Original bleibt.", $"Discarded: {problem}. The original stays."));
+            }
             if (problem is not null)
             {
                 TryDelete(temp);
@@ -288,12 +295,12 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         }
         catch (OperationCanceledException)
         {
-            if (lk is not null) TryDelete(temp);
+            if (lk is not null && lk.StillOwned()) TryDelete(temp);
             return new RepairResult(RepairOutcome.Cancelled, L.T("Abgebrochen, Original bleibt.", "Cancelled, the original stays."));
         }
         catch (Exception ex)
         {
-            if (lk is not null && File.Exists(file)) TryDelete(temp);
+            if (lk is not null && lk.StillOwned() && File.Exists(file)) TryDelete(temp);
             return new RepairResult(RepairOutcome.Failed, ex.Message);
         }
         finally
@@ -347,6 +354,12 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         await WaitWhilePausedAsync(ct);
         var dec = await ProcessRunner.RunAsync(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), TimeSpan.FromMinutes(5), ct);
         return dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.StdErr.Split('\n').Where(l => l.Trim().Length > 0)).Count == 0;
+    }
+
+    private static (long Bytes, DateTime WrittenUtc) Stamp(string f)
+    {
+        try { var fi = new FileInfo(f); return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc) : (-1, default); }
+        catch { return (-2, default); }
     }
 
     private static void TryDelete(string f)

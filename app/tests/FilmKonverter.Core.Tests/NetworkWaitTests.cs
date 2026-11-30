@@ -149,4 +149,13 @@ public sealed class NetworkWaitTests(TestMedia m)
         Assert.False(NetPath.DirReachable(Path.Combine(m.Dir, "gibt-es-nicht"), TimeSpan.FromSeconds(2)));
         Assert.True(NetPath.DirReachable(m.Dir, TimeSpan.FromSeconds(2)));
     }
+
+    [Fact]
+    public async Task Abbruch_der_Erreichbarkeitspruefung_wirft_statt_nicht_erreichbar()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => NetPath.DirReachableAsync(m.Dir, TimeSpan.FromSeconds(5), cts.Token));
+        Assert.True(await NetPath.DirReachableAsync(m.Dir, TimeSpan.FromSeconds(5)));
+    }
 }
