@@ -93,6 +93,9 @@ public sealed class AppSettings
 
     // ---------------- Hinweise ----------------
     public bool Notifications { get; set; } = true;
+
+    /// <summary>ntfy-Adresse (z. B. https://ntfy.sh/mein-thema) oder Discord-Webhook für Benachrichtigungen aufs Handy. Leer = aus.</summary>
+    public string PushUrl { get; set; } = "";
     public bool NotifyEachFile { get; set; }
     public bool TaskbarProgress { get; set; } = true;
     public bool ConfirmExit { get; set; } = true;

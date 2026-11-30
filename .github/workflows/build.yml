@@ -62,7 +62,7 @@ jobs:
         run: >
           dotnet publish app/src/FilmKonverter.App -c Release -r win-x64 --self-contained true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=false -p:DebugType=none -o publish
+          -p:EnableCompressionInSingleFile=false -p:PublishReadyToRun=true -p:DebugType=none -o publish
 
       - name: EXE mit Leerzeichen benennen und ZIP packen
         shell: pwsh

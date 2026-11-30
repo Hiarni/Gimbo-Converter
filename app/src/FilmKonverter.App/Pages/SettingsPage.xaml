@@ -118,6 +118,12 @@
                     <c:SettingCard Header="{l:T 'Wenn ein Lauf fertig ist', 'When a run is finished'}" Description="{l:T 'Mit Zusammenfassung. Fehler wie „Speicher voll“ kommen immer.', 'With a summary. Errors such as &quot;disk full&quot; are always shown.'}" Icon="Alert24">
                         <ui:ToggleSwitch IsChecked="{Binding Notifications}" />
                     </c:SettingCard>
+                    <c:SettingCard Header="{l:T 'Aufs Handy', 'To the phone'}" Description="{Binding PushText}" Icon="Phone24" Wide="True">
+                        <DockPanel>
+                            <ui:Button Margin="8,0,0,0" Command="{Binding TestPushCommand}" Content="{l:T 'Testen', 'Test'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Send24}" />
+                            <TextBox Text="{Binding PushUrl, UpdateSourceTrigger=LostFocus}" />
+                        </DockPanel>
+                    </c:SettingCard>
                     <c:SettingCard Header="{l:T 'Für jede fertige Datei', 'For every finished file'}" Icon="AlertOn24">
                         <ui:ToggleSwitch IsChecked="{Binding NotifyEachFile}" />
                     </c:SettingCard>

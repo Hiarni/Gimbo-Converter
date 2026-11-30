@@ -225,6 +225,40 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     public bool TaskbarProgress { get => S.TaskbarProgress; set => Set(S.TaskbarProgress, value, v => S.TaskbarProgress = v); }
     public bool ConfirmExit { get => S.ConfirmExit; set => Set(S.ConfirmExit, value, v => S.ConfirmExit = v); }
 
+    public string PushUrl
+    {
+        get => S.PushUrl;
+        set
+        {
+            var v = (value ?? "").Trim();
+            Set(S.PushUrl, v, x => S.PushUrl = x);
+            PushText = v.Length == 0 ? PushHint : PushNotify.IsValid(v) ? L.T("Adresse erkannt.", "Address recognised.") : L.T("Adresse nicht erkannt (ntfy: https://ntfy.sh/thema, oder Discord-Webhook).", "Address not recognised (ntfy: https://ntfy.sh/topic, or a Discord webhook).");
+        }
+    }
+
+    private static string PushHint => L.T("ntfy-Adresse (z. B. https://ntfy.sh/ein-langes-geheimes-thema, App „ntfy“ aufs Handy) oder Discord-Webhook. Gesendet wird, was auch als Windows-Hinweis kommt.",
+        "ntfy address (e.g. https://ntfy.sh/a-long-secret-topic, app “ntfy” on the phone) or a Discord webhook. Sent is what also appears as a Windows notification.");
+
+    [ObservableProperty]
+    private string _pushText = PushHint;
+
+    [RelayCommand]
+    private async Task TestPushAsync()
+    {
+        if (!PushNotify.IsValid(S.PushUrl)) { PushText = L.T("Bitte zuerst eine gültige Adresse eintragen.", "Please enter a valid address first."); return; }
+        PushText = L.T("Sende …", "Sending …");
+        try
+        {
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            await PushNotify.SendAsync(http, S.PushUrl, App.Title, L.T("Test: Benachrichtigungen kommen an.", "Test: notifications arrive."), false);
+            PushText = L.T("Gesendet. Kommt am Handy nichts an, Thema in der ntfy-App abonnieren.", "Sent. If nothing arrives on the phone, subscribe to the topic in the ntfy app.");
+        }
+        catch (Exception ex)
+        {
+            PushText = L.T("Senden fehlgeschlagen: ", "Sending failed: ") + ex.Message;
+        }
+    }
+
     public int LogRetentionDays
     {
         get => S.LogRetentionDays;

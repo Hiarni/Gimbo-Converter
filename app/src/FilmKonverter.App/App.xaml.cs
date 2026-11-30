@@ -120,18 +120,17 @@ public partial class App : Application
         if (ScreenshotFolder is null)
         {
             Tray = new TrayIcon(app.Run, ShowMainWindow, ExitApp) { Visible = s.ShowTrayIcon };
-            app.Run.Notify += (title, text, warn) =>
+            void Notify(string title, string text, bool warn)
             {
-                if (app.Settings.Notifications || warn) Tray?.Notify(title, text, warn);
-            };
-            app.Convert.Notify += (title, text, warn) =>
-            {
-                if (app.Settings.Notifications || warn) Tray?.Notify(title, text, warn);
-            };
-            app.Repair.Notify += (title, text, warn) =>
-            {
-                if (app.Settings.Notifications || warn) Tray?.Notify(title, text, warn);
-            };
+                if (!app.Settings.Notifications && !warn) return;
+                Tray?.Notify(title, text, warn);
+                var push = app.Settings.PushUrl;
+                if (push.Length > 0)
+                    PushNotify.Fire(push, title, text, warn, err => { try { app.WriteLog("Handy-Benachrichtigung fehlgeschlagen: " + err); } catch { } });
+            }
+            app.Run.Notify += Notify;
+            app.Convert.Notify += Notify;
+            app.Repair.Notify += Notify;
         }
 
         var hidden = (StartedByAutostart && s.AutostartMinimized) || s.StartMinimized;
