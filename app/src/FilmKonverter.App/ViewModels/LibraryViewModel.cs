@@ -62,11 +62,21 @@ public sealed partial class LibraryViewModel : ObservableObject
     public LibraryViewModel(AppState app)
     {
         _app = app;
+        _shownProfile = app.Profiles.Selected;
+        _shownKey = KeyOf(_shownProfile);
         app.Profiles.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ProfilesViewModel.Selected)) OnProfileChanged();
         };
     }
+
+    // Die Profilseite meldet Selected auch beim Speichern, Umbenennen und Auffrischen der Liste,
+    // obwohl das Profil dasselbe bleibt. Verworfen wird die Analyse nur, wenn wirklich ein anderes
+    // Profil gewählt ist oder sich Name oder Ordner geändert haben.
+    private Profile? _shownProfile;
+    private (string Name, string InputDir, string OutputDir)? _shownKey;
+
+    private static (string Name, string InputDir, string OutputDir)? KeyOf(Profile? p) => p is null ? null : (p.Name, p.InputDir, p.OutputDir);
 
     public event Action? NavigateToDashboard;
 
@@ -215,6 +225,11 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(ProfileText));
         if (App.ScreenshotFolder is not null) return;
+        if (_app.Profiles.Selected is not { } selected) return;
+        var key = KeyOf(selected);
+        if (ReferenceEquals(selected, _shownProfile) && key == _shownKey) return;
+        _shownProfile = selected;
+        _shownKey = key;
         var had = _analysis is not null;
         _generation++;
         _cts?.Cancel();

@@ -346,6 +346,7 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         TotalPercent = 0;
         _autoPause.Reset();
         _app.Run.UpdateKeepAwake();
+        string? error = null;
         try
         {
             var run = _run;
@@ -357,7 +358,8 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         }
         catch (Exception ex)
         {
-            Message = ex.Message;
+            error = ex.Message;
+            _app.WriteLog("Reparatur: FEHLER " + ex.Message);
         }
         finally
         {
@@ -376,11 +378,11 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
             _cts.Dispose();
             _cts = null;
             _run = null;
-            Finish(rows);
+            Finish(rows, error);
         }
     }
 
-    private void Finish(List<RepairRow> rows)
+    private void Finish(List<RepairRow> rows, string? error = null)
     {
         var repaired = rows.Where(r => r.State == RepairRowState.Repaired).ToList();
         var failed = rows.Count(r => r.State == RepairRowState.Failed);
@@ -392,19 +394,33 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         var title = cancelled ? L.T("Reparatur abgebrochen", "Repair cancelled") : L.T("Reparatur fertig", "Repair finished");
         var text = title + ": " + string.Join(", ", parts) + ".";
         if (repaired.Count > 0) text += L.T(" Im Medienserver die Bibliothek scannen, damit er die Dateien neu einliest.", " Scan the library in the media server so it reads the files again.");
+        if (error is not null)
+        {
+            var why = error.TrimEnd('.', ' ');
+            text = L.T($"Fehler: {why}. ", $"Error: {why}. ") + text;
+        }
         Message = text;
         TotalPercent = 0;
         UpdateSummary();
-        if (!cancelled) Notify?.Invoke(title, string.Join(", ", parts), failed > 0);
+        if (!cancelled) Notify?.Invoke(title, string.Join(", ", parts), failed > 0 || error is not null);
     }
 
     [RelayCommand]
     private void TogglePause()
     {
         if (_run is null) return;
-        _autoPause.UserToggled();
-        if (IsPaused) { _run.Resume(); IsPaused = false; Message = ""; }
-        else { _run.Pause(); IsPaused = true; }
+        if (IsPaused)
+        {
+            if (!_run.Resume()) return;
+            _autoPause.UserToggled();
+            IsPaused = false;
+            Message = "";
+        }
+        else if (_run.Pause())
+        {
+            _autoPause.UserToggled();
+            IsPaused = true;
+        }
     }
 
     private readonly AutoPauseState _autoPause = new();
@@ -415,10 +431,12 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         switch (_autoPause.Decide(enabled, run is not null, IsPaused, reason is not null, now))
         {
             case AutoPauseAction.Pause:
-                run!.Pause();
-                _autoPause.MarkPaused();
-                IsPaused = true;
-                Message = L.T($"Automatisch pausiert: {reason}. Geht danach von selbst weiter.", $"Paused automatically: {reason}. Continues on its own afterwards.");
+                if (run!.Pause())
+                {
+                    _autoPause.MarkPaused();
+                    IsPaused = true;
+                    Message = L.T($"Automatisch pausiert: {reason}. Geht danach von selbst weiter.", $"Paused automatically: {reason}. Continues on its own afterwards.");
+                }
                 break;
             case AutoPauseAction.Resume:
                 run!.Resume();

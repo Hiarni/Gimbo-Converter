@@ -82,14 +82,14 @@
                             <DockPanel>
                                 <ui:Button Margin="8,0,0,0" Command="{Binding OpenFolderCommand}" CommandParameter="in" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Open24}" ToolTip="{l:T 'Im Explorer öffnen', 'Open in Explorer'}" />
                                 <ui:Button Margin="8,0,0,0" Command="{Binding BrowseInputCommand}" Content="{l:T 'Wählen …', 'Choose …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderOpen24}" />
-                                <TextBox Text="{Binding Selected.InputDir, UpdateSourceTrigger=LostFocus}" />
+                                <TextBox Text="{Binding InputDir, UpdateSourceTrigger=LostFocus}" />
                             </DockPanel>
                         </c:SettingCard>
                         <c:SettingCard Header="{l:T 'Zielordner', 'Target folder'}" Description="{l:T 'Die Ordnerstruktur der Quelle wird nachgebaut. Mehrere PCs können mit denselben Ordnern gleichzeitig arbeiten.', 'The folder structure of the source is recreated. Multiple PCs can work on the same folders at the same time.'}" Icon="FolderZip24" Wide="True">
                             <DockPanel>
                                 <ui:Button Margin="8,0,0,0" Command="{Binding OpenFolderCommand}" CommandParameter="out" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Open24}" ToolTip="{l:T 'Im Explorer öffnen', 'Open in Explorer'}" />
                                 <ui:Button Margin="8,0,0,0" Command="{Binding BrowseOutputCommand}" Content="{l:T 'Wählen …', 'Choose …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderOpen24}" />
-                                <TextBox Text="{Binding Selected.OutputDir, UpdateSourceTrigger=LostFocus}" />
+                                <TextBox Text="{Binding OutputDir, UpdateSourceTrigger=LostFocus}" />
                             </DockPanel>
                         </c:SettingCard>
                     </StackPanel>

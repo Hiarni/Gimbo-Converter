@@ -113,7 +113,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     [ObservableProperty] private string _updateNotice = "";
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBusy)), NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsBusy)), NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(CancelCommand))]
     private bool _starting;
 
     public bool IsBusy => IsRunning || Starting;
@@ -142,7 +142,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         while (true)
         {
             _passWindow = _app.Window;
-            _library = new LibraryRun(p, tools, this) { Priority = _app.FfmpegPriority, Window = _passWindow, Parallel = Parallel, UseQueue = true };
+            _library = new LibraryRun(p, tools, this) { Priority = _app.FfmpegPriority, Window = _passWindow, Parallel = Parallel, UseQueue = true, StopAfterCurrent = StopRequested };
             if (IsPaused) _library.Pause();
             string? failed = null;
             try
@@ -286,7 +286,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         while (true)
         {
             foreach (var e in WorkQueue.Read(p.OutputDir)) seen.Add(e.Id);
-            _library = new LibraryRun(p, tools, this) { Priority = _app.FfmpegPriority, Parallel = Parallel, QueueOnly = true };
+            _library = new LibraryRun(p, tools, this) { Priority = _app.FfmpegPriority, Parallel = Parallel, QueueOnly = true, StopAfterCurrent = StopRequested };
             if (IsPaused) _library.Pause();
             await _library.RunAsync(ct);
             var left = WorkQueue.Read(p.OutputDir);
@@ -335,21 +335,32 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         bool needsEncoder = true, Profile? profileOverride = null, int slots = 1, Func<Profile, IReadOnlyList<string>>? folders = null)
     {
         if (IsBusy) return;
+        // Ein Abbruch-Token schon fuer die Startphase (Quellordner, Encoder-Test, Abgleich), damit
+        // "Abbrechen" auch dann greift; derselbe Token gilt danach fuer den Lauf.
+        var cts = new CancellationTokenSource();
+        _cts = cts;
         Starting = true;
         try
         {
-            await RunGuardedCoreAsync(kind, title, work, needsInput, afterRun, needsEncoder, profileOverride, slots, folders);
+            await RunGuardedCoreAsync(kind, title, work, needsInput, afterRun, needsEncoder, profileOverride, slots, folders, cts);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested && !IsRunning)
+        {
+            StatusText = L.T("Start abgebrochen.", "Start cancelled.");
         }
         finally
         {
             Starting = false;
             _activeFolders = [];
+            if (_cts == cts) _cts = null;
+            cts.Dispose();
         }
     }
 
     private async Task RunGuardedCoreAsync(RunKind kind, string title, Func<Profile, FfmpegTools, CancellationToken, Task> work, bool needsInput, bool afterRun,
-        bool needsEncoder, Profile? profileOverride, int slots, Func<Profile, IReadOnlyList<string>>? folders)
+        bool needsEncoder, Profile? profileOverride, int slots, Func<Profile, IReadOnlyList<string>>? folders, CancellationTokenSource cts)
     {
+        var startCt = cts.Token;
         if (_app.Rename.IsExecuting)
         {
             ErrorText = L.T("Gerade wird umbenannt. Der Lauf startet danach von Hand oder beim nächsten automatischen Start.", "Renaming is in progress. Start the run afterwards manually or at the next automatic start.");
@@ -368,18 +379,19 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         var profile = (profileOverride ?? SelectedProfile)?.Clone();
         if (profile is null) { ErrorText = L.T("Kein Profil vorhanden.", "No profile available."); return; }
         _activeFolders = folders?.Invoke(profile) ?? [profile.InputDir, profile.OutputDir];
-        var tools = await _app.EnsureToolsAsync(encoder: needsEncoder ? profile.Encoder : null);
+        var tools = await _app.EnsureToolsAsync(encoder: needsEncoder ? profile.Encoder : null).WaitAsync(startCt);
         if (tools is null) { ErrorText = L.T("ffmpeg nicht gefunden. Auf der Seite \"ffmpeg\" den Ordner wählen.", "ffmpeg not found. Choose the folder on the \"ffmpeg\" page."); return; }
         if (needsEncoder && !tools.HasEncoder(profile.Encoder))
         {
             ErrorText = L.T($"Dieses ffmpeg kennt den Encoder {FfmpegTools.EncoderName(profile.Encoder)} nicht. Profil oder ffmpeg prüfen.", $"This ffmpeg does not know the encoder {FfmpegTools.EncoderName(profile.Encoder)}. Check the profile or ffmpeg.");
             return;
         }
-        if (needsInput && !await Io.DirExistsAsync(profile.InputDir, 8000)) { ErrorText = L.T($"Quellordner nicht erreichbar: {profile.InputDir}", $"Source folder not reachable: {profile.InputDir}"); return; }
+        if (needsInput && !await Io.DirExistsAsync(profile.InputDir, 8000).WaitAsync(startCt)) { ErrorText = L.T($"Quellordner nicht erreichbar: {profile.InputDir}", $"Source folder not reachable: {profile.InputDir}"); return; }
         if (needsEncoder)
         {
             StatusText = L.T("Prüfe den Encoder …", "Checking the encoder …");
-            var (works, msg) = await TestEncoderAsync(profile, tools);
+            var (works, msg) = await TestEncoderAsync(profile, tools, startCt);
+            startCt.ThrowIfCancellationRequested();
             if (!works)
             {
                 ErrorText = L.T($"Der Encoder lässt sich mit diesem Profil nicht starten: {msg}", $"The encoder cannot be started with this profile: {msg}");
@@ -389,6 +401,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
 
         await SyncDataAsync(profile);
+        startCt.ThrowIfCancellationRequested();
         ResetCounters();
         _kind = kind;
         _runProfile = profile;
@@ -400,8 +413,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         IsRunning = true;
         IsPaused = false;
         StopRequested = false;
-        var cts = new CancellationTokenSource();
-        _cts = cts;
         var started = DateTime.Now;
         UpdateKeepAwake();
         RefreshTargetViews();
@@ -432,7 +443,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             _verify = null;
             _cleanup = null;
             _test = null;
-            cts.Dispose();
             if (_cts == cts) _cts = null;
             BannerText = "";
             AutoPaused = false;
@@ -476,14 +486,14 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
     }
 
-    private async Task<(bool Ok, string Message)> TestEncoderAsync(Profile profile, FfmpegTools tools)
+    private async Task<(bool Ok, string Message)> TestEncoderAsync(Profile profile, FfmpegTools tools, CancellationToken ct = default)
     {
         if (App.ScreenshotFolder is not null) return (true, "");
-        var (ok, msg) = await tools.TestProfileAsync(profile);
-        if (!ok && profile.Encoder == EncoderKind.Nvenc && !profile.NvencLegacy)
+        var (ok, msg) = await tools.TestProfileAsync(profile, ct);
+        if (!ok && profile.Encoder == EncoderKind.Nvenc && !profile.NvencLegacy && !ct.IsCancellationRequested)
         {
             profile.NvencLegacy = true;
-            var (ok2, _) = await tools.TestProfileAsync(profile);
+            var (ok2, _) = await tools.TestProfileAsync(profile, ct);
             if (ok2)
             {
                 await RememberNvencLegacyAsync(profile.Name, true);
@@ -496,7 +506,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         {
             var full = profile.Clone();
             full.NvencLegacy = false;
-            if ((await tools.TestProfileAsync(full)).Ok)
+            if ((await tools.TestProfileAsync(full, ct)).Ok)
             {
                 profile.NvencLegacy = false;
                 await RememberNvencLegacyAsync(profile.Name, false);
@@ -591,6 +601,12 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private bool CanControl() => IsRunning;
 
+    // Der Testmodus kennt kein "nach der laufenden Datei stoppen" (eine Datei, mehrere Proben).
+    private bool CanStopAfterCurrent() => IsRunning && _kind != RunKind.Test;
+
+    // Abbrechen geht auch in der Startphase (Quellordner, Encoder-Test, Abgleich).
+    private bool CanCancel() => IsBusy;
+
     private bool PauseWork() => (_library?.Pause() ?? false) | (_verify?.Pause() ?? false) | (_test?.Pause() ?? false) | (_cleanup?.Pause() ?? false);
 
     private bool ResumeWork() => (_library?.Resume() ?? false) | (_verify?.Resume() ?? false) | (_test?.Resume() ?? false) | (_cleanup?.Resume() ?? false);
@@ -620,7 +636,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanControl))]
+    [RelayCommand(CanExecute = nameof(CanStopAfterCurrent))]
     private void StopAfterCurrent()
     {
         StopRequested = true;
@@ -630,7 +646,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         StatusText = Slots.Count > 1 ? L.T("Hält nach den aktuellen Dateien an.", "Stops after the current files.") : L.T("Hält nach der aktuellen Datei an.", "Stops after the current file.");
     }
 
-    [RelayCommand(CanExecute = nameof(CanControl))]
+    [RelayCommand(CanExecute = nameof(CanCancel))]
     private void Cancel()
     {
         if (IsPaused) Pause();

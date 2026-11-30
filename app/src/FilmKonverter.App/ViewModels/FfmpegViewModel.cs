@@ -218,9 +218,9 @@ public sealed partial class FfmpegViewModel : ObservableObject
         if (Updating) return;
         UpdateAvailable = false;
         UpdateText = L.T("Suche …", "Checking …");
-        var current = await BundledToolsAsync();
         try
         {
+            var current = await BundledToolsAsync();
             using var http = FfmpegUpdate.CreateClient();
             _offer = await FfmpegUpdate.CheckAsync(http);
             if (_offer is null) { UpdateText = L.T("Die Quelle liefert gerade keine Versionsangabe.", "The source currently gives no version."); return; }
@@ -233,6 +233,14 @@ public sealed partial class FfmpegViewModel : ObservableObject
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
             UpdateText = L.T("Update-Quelle nicht erreichbar (keine Internetverbindung?).", "Update source not reachable (no internet connection?).");
+            _app.WriteLog("ffmpeg-Update: Suche fehlgeschlagen: " + ex.Message);
+        }
+        catch (Exception ex)
+        {
+            // Wie CheckQuietAsync breit fangen (z. B. JsonException bei kaputter Antwort, IO-Fehler):
+            // sonst bliebe "Suche …" stehen und die globale Fehlerbox erschiene.
+            UpdateAvailable = false;
+            UpdateText = L.T("Update-Suche fehlgeschlagen: ", "Update check failed: ") + ex.Message;
             _app.WriteLog("ffmpeg-Update: Suche fehlgeschlagen: " + ex.Message);
         }
     }

@@ -191,7 +191,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
         nameof(IsCpu), nameof(IsQsv), nameof(QualityLabel), nameof(QualityHint), nameof(Basis), nameof(Order), nameof(ExtensionsText),
         nameof(Quality), nameof(QpI), nameof(QpP), nameof(SelectedSummary), nameof(EarlyAbortText), nameof(HdrHint),
         nameof(ForcedMode), nameof(Target), nameof(ForcedHint), nameof(Name), nameof(Resolution), nameof(IsCustomResolution), nameof(CustomWidth),
-        nameof(CustomHeight), nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(VideoSummary), nameof(SsimMinText))]
+        nameof(CustomHeight), nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(VideoSummary), nameof(SsimMinText),
+        nameof(InputDir), nameof(OutputDir))]
     private Profile? _selected;
 
     [ObservableProperty] private string _savedText = "";
@@ -277,6 +278,34 @@ public sealed partial class ProfilesViewModel : ObservableObject
             Persist();
             RefreshList();
             OnPropertyChanged();
+        }
+    }
+
+    // Ordner per Texteingabe: loest dasselbe aus wie "Waehlen …" (Pruefung, Bibliothek, Ziel-Ansichten).
+    public string InputDir
+    {
+        get => Selected?.InputDir ?? "";
+        set
+        {
+            if (Selected is null) return;
+            var v = (value ?? "").Trim();
+            if (v == Selected.InputDir) { OnPropertyChanged(); return; }
+            Selected.InputDir = v;
+            Reselect();
+        }
+    }
+
+    public string OutputDir
+    {
+        get => Selected?.OutputDir ?? "";
+        set
+        {
+            if (Selected is null) return;
+            var v = (value ?? "").Trim();
+            if (v == Selected.OutputDir) { OnPropertyChanged(); return; }
+            Selected.OutputDir = v;
+            Reselect();
+            _app.Run.RefreshTargetViews();
         }
     }
 
@@ -422,7 +451,10 @@ public sealed partial class ProfilesViewModel : ObservableObject
         if (answer != System.Windows.MessageBoxResult.Yes) return;
         var i = Items.IndexOf(Selected);
         Items.Remove(Selected);
+        // Absichtlich am Feld vorbei: das geloeschte Profil soll beim Wechsel nicht noch einmal gespeichert werden.
+#pragma warning disable MVVMTK0034
         _selected = null;
+#pragma warning restore MVVMTK0034
         Selected = Items[Math.Clamp(i, 0, Items.Count - 1)];
         Save();
     }
@@ -526,6 +558,10 @@ public sealed partial class ProfilesViewModel : ObservableObject
         return dlg.ShowDialog() == true ? dlg.FolderName : null;
     }
 
+    // Reselect und RefreshList setzen das Feld absichtlich direkt: dasselbe Profil bleibt gewählt,
+    // nur die Anzeige (Liste, gebundene Felder) wird aufgefrischt. Ueber die Eigenschaft liefen sonst
+    // OnSelectedChanging/OnSelectedChanged (Speichern, Pruefen, Ziel-Ansichten) bei jedem Auffrischen mit.
+#pragma warning disable MVVMTK0034
     private void Reselect()
     {
         var p = Selected;
@@ -534,7 +570,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         _selected = p;
         OnPropertyChanged(nameof(Selected));
         foreach (var n in new[] { nameof(SelectedSummary), nameof(ExtensionsText), nameof(Quality), nameof(QpI), nameof(QpP), nameof(Order), nameof(Basis), nameof(Encoder), nameof(ForcedMode), nameof(Target), nameof(Resolution), nameof(IsCustomResolution),
-                     nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(VideoSummary) })
+                     nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(VideoSummary), nameof(InputDir), nameof(OutputDir) })
             OnPropertyChanged(n);
         Persist();
         _ = CheckAsync();
@@ -552,6 +588,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedSummary));
         OnPropertyChanged(nameof(EarlyAbortText));
     }
+#pragma warning restore MVVMTK0034
 
     private string UniqueName(string name, Profile? except = null)
     {

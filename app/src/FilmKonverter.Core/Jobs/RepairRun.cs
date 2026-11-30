@@ -143,16 +143,46 @@ public static class RepairPlanner
 
 public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
 {
+    private readonly object _pauseLock = new();
     private FfmpegRun? _current;
+    private volatile bool _paused;
 
-    public bool Pause() => _current?.Pause() ?? false;
-    public bool Resume() => _current?.Resume() ?? false;
+    public bool IsPaused => _paused;
+
+    // Die Pause gilt fuer den ganzen Lauf: ein laufendes ffmpeg wird angehalten, und vor der
+    // naechsten Datei und vor jedem ffmpeg-Start wird gewartet, bis Resume kommt.
+    public bool Pause()
+    {
+        lock (_pauseLock)
+        {
+            _paused = true;
+            _current?.Pause();
+        }
+        return true;
+    }
+
+    public bool Resume()
+    {
+        lock (_pauseLock)
+        {
+            _paused = false;
+            _current?.Resume();
+        }
+        return true;
+    }
+
+    private async Task WaitWhilePausedAsync(CancellationToken ct)
+    {
+        while (_paused) await Task.Delay(250, ct).ConfigureAwait(false);
+    }
 
     public async Task RunAsync(IReadOnlyList<string> files, RepairOptions opt, CancellationToken ct)
     {
         foreach (var file in files)
         {
             if (ct.IsCancellationRequested) break;
+            try { await WaitWhilePausedAsync(ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { break; }
             observer.Started(file);
             var res = await RepairFileAsync(file, opt, ct);
             observer.Finished(file, res);
@@ -205,6 +235,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
                 Directory.CreateDirectory(coverDir);
                 foreach (var pic in pictures)
                 {
+                    await WaitWhilePausedAsync(ct);
                     var cover = await CleanupRun.ExtractCoverAsync(tools, file, pic, Path.Combine(coverDir, covers.Count.ToString(Fmt.Inv) + ".bin"), ct);
                     if (cover is null) return new RepairResult(RepairOutcome.Skipped, L.T("Nicht verändert: das Titelbild ließ sich nicht übernehmen.", "Not changed: the cover picture could not be carried over."));
                     covers.Add(cover);
@@ -214,9 +245,14 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             TryDelete(temp);
             var args = RepairPlanner.BuildArgs(media, plan, file, temp, covers, media.Attachments.Count());
             var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = opt.Priority });
-            _current = run;
+            await WaitWhilePausedAsync(ct);
+            lock (_pauseLock)
+            {
+                _current = run;
+                if (_paused) run.Pause();
+            }
             var res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer.Progress(file, pi)), ct);
-            _current = null;
+            lock (_pauseLock) _current = null;
             if (res.Cancelled) { TryDelete(temp); return new RepairResult(RepairOutcome.Cancelled, L.T("Abgebrochen, Original bleibt.", "Cancelled, the original stays.")); }
             if (res.ExitCode != 0 || !File.Exists(temp))
             {
@@ -262,7 +298,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         }
         finally
         {
-            _current = null;
+            lock (_pauseLock) _current = null;
             lk?.Dispose();
             if (coverDir is not null) { try { Directory.Delete(coverDir, true); } catch { } }
         }
@@ -292,8 +328,10 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         }
 
         var cleanOut = await DecodesCleanAsync(temp, ct);
+        await WaitWhilePausedAsync(ct);
         var outPackets = await tools.CountVideoPacketsAsync(temp, ct);
         if (outPackets <= 0) return L.T("Ergebnis lässt sich nicht bis zum Ende lesen", "result cannot be read to the end");
+        await WaitWhilePausedAsync(ct);
         var srcPackets = await tools.CountVideoPacketsAsync(file, ct);
         if (srcPackets <= 0) return L.T("Videobilder des Originals lassen sich nicht zählen (Lesefehler?)", "video frames of the original cannot be counted (read error?)");
         if (cleanOut && outPackets >= srcPackets) return null;
@@ -306,6 +344,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
 
     private async Task<bool> DecodesCleanAsync(string file, CancellationToken ct)
     {
+        await WaitWhilePausedAsync(ct);
         var dec = await ProcessRunner.RunAsync(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), TimeSpan.FromMinutes(5), ct);
         return dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.StdErr.Split('\n').Where(l => l.Trim().Length > 0)).Count == 0;
     }

@@ -179,4 +179,48 @@ public sealed class RepairRunTests(TestMedia m)
         Assert.Equal(RepairOutcome.Fine, res.Outcome);
         Assert.Equal(bytes, File.ReadAllBytes(file));
     }
+
+    private sealed class Recorder : IRepairObserver
+    {
+        public volatile int StartedCount;
+        public readonly List<RepairResult> Results = [];
+        public void Started(string file) => Interlocked.Increment(ref StartedCount);
+        public void Progress(string file, ProgressInfo progress) { }
+        public void Finished(string file, RepairResult result) { lock (Results) Results.Add(result); }
+    }
+
+    [Fact]
+    public async Task Pause_zwischen_Dateien_haelt_den_Lauf_an_bis_Resume()
+    {
+        var file = await BrokenMkvAsync(NewDir());
+        var rec = new Recorder();
+        var run = new RepairRun(m.Tools, rec);
+        Assert.True(run.Pause());
+        var task = run.RunAsync([file], Options(dry: true), CancellationToken.None);
+        await Task.Delay(1500);
+        Assert.False(task.IsCompleted);
+        Assert.Equal(0, rec.StartedCount);
+
+        Assert.True(run.Resume());
+        await task.WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.Equal(1, rec.StartedCount);
+        Assert.Equal(RepairOutcome.WouldChange, Assert.Single(rec.Results).Outcome);
+    }
+
+    [Fact]
+    public async Task Abbruch_beendet_das_Warten_in_der_Pause()
+    {
+        var file = await BrokenMkvAsync(NewDir());
+        var rec = new Recorder();
+        var run = new RepairRun(m.Tools, rec);
+        run.Pause();
+        using var cts = new CancellationTokenSource();
+        var task = run.RunAsync([file], Options(), cts.Token);
+        await Task.Delay(500);
+        cts.Cancel();
+        await task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(0, rec.StartedCount);
+        Assert.Empty(rec.Results);
+        Assert.Equal(186, (await m.Tools.ProbeAsync(file))!.Video!.Level);
+    }
 }
