@@ -510,6 +510,7 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         TotalPercent = 0;
         _autoPause.Reset();
         _app.Run.UpdateKeepAwake();
+        string? error = null;
         try
         {
             var conv = _conv;
@@ -519,7 +520,9 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         }
         catch (Exception ex)
         {
-            Message = ex.Message;
+            // Nicht nur anzeigen: Finish überschreibt die Meldung gleich, deshalb merken und protokollieren.
+            error = ex.Message;
+            _app.WriteLog("Konvertieren: Lauf abgebrochen durch Fehler: " + ex);
         }
         finally
         {
@@ -536,11 +539,11 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
             _cts.Dispose();
             _cts = null;
             _conv = null;
-            Finish(rows);
+            Finish(rows, error);
         }
     }
 
-    private void Finish(List<ConvertRow> rows)
+    private void Finish(List<ConvertRow> rows, string? error = null)
     {
         var done = rows.Where(r => r.State == ConvertRowState.Done).ToList();
         var exists = rows.Count(r => r.State == ConvertRowState.Exists);
@@ -550,10 +553,10 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         if (exists > 0) parts.Add(L.T($"{exists} schon vorhanden", $"{exists} already existed"));
         if (failed > 0) parts.Add(L.T($"{failed} mit Fehler", $"{failed} failed"));
         var title = cancelled ? L.T("Konvertieren abgebrochen", "Conversion cancelled") : L.T("Konvertieren fertig", "Conversion finished");
-        Message = title + ": " + string.Join(", ", parts) + ".";
+        Message = (error is null ? "" : L.T("Fehler: ", "Error: ") + error + " · ") + title + ": " + string.Join(", ", parts) + ".";
         TotalPercent = 0;
         UpdateSummary();
-        if (!cancelled) Notify?.Invoke(title, string.Join(", ", parts), failed > 0);
+        if (!cancelled || error is not null) Notify?.Invoke(title, (error is null ? "" : error + " · ") + string.Join(", ", parts), failed > 0 || error is not null);
     }
 
     [RelayCommand]

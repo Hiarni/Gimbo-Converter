@@ -164,9 +164,10 @@ public static class LibraryAnalyzer
     {
         var v = plan.Video;
         double w = Math.Max(1, v.DisplayWidth), h = Math.Max(1, v.DisplayHeight);
-        if (p.LimitsResolution && (w > p.MaxWidth || h > p.MaxHeight))
+        var (maxW, maxH) = Planner.MaxSize(v, p);
+        if (p.LimitsResolution && (w > maxW || h > maxH))
         {
-            var f = Math.Min(p.MaxWidth / w, p.MaxHeight / h);
+            var f = Math.Min(maxW / w, maxH / h);
             w *= f;
             h *= f;
         }
