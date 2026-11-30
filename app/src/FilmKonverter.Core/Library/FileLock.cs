@@ -166,13 +166,16 @@ public sealed class FileLock : IDisposable
 
     // Derselbe PC nur, wenn Kennung UND Rechnername passen: geklonte PCs (ohne sysprep) haben dieselbe MachineGuid und
     // dieselbe kopierte maschine-id.txt, aber verschiedene Rechnernamen. Ihre fremde PID waere hier nicht zu finden und
-    // eine lebende Sperre wuerde sonst sofort uebernommen.
+    // eine lebende Sperre wuerde sonst sofort uebernommen. Ohne Kennung (Sperren aelterer Versionen) ist das nicht
+    // nachweisbar: ein gleichnamiger anderer PC mit aelterer Version sieht genauso aus. Dann gilt nur die Zeitregel.
     private static bool SamePc(string infoText, string owner)
     {
         if (owner.Length == 0 || !owner.Equals(ComputerName, StringComparison.OrdinalIgnoreCase)) return false;
         var m = MachineIdRx.Match(infoText);
-        return !m.Success || m.Groups["m"].Value.Equals(MachineId, StringComparison.OrdinalIgnoreCase);
+        return m.Success && m.Groups["m"].Value.Equals(MachineId, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool SameName(string owner) => owner.Length > 0 && owner.Equals(ComputerName, StringComparison.OrdinalIgnoreCase);
 
     private static bool OwnerProcessAlive(string infoText)
     {
@@ -379,11 +382,11 @@ public sealed class FileLock : IDisposable
     private static bool IsStale(string folder, string owner, int staleHours)
     {
         var info = ReadShared(InfoFile(folder)) ?? "";
-        if (SamePc(info, owner))
-        {
-            if (info.Contains(ProcessTag, StringComparison.Ordinal)) return !HeldByThisProcess(info);
-            if (!OwnerProcessAlive(info)) return true;
-        }
+        // Nachweislich dieser Prozess (PID und Startzeit stimmen, gleicher Rechnername): auch ohne Kennung entscheidet,
+        // ob er die Sperre noch haelt.
+        if (SameName(owner) && info.Contains(ProcessTag, StringComparison.Ordinal)) return !HeldByThisProcess(info);
+        // Eine fremde PID nur bei passender Kennung lokal nachsehen, sonst koennte sie zu einem anderen PC gehoeren.
+        if (SamePc(info, owner) && !OwnerProcessAlive(info)) return true;
         try
         {
             TimeSpan? limit = info.Contains("pid=", StringComparison.Ordinal) || info.Length == 0 ? HeartbeatStale : null;

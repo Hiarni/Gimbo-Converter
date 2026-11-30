@@ -34,9 +34,19 @@ public sealed partial class RenameRow : ObservableObject
     [ObservableProperty] private bool _selected;
     [ObservableProperty] private string _newName;
 
+    // Zaehlen Eingaben des Benutzers mit. Hintergrund-Pruefungen rechnen auf Kopien und uebernehmen ihr Ergebnis nur in
+    // Zeilen, die seitdem nicht bearbeitet wurden.
+    public int NameVersion { get; private set; }
+    public int SelectVersion { get; private set; }
+
+    public void Touch() => NameVersion++;
+
+    public void TouchSelection() => SelectVersion++;
+
     partial void OnSelectedChanged(bool value)
     {
         if (_syncing) return;
+        SelectVersion++;
         Item.Selected = value && Item.CanRename;
         _owner.RowChanged();
     }
@@ -44,11 +54,23 @@ public sealed partial class RenameRow : ObservableObject
     partial void OnNewNameChanged(string value)
     {
         if (_syncing) return;
+        NameVersion++;
         var clean = RenamePlanner.Sanitize(value ?? "");
         if (clean.Length == 0) clean = Item.OldName;
         Item.NewName = clean;
         Item.Edited = true;
         _owner.Revalidate(this);
+    }
+
+    // Ergebnis einer Hintergrund-Pruefung (auf der Kopie 'copy', begonnen bei den Staenden nameVersion/selectVersion)
+    // uebernehmen. false: die Zeile wurde inzwischen umbenannt, das Ergebnis gilt nicht mehr.
+    public bool Apply(RenameItem copy, int nameVersion, int selectVersion)
+    {
+        if (NameVersion != nameVersion) return false;
+        var userSelected = Item.Selected;
+        Item.TakeResult(copy);
+        if (SelectVersion != selectVersion) Item.Selected = userSelected && Item.CanRename;
+        return true;
     }
 
     public void Refresh()
@@ -498,13 +520,16 @@ public sealed partial class RenameViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var items = Rows.Select(r => r.Item).ToList();
+            // Auf Kopien rechnen: die Namensfelder bleiben bedienbar, eine Eingabe waehrenddessen darf nicht ueberschrieben werden.
+            var snap = Rows.Select(r => (Row: r, Copy: r.Item.Clone(), Name: r.NameVersion, Sel: r.SelectVersion)).ToList();
+            var copies = snap.Select(s => s.Copy).ToList();
             var t = Template;
             await Task.Run(() =>
             {
-                RenamePlanner.Render(items, t);
-                RenamePlanner.Validate(items);
+                RenamePlanner.Render(copies, t);
+                RenamePlanner.Validate(copies);
             });
+            foreach (var s in snap) s.Row.Apply(s.Copy, s.Name, s.Sel);
             foreach (var r in Rows) r.Refresh();
             UpdateSummary();
             View.Refresh();
@@ -542,21 +567,27 @@ public sealed partial class RenameViewModel : ObservableObject
             try
             {
                 var rows = batch.Select(b => b.Key).ToHashSet();
-                var items = Rows.Select(r => r.Item).ToList();
+                // Auf Kopien rechnen und das Ergebnis danach hier (UI-Thread) uebernehmen: die Namensfelder bleiben bedienbar,
+                // eine Eingabe waehrenddessen wird so nicht ueberschrieben, sondern danach erneut geprueft.
+                var all = Rows.ToList();
+                var snap = all.ToDictionary(r => r, r => (Copy: r.Item.Clone(), Name: r.NameVersion, Sel: r.SelectVersion));
+                var items = all.Select(r => snap[r].Copy).ToList();
                 // Auch die bisherigen Konflikte neu prüfen: hat die geänderte Zeile vorher mit einer anderen kollidiert, ist die jetzt vielleicht frei.
-                var before = Rows.Where(r => !rows.Contains(r) && r.Status == RenameStatus.Conflict).Select(r => r.Item).ToList();
-                List<RenameItem> check = [.. rows.Select(r => r.Item), .. before];
+                var before = all.Where(r => !rows.Contains(r) && r.Status == RenameStatus.Conflict).ToList();
+                List<RenameItem> check = [.. rows.Select(r => snap[r].Copy), .. before.Select(r => snap[r].Copy)];
                 var t = Template;
                 await Task.Run(() =>
                 {
                     RenamePlanner.Render(check, t);
                     RenamePlanner.Validate(items, check);
                 });
+                var applied = all.Where(r => r.Apply(snap[r].Copy, snap[r].Name, snap[r].Sel)).ToHashSet();
                 foreach (var (r, select) in batch)
-                    if (select && r.Item.CanRename) r.Item.Selected = true;
-                foreach (var it in before.Where(i => i.CanRename && i.Status == RenameStatus.Ready)) it.Selected = true;
+                    if (select && applied.Contains(r) && snap[r].Sel == r.SelectVersion && r.Item.CanRename) r.Item.Selected = true;
+                foreach (var r in before.Where(r => applied.Contains(r) && snap[r].Sel == r.SelectVersion && r.Item.CanRename && r.Item.Status == RenameStatus.Ready))
+                    r.Item.Selected = true;
                 var names = rows.Select(r => r.Item.NewName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                foreach (var r in Rows.Where(r => rows.Contains(r) || r.Status == RenameStatus.Conflict || before.Contains(r.Item) || names.Contains(r.Item.NewName)))
+                foreach (var r in Rows.Where(r => rows.Contains(r) || r.Status == RenameStatus.Conflict || before.Contains(r) || names.Contains(r.Item.NewName)))
                     r.Refresh();
                 UpdateSummary();
             }
@@ -630,6 +661,7 @@ public sealed partial class RenameViewModel : ObservableObject
     {
         foreach (var r in Rows)
         {
+            r.TouchSelection();
             r.Item.Selected = r.Status == RenameStatus.Ready && r.Item.Changes;
             r.Refresh();
         }
@@ -641,6 +673,7 @@ public sealed partial class RenameViewModel : ObservableObject
     {
         foreach (var r in View.Cast<RenameRow>().Where(r => r.CanSelect))
         {
+            r.TouchSelection();
             r.Item.Selected = true;
             r.Refresh();
         }
@@ -652,6 +685,7 @@ public sealed partial class RenameViewModel : ObservableObject
     {
         foreach (var r in Rows)
         {
+            r.TouchSelection();
             r.Item.Selected = false;
             r.Refresh();
         }
@@ -662,6 +696,7 @@ public sealed partial class RenameViewModel : ObservableObject
     private void ResetRow(RenameRow? row)
     {
         if (row is null) return;
+        row.Touch();
         row.Item.Edited = false;
         Revalidate(row, select: false);
     }
@@ -683,17 +718,23 @@ public sealed partial class RenameViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanExecute))]
     private async Task ExecuteAsync()
     {
-        var selected = Rows.Where(r => r.Item.Selected && r.CanSelect).Select(r => r.Item).ToList();
-        var inLib = selected.Any(i => i.Library is not null);
-        if (BlockedByRun(selected.SelectMany(RenameGuard.Touched))) return;
+        // Die hier bestaetigte Auswahl (mit ihren Namen) wird umbenannt, nicht was eine noch laufende Pruefung danach auswaehlt.
+        var selected = Rows.Where(r => r.Item.Selected && r.CanSelect).Select(r => (r.Item, Name: r.Item.NewName)).ToList();
+        var inLib = selected.Any(s => s.Item.Library is not null);
+        if (BlockedByRun(selected.SelectMany(s => RenameGuard.Touched(s.Item)))) return;
         var answer = System.Windows.MessageBox.Show(
-            L.T($"{Items(SelectedCount)} umbenennen?\n\nBegleitdateien (.nfo, Untertitel, Bilder){(inLib ? ", die komprimierten Dateien im Ziel und die Konverter-Vermerke" : "")} werden mit umbenannt. Ordner bleiben unverändert.\n\nAlles lässt sich unten über „Rückgängig“ zurücknehmen.",
-                $"Rename {Items(SelectedCount)}?\n\nCompanion files (.nfo, subtitles, images){(inLib ? ", the compressed files in the target and the converter notes" : "")} are renamed too. Folders stay unchanged.\n\nEverything can be reverted below via \"Undo\"."),
+            L.T($"{Items(selected.Count)} umbenennen?\n\nBegleitdateien (.nfo, Untertitel, Bilder){(inLib ? ", die komprimierten Dateien im Ziel und die Konverter-Vermerke" : "")} werden mit umbenannt. Ordner bleiben unverändert.\n\nAlles lässt sich unten über „Rückgängig“ zurücknehmen.",
+                $"Rename {Items(selected.Count)}?\n\nCompanion files (.nfo, subtitles, images){(inLib ? ", the compressed files in the target and the converter notes" : "")} are renamed too. Folders stay unchanged.\n\nEverything can be reverted below via \"Undo\"."),
             App.Title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
         if (answer != System.Windows.MessageBoxResult.Yes) return;
-        if (BlockedByRun(selected.SelectMany(RenameGuard.Touched))) return;
+        if (BlockedByRun(selected.SelectMany(s => RenameGuard.Touched(s.Item)))) return;
 
         if (!await IdleAfterValidationAsync()) return;
+        // Nach der Pruefung: was inzwischen zum Konflikt wurde oder einen anderen Namen bekam als bestaetigt, bleibt liegen.
+        // Umbenannt wird auf Kopien, damit Eingaben waehrenddessen den Lauf nicht veraendern.
+        var run = selected.Where(s => s.Item.Selected && s.Item.CanRename && string.Equals(s.Item.NewName, s.Name, StringComparison.Ordinal))
+            .Select(s => s.Item.Clone()).ToList();
+        var skipped = selected.Count - run.Count;
         IsBusy = true;
         IsExecuting = true;
         ProgressKnown = true;
@@ -703,14 +744,15 @@ public sealed partial class RenameViewModel : ObservableObject
         try
         {
             var opt = Options();
-            var items = Rows.Select(r => r.Item).ToList();
             var prog = new Progress<(int Done, int Total)>(x => Progress = x.Total > 0 ? x.Done * 100d / x.Total : 0);
-            var res = await Task.Run(() => RenamePlanner.Execute(items, opt, prog));
-            _app.WriteLog($"Umbenennen: {res.Renamed} Folgen, {res.Files} Dateien, {res.Failed} Fehler, Protokoll {res.Journal}");
+            var res = await Task.Run(() => RenamePlanner.Execute(run, opt, prog));
+            _app.WriteLog($"Umbenennen: {res.Renamed} Folgen, {res.Files} Dateien, {res.Failed} Fehler, {skipped} seit der Bestaetigung geaendert, Protokoll {res.Journal}");
             foreach (var e in res.Errors) _app.WriteLog("Umbenennen FEHLER " + e);
             msg = res.Failed == 0
                 ? L.T($"{Items(res.Renamed)} umbenannt ({RunTexts.Files(res.Files)}).", $"{Items(res.Renamed)} renamed ({RunTexts.Files(res.Files)}).")
                 : L.T($"{Items(res.Renamed)} umbenannt, {res.Failed} nicht: ", $"{Items(res.Renamed)} renamed, {res.Failed} not: ") + string.Join(" | ", res.Errors.Take(3));
+            if (skipped > 0)
+                msg += L.T($" {skipped} nicht umbenannt: seit der Bestätigung geändert oder jetzt im Konflikt.", $" {skipped} not renamed: changed since the confirmation or now in conflict.");
         }
         catch (Exception ex)
         {

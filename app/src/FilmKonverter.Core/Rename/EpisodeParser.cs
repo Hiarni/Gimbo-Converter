@@ -10,6 +10,11 @@ public sealed record EpisodeInfo
     public int? Episode { get; init; }
     public int? EpisodeEnd { get; init; }
     public string PartLetter { get; init; } = "";
+
+    // Teil-Buchstabe stammt aus "Teil N"/"Part N" im Namen (nicht aus einem Buchstaben direkt an der Folge). Gibt es zur
+    // Folge keine weiteren Teile, wird daraus wieder Titel: TitleWithPart ist der Titel samt "Teil N".
+    public bool PartFromText { get; init; }
+    public string TitleWithPart { get; init; } = "";
     public string Title { get; init; } = "";
     public string Year { get; init; } = "";
 
@@ -30,33 +35,58 @@ public sealed record EpisodeInfo
 public static partial class EpisodeParser
 {
     // e2: weitere Folge mit E davor (E02, -E02). d2: nur "-02" ohne E, zählt nur bei Trenner danach und kleinem Abstand (siehe MultiEnd).
-    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,3})(?<p>[a-d](?![A-Za-z]))?(?:(?:[ ._-]?-?[ ._-]?E(?<e2>[0-9]{1,3})|-(?<d2>[0-9]{1,3})(?=$|[\s._\-\[\](),]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
+    // Teil-Buchstaben a–i (wie "Teil 1" bis "Teil 9", siehe PartAfter) direkt an der ersten oder letzten Folge (S01E01-E02a).
+    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,3})(?<p>[a-i](?![A-Za-z]))?(?:(?:[ ._-]?-?[ ._-]?E(?<e2>[0-9]{1,3})(?<p2>[a-i](?![A-Za-z]))?|-(?<d2>[0-9]{1,3})(?=$|[\s._\-\[\](),]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SxE();
 
     // 1x01, 1x01-02, 1x01x02, 1x01-1x02; danach darf alles folgen ("1x01Pilot", "1x01–Titel", "1x01+…"), nur keine weitere
     // Ziffer und kein "m"/"min" als Einheit ("4x100m", "2x45min" sind keine Folgen). "-02" ohne x zählt nur mit Trenner danach (siehe MultiEnd).
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<s>[0-9]{1,2})x(?<e>[0-9]{2,3})(?<p>[a-d](?![A-Za-z]))?(?:(?:x|-[0-9]{1,2}x)(?<e2>[0-9]{2,3})|-(?<d2>[0-9]{2,3})(?=$|[\s._\-\[\](),–—'+&!]))*(?![0-9])(?!m(?:in)?\b)", RegexOptions.IgnoreCase)]
+    // "-E02" wie in eigenen Namen der Vorlage "{Staffel}x{E}" (1x01-E02).
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<s>[0-9]{1,2})x(?<e>[0-9]{2,3})(?<p>[a-i](?![A-Za-z]))?(?:(?:x|-[0-9]{1,2}x|-E)(?<e2>[0-9]{2,3})(?<p2>[a-i](?![A-Za-z]))?|-(?<d2>[0-9]{2,3})(?=$|[\s._\-\[\](),–—'+&!]))*(?![0-9])(?!m(?:in)?\b)", RegexOptions.IgnoreCase)]
     private static partial Regex NxN();
 
     // "-NN" ohne E zählt nur mit Trenner danach (das prüft das Muster) und bei kleinem Abstand: Sammeldateien wie
     // "S01E01-05" oder "S02E10-14" sind Mehrfachfolgen, "S01E05-24 Stunden" (Abstand 19) bleibt Folge 5 mit Titel.
     private const int MaxDashGap = 10;
 
-    private static (int End, int? Last) MultiEnd(Match m, int first)
+    // "E02" nach einem Leerzeichen ("S01E01 - E02") zählt nur als direkt folgende Folge: "S01E01 - E10 Pilot" ist Folge 1
+    // mit Titel, keine Sammeldatei der Folgen 1 bis 10.
+    private const int MaxSpacedGap = 1;
+
+    private static (int End, int? Last, string Part) MultiEnd(Match m, int first, string part)
     {
         var parts = m.Groups["e2"].Captures.Select(c => (C: c, Dash: false))
             .Concat(m.Groups["d2"].Captures.Select(c => (C: c, Dash: true)))
             .OrderBy(x => x.C.Index);
         int? last = null;
         var prev = first;
+        var prevEnd = m.Groups["p"].Success ? m.Groups["p"].Index + m.Groups["p"].Length : m.Groups["e"].Index + m.Groups["e"].Length;
         foreach (var (c, dash) in parts)
         {
             var n = int.Parse(c.Value);
-            if (dash && (n <= prev || n - prev > MaxDashGap)) return (c.Index - 1, last);
+            if (dash && (n <= prev || n - prev > MaxDashGap)) return (c.Index - 1, last, part);
+            if (!dash && Spaced(m, prevEnd, c.Index - 1) && (n <= prev || n - prev > MaxSpacedGap)) return (prevEnd, last, part);
             last = n;
             prev = n;
+            prevEnd = c.Index + c.Length;
+            var end = prevEnd;
+            var p2 = m.Groups["p2"].Captures.FirstOrDefault(x => x.Index == end);
+            if (p2 is not null)
+            {
+                if (part.Length == 0) part = p2.Value.ToLowerInvariant();
+                prevEnd += p2.Length;
+            }
         }
-        return (m.Index + m.Length, last);
+        return (m.Index + m.Length, last, part);
+    }
+
+    // Steht zwischen der vorigen Folge und dem "E" der naechsten ein Leerzeichen?
+    private static bool Spaced(Match m, int from, int to)
+    {
+        if (to <= from) return false;
+        var start = from - m.Index;
+        var len = to - from;
+        return start >= 0 && start + len <= m.Value.Length && m.Value.AsSpan(start, len).ContainsAny(' ', '\t');
     }
 
     [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])", RegexOptions.IgnoreCase)]
@@ -102,6 +132,7 @@ public static partial class EpisodeParser
         int? season = null, ep = null, ep2 = null;
         var part = "";
         var titleStart = -1;
+        var partTextStart = -1;
         var fromFolder = false;
 
         var m = SxE().Match(name);
@@ -110,10 +141,11 @@ public static partial class EpisodeParser
             season = int.Parse(m.Groups["s"].Value);
             ep = int.Parse(m.Groups["e"].Value);
             if (m.Groups["p"].Success) part = m.Groups["p"].Value.ToLowerInvariant();
-            (titleStart, ep2) = MultiEnd(m, ep.Value);
+            (titleStart, ep2, part) = MultiEnd(m, ep.Value, part);
             if (part.Length == 0 && PartAfter().Match(name[titleStart..]) is { Success: true } pm2)
             {
                 part = ((char)('a' + int.Parse(pm2.Groups["n"].Value) - 1)).ToString();
+                partTextStart = titleStart;
                 titleStart += pm2.Length;
             }
             else if (Regex.IsMatch(name[titleStart..], @"^\.[1-9] ")) titleStart += 2;
@@ -123,7 +155,7 @@ public static partial class EpisodeParser
             season = int.Parse(m.Groups["s"].Value);
             ep = int.Parse(m.Groups["e"].Value);
             if (m.Groups["p"].Success) part = m.Groups["p"].Value.ToLowerInvariant();
-            (titleStart, ep2) = MultiEnd(m, ep.Value);
+            (titleStart, ep2, part) = MultiEnd(m, ep.Value, part);
         }
         else if (folderSeason is not null && (m = LeadingNumber().Match(name)).Success && !LeadingIsNotEpisode(m.Groups["t"].Value))
         {
@@ -140,21 +172,24 @@ public static partial class EpisodeParser
             titleStart = m.Index + m.Length;
         }
 
-        var title = "";
-        if (titleStart >= 0)
+        string TitleFrom(int start)
         {
-            var rest = name[titleStart..];
+            if (start < 0) return "";
+            var rest = name[start..];
             var pm = Parens().Match(rest);
-            title = pm.Success && rest[..pm.Index].Trim(' ', '-', '.', '_').Length == 0 ? pm.Groups["t"].Value : CleanTitle(rest);
+            return (pm.Success && rest[..pm.Index].Trim(' ', '-', '.', '_').Length == 0 ? pm.Groups["t"].Value : CleanTitle(rest)).Trim();
         }
+        var title = TitleFrom(titleStart);
         return new EpisodeInfo
         {
             Season = season,
             Episode = ep,
             EpisodeEnd = ep2 is not null && ep2 > ep ? ep2 : null,
             PartLetter = part,
-            Title = title.Trim(),
-            TitleSource = title.Trim().Length > 0 ? "name" : "",
+            PartFromText = partTextStart >= 0,
+            TitleWithPart = partTextStart >= 0 ? TitleFrom(partTextStart) : "",
+            Title = title,
+            TitleSource = title.Length > 0 ? "name" : "",
             SeasonFromFolder = fromFolder,
         };
     }

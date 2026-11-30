@@ -359,15 +359,15 @@ public static class LibraryAnalyzer
             return by.Count(g => g.Key.Length > 0) <= 1 ? [items] : by.Select(g => g.ToList());
         }
 
-        var episodes = units.Where(u => u.Head.Season is not null).Select(u => (Unit: u, Name: DuplicateNames.Episode(u.Name))).ToList();
+        var episodes = units.Where(u => u.Head.Season is not null).Select(u => (Unit: u, Name: DuplicateNames.Episode(u.Name), Series: SeriesOf(u.Head))).ToList();
         foreach (var g in episodes
-                     .SelectMany(x => x.Unit.Head.Episodes.Select(e => (Key: $"{x.Unit.Head.Group}|{x.Unit.Head.Season}|{e}|{x.Name.Part}", Label: $"S{x.Unit.Head.Season:00}E{e:00}{x.Name.Part}", x.Unit, x.Name)))
+                     .SelectMany(x => x.Unit.Head.Episodes.Select(e => (Key: $"{x.Series.Key}|{x.Unit.Head.Season}|{e}|{x.Name.Part}", Label: $"S{x.Unit.Head.Season:00}E{e:00}{x.Name.Part}", x.Unit, x.Name, x.Series)))
                      .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
             var first = g.First();
             foreach (var series in Split(g.ToList(), x => x.Name.SeriesKey))
                 foreach (var title in Split(series, x => x.Name.TitleKey))
-                    Add(first.Unit.Head.Group, first.Label, title.Select(x => x.Unit));
+                    Add(first.Series.Name, first.Label, title.Select(x => x.Unit));
         }
         foreach (var g in units.Where(u => u.Head.Season is null && u.Head.MovieKey.Length > 0).GroupBy(u => u.Head.MovieKey, StringComparer.OrdinalIgnoreCase))
         {
@@ -384,10 +384,30 @@ public static class LibraryAnalyzer
         return sets.OrderByDescending(s => s.Reclaimable).ToList();
     }
 
+    // Serie einer Folge: der Ordner ueber einem Staffelordner, sonst der eigene Ordner (wie beim Umbenennen). Die oberste
+    // Ordnerebene (Group) reicht nicht: liegt der Quellordner eine Ebene hoeher (Medien\Serien\Show A\Staffel 1), landen
+    // sonst alle Serien in einer Gruppe (falsche Doppelte, verdeckte Luecken). Name: der Serienordner relativ zur Quelle.
+    // Dateien direkt in der Quelle bleiben je Datei fuer sich, wie bisher.
+    private static (string Key, string Name) SeriesOf(AnalyzedFile f)
+    {
+        var inFolder = f.Relative.Contains(Path.DirectorySeparatorChar) || f.Relative.Contains(Path.AltDirectorySeparatorChar);
+        if (!inFolder) return ("datei|" + f.Group.ToLowerInvariant(), f.Group);
+        var dir = Rename.RenamePlanner.ResolveFolders(f.Path).SeriesDir;
+        var root = f.Path.Length > f.Relative.Length && f.Path.EndsWith(f.Relative, StringComparison.OrdinalIgnoreCase)
+            ? f.Path[..^f.Relative.Length].TrimEnd('\\', '/')
+            : "";
+        string name;
+        try { name = root.Length > 0 ? Path.GetRelativePath(root, dir) : Path.GetFileName(dir); }
+        catch { name = f.Group; }
+        if (name == "." || name.Length == 0) name = Path.GetFileName(dir) is { Length: > 0 } leaf ? leaf : f.Group;
+        else if (name.StartsWith("..", StringComparison.Ordinal)) name = f.Group;
+        return ("ordner|" + dir.TrimEnd('\\', '/').ToLowerInvariant(), name);
+    }
+
     public static List<MissingSet> FindMissing(IEnumerable<AnalyzedFile> files)
     {
         var result = new List<MissingSet>();
-        foreach (var g in files.Where(f => f.Season is > 0).GroupBy(f => (f.Group.ToLowerInvariant(), f.Season!.Value)))
+        foreach (var g in files.Where(f => f.Season is > 0).Select(f => (File: f, Series: SeriesOf(f))).GroupBy(x => (x.Series.Key, x.File.Season!.Value), x => x.File))
         {
             var have = g.SelectMany(f => f.Episodes).ToHashSet();
             if (have.Count < 2) continue;
@@ -395,7 +415,7 @@ public static class LibraryAnalyzer
             if (max > 300) continue;
             var missing = Enumerable.Range(1, max).Where(e => !have.Contains(e)).ToList();
             if (missing.Count == 0 || missing.Count > max / 2) continue;
-            result.Add(new MissingSet(g.First().Group, g.Key.Item2, have.Count, max, missing));
+            result.Add(new MissingSet(SeriesOf(g.First()).Name, g.Key.Item2, have.Count, max, missing));
         }
         return result.OrderBy(m => m.Group, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.Season).ToList();
     }

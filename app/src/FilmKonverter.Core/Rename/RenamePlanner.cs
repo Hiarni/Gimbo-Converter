@@ -47,6 +47,31 @@ public sealed class RenameItem
     public bool NameChanges => !string.Equals(OldName, NewName, StringComparison.Ordinal) && NewName.Length > 0;
     public bool Changes => NewName.Length > 0 && (NameChanges || Orphans.Count > 0);
     public bool CanRename => Status is RenameStatus.Ready or RenameStatus.Check && Changes;
+
+    // Arbeitskopie fuer Hintergrund-Aufgaben (Vorschau, Pruefen, Umbenennen): die Oberflaeche darf das Original derweil
+    // bearbeiten, ohne dass beide Seiten gleichzeitig dieselben Felder schreiben.
+    public RenameItem Clone()
+    {
+        var c = new RenameItem
+        {
+            Source = Source, RelativeSource = RelativeSource, Info = Info, Library = Library,
+            NewName = NewName, Edited = Edited, Status = Status, Selected = Selected,
+        };
+        c.AnalysisNotes.AddRange(AnalysisNotes);
+        c.Notes.AddRange(Notes);
+        c.Orphans.AddRange(Orphans);
+        return c;
+    }
+
+    // Ergebnis einer Arbeitskopie uebernehmen (Name, Status, Hinweise, Auswahl).
+    public void TakeResult(RenameItem from)
+    {
+        NewName = from.NewName;
+        Status = from.Status;
+        Selected = from.Selected;
+        Notes.Clear();
+        Notes.AddRange(from.Notes);
+    }
 }
 
 public sealed record RenamePreset(string Name, string Template, bool BuiltIn = false);
@@ -192,13 +217,18 @@ public static class RenamePlanner
             var display = Path.GetRelativePath(Path.GetDirectoryName(seriesDir) is { Length: > 0 } p ? p : seriesDir, f);
             var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library };
             item.AnalysisNotes.AddRange(notes);
+            items.Add(item);
+        }
+        SinglePartsAsTitle(items);
+        foreach (var item in items)
+        {
+            var info = item.Info;
             if (info.Season is null || info.Episode is null) item.AnalysisNotes.Add(L.T("Staffel/Folge nicht erkennbar", "Season/episode not recognised"));
             else
             {
                 if (info.SeasonFromFolder) item.AnalysisNotes.Add(L.T("Staffel aus dem Ordnernamen", "Season taken from the folder name"));
                 if (info.Title.Length == 0) item.AnalysisNotes.Add(L.T("kein Folgentitel gefunden", "no episode title found"));
             }
-            items.Add(item);
         }
         PreferNameTitles(items);
         FindOrphans(items);
@@ -213,6 +243,26 @@ public static class RenamePlanner
         static string N(string x) => Regex.Replace(x.ToLowerInvariant(), "[^a-z0-9äöüß]", "");
         var t = N(title);
         return t.Length > 0 && N(fileName).StartsWith(t, StringComparison.Ordinal);
+    }
+
+    // "Teil N" macht nur dann einen Teil-Buchstaben (S02E01a), wenn es zur selben Folge im selben Ordner auch andere Teile
+    // gibt. Allein ist "Teil 1" Titel(-bestandteil): sonst entstuende "S02E01a" mit leerem Titel und Status "sicher".
+    private static void SinglePartsAsTitle(List<RenameItem> items)
+    {
+        foreach (var g in items.Where(i => i.Info.Recognized && !i.Info.Movie)
+                     .GroupBy(i => (Dir: (Path.GetDirectoryName(i.Source) ?? "").ToLowerInvariant(), i.Info.Season, i.Info.Episode)))
+        {
+            if (g.Select(i => i.Info.PartLetter).Where(l => l.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1) continue;
+            foreach (var it in g.Where(i => i.Info.PartFromText))
+            {
+                var title = it.Info.TitleSource == "nfo" ? it.Info.Title : it.Info.TitleWithPart;
+                it.Info = it.Info with
+                {
+                    PartLetter = "", PartFromText = false, Title = title,
+                    TitleSource = it.Info.TitleSource == "nfo" ? "nfo" : title.Length > 0 ? "name" : "",
+                };
+            }
+        }
     }
 
     private static void PreferNameTitles(List<RenameItem> items)
@@ -672,6 +722,27 @@ public static class RenamePlanner
             return videosIn[dir] = v;
         }
 
+        // Wie DuplicateCleaner.IsBusy (Reparatur-Sperre <name>.lock / .reparatur.lock, Aufraeumen <datei>.gimbo-tmp,
+        // .part.mkv im Quellordner), aber je Ordner nur einmal gelesen: Validate laeuft ueber ganze Bibliotheken auf dem NAS.
+        // Execute prueft vor dem Umbenennen noch einmal einzeln.
+        var entriesIn = new Dictionary<string, HashSet<string>?>(StringComparer.OrdinalIgnoreCase);
+        bool BusyInFolder(string source)
+        {
+            var dir = Path.GetDirectoryName(source)!;
+            if (!entriesIn.TryGetValue(dir, out var names))
+            {
+                try { names = Directory.EnumerateFileSystemEntries(dir).Select(e => Path.GetFileName(e)).ToHashSet(StringComparer.OrdinalIgnoreCase); }
+                catch { names = null; }
+                entriesIn[dir] = names;
+            }
+            if (names is null) return false;
+            var stem = Path.GetFileNameWithoutExtension(source);
+            foreach (var s in new[] { stem, DuplicateNames.CleanName(source) })
+                if (names.Contains(s + ".lock") || names.Contains(s + ".reparatur.lock")) return true;
+            return names.Contains(stem + ".part.mkv")
+                   || names.Any(n => n.EndsWith(".gimbo-tmp", StringComparison.OrdinalIgnoreCase) && n.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase));
+        }
+
         foreach (var it in items.Where(i => i.CanRename && (only is null || only.Contains(i))))
         {
             var dir = Path.GetDirectoryName(it.Source)!;
@@ -694,6 +765,11 @@ public static class RenamePlanner
                 Conflict(it, TargetUnreachableText(target));
                 continue;
             }
+            if (BusyInFolder(it.Source))
+            {
+                Conflict(it, SourceBusyText);
+                continue;
+            }
             if (it.Library is { } lib && Directory.Exists(lib.OutputRoot))
             {
                 var paths = new LibraryPaths(lib.InputRoot, lib.OutputRoot, it.Source);
@@ -707,6 +783,16 @@ public static class RenamePlanner
     }
 
     // ---------------- Ausfuehren und rueckgaengig ----------------
+
+    // Arbeitet im Quellordner gerade etwas an der Datei (Reparatur mit <name>.lock / .reparatur.lock, Aufraeumen mit
+    // <datei>.gimbo-tmp, eine noch offene Datei)? Die Sperre im Zielordner prueft Validate/Execute gesondert.
+    private static bool SourceBusy(string source)
+    {
+        try { return DuplicateCleaner.IsBusy(source, null, null); }
+        catch { return true; }
+    }
+
+    private static string SourceBusyText => L.T("wird im Quellordner gerade bearbeitet (Reparatur oder Aufräumen)", "being processed in the source folder right now (repair or cleanup)");
 
     public sealed record RenameResult(int Renamed, int Files, int Failed, List<string> Errors, string? Journal);
 
@@ -743,8 +829,10 @@ public static class RenamePlanner
         if (list.Count == 0) return new RenameResult(0, 0, 0, [], null);
         var journalDir = JournalDirFor(list, opt);
         Directory.CreateDirectory(journalDir);
-        var journal = Path.Combine(journalDir, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss}_{FileLock.ComputerName}.jsonl");
-        using var w = new StreamWriter(journal, append: false, new UTF8Encoding(false)) { AutoFlush = true };
+        // Sekundengenauer Name plus Kurzkennung und CreateNew: ein zweiter Lauf in derselben Sekunde (oder von einem
+        // gleichnamigen PC) ueberschreibt nie das Protokoll eines anderen.
+        var journal = Path.Combine(journalDir, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss}_{FileLock.ComputerName}_{Guid.NewGuid().ToString("N")[..6]}.jsonl");
+        using var w = new StreamWriter(new FileStream(journal, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(false)) { AutoFlush = true };
         var lib0 = list.Select(i => i.Library).FirstOrDefault(l => l is not null);
         w.WriteLine(JsonSerializer.Serialize(new JournalHeader(lib0?.InputRoot ?? ResolveFolders(list[0].Source).SeriesDir, lib0?.OutputRoot ?? "", FileLock.ComputerName, DateTime.Now, list.Count)));
 
@@ -757,6 +845,8 @@ public static class RenamePlanner
             try
             {
                 if (item.Library is { } target && !TargetReachable(target)) throw new IOException(TargetUnreachableText(target));
+                // Vor dem Sperren pruefen: liegt der Zielordner im Quellordner, saehe IsBusy sonst die eigene Sperre.
+                if (SourceBusy(item.Source)) throw new IOException(SourceBusyText);
                 if (item.Library is { } lib && Directory.Exists(lib.OutputRoot))
                 {
                     var paths = new LibraryPaths(lib.InputRoot, lib.OutputRoot, item.Source);
@@ -807,6 +897,7 @@ public static class RenamePlanner
                     throw new IOException(L.T($"{moveError.Message}; teilweise umbenannt, bitte Rückgängig: nicht zurückbenannt {string.Join(", ", stuck)}",
                         $"{moveError.Message}; partly renamed, please undo: not renamed back {string.Join(", ", stuck)}"), moveError);
                 }
+                if (item.Library is { } store) StoreMoved(store.OutputRoot, doneMoves);
                 renamed++;
                 files += moves.Count;
             }
@@ -823,6 +914,20 @@ public static class RenamePlanner
             }
         }
         return new RenameResult(renamed, files, failed, errors, journal);
+    }
+
+    // Verschobene Vermerke der Ablage: im gemeinsamen Ordner die lokale Sicherung nachziehen, im lokalen Spiegel (Aussetzer)
+    // als offen vormerken. File.Move behaelt die alte Aenderungszeit, ohne Vormerkung uebernaehme der Abgleich die
+    // umbenannte Datei nicht und loeschte sie beim Angleichen des Spiegels.
+    private static void StoreMoved(string outputRoot, IEnumerable<FileMove> moves)
+    {
+        if (string.IsNullOrWhiteSpace(outputRoot)) return;
+        foreach (var m in moves)
+        {
+            if (!DataStore.InStore(outputRoot, m.To)) continue;
+            DataStore.Backup(outputRoot, m.To);
+            DataStore.BackupDelete(outputRoot, m.From);
+        }
     }
 
     private static IOException NewNameBusy(string newLock) =>
@@ -886,8 +991,71 @@ public static class RenamePlanner
             var dir = Path.GetDirectoryName(m.To) ?? "";
             var stem = Path.GetFileNameWithoutExtension(m.To);
             if (Directory.Exists(Path.Combine(dir, stem + ".lock")) || File.Exists(Path.Combine(dir, stem + ".part.mkv")))
-                return new RenameResult(0, 0, moves.Count, [L.T($"{Path.GetFileName(m.To)} wird gerade bearbeitet. Bitte später erneut rückgängig machen.", $"{Path.GetFileName(m.To)} is being processed right now. Please undo again later.")], journalFile);
+                return new RenameResult(0, 0, moves.Count, [Busy(m.To)], journalFile);
         }
+        var header = ReadHeader(lines);
+        var locks = new List<FileLock>();
+        try
+        {
+            if (LockTargets(header, moves, locks) is { } busy) return new RenameResult(0, 0, moves.Count, [busy], journalFile);
+            return UndoMoves(journalFile, lines, moves, header, ct);
+        }
+        finally
+        {
+            foreach (var l in locks) l.Dispose();
+        }
+    }
+
+    private static string Busy(string file) =>
+        L.T($"{Path.GetFileName(file)} wird gerade bearbeitet. Bitte später erneut rückgängig machen.", $"{Path.GetFileName(file)} is being processed right now. Please undo again later.");
+
+    private static JournalHeader? ReadHeader(string[] lines)
+    {
+        try { return lines.Length > 0 ? JsonSerializer.Deserialize<JournalHeader>(lines[0]) : null; }
+        catch { return null; }
+    }
+
+    // Wie Execute: fuer jede zurueckzubenennende Quelle die Sperren im Zielordner nehmen (aktueller und kuenftiger Name),
+    // damit dort waehrenddessen niemand unter einem der beiden Namen zu kodieren beginnt. Der Zielordner ergibt sich aus
+    // Quell- und Zielordner im Protokollkopf, nicht aus dem Ordner der Datei.
+    private static string? LockTargets(JournalHeader? h, List<FileMove> moves, List<FileLock> locks)
+    {
+        if (h is null || string.IsNullOrWhiteSpace(h.InputRoot) || string.IsNullOrWhiteSpace(h.OutputRoot)) return null;
+        bool sameRoots;
+        try
+        {
+            if (!Directory.Exists(h.OutputRoot)) return null;
+            sameRoots = string.Equals(Path.GetFullPath(h.InputRoot).TrimEnd('\\', '/'), Path.GetFullPath(h.OutputRoot).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return null;
+        }
+        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in moves)
+        {
+            if (!VideoExtensions.Contains(Path.GetExtension(m.To), StringComparer.OrdinalIgnoreCase)) continue;
+            if (!Scanner.IsInside(m.To, h.InputRoot) || !sameRoots && Scanner.IsInside(m.To, h.OutputRoot) || DataStore.InStore(h.OutputRoot, m.To)) continue;
+            var paths = new LibraryPaths(h.InputRoot, h.OutputRoot, m.To);
+            if (!Directory.Exists(paths.TargetDir)) continue;
+            var backStem = Path.GetFileNameWithoutExtension(m.From);
+            foreach (var temp in new[] { paths.Temp, Path.Combine(paths.TargetDir, backStem + ".part.mkv") })
+                if (File.Exists(temp)) return Busy(m.To);
+            foreach (var lockDir in new[] { paths.Lock, Path.Combine(paths.TargetDir, backStem + ".lock") })
+            {
+                if (!held.Add(lockDir)) continue;
+                var lk = FileLock.TryAcquire(lockDir, 24, out var owner, "Umbenennen");
+                if (lk is null)
+                    return L.T($"{Path.GetFileName(m.To)} ist gerade bei {owner} in Arbeit. Bitte später erneut rückgängig machen.",
+                        $"{Path.GetFileName(m.To)} is in progress on {owner} right now. Please undo again later.");
+                locks.Add(lk);
+            }
+        }
+        return null;
+    }
+
+    private static RenameResult UndoMoves(string journalFile, string[] lines, List<FileMove> moves, JournalHeader? header, CancellationToken ct)
+    {
         var ok = 0;
         var open = new List<FileMove>();
         var errors = new List<string>();
@@ -913,7 +1081,12 @@ public static class RenamePlanner
                 errors.Add(L.T($"alter Name belegt: {Path.GetFileName(m.From)}", $"old name taken: {Path.GetFileName(m.From)}"));
                 continue;
             }
-            try { File.Move(m.To, m.From); ok++; }
+            try
+            {
+                File.Move(m.To, m.From);
+                ok++;
+                if (header is not null) StoreMoved(header.OutputRoot, [new FileMove(m.To, m.From)]);
+            }
             catch (Exception ex) { open.Insert(0, m); errors.Add($"{Path.GetFileName(m.To)}: {ex.Message}"); }
         }
         if (open.Count == 0)

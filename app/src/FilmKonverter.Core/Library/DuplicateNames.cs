@@ -17,12 +17,12 @@ public static partial class DuplicateNames
     [GeneratedRegex(@"(?<![a-z0-9])sample(?![a-z])", RegexOptions.IgnoreCase)]
     private static partial Regex SampleWord();
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9])S[0-9]{1,2}[ ._-]?E[0-9]{1,3}(?:(?:[ ._-]?-?[ ._-]?E|-)[0-9]{1,3}(?![0-9A-DF-Za-df-z]))*(?:(?<part>[a-f])(?![A-Za-z0-9]))?(?![0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])S[0-9]{1,2}[ ._-]?E[0-9]{1,3}(?:(?:[ ._-]?-?[ ._-]?E|-)[0-9]{1,3}(?=[a-i](?![A-Za-z0-9])|(?![0-9A-DF-Za-df-z])))*(?:(?<part>[a-i])(?![A-Za-z0-9]))?(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SxE();
     // Danach darf alles folgen ("1x01Pilot", "1x01–Titel"), nur keine weitere Ziffer und kein "m"/"min" als Einheit ("4x100m", "2x45min").
-    [GeneratedRegex(@"(?<![A-Za-z0-9])[0-9]{1,2}x[0-9]{2,3}(?:(?:x|-(?:[0-9]{1,2}x)?)[0-9]{2,3}(?![0-9]))*(?:(?<part>[a-f])(?![A-Za-z0-9]))?(?![0-9])(?!m(?:in)?\b)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])[0-9]{1,2}x[0-9]{2,3}(?:(?:x|-(?:[0-9]{1,2}x|E)?)[0-9]{2,3}(?![0-9]))*(?:(?<part>[a-i])(?![A-Za-z0-9]))?(?![0-9])(?!m(?:in)?\b)", RegexOptions.IgnoreCase)]
     private static partial Regex NxN();
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?[0-9]{1,3}(?:(?<part>[a-f])(?![A-Za-z0-9]))?(?![0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?[0-9]{1,3}(?:(?<part>[a-i])(?![A-Za-z0-9]))?(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex EpOnly();
 
     [GeneratedRegex(@"^(\d{3,4}[pi]|4k|uhd|webrip|webdl|webhd|hdtv|pdtv|dvdrip|bluray|bdrip|brrip|remux|hdrip|tvrip|satrip|x264|x265|h264|h265|hevc|avc|xvid|divx|10bit|8bit|hdr10|aac|ac3|ac3d|eac3|ddp?\d*|dts|dtshd|truehd|flac|amzn|dsnp|atvp|hmax|repack)$")]

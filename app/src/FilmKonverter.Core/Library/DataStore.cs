@@ -191,10 +191,19 @@ public static class DataStore
 
     private static DateTime? ReadOfflineSince(string local) => ReadOutages(local) is { Count: > 0 } l ? l.Min(o => o.Since) : null;
 
-    private static void ClearOffline(string local)
+    // Nur die abgeglichenen (beim Lesen schon beendeten) Aussetzer entfernen: ein waehrend des Abgleichs neu begonnener
+    // Aussetzer (NoteOffline laeuft ohne SyncLock) bleibt stehen, sonst gingen seine lokalen Vermerke verloren.
+    private static void ClearOffline(string local, List<Outage> done)
     {
         lock (OfflineLock)
         {
+            var closed = done.Where(o => o.Until is not null).ToHashSet();
+            var rest = ReadOutages(local).Where(o => !closed.Contains(o)).ToList();
+            if (rest.Count > 0)
+            {
+                WriteOutages(local, rest);
+                return;
+            }
             try { File.Delete(Path.Combine(local, OfflineFile)); } catch { }
             OfflineNoted.TryRemove(local, out _);
         }
@@ -297,17 +306,56 @@ public static class DataStore
 
     // ---------------- Sicherung einzelner Dateien ----------------
 
-    public static void Backup(string outputRoot, string sharedFile)
+    // Nach jedem Schreiben in die Ablage aufrufen. Liegt die Datei im gemeinsamen Ordner, bekommt der lokale Spiegel eine
+    // Sicherung. Liegt sie im lokalen Spiegel, obwohl ein gemeinsamer Ordner erwartet wird (Aussetzer, oder er kam
+    // zwischen Pfadwahl und Schreiben zurueck), wird sie als offen vorgemerkt: der naechste Abgleich uebernimmt sie dann
+    // unabhaengig von ihrer Aenderungszeit, statt sie beim Angleichen des Spiegels zu loeschen.
+    public static void Backup(string outputRoot, string file)
     {
         try
         {
-            var target = LocalTwin(outputRoot, sharedFile);
-            if (target is null) return;
+            var target = LocalTwin(outputRoot, file);
+            if (target is null)
+            {
+                NotePending(outputRoot, file);
+                return;
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            File.Copy(sharedFile, target, overwrite: true);
+            File.Copy(file, target, overwrite: true);
         }
         catch
         {
+        }
+    }
+
+    // Liegt die Datei in der Ablage (gemeinsam oder lokal) dieses Ziels?
+    public static bool InStore(string outputRoot, string file)
+    {
+        if (string.IsNullOrWhiteSpace(outputRoot) || string.IsNullOrWhiteSpace(file)) return false;
+        try
+        {
+            return Scanner.IsInside(file, LocalRoot(outputRoot)) || SharedRoot(outputRoot) is { } shared && Scanner.IsInside(file, shared);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static readonly object PendingLock = new();
+
+    private static void NotePending(string outputRoot, string file)
+    {
+        if (SharedRoot(outputRoot) is null) return;
+        var local = LocalRoot(outputRoot);
+        var rel = Path.GetRelativePath(local, file);
+        if (rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel)) return;
+        if (!rel.StartsWith(MarksName + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            && !rel.StartsWith(VerifyName + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return;
+        lock (PendingLock)
+        {
+            var set = ReadPending(local);
+            if (set.Add(rel)) WriteText(Path.Combine(local, PendingFile), string.Join("\n", set.OrderBy(f => f, StringComparer.Ordinal)));
         }
     }
 
@@ -388,7 +436,8 @@ public static class DataStore
         // Der gemeinsame Ordner ist (wieder) da: spaetestens jetzt endet ein Aussetzer.
         NoteOnline(local);
         var outages = ReadOutages(local);
-        var pending = ReadPending(local);
+        HashSet<string> pending;
+        lock (PendingLock) pending = ReadPending(local);
         var failed = new HashSet<string>(PathCmp);
         if (outages.Count > 0 || pending.Count > 0)
         {
@@ -403,13 +452,26 @@ public static class DataStore
         {
             // Einzelne Dateien, die nicht uebernommen werden konnten (z. B. Rechte auf dem NAS), bleiben lokal unangetastet
             // und werden bei jedem Abgleich erneut versucht. Alles andere gleicht sich trotzdem an.
-            var keep = failed.Where(f => f.StartsWith(MarksName + Path.DirectorySeparatorChar, PathCmp == StringComparer.Ordinal ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))
+            // Ebenso, was waehrend dieses Abgleichs neu als offen vorgemerkt wurde: das kommt beim naechsten an die Reihe.
+            HashSet<string> fresh;
+            lock (PendingLock) fresh = ReadPending(local);
+            var cmp = PathCmp == StringComparer.Ordinal ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            var keep = failed.Concat(fresh.Where(f => !pending.Contains(f)))
+                .Where(f => f.StartsWith(MarksName + Path.DirectorySeparatorChar, cmp))
                 .Select(f => f[(MarksName.Length + 1)..]).ToHashSet(PathCmp);
             Mirror(sharedMarks, localMarks, keep);
             LastMirror[shared] = DateTime.UtcNow;
-            if (outages.Count > 0) ClearOffline(local);
+            if (outages.Count > 0) ClearOffline(local, outages);
         }
-        if (outages.Count > 0 || pending.Count > 0) WritePending(local, failed);
+        if (outages.Count > 0 || pending.Count > 0)
+        {
+            lock (PendingLock)
+            {
+                // Waehrend des Abgleichs neu Vorgemerktes bleibt offen; Erledigtes faellt heraus.
+                foreach (var p in ReadPending(local)) if (!pending.Contains(p)) failed.Add(p);
+                WritePending(local, failed);
+            }
+        }
         if (restore) WriteText(Path.Combine(local, IdFile), sharedId);
         return new SyncResult(restore && (marksRestored > 0 || logsRestored > 0), marksRestored, logsRestored);
     }
@@ -749,17 +811,19 @@ public static class DataStore
     {
         if (!Directory.Exists(from)) return;
         var cmp = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
-        var source = new Dictionary<string, long>(cmp);
+        var source = new Dictionary<string, (long Length, DateTime Written)>(cmp);
         foreach (var fi in new DirectoryInfo(from).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
-            source[Path.GetRelativePath(from, fi.FullName)] = fi.Length;
-        var have = new Dictionary<string, long>(cmp);
+            source[Path.GetRelativePath(from, fi.FullName)] = (fi.Length, fi.LastWriteTimeUtc);
+        var have = new Dictionary<string, (long Length, DateTime Written)>(cmp);
         if (Directory.Exists(to))
             foreach (var fi in new DirectoryInfo(to).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
-                have[Path.GetRelativePath(to, fi.FullName)] = fi.Length;
+                have[Path.GetRelativePath(to, fi.FullName)] = (fi.Length, fi.LastWriteTimeUtc);
 
-        foreach (var (rel, len) in source)
+        // Gleich lang reicht nicht (ein Vermerk mit anderem Inhalt gleicher Laenge): auch die Aenderungszeit vergleichen.
+        // File.Copy uebernimmt sie, eine aktuelle Sicherung hat also dieselbe.
+        foreach (var (rel, src) in source)
         {
-            if (have.TryGetValue(rel, out var l) && l == len) continue;
+            if (have.TryGetValue(rel, out var l) && l == src) continue;
             if (keep?.Contains(rel) == true) continue;
             try
             {

@@ -13,7 +13,11 @@ public enum ProblemKind
     Broken,
 }
 
-public sealed record ProblemItem(ProblemKind Kind, string Relative, string Reason, DateTime? Time, string? SourcePath, string? MarkFile, string Machine = "");
+public sealed record ProblemItem(ProblemKind Kind, string Relative, string Reason, DateTime? Time, string? SourcePath, string? MarkFile, string Machine = "")
+{
+    // Zielordner des Profils: damit Zuruecksetzen auch die lokale Sicherung des Vermerks entfernt.
+    public string OutputRoot { get; init; } = "";
+}
 
 public static partial class ProblemFinder
 {
@@ -89,7 +93,7 @@ public static partial class ProblemFinder
             var source = FindSource(p, relDir, Path.GetFileNameWithoutExtension(f));
             list.Add(new ProblemItem(ProblemKind.Broken, rel, L.T("Beim Prüflauf als beschädigt aussortiert", "Moved aside as damaged by the verification"), File.GetLastWriteTime(f), source, null));
         }
-        return list.OrderBy(i => i.Kind).ThenByDescending(i => i.Time).ToList();
+        return list.Select(i => i with { OutputRoot = p.OutputDir }).OrderBy(i => i.Kind).ThenByDescending(i => i.Time).ToList();
     }
 
     private static string Key(string relative)
@@ -149,6 +153,7 @@ public static partial class ProblemFinder
         try
         {
             File.Delete(item.MarkFile);
+            if (item.OutputRoot.Length > 0) DataStore.BackupDelete(item.OutputRoot, item.MarkFile);
             return true;
         }
         catch

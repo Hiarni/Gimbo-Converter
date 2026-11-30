@@ -21,8 +21,12 @@ public sealed class LibraryPaths
     public string Output { get; }
     public string Temp { get; }
     public string Lock { get; }
-    public string MarkDir { get; }
     public string OutputRoot { get; }
+
+    // Erst beim Zugriff bestimmt, nicht beim Anlegen: ein Lauf, der waehrend eines Aussetzers der gemeinsamen Ablage
+    // beginnt, schreibt seine Vermerke Stunden spaeter sonst weiter in den lokalen Spiegel, obwohl die Ablage laengst
+    // zurueck ist (und der Abgleich sie dort nicht mehr als Aussetzer-Vermerk erkennt).
+    public string MarkDir => RelativeDir.Length == 0 ? DataStore.Marks(OutputRoot) : Path.Combine(DataStore.Marks(OutputRoot), RelativeDir);
 
     public LibraryPaths(string inputRoot, string outputRoot, string source)
     {
@@ -36,7 +40,6 @@ public sealed class LibraryPaths
         Output = Path.Combine(TargetDir, Name + ".mkv");
         Temp = Path.Combine(TargetDir, Name + ".part.mkv");
         Lock = Path.Combine(TargetDir, Name + ".lock");
-        MarkDir = RelativeDir.Length == 0 ? DataStore.Marks(OutputRoot) : Path.Combine(DataStore.Marks(OutputRoot), RelativeDir);
         var relSource = Path.GetRelativePath(inputRoot, source);
         RelativeFile = relSource;
     }

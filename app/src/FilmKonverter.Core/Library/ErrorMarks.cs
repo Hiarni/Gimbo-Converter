@@ -55,13 +55,16 @@ public static partial class ErrorMarks
     {
         try
         {
-            Directory.CreateDirectory(p.MarkDir);
-            var f = FileFor(p, sourceBytes);
-            foreach (var old in Own(p).Where(o => !SamePath(o, f))) TryDelete(old);
+            // Ordner einmal bestimmen: Aufraeumen, Lesen und Schreiben passieren so in derselben Ablage.
+            var dir = p.MarkDir;
+            Directory.CreateDirectory(dir);
+            var f = Path.Combine(dir, $"{p.Name}.fehler_{sourceBytes}.txt");
+            foreach (var old in Own(dir, p).Where(o => !SamePath(o, f))) TryDelete(p, old);
             var lines = File.Exists(f) ? File.ReadAllLines(f).Where(l => l.Trim().Length > 0).ToList() : [];
             var text = string.Join(" ", reason.Split('\r', '\n').Select(x => x.Trim()).Where(x => x.Length > 0));
             lines.Add($"{lines.Count + 1} - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName} - {text}");
             File.WriteAllLines(f, lines);
+            DataStore.Backup(p.OutputRoot, f);
             return lines.Count;
         }
         catch
@@ -73,16 +76,16 @@ public static partial class ErrorMarks
     public static int Clear(LibraryPaths p)
     {
         var n = 0;
-        foreach (var f in Own(p)) if (TryDelete(f)) n++;
+        foreach (var f in Own(p.MarkDir, p)) if (TryDelete(p, f)) n++;
         return n;
     }
 
-    private static List<string> Own(LibraryPaths p)
+    private static List<string> Own(string dir, LibraryPaths p)
     {
         try
         {
-            if (!Directory.Exists(p.MarkDir)) return [];
-            return Directory.EnumerateFiles(p.MarkDir, p.Name + ".fehler_*.txt")
+            if (!Directory.Exists(dir)) return [];
+            return Directory.EnumerateFiles(dir, p.Name + ".fehler_*.txt")
                 .Where(f => TryParseName(f, out var name, out _) && name.Equals(p.Name, StringComparison.OrdinalIgnoreCase)).ToList();
         }
         catch
@@ -93,9 +96,17 @@ public static partial class ErrorMarks
 
     private static bool SamePath(string a, string b) => string.Equals(Path.GetFileName(a), Path.GetFileName(b), StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryDelete(string f)
+    private static bool TryDelete(LibraryPaths p, string f)
     {
-        try { File.Delete(f); return true; }
-        catch { return false; }
+        try
+        {
+            File.Delete(f);
+            DataStore.BackupDelete(p.OutputRoot, f);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

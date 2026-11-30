@@ -554,7 +554,7 @@ public sealed class DeepReviewTests(TestMedia m)
             File.WriteAllText(Path.Combine(dir, "info.txt"), $"{FileLock.ComputerName} 2026-01-01 12:00 #abc pid={me.Id}:{me.StartTime.ToUniversalTime().Ticks}");
         using (var own = FileLock.TryAcquire(dir, 24, out _)) Assert.NotNull(own);
         Directory.CreateDirectory(dir);
-        File.WriteAllText(Path.Combine(dir, "info.txt"), $"{FileLock.ComputerName} 2026-01-01 12:00 #abc pid=999999:1");
+        File.WriteAllText(Path.Combine(dir, "info.txt"), $"{FileLock.ComputerName} 2026-01-01 12:00 #abc pid=999999:1 mid={FileLock.MachineId}");
         using var l = FileLock.TryAcquire(dir, 24, out _);
         Assert.NotNull(l);
     }

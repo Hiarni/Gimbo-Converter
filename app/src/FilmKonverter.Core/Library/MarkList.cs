@@ -2,16 +2,20 @@ namespace FilmKonverter.Core.Library;
 
 public static class MarkList
 {
-    public static string MarkFile(LibraryPaths p, string tag) => Path.Combine(p.MarkDir, $"{p.Name}.{tag}.txt");
+    public static string MarkFile(LibraryPaths p, string tag) => MarkFile(p.MarkDir, p, tag);
+
+    // Der Ordner wird je Aufruf einmal bestimmt (MarkDir fragt die Ablage), damit Pruefen und Schreiben am selben Ort passieren.
+    private static string MarkFile(string dir, LibraryPaths p, string tag) => Path.Combine(dir, $"{p.Name}.{tag}.txt");
 
     public static bool IsMarked(LibraryPaths p, string tag)
     {
-        if (File.Exists(MarkFile(p, tag))) return true;
-        if (!Directory.Exists(p.MarkDir)) return false;
+        var dir = p.MarkDir;
+        if (File.Exists(MarkFile(dir, p, tag))) return true;
+        if (!Directory.Exists(dir)) return false;
         try
         {
-            return Directory.EnumerateFiles(p.MarkDir, $"{p.Name}.CQ*_{tag}.txt").Any()
-                || Directory.EnumerateFiles(p.MarkDir, $"{p.Name}.QP*_{tag}.txt").Any();
+            return Directory.EnumerateFiles(dir, $"{p.Name}.CQ*_{tag}.txt").Any()
+                || Directory.EnumerateFiles(dir, $"{p.Name}.QP*_{tag}.txt").Any();
         }
         catch
         {
@@ -23,18 +27,21 @@ public static class MarkList
     {
         try
         {
-            Directory.CreateDirectory(p.MarkDir);
-            File.WriteAllText(MarkFile(p, tag),
-                $"{reason} - {settingsText} - Grenze {limit} - {FileLock.ComputerName} - Quelle {p.Source}");
-            DataStore.Backup(p.OutputRoot, MarkFile(p, tag));
+            var dir = p.MarkDir;
+            var file = MarkFile(dir, p, tag);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(file, $"{reason} - {settingsText} - Grenze {limit} - {FileLock.ComputerName} - Quelle {p.Source}");
+            DataStore.Backup(p.OutputRoot, file);
         }
         catch
         {
         }
     }
 
-    public static string OkFile(LibraryPaths p, string tag, long sourceBytes, long outputBytes) =>
-        Path.Combine(p.MarkDir, $"{p.Name}.ok_{tag}_{sourceBytes}_{outputBytes}.txt");
+    public static string OkFile(LibraryPaths p, string tag, long sourceBytes, long outputBytes) => OkFile(p.MarkDir, p, tag, sourceBytes, outputBytes);
+
+    private static string OkFile(string dir, LibraryPaths p, string tag, long sourceBytes, long outputBytes) =>
+        Path.Combine(dir, $"{p.Name}.ok_{tag}_{sourceBytes}_{outputBytes}.txt");
 
     public static bool IsOk(LibraryPaths p, string tag, long sourceBytes, long outputBytes) =>
         File.Exists(OkFile(p, tag, sourceBytes, outputBytes));
@@ -43,9 +50,11 @@ public static class MarkList
     {
         try
         {
-            Directory.CreateDirectory(p.MarkDir);
-            File.WriteAllText(OkFile(p, tag, sourceBytes, outputBytes), $"erfuellt die Vorgaben - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName}");
-            DataStore.Backup(p.OutputRoot, OkFile(p, tag, sourceBytes, outputBytes));
+            var dir = p.MarkDir;
+            var file = OkFile(dir, p, tag, sourceBytes, outputBytes);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(file, $"erfuellt die Vorgaben - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName}");
+            DataStore.Backup(p.OutputRoot, file);
         }
         catch { }
     }
@@ -65,6 +74,7 @@ public static class MarkList
             var f = VerifyFile(outputRoot, outputFile, size);
             Directory.CreateDirectory(Path.GetDirectoryName(f)!);
             File.WriteAllText(f, $"geprueft {how} - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName}");
+            DataStore.Backup(outputRoot, f);
         }
         catch { }
     }

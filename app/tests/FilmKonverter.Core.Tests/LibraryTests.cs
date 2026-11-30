@@ -137,7 +137,8 @@ public sealed class LibraryTests(TestMedia m)
         Directory.CreateDirectory(Path.Combine(d, "Fremd.lock"));
         File.WriteAllText(Path.Combine(d, "Fremd.lock", "info.txt"), "ANDERERPC 10.11.2026 7:00");
         Directory.CreateDirectory(Path.Combine(d, "Eigen.lock"));
-        File.WriteAllText(Path.Combine(d, "Eigen.lock", "info.txt"), FileLock.ComputerName + " 09.11.2026 23:00");
+        // Eigene Sperre erkennt man an der Kennung (mid=); ohne sie koennte sie von einem gleichnamigen PC stammen.
+        File.WriteAllText(Path.Combine(d, "Eigen.lock", "info.txt"), FileLock.ComputerName + $" 09.11.2026 23:00 #abcdefabcd pid=999999:1 mid={FileLock.MachineId}");
 
         var rec = await Run(p);
         Assert.Equal(Outcome.OtherPc, rec.EndOf("Fremd").Outcome);
