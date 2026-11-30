@@ -16,6 +16,7 @@ public sealed record ResolutionOption(int Width, int Height, string Text);
 public sealed record IntOption(int Value, string Text);
 public sealed record DeinterlaceOption(DeinterlaceMode Mode, string Text);
 public sealed record AudioTargetOption(AudioTarget Target, string Text);
+public sealed record CodecOption(VideoCodec Codec, string Text);
 
 public sealed partial class ProfilesViewModel : ObservableObject
 {
@@ -149,6 +150,12 @@ public sealed partial class ProfilesViewModel : ObservableObject
         set { if (Selected is not null) { Selected.HardwareDecode = value; NotifyVideo(); } }
     }
 
+    public bool GpuPipeline
+    {
+        get => Selected?.GpuPipeline ?? true;
+        set { if (Selected is not null) { Selected.GpuPipeline = value; NotifyVideo(); } }
+    }
+
     public string VideoSummary
     {
         get
@@ -157,8 +164,9 @@ public sealed partial class ProfilesViewModel : ObservableObject
             var parts = new List<string> { Selected.LimitsResolution ? $"max. {Selected.MaxWidth}x{Selected.MaxHeight}" : L.T("Originalauflösung", "original resolution") };
             if (Selected.MaxFps > 0) parts.Add($"max. {Selected.MaxFps} fps");
             if (Selected.Deinterlace == DeinterlaceMode.Off) parts.Add(L.T("kein Deinterlacing", "no deinterlacing"));
-            if (Selected.TenBit && !IsAmf) parts.Add("10 Bit");
-            if (Selected.HardwareDecode) parts.Add(L.T("GPU-Dekodierung", "GPU decoding"));
+            if (Selected.TenBit) parts.Add("10 Bit");
+            if (Selected.UsesGpuPipeline) parts.Add(L.T("GPU-Kette", "GPU pipeline"));
+            else if (Selected.HardwareDecode) parts.Add(L.T("GPU-Dekodierung", "GPU decoding"));
             return string.Join(" · ", parts);
         }
     }
@@ -166,7 +174,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
     private void NotifyVideo()
     {
         foreach (var n in new[] { nameof(Resolution), nameof(IsCustomResolution), nameof(CustomWidth), nameof(CustomHeight), nameof(MaxFps),
-                     nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(VideoSummary), nameof(SelectedSummary) })
+                     nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(SelectedSummary) })
             OnPropertyChanged(n);
     }
 
@@ -191,7 +199,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
         nameof(IsCpu), nameof(IsQsv), nameof(QualityLabel), nameof(QualityHint), nameof(Basis), nameof(Order), nameof(ExtensionsText),
         nameof(Quality), nameof(QpI), nameof(QpP), nameof(SelectedSummary), nameof(EarlyAbortText), nameof(HdrHint),
         nameof(ForcedMode), nameof(Target), nameof(ForcedHint), nameof(Name), nameof(Resolution), nameof(IsCustomResolution), nameof(CustomWidth),
-        nameof(CustomHeight), nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(VideoSummary), nameof(SsimMinText),
+        nameof(CustomHeight), nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(SsimMinText),
+        nameof(TargetCodec), nameof(CodecHint),
         nameof(InputDir), nameof(OutputDir))]
     private Profile? _selected;
 
@@ -212,6 +221,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         _app.Settings.SelectedProfile = value.Name;
         _app.Save();
         _ = CheckAsync();
+        _ = CheckCodecAsync();
         _app.Run.RefreshTargetViews();
     }
 
@@ -228,8 +238,56 @@ public sealed partial class ProfilesViewModel : ObservableObject
             if (Selected is null || Selected.Encoder == value) return;
             Selected.Encoder = value;
             foreach (var n in new[] { nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc), nameof(IsCpu), nameof(IsQsv),
-                         nameof(QualityLabel), nameof(QualityHint), nameof(SelectedSummary), nameof(HdrHint), nameof(VideoSummary) })
+                         nameof(QualityLabel), nameof(QualityHint), nameof(SelectedSummary), nameof(HdrHint), nameof(VideoSummary), nameof(CodecHint) })
                 OnPropertyChanged(n);
+            _ = CheckCodecAsync();
+        }
+    }
+
+    // ---------------- Video-Codec (HEVC / AV1) ----------------
+
+    public IReadOnlyList<CodecOption> Codecs { get; } =
+    [
+        new(VideoCodec.Hevc, L.T("HEVC (H.265, läuft überall)", "HEVC (H.265, plays everywhere)")),
+        new(VideoCodec.Av1, L.T("AV1 (kleiner, neuere Geräte)", "AV1 (smaller, newer devices)")),
+    ];
+
+    public VideoCodec TargetCodec
+    {
+        get => Selected?.TargetCodec ?? VideoCodec.Hevc;
+        set
+        {
+            if (Selected is null || Selected.TargetCodec == value) return;
+            Selected.TargetCodec = value;
+            foreach (var n in new[] { nameof(TargetCodec), nameof(CodecHint), nameof(SelectedSummary), nameof(QualityHint) })
+                OnPropertyChanged(n);
+            _ = CheckCodecAsync();
+        }
+    }
+
+    [ObservableProperty] private string _codecWarning = "";
+
+    public string CodecHint => TargetCodec == VideoCodec.Av1
+        ? L.T($"Kodiert mit {FilmKonverter.Core.Media.FfmpegTools.EncoderName(Encoder, VideoCodec.Av1)}. Spart bei ähnlicher Qualität meist 20–30 %: den Qualitätswert dafür etwa 2–4 höher wählen (wird nicht von selbst geändert). Nur neuere Fernseher und Geräte spielen AV1 ab. Grafikkarte: NVIDIA ab RTX 40, AMD ab RX 7000, Intel Arc; sonst über den Prozessor (SVT-AV1, langsamer).",
+                $"Encodes with {FilmKonverter.Core.Media.FfmpegTools.EncoderName(Encoder, VideoCodec.Av1)}. Usually saves 20–30 % at similar quality: choose a quality value about 2–4 higher for it (not changed automatically). Only newer TVs and devices play AV1. Graphics card: NVIDIA from RTX 40, AMD from RX 7000, Intel Arc; otherwise via the processor (SVT-AV1, slower).")
+        : L.T("Spielen praktisch alle Fernseher und Geräte der letzten Jahre direkt ab.", "Played directly by practically all TVs and devices of recent years.");
+
+    // AV1 nur zulassen, wenn der Encoder auf diesem PC wirklich läuft (Ergebnis merkt sich ffmpeg je Encoder).
+    private async Task CheckCodecAsync()
+    {
+        var p = Selected;
+        if (p is null || !p.IsAv1 || App.ScreenshotFolder is not null) { CodecWarning = ""; return; }
+        var tools = _app.Tools;
+        if (tools is null) { CodecWarning = ""; return; }
+        var probe = p.Clone();
+        try
+        {
+            var caps = await Task.Run(() => tools.EncodeCapsAsync(probe));
+            if (Selected == p && p.IsAv1 && p.Encoder == probe.Encoder) CodecWarning = caps.Av1 ? "" : caps.Av1Message;
+        }
+        catch (Exception ex)
+        {
+            if (Selected == p) CodecWarning = ex.Message;
         }
     }
 
@@ -388,7 +446,10 @@ public sealed partial class ProfilesViewModel : ObservableObject
         }
     }
 
-    public string HdrHint => IsAmf ? L.T("AMD (AMF) kodiert nur 8 Bit: HDR-Quellen werden immer übersprungen.", "AMD (AMF) encodes 8 bit only: HDR sources are always skipped.") : "";
+    public string HdrHint => IsAmf
+        ? L.T("AMD (AMF): HDR bleibt erhalten, wenn die Grafikkarte 10 Bit kodiert und ffmpeg ab Version 8 läuft (wird beim Lauf geprüft). Sonst werden HDR-Quellen übersprungen.",
+              "AMD (AMF): HDR is kept if the graphics card encodes 10 bit and ffmpeg is version 8 or newer (checked when the run starts). Otherwise HDR sources are skipped.")
+        : "";
 
     // ---------------- Befehle ----------------
 
@@ -570,7 +631,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
         _selected = p;
         OnPropertyChanged(nameof(Selected));
         foreach (var n in new[] { nameof(SelectedSummary), nameof(ExtensionsText), nameof(Quality), nameof(QpI), nameof(QpP), nameof(Order), nameof(Basis), nameof(Encoder), nameof(ForcedMode), nameof(Target), nameof(Resolution), nameof(IsCustomResolution),
-                     nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(VideoSummary), nameof(InputDir), nameof(OutputDir) })
+                     nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(InputDir), nameof(OutputDir),
+                     nameof(TargetCodec), nameof(CodecHint) })
             OnPropertyChanged(n);
         Persist();
         _ = CheckAsync();

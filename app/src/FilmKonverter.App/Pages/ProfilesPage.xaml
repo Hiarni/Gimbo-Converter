@@ -102,6 +102,15 @@
                         <c:SettingCard Header="{l:T 'Encoder', 'Encoder'}" Description="{Binding SelectedSummary}" Icon="DeveloperBoard24">
                             <ComboBox Width="280" DisplayMemberPath="Text" ItemsSource="{Binding Encoders}" SelectedValue="{Binding Encoder}" SelectedValuePath="Kind" />
                         </c:SettingCard>
+                        <c:SettingCard Header="{l:T 'Video-Codec', 'Video codec'}" Description="{Binding CodecHint}" Icon="VideoClip24">
+                            <ComboBox Width="280" DisplayMemberPath="Text" ItemsSource="{Binding Codecs}" SelectedValue="{Binding TargetCodec}" SelectedValuePath="Codec" />
+                        </c:SettingCard>
+                        <Border Margin="0,0,0,4" Padding="14,10" Background="#26D29922" BorderBrush="#D29922" BorderThickness="1" CornerRadius="6" Visibility="{Binding CodecWarning, Converter={StaticResource TextVis}}">
+                            <DockPanel>
+                                <ui:SymbolIcon Margin="0,0,10,0" VerticalAlignment="Top" Symbol="Warning24" />
+                                <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding CodecWarning}" TextWrapping="Wrap" />
+                            </DockPanel>
+                        </Border>
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Qualität', 'Quality'}" />
                         <c:SettingCard Header="{Binding QualityLabel}" Description="{Binding QualityHint}" Icon="TopSpeed24" Wide="True" Visibility="{Binding IsNotAmf, Converter={StaticResource BoolVis}}">
                             <StackPanel Orientation="Horizontal">
@@ -176,11 +185,14 @@
                             <ComboBox Width="280" DisplayMemberPath="Text" ItemsSource="{Binding DeinterlaceOptions}" SelectedValue="{Binding DeinterlaceValue}" SelectedValuePath="Mode" />
                         </c:SettingCard>
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Kodierung', 'Encoding'}" />
-                        <c:SettingCard Header="{l:T 'Immer 10 Bit, auch für 8-Bit-Quellen', 'Always 10 bit, also for 8-bit sources'}" Description="{l:T 'Weniger Farbabstufungen in Himmel und Schatten, kaum größer. Nicht bei AMD.', 'Less banding in skies and shadows, hardly larger. Not with AMD.'}" Icon="ColorBackground24" IsEnabled="{Binding IsNotAmf}">
+                        <c:SettingCard Header="{l:T 'Immer 10 Bit, auch für 8-Bit-Quellen', 'Always 10 bit, also for 8-bit sources'}" Description="{l:T 'Weniger Farbabstufungen in Himmel und Schatten, kaum größer. AMD nur, wenn die Grafikkarte 10 Bit kodiert (wird beim Lauf geprüft, sonst 8 Bit).', 'Less banding in skies and shadows, hardly larger. AMD only if the graphics card encodes 10 bit (checked when the run starts, otherwise 8 bit).'}" Icon="ColorBackground24">
                             <ui:ToggleSwitch IsChecked="{Binding TenBit}" />
                         </c:SettingCard>
                         <c:SettingCard Header="{l:T 'Hardware-Dekodierung', 'Hardware decoding'}" Description="{l:T 'Die Grafikkarte dekodiert die Quelle. Schneller bei 4K-HEVC, entlastet den Prozessor.', 'The graphics card decodes the source. Faster with 4K HEVC, relieves the processor.'}" Icon="Flash24">
                             <ui:ToggleSwitch IsChecked="{Binding HardwareDecode}" />
+                        </c:SettingCard>
+                        <c:SettingCard Header="{l:T 'GPU-Kette', 'GPU pipeline'}" Description="{l:T 'Mit Hardware-Dekodierung: Deinterlacing und Verkleinern laufen ebenfalls auf der Grafikkarte, die Bilder verlassen sie nicht. 4K → 1080p etwa viermal so schnell. Klappt es bei einer Datei nicht, wird sie automatisch mit der normalen Kette kodiert.', 'With hardware decoding: deinterlacing and downscaling also run on the graphics card, the frames never leave it. 4K → 1080p about four times as fast. If it does not work for a file, it is encoded with the normal pipeline automatically.'}" Icon="Flash24" IsEnabled="{Binding HardwareDecode}" Visibility="{Binding IsNvenc, Converter={StaticResource BoolVis}}">
+                            <ui:ToggleSwitch IsChecked="{Binding GpuPipeline}" />
                         </c:SettingCard>
                     </StackPanel>
                     </ScrollViewer>
@@ -269,7 +281,7 @@
                             <ComboBox Width="380" DisplayMemberPath="Text" ItemsSource="{Binding Orders}" SelectedValue="{Binding Order}" SelectedValuePath="Order" />
                         </c:SettingCard>
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Überspringen', 'Skip'}" />
-                        <c:SettingCard Header="{l:T 'Quellen in AV1', 'AV1 sources'}" Icon="VideoClip24">
+                        <c:SettingCard Header="{l:T 'Quellen in AV1', 'AV1 sources'}" Description="{l:T 'Mit dem Video-Codec AV1 immer übersprungen', 'Always skipped with the AV1 video codec'}" Icon="VideoClip24">
                             <ui:ToggleSwitch IsChecked="{Binding Selected.SkipAv1}" />
                         </c:SettingCard>
                         <c:SettingCard Header="{l:T 'Quellen in HEVC', 'HEVC sources'}" Description="{l:T 'Sind meist schon effizient', 'Usually efficient already'}" Icon="VideoClip24">
