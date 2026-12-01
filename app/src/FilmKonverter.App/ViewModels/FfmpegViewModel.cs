@@ -190,6 +190,13 @@ public sealed partial class FfmpegViewModel : ObservableObject
         return t;
     }
 
+    private static string OfferText(FfmpegRelease offer, string? current) =>
+        FfmpegUpdate.IsUpgradeToFull(offer, current) && FfmpegLocator.ParseVersion(current) is { } c && offer.Parsed == c
+            ? L.T($"Update auf den vollen Build {offer.Version} verfügbar (AV1 über den Prozessor, HDR → SDR auf der Grafikkarte). Vor dem Umstellen wird geprüft, ob er alles kann, was Gimbo braucht.",
+                  $"Update to the full build {offer.Version} available (AV1 on the processor, HDR → SDR on the graphics card). Before switching, it is checked that it can do everything Gimbo needs.")
+            : L.T($"Neue Version {offer.Version} verfügbar. Vor dem Umstellen wird geprüft, ob sie alles kann, was Gimbo braucht.",
+                  $"New version {offer.Version} available. Before switching, it is checked that it can do everything Gimbo needs.");
+
     public async Task<string?> CheckQuietAsync()
     {
         if (Updating) return null;
@@ -201,8 +208,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
             if (offer is null || !FfmpegUpdate.IsNewer(offer, current?.Version)) return null;
             _offer = offer;
             UpdateAvailable = true;
-            UpdateText = L.T($"Neue Version {offer.Version} verfügbar. Vor dem Umstellen wird geprüft, ob sie alles kann, was Gimbo braucht.",
-                             $"New version {offer.Version} available. Before switching, it is checked that it can do everything Gimbo needs.");
+            UpdateText = OfferText(offer, current?.Version);
             return offer.Version;
         }
         catch (Exception ex)
@@ -223,11 +229,10 @@ public sealed partial class FfmpegViewModel : ObservableObject
             var current = await BundledToolsAsync();
             using var http = FfmpegUpdate.CreateClient();
             _offer = await FfmpegUpdate.CheckAsync(http);
-            if (_offer is null) { UpdateText = L.T("Die Quelle liefert gerade keine Versionsangabe.", "The source currently gives no version."); return; }
+            if (_offer is null) { UpdateText = L.T("Die Update-Quelle bietet gerade kein passendes ffmpeg-Paket an.", "The update source currently offers no suitable ffmpeg package."); return; }
             UpdateAvailable = FfmpegUpdate.IsNewer(_offer, current?.Version);
             UpdateText = UpdateAvailable
-                ? L.T($"Neue Version {_offer.Version} verfügbar. Vor dem Umstellen wird geprüft, ob sie alles kann, was Gimbo braucht.",
-                      $"New version {_offer.Version} available. Before switching, it is checked that it can do everything Gimbo needs.")
+                ? OfferText(_offer, current?.Version)
                 : L.T($"Aktuell (neueste stabile Version: {_offer.Version}).", $"Up to date (newest stable version: {_offer.Version}).");
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException)

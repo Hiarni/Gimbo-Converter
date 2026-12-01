@@ -48,6 +48,8 @@ public sealed partial class FfmpegTools
         {
             var ver = await ProcessRunner.RunAsync(t.FfmpegPath, ["-hide_banner", "-version"], TimeSpan.FromSeconds(20), ct);
             var m = VersionRegex().Match(ver.StdOut);
+            // Startet ffmpeg gar nicht (z. B. shared-Build ohne seine DLLs daneben), ist der Ordner nicht nutzbar.
+            if (!m.Success && ver.ExitCode != 0) return null;
             t.Version = m.Success ? m.Groups[1].Value : L.T("unbekannt", "unknown");
             var enc = await ProcessRunner.RunAsync(t.FfmpegPath, ["-hide_banner", "-encoders"], TimeSpan.FromSeconds(20), ct);
             foreach (var line in enc.StdOut.Split('\n'))

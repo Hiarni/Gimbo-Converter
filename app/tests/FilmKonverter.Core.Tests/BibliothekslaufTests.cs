@@ -322,6 +322,8 @@ public sealed class BibliothekslaufTests(TestMedia m)
             File.Copy(exe, copy);
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);
         }
+        // shared-Build: ffmpeg und ffprobe starten nur mit den DLLs daneben.
+        foreach (var dll in Directory.GetFiles(m.Tools.Folder, "*.dll")) File.Copy(dll, Path.Combine(toolDir, Path.GetFileName(dll)));
         var tools = (await FfmpegTools.TryLoadAsync(toolDir))!;
 
         foreach (var missing in new[] { tools.FfmpegPath, tools.FfprobePath })

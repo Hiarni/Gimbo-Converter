@@ -143,16 +143,16 @@ public sealed class AppState
         var upd = Settings.FfmpegUpdateDir;
         if (string.IsNullOrWhiteSpace(upd)) return EmbeddedFolder;
         var tools = await FfmpegTools.TryLoadAsync(upd);
-        var updVersion = FfmpegLocator.ParseVersion(Path.GetFileName(upd.TrimEnd('\\', '/')));
-        var embVersion = EmbeddedFolder is null ? null : FfmpegLocator.ParseVersion(Path.GetFileName(EmbeddedFolder));
+        var updName = Path.GetFileName(upd.TrimEnd('\\', '/'));
+        var embName = EmbeddedFolder is null ? "" : Path.GetFileName(EmbeddedFolder.TrimEnd('\\', '/'));
         if (tools is null)
         {
             WriteLog($"Aktualisiertes ffmpeg nicht mehr nutzbar ({upd}), verwende das integrierte");
             return EmbeddedFolder;
         }
-        if (EmbeddedFolder is not null && embVersion is not null && updVersion is not null && embVersion >= updVersion)
+        if (EmbeddedFolder is not null && FfmpegUpdate.EmbeddedSupersedes(embName, updName))
         {
-            WriteLog($"Integriertes ffmpeg {embVersion} ist so neu wie der Download {updVersion}: Download wird entfernt");
+            WriteLog($"Integriertes ffmpeg {embName} ist so neu wie der Download {updName}: Download wird entfernt");
             Settings.FfmpegUpdateDir = "";
             Settings.FfmpegPreviousDir = "";
             Save();

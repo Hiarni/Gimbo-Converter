@@ -28,70 +28,180 @@ public class FfmpegUpdateTests
 
     private static string Exe(string name) => OperatingSystem.IsWindows() ? name + ".exe" : name;
 
-    private static byte[] Package(string version)
+    private static string Bin => Path.GetDirectoryName(new FfmpegTools_Locator().Ffmpeg)!;
+
+    // Wie das Paket des Spiegels: Ordner ffmpeg-<v>-full_build-shared mit bin\ (ffmpeg, ffprobe, ffplay, DLLs), README daneben.
+    // Einmal gebaut (die DLLs des shared-Builds sind groß), der Tag im Release bestimmt den Zielordner.
+    private static readonly Lazy<byte[]> SharedPackage = new(() =>
     {
-        var bin = Path.GetDirectoryName(new FfmpegTools_Locator().Ffmpeg)!;
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
         {
-            zip.CreateEntry($"ffmpeg-{version}-essentials_build/README.txt").Open().Dispose();
-            zip.CreateEntryFromFile(Path.Combine(bin, Exe("ffmpeg")), $"ffmpeg-{version}-essentials_build/bin/{Exe("ffmpeg")}");
-            zip.CreateEntryFromFile(Path.Combine(bin, Exe("ffprobe")), $"ffmpeg-{version}-essentials_build/bin/{Exe("ffprobe")}");
+            const string top = "ffmpeg-9.9.9-full_build-shared";
+            zip.CreateEntry($"{top}/README.txt").Open().Dispose();
+            zip.CreateEntry($"{top}/bin/").Open().Dispose();
+            zip.CreateEntryFromFile(Path.Combine(Bin, Exe("ffmpeg")), $"{top}/bin/{Exe("ffmpeg")}", CompressionLevel.Fastest);
+            zip.CreateEntryFromFile(Path.Combine(Bin, Exe("ffprobe")), $"{top}/bin/{Exe("ffprobe")}", CompressionLevel.Fastest);
+            using (var w = new StreamWriter(zip.CreateEntry($"{top}/bin/{Exe("ffplay")}").Open())) w.Write("kein ffplay");
+            foreach (var dll in Directory.Exists(Bin) ? Directory.GetFiles(Bin, "*.dll") : [])
+                zip.CreateEntryFromFile(dll, $"{top}/bin/{Path.GetFileName(dll)}", CompressionLevel.Fastest);
+            using (var w = new StreamWriter(zip.CreateEntry($"{top}/lib/avcodec.lib").Open())) w.Write("nicht nötig");
         }
         return ms.ToArray();
+    });
+
+    private static byte[] SmallZip()
+    {
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        using (var w = new StreamWriter(zip.CreateEntry("ffmpeg-9.9.9-full_build-shared/bin/" + Exe("ffmpeg")).Open())) w.Write("x");
+        return ms.ToArray();
     }
+
+    internal static string ZipUrl(string version) => $"https://github.com/{FfmpegUpdate.MirrorRepo}/releases/download/{version}/ffmpeg-{version}-full_build-shared.zip";
+
+    internal static string MirrorJson(string version, string sha) => $$"""
+        {"tag_name":"{{version}}","draft":false,"prerelease":false,"assets":[
+          {"name":"ffmpeg-{{version}}-essentials_build.zip","browser_download_url":"https://github.com/{{FfmpegUpdate.MirrorRepo}}/releases/download/{{version}}/ffmpeg-{{version}}-essentials_build.zip","digest":"sha256:{{new string('1', 64)}}"},
+          {"name":"ffmpeg-{{version}}-full_build-shared.7z","browser_download_url":"https://github.com/{{FfmpegUpdate.MirrorRepo}}/releases/download/{{version}}/ffmpeg-{{version}}-full_build-shared.7z","digest":"sha256:{{new string('2', 64)}}"},
+          {"name":"ffmpeg-{{version}}-full_build.zip","browser_download_url":"https://github.com/{{FfmpegUpdate.MirrorRepo}}/releases/download/{{version}}/ffmpeg-{{version}}-full_build.zip","digest":"sha256:{{new string('3', 64)}}"},
+          {"name":"ffmpeg-{{version}}-full_build-shared.zip","browser_download_url":"{{ZipUrl(version)}}","digest":"sha256:{{sha}}"}]}
+        """;
 
     private static (HttpClient Http, FakeHandler Handler) Server(byte[] zip, string? sha = null, string version = "9.9.9")
     {
         var h = new FakeHandler(new Dictionary<string, byte[]>
         {
-            [FfmpegUpdate.VersionUrl.ToString()] = System.Text.Encoding.ASCII.GetBytes(version + "\n"),
-            [FfmpegUpdate.ZipUrl.ToString()] = zip,
-            [FfmpegUpdate.ShaUrl.ToString()] = System.Text.Encoding.ASCII.GetBytes((sha ?? Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant()) + "  ffmpeg-release-essentials.zip\n"),
+            [FfmpegUpdate.LatestUrl.ToString()] = System.Text.Encoding.UTF8.GetBytes(MirrorJson(version, sha ?? Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant())),
+            [ZipUrl(version)] = zip,
         });
         return (new HttpClient(h), h);
     }
 
-    [Theory]
-    [InlineData("9.0.2", "9.0.2")]
-    [InlineData("  8.1\r\n", "8.1")]
-    [InlineData("<html>Fehler</html>", null)]
-    [InlineData("", null)]
-    public void Version_der_Quelle_wird_gelesen(string text, string? expected) =>
-        Assert.Equal(expected, FfmpegUpdate.ParseRelease(text)?.Version);
+    private static FfmpegRelease Offer(string version) => new(version, new Uri(ZipUrl(version)), new string('a', 64));
 
     [Theory]
-    [InlineData("9.1.0", "9.0.2-essentials_build", true)]
-    [InlineData("9.0.2", "9.0.2-essentials_build", false)]
-    [InlineData("8.1", "9.0.2-essentials_build", false)]
+    [InlineData("9.1.0", "9.0.2-essentials_build-www.gyan.dev", true)]
+    [InlineData("9.1.0", "9.0.2-full_build-www.gyan.dev", true)]
+    [InlineData("9.0.2", "9.0.2-essentials_build-www.gyan.dev", true)]
+    [InlineData("9.0.2", "9.0.2-full_build-www.gyan.dev", false)]
+    [InlineData("8.1", "9.0.2-essentials_build-www.gyan.dev", false)]
     [InlineData("9.1.0", null, true)]
-    public void Nur_eine_neuere_Fassung_gilt_als_Update(string offered, string? current, bool newer) =>
-        Assert.Equal(newer, FfmpegUpdate.IsNewer(FfmpegUpdate.ParseRelease(offered)!, current));
+    public void Neuere_Fassung_oder_voller_Build_statt_Essentials_gilt_als_Update(string offered, string? current, bool newer) =>
+        Assert.Equal(newer, FfmpegUpdate.IsNewer(Offer(offered), current));
 
     [Fact]
-    public async Task Update_wird_geladen_geprueft_und_entpackt()
+    public void Gleiche_Version_als_Essentials_ist_ein_Update_auf_den_vollen_Build()
     {
-        var reference = (await FfmpegTools.TryLoadAsync(Path.GetDirectoryName(new FfmpegTools_Locator().Ffmpeg)!))!;
-        var (http, _) = Server(Package("9.9.9"));
+        Assert.True(FfmpegUpdate.IsUpgradeToFull(Offer("9.1"), "9.1-essentials_build-www.gyan.dev"));
+        Assert.True(FfmpegUpdate.IsUpgradeToFull(Offer("9.2"), "9.1-essentials_build-www.gyan.dev"));
+        Assert.False(FfmpegUpdate.IsUpgradeToFull(Offer("9.2"), "9.1-full_build-www.gyan.dev"));
+        Assert.False(FfmpegUpdate.IsUpgradeToFull(Offer("9.1"), "9.1-full_build-www.gyan.dev"));
+        Assert.Equal("9.1-full_build-shared", Offer("9.1").Build);
+    }
+
+    [Theory]
+    // Eingebettet (Ordner aus version.txt) gegen geladenes Update (Ordnername): wann fällt der Download weg?
+    [InlineData("9.1-full_build-shared", "9.1", true)]                                  // altes Essentials-Update, neue EXE mit vollem Build
+    [InlineData("9.1-full_build-shared", "9.1-full_build-shared", true)]
+    [InlineData("9.1-essentials_build-www.gyan.dev", "9.1-full_build-shared", false)]   // ältere EXE: geladener voller Build bleibt
+    [InlineData("9.1-essentials_build-www.gyan.dev", "9.1", true)]
+    [InlineData("9.1-full_build-shared", "9.2", false)]                                 // neueres Update bleibt (wird dann zum vollen Build angeboten)
+    [InlineData("9.2-essentials_build-www.gyan.dev", "9.1-full_build-shared", true)]
+    [InlineData("unbekannt", "9.1", false)]
+    public void Eingebettet_ersetzt_Download_nach_Version_und_Variante(string embedded, string update, bool supersedes) =>
+        Assert.Equal(supersedes, FfmpegUpdate.EmbeddedSupersedes(embedded, update));
+
+    [Fact]
+    public void Spiegel_nimmt_nur_den_vollen_shared_Build_als_ZIP_mit_Pruefsumme()
+    {
+        var sha = new string('A', 64);
+        var r = FfmpegUpdate.ParseMirror(MirrorJson("9.9.9", sha))!;
+        Assert.Equal("9.9.9", r.Version);
+        Assert.Equal("GitHub", r.Source);
+        Assert.Equal(ZipUrl("9.9.9"), r.ZipUrl.ToString());
+        Assert.Equal(new string('a', 64), r.Sha256);
+        Assert.Null(FfmpegUpdate.ParseMirror(MirrorJson("9.9.9", sha).Replace("\"digest\":\"sha256:AAAA", "\"x\":\"sha256:AAAA")));
+        Assert.Null(FfmpegUpdate.ParseMirror(MirrorJson("9.9.9", sha).Replace(ZipUrl("9.9.9"), ZipUrl("9.9.9").Replace("https://", "http://"))));
+        Assert.Null(FfmpegUpdate.ParseMirror(MirrorJson("9.9.9", new string('g', 64))));
+        Assert.Null(FfmpegUpdate.ParseMirror(MirrorJson("9.9.9", sha).Replace("\"prerelease\":false", "\"prerelease\":true")));
+        Assert.Null(FfmpegUpdate.ParseMirror(MirrorJson("9.9.9", sha).Replace("\"tag_name\":\"9.9.9\"", "\"tag_name\":\"9.9.8\"")));
+        Assert.Null(FfmpegUpdate.ParseMirror("<html>"));
+        Assert.Null(FfmpegUpdate.ParseMirror("[]"));
+    }
+
+    [Fact]
+    public async Task Update_wird_geladen_geprueft_und_mit_DLLs_entpackt()
+    {
+        var reference = (await FfmpegTools.TryLoadAsync(Bin))!;
+        var (http, _) = Server(SharedPackage.Value);
         var release = (await FfmpegUpdate.CheckAsync(http))!;
         Assert.Equal("9.9.9", release.Version);
         var root = Dir();
         var progress = new List<double>();
         var folder = await FfmpegUpdate.InstallAsync(http, release, root, reference, new SyncProgress<double>(progress.Add));
-        Assert.Equal(Path.Combine(root, "9.9.9"), folder);
+        Assert.Equal(Path.Combine(root, "9.9.9-full_build-shared"), folder);
         Assert.NotNull(await FfmpegTools.TryLoadAsync(folder));
-        Assert.Equal("9.9.9", File.ReadAllText(Path.Combine(folder, "version.txt")));
+        Assert.Equal("9.9.9-full_build-shared", File.ReadAllText(Path.Combine(folder, "version.txt")));
+        Assert.False(File.Exists(Path.Combine(folder, Exe("ffplay"))));
+        Assert.False(File.Exists(Path.Combine(folder, "README.txt")));
+        Assert.False(File.Exists(Path.Combine(folder, "avcodec.lib")));
+        foreach (var dll in Directory.GetFiles(Bin, "*.dll"))
+            Assert.True(File.Exists(Path.Combine(folder, Path.GetFileName(dll))), Path.GetFileName(dll));
         Assert.Equal(1, progress[^1]);
         Assert.Equal([folder], Directory.GetFileSystemEntries(root));
     }
 
     [Fact]
+    public async Task Zurueck_zur_vorherigen_Fassung_behaelt_beide_Ordner_mit_DLLs()
+    {
+        var root = Dir();
+        var (http1, _) = Server(SharedPackage.Value, version: "9.9.8");
+        var older = await FfmpegUpdate.InstallAsync(http1, (await FfmpegUpdate.CheckAsync(http1))!, root, null);
+        var (http2, _) = Server(SharedPackage.Value, version: "9.9.9");
+        var newer = await FfmpegUpdate.InstallAsync(http2, (await FfmpegUpdate.CheckAsync(http2))!, root, null);
+        Assert.NotEqual(older, newer);
+        // Aktiv: newer, vorherige: older (so ruft SwitchBundledAsync das Aufräumen auf).
+        FfmpegUpdate.Prune(root, newer, older);
+        Assert.NotNull(await FfmpegTools.TryLoadAsync(newer));
+        // „Zurück zur vorherigen“: older wird aktiv, newer fällt beim nächsten Aufräumen weg.
+        FfmpegUpdate.Prune(root, older, "");
+        Assert.False(Directory.Exists(newer));
+        var back = (await FfmpegTools.TryLoadAsync(older))!;
+        Assert.Equal(Directory.GetFiles(Bin, "*.dll").Length, Directory.GetFiles(older, "*.dll").Length);
+        Assert.NotEmpty(back.Encoders);
+    }
+
+    [Fact]
     public async Task Falsche_Pruefsumme_aendert_nichts()
     {
-        var (http, _) = Server(Package("9.9.9"), sha: new string('0', 64));
+        var (http, _) = Server(SmallZip(), sha: new string('0', 64));
         var root = Dir();
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => FfmpegUpdate.InstallAsync(http, FfmpegUpdate.ParseRelease("9.9.9")!, root, null));
+        var release = (await FfmpegUpdate.CheckAsync(http))!;
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => FfmpegUpdate.InstallAsync(http, release, root, null));
         Assert.Contains("Prüfsumme", ex.Message);
+        Assert.Empty(Directory.GetFileSystemEntries(root));
+    }
+
+    [Fact]
+    public async Task Ohne_ffprobe_im_Paket_aendert_sich_nichts()
+    {
+        var (http, _) = Server(SmallZip());
+        var root = Dir();
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () => await FfmpegUpdate.InstallAsync(http, (await FfmpegUpdate.CheckAsync(http))!, root, null));
+        Assert.Contains(Exe("ffprobe"), ex.Message);
+        Assert.Empty(Directory.GetFileSystemEntries(root));
+    }
+
+    [Fact]
+    public async Task Spiegel_nicht_erreichbar_kein_Rueckfall()
+    {
+        var h = new FakeHandler([]);
+        using var http = new HttpClient(h);
+        await Assert.ThrowsAsync<HttpRequestException>(() => FfmpegUpdate.CheckAsync(http));
+        var root = Dir();
+        await Assert.ThrowsAnyAsync<Exception>(() => FfmpegUpdate.InstallAsync(http, Offer("9.9.9"), root, null));
+        Assert.DoesNotContain(h.Requested, u => u.Contains("gyan.dev", StringComparison.OrdinalIgnoreCase));
         Assert.Empty(Directory.GetFileSystemEntries(root));
     }
 
@@ -104,14 +214,21 @@ public class FfmpegUpdateTests
         Assert.Empty(await FfmpegUpdate.MissingAsync(candidate, reference));
 
         reference.Encoders.Add("libx264");
+        reference.Encoders.Add("libsvtav1");
         reference.Bsfs.Add("hevc_metadata");
         candidate.Encoders.Remove("libx264");
+        candidate.Encoders.Remove("libsvtav1");
         candidate.Bsfs.Remove("hevc_metadata");
         var missing = await FfmpegUpdate.MissingAsync(candidate, reference);
         Assert.Contains("libx264", missing);
+        Assert.Contains("libsvtav1", missing);
         Assert.Contains("hevc_metadata", missing);
+        // Ein Update darf nie still auf einen Build ohne SVT-AV1 oder libplacebo (Essentials) zurückfallen.
+        Assert.Contains("libsvtav1", FfmpegUpdate.WantedEncoders);
+        Assert.Contains("libplacebo", FfmpegUpdate.WantedFilters);
 
         reference.Encoders.Remove("libx264");
+        reference.Encoders.Remove("libsvtav1");
         reference.Bsfs.Remove("hevc_metadata");
         Assert.Empty(await FfmpegUpdate.MissingAsync(candidate, reference));
     }
@@ -130,6 +247,9 @@ public class FfmpegUpdateTests
     {
         if (Environment.GetEnvironmentVariable("GIMBO_NET_TESTS") != "1" || !OperatingSystem.IsWindows()) return;
         using var http = FfmpegUpdate.CreateClient();
+        // Im Workflow teilen sich viele Läufe eine IP; mit Token greift das Abfragelimit der GitHub-API nicht.
+        if (Environment.GetEnvironmentVariable("GH_TOKEN") is { Length: > 0 } token)
+            http.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
         var release = await FfmpegUpdate.CheckAsync(http);
         Assert.NotNull(release);
         Assert.Equal("GitHub", release!.Source);
@@ -139,7 +259,10 @@ public class FfmpegUpdateTests
         var tools = (await FfmpegTools.TryLoadAsync(folder))!;
         Assert.Contains("hevc_nvenc", tools.Encoders);
         Assert.Contains("hevc_amf", tools.Encoders);
+        Assert.Contains("libsvtav1", tools.Encoders);
         Assert.Contains("dovi_rpu", tools.Bsfs);
+        Assert.Contains("libplacebo", await tools.FiltersAsync());
+        Assert.NotEmpty(Directory.GetFiles(folder, "*.dll"));
     }
 }
 

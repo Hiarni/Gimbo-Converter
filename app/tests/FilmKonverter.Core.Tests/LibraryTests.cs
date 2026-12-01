@@ -316,6 +316,8 @@ public sealed class LibraryTests(TestMedia m)
         Directory.CreateDirectory(toolDir);
         File.Copy(m.Tools.FfmpegPath, Path.Combine(toolDir, Path.GetFileName(m.Tools.FfmpegPath)));
         File.Copy(m.Tools.FfprobePath, Path.Combine(toolDir, Path.GetFileName(m.Tools.FfprobePath)));
+        // shared-Build: ffmpeg und ffprobe starten nur mit den DLLs daneben.
+        foreach (var dll in Directory.GetFiles(m.Tools.Folder, "*.dll")) File.Copy(dll, Path.Combine(toolDir, Path.GetFileName(dll)));
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(Path.Combine(toolDir, Path.GetFileName(m.Tools.FfmpegPath)), UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.UserWrite);

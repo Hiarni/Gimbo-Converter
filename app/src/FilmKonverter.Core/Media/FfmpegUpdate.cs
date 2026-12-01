@@ -1,34 +1,34 @@
 using System.IO.Compression;
 using System.Text.Json;
 using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Media;
 
-public sealed record FfmpegRelease(string Version, Uri ZipUrl, Uri ShaUrl)
+/// <summary>Ein ffmpeg-Paket des GitHub-Spiegels von gyan.dev (voller Build mit gemeinsamen DLLs), Prüfsumme aus der GitHub-API.</summary>
+public sealed record FfmpegRelease(string Version, Uri ZipUrl, string Sha256)
 {
-    public string? Sha256 { get; init; }
+    public string Source { get; init; } = "GitHub";
 
-    public string Source { get; init; } = "gyan.dev";
+    /// <summary>Version mit Variante, z. B. „9.1-full_build-shared“; Name des Zielordners und Inhalt von version.txt.</summary>
+    public string Build => Version + "-" + FfmpegUpdate.Variant;
 
     public Version? Parsed => FfmpegLocator.ParseVersion(Version);
 }
 
-public static partial class FfmpegUpdate
+public static class FfmpegUpdate
 {
-    public static readonly Uri VersionUrl = new("https://www.gyan.dev/ffmpeg/builds/release-version");
-    public static readonly Uri ZipUrl = new("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip");
-    public static readonly Uri ShaUrl = new("https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip.sha256");
-
     public const string MirrorRepo = "GyanD/codexffmpeg";
 
-    public static readonly string[] WantedEncoders = ["hevc_nvenc", "hevc_amf", "hevc_qsv", "libx265", "h264_nvenc", "h264_amf", "h264_qsv", "libx264", "av1_nvenc", "av1_amf", "av1_qsv", "libsvtav1", "libmp3lame", "aac", "ac3", "eac3", "flac"];
-    public static readonly string[] WantedFilters = ["scale", "zscale", "tonemap", "bwdif", "ssim", "scale_cuda", "bwdif_cuda"];
-    public static readonly string[] WantedBsfs = ["dovi_rpu", "hevc_metadata", "h264_metadata"];
+    /// <summary>Voller Build mit gemeinsamen DLLs: hat libsvtav1, libplacebo und Vulkan (dem „Essentials“-Build fehlen sie).
+    /// gyan.dev selbst bietet ihn nur als .7z an, deshalb gibt es keinen Rückfall dorthin.</summary>
+    public const string Variant = "full_build-shared";
 
-    [GeneratedRegex(@"\b[0-9a-fA-F]{64}\b")]
-    private static partial Regex Sha256Rx();
+    public static readonly Uri LatestUrl = new($"https://api.github.com/repos/{MirrorRepo}/releases/latest");
+
+    public static readonly string[] WantedEncoders = ["hevc_nvenc", "hevc_amf", "hevc_qsv", "libx265", "h264_nvenc", "h264_amf", "h264_qsv", "libx264", "av1_nvenc", "av1_amf", "av1_qsv", "libsvtav1", "libmp3lame", "aac", "ac3", "eac3", "flac"];
+    public static readonly string[] WantedFilters = ["scale", "zscale", "tonemap", "bwdif", "ssim", "scale_cuda", "bwdif_cuda", "libplacebo"];
+    public static readonly string[] WantedBsfs = ["dovi_rpu", "hevc_metadata", "h264_metadata"];
 
     public static HttpClient CreateClient()
     {
@@ -37,41 +37,45 @@ public static partial class FfmpegUpdate
         return http;
     }
 
+    /// <summary>
+    /// Neuestes Release des Spiegels. Ist er nicht erreichbar, fliegt die Ausnahme (die Oberfläche meldet „Update-Quelle nicht erreichbar“);
+    /// null heißt: erreichbar, aber ohne passendes Paket mit Prüfsumme.
+    /// </summary>
     public static async Task<FfmpegRelease?> CheckAsync(HttpClient http, CancellationToken ct = default)
     {
-        var release = ParseRelease(await http.GetStringAsync(VersionUrl, ct).ConfigureAwait(false));
-        if (release is null) return null;
-        try
-        {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(10));
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{MirrorRepo}/releases/tags/{Uri.EscapeDataString(release.Version)}");
-            req.Headers.Accept.ParseAdd("application/vnd.github+json");
-            using var resp = await http.SendAsync(req, cts.Token).ConfigureAwait(false);
-            if (resp.IsSuccessStatusCode && ParseMirror(await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false), release) is { } mirror)
-                return mirror;
-        }
-        catch (Exception) when (!ct.IsCancellationRequested)
-        {
-        }
-        return release;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(TimeSpan.FromSeconds(30));
+        using var req = new HttpRequestMessage(HttpMethod.Get, LatestUrl);
+        req.Headers.Accept.ParseAdd("application/vnd.github+json");
+        using var resp = await http.SendAsync(req, cts.Token).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+        return ParseMirror(await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
     }
 
-    public static FfmpegRelease? ParseMirror(string json, FfmpegRelease release)
+    /// <summary>Liest ein Release der GitHub-API: genau „ffmpeg-&lt;tag&gt;-full_build-shared.zip“, nur über https und mit sha256-Digest.</summary>
+    public static FfmpegRelease? ParseMirror(string json)
     {
         try
         {
             using var doc = JsonDocument.Parse(json);
-            if (!doc.RootElement.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            if (root.TryGetProperty("draft", out var dr) && dr.ValueKind == JsonValueKind.True) return null;
+            if (root.TryGetProperty("prerelease", out var pr) && pr.ValueKind == JsonValueKind.True) return null;
+            var tag = root.TryGetProperty("tag_name", out var t) && t.ValueKind == JsonValueKind.String ? (t.GetString() ?? "").Trim() : "";
+            if (tag.Length is 0 or >= 40 || FfmpegLocator.ParseVersion(tag) is null || tag.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_'))) return null;
+            if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
+            var wanted = $"ffmpeg-{tag}-{Variant}.zip";
             foreach (var a in assets.EnumerateArray())
             {
                 var name = a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-                if (!name.EndsWith("-essentials_build.zip", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!name.Equals(wanted, StringComparison.OrdinalIgnoreCase)) continue;
                 var url = a.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
                 var digest = a.TryGetProperty("digest", out var d) ? d.GetString() : null;
                 if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
-                if (digest is null || !digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) || digest.Length != 71) continue;
-                return release with { ZipUrl = uri, Sha256 = digest[7..].ToLowerInvariant(), Source = "GitHub" };
+                if (digest is null || !digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) || digest.Length != 71
+                    || !digest[7..].All(char.IsAsciiHexDigit)) continue;
+                return new FfmpegRelease(tag, uri, digest[7..].ToLowerInvariant());
             }
         }
         catch (JsonException)
@@ -80,21 +84,31 @@ public static partial class FfmpegUpdate
         return null;
     }
 
-    public static FfmpegRelease? ParseRelease(string text)
+    /// <summary>Voller Build (gyan.dev „full_build“, statisch oder shared)? Erkannt an Versionstext oder Ordnername.</summary>
+    public static bool IsFullBuild(string? versionOrFolder) =>
+        (versionOrFolder ?? "").Contains("full_build", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Neuere Version oder gleiche Version, aber bisher nur der Essentials-Build (dann ist der volle Build das Update).</summary>
+    public static bool IsNewer(FfmpegRelease release, string? current) =>
+        release.Parsed is { } r && (FfmpegLocator.ParseVersion(current) is not { } c || r > c || (r == c && !IsFullBuild(current)));
+
+    /// <summary>Das Angebot bringt den vollen Build, die aktive Fassung ist keiner (z. B. das bisher eingebettete Essentials).</summary>
+    public static bool IsUpgradeToFull(FfmpegRelease release, string? current) =>
+        IsNewer(release, current) && !IsFullBuild(current);
+
+    /// <summary>
+    /// Macht das eingebettete ffmpeg (Ordnername aus version.txt) einen heruntergeladenen Stand (Ordnername des Updates) überflüssig?
+    /// Bei gleicher Version zählt die Variante: ein geladener voller Build bleibt vor einem eingebetteten Essentials-Build (ältere EXE),
+    /// ein eingebetteter voller Build ersetzt einen geladenen Essentials-Build (alte Update-Ordner heißen nur „9.1“).
+    /// </summary>
+    public static bool EmbeddedSupersedes(string embeddedFolderName, string updateFolderName)
     {
-        var v = (text ?? "").Trim().Split((char[])[' ', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
-        return v.Length is > 0 and < 40 && FfmpegLocator.ParseVersion(v) is not null ? new FfmpegRelease(v, ZipUrl, ShaUrl) : null;
+        if (FfmpegLocator.ParseVersion(embeddedFolderName) is not { } emb || FfmpegLocator.ParseVersion(updateFolderName) is not { } upd) return false;
+        return emb > upd || (emb == upd && (IsFullBuild(embeddedFolderName) || !IsFullBuild(updateFolderName)));
     }
 
     private static async Task DownloadCheckedAsync(HttpClient http, FfmpegRelease release, string zipFile, IProgress<double>? progress, IProgress<string>? detail, CancellationToken ct)
     {
-        var expected = release.Sha256;
-        if (expected is null)
-        {
-            var shaText = await http.GetStringAsync(release.ShaUrl, ct).ConfigureAwait(false);
-            expected = Sha256Rx().Match(shaText) is { Success: true } m ? m.Value.ToLowerInvariant()
-                : throw new InvalidOperationException(L.T("Die Prüfsumme der Quelle ist nicht lesbar.", "The checksum of the source is not readable."));
-        }
         await Download.DownloadAsync(http, release.ZipUrl, zipFile, s =>
         {
             if (s.Fraction >= 0) progress?.Report(Math.Min(0.95, s.Fraction * 0.95));
@@ -103,13 +117,33 @@ public static partial class FfmpegUpdate
 
         string actual;
         await using (var fs = File.OpenRead(zipFile)) actual = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct).ConfigureAwait(false)).ToLowerInvariant();
-        if (actual != expected)
+        if (actual != release.Sha256.ToLowerInvariant())
             throw new InvalidOperationException(L.T("Die heruntergeladene Datei ist beschädigt (Prüfsumme stimmt nicht). Es wurde nichts geändert.",
                                                     "The downloaded file is damaged (checksum mismatch). Nothing was changed."));
     }
 
-    public static bool IsNewer(FfmpegRelease release, string? current) =>
-        release.Parsed is { } r && (FfmpegLocator.ParseVersion(current) is not { } c || r > c);
+    /// <summary>
+    /// Alle Dateien aus dem Ordner von ffmpeg im Paket (bin: ffmpeg, ffprobe und die gemeinsamen DLLs), ohne ffplay.
+    /// </summary>
+    public static List<ZipArchiveEntry> BinEntries(ZipArchive zip)
+    {
+        var exe = OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
+        var probe = OperatingSystem.IsWindows() ? "ffprobe.exe" : "ffprobe";
+        static string DirOf(ZipArchiveEntry e) { var f = e.FullName.Replace('\\', '/'); return f[..(f.Length - e.Name.Length)]; }
+        var ff = zip.Entries.FirstOrDefault(e => e.Name.Equals(exe, StringComparison.OrdinalIgnoreCase) && DirOf(e).EndsWith("bin/", StringComparison.OrdinalIgnoreCase))
+                 ?? zip.Entries.FirstOrDefault(e => e.Name.Equals(exe, StringComparison.OrdinalIgnoreCase))
+                 ?? throw new InvalidOperationException(L.T($"{exe} fehlt im Paket.", $"{exe} is missing in the package."));
+        var dir = DirOf(ff);
+        var invalid = Path.GetInvalidFileNameChars();
+        var files = zip.Entries.Where(e => e.Name.Length > 0 && e.Name is not ("." or "..") && !e.Name.Any(c => invalid.Contains(c))
+                                           && string.Equals(DirOf(e), dir, StringComparison.OrdinalIgnoreCase)
+                                           && !Path.GetFileNameWithoutExtension(e.Name).Equals("ffplay", StringComparison.OrdinalIgnoreCase)
+                                           && !e.Name.Equals("version.txt", StringComparison.OrdinalIgnoreCase))
+                               .ToList();
+        if (!files.Any(e => e.Name.Equals(probe, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException(L.T($"{probe} fehlt im Paket.", $"{probe} is missing in the package."));
+        return files;
+    }
 
     public static async Task<string> InstallAsync(HttpClient http, FfmpegRelease release, string root, FfmpegTools? reference,
         IProgress<double>? progress = null, CancellationToken ct = default, IProgress<string>? detail = null)
@@ -117,36 +151,24 @@ public static partial class FfmpegUpdate
         Directory.CreateDirectory(root);
         var stamp = Guid.NewGuid().ToString("N")[..6];
         var zipFile = Path.Combine(root, $"download-{stamp}.zip");
-        var temp = Path.Combine(root, $"{Safe(release.Version)}.tmp-{stamp}");
+        var temp = Path.Combine(root, $"{Safe(release.Build)}.tmp-{stamp}");
         try
         {
-            try
-            {
-                await DownloadCheckedAsync(http, release, zipFile, progress, detail, ct).ConfigureAwait(false);
-            }
-            catch (Exception) when (release.Source != "gyan.dev" && !ct.IsCancellationRequested)
-            {
-                detail?.Report(L.T("Spiegel nicht erreichbar, lade von gyan.dev …", "Mirror not reachable, downloading from gyan.dev …"));
-                await DownloadCheckedAsync(http, release with { ZipUrl = ZipUrl, Sha256 = null, Source = "gyan.dev" }, zipFile, progress, detail, ct).ConfigureAwait(false);
-            }
+            await DownloadCheckedAsync(http, release, zipFile, progress, detail, ct).ConfigureAwait(false);
 
             Directory.CreateDirectory(temp);
             using (var zip = ZipFile.OpenRead(zipFile))
             {
-                foreach (var name in new[] { "ffmpeg", "ffprobe" })
+                foreach (var entry in BinEntries(zip))
                 {
-                    var exe = OperatingSystem.IsWindows() ? name + ".exe" : name;
-                    var entry = zip.Entries.FirstOrDefault(e => e.Name.Equals(exe, StringComparison.OrdinalIgnoreCase)
-                                                                && e.FullName.Replace('\\', '/').Contains("/bin/", StringComparison.OrdinalIgnoreCase))
-                                ?? zip.Entries.FirstOrDefault(e => e.Name.Equals(exe, StringComparison.OrdinalIgnoreCase))
-                                ?? throw new InvalidOperationException(L.T($"{exe} fehlt im Paket.", $"{exe} is missing in the package."));
-                    var dest = Path.Combine(temp, exe);
+                    ct.ThrowIfCancellationRequested();
+                    var dest = Path.Combine(temp, entry.Name);
                     entry.ExtractToFile(dest, overwrite: true);
-                    if (!OperatingSystem.IsWindows())
+                    if (!OperatingSystem.IsWindows() && entry.Name is "ffmpeg" or "ffprobe")
                         File.SetUnixFileMode(dest, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
                 }
             }
-            await File.WriteAllTextAsync(Path.Combine(temp, "version.txt"), release.Version, ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(temp, "version.txt"), release.Build, ct).ConfigureAwait(false);
 
             var tools = await FfmpegTools.TryLoadAsync(temp, ct).ConfigureAwait(false)
                         ?? throw new InvalidOperationException(L.T("Die neue Fassung startet nicht. Es wurde nichts geändert.", "The new version does not start. Nothing was changed."));
@@ -155,7 +177,7 @@ public static partial class FfmpegUpdate
                 throw new InvalidOperationException(L.T($"Der neuen Fassung fehlt, was Gimbo braucht: {string.Join(", ", missing)}. Es bleibt die bisherige.",
                                                         $"The new version lacks what Gimbo needs: {string.Join(", ", missing)}. The current one stays."));
 
-            var target = Path.Combine(root, Safe(release.Version));
+            var target = Path.Combine(root, Safe(release.Build));
             if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
             Directory.Move(temp, target);
             progress?.Report(1);

@@ -49,6 +49,38 @@ public sealed class FfmpegLocatorTests
     }
 
     [Fact]
+    public void Voller_shared_Build_ersetzt_entpacktes_Essentials_gleicher_Version_samt_DLLs()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bundle-" + Guid.NewGuid().ToString("N")[..6]);
+        // Stand bisheriger Nutzer: Essentials 9.1 ist schon entpackt.
+        var old = Path.Combine(root, "9.1-essentials_build-www.gyan.dev");
+        Directory.CreateDirectory(old);
+        foreach (var f in new[] { "ffmpeg.exe", "ffprobe.exe", "version.txt" }) File.WriteAllText(Path.Combine(old, f), "alt");
+
+        using var ms = new MemoryStream();
+        using (var z = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, text) in new[] { ("version.txt", "9.1-full_build-shared"), ("ffmpeg.exe", "neu"), ("ffprobe.exe", "neu"), ("avcodec-63.dll", "dll"), ("avfilter-12.dll", "dll") })
+            {
+                using var w = new StreamWriter(z.CreateEntry(name).Open());
+                w.Write(text);
+            }
+        }
+        var bundle = ms.ToArray();
+        var dir = BundledFfmpeg.EnsureExtracted(() => new MemoryStream(bundle), root)!;
+        Assert.Equal(Path.Combine(root, "9.1-full_build-shared"), dir);
+        Assert.Equal("neu", File.ReadAllText(Path.Combine(dir, "ffmpeg.exe")));
+        Assert.True(File.Exists(Path.Combine(dir, "avcodec-63.dll")));
+        Assert.True(File.Exists(Path.Combine(dir, "avfilter-12.dll")));
+        Assert.False(Directory.Exists(old));
+
+        // Fehlt später eine DLL (z. B. vom Virenscanner entfernt), wird neu entpackt.
+        File.Delete(Path.Combine(dir, "avfilter-12.dll"));
+        Assert.Equal(dir, BundledFfmpeg.EnsureExtracted(() => new MemoryStream(bundle), root));
+        Assert.True(File.Exists(Path.Combine(dir, "avfilter-12.dll")));
+    }
+
+    [Fact]
     public async Task Neueste_Version_gewinnt_bei_Gleichstand_die_integrierte()
     {
         var folder = Path.GetDirectoryName(Environment.GetEnvironmentVariable("FFMPEG_DIR") is { Length: > 0 } d

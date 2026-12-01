@@ -67,6 +67,11 @@ public static class BundledFfmpeg
 {
     public const string ResourceName = "ffmpeg-bundle.zip";
 
+    /// <summary>
+    /// Entpackt das eingebettete Paket (ffmpeg, ffprobe, beim shared-Build auch die DLLs, dazu version.txt) flach in einen Ordner je
+    /// version.txt, z. B. „9.1-full_build-shared“. Der Name trägt die Variante, deshalb ersetzt der volle Build ein schon entpacktes
+    /// Essentials gleicher Version; fehlt eine Datei oder hat sie eine andere Größe, wird neu entpackt. Andere Ordner fallen danach weg.
+    /// </summary>
     public static string? EnsureExtracted(Func<Stream?> openBundle, string root)
     {
         using var stream = openBundle();

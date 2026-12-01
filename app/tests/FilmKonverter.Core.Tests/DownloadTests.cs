@@ -82,39 +82,21 @@ public class DownloadTests
         Assert.Equal("38,2 MB/s · 45 von 98 MB", s.Text);
     }
 
-    private const string MirrorJson = """
-        {"tag_name":"9.9.9","assets":[
-          {"name":"ffmpeg-9.9.9-full_build.zip","browser_download_url":"https://github.com/GyanD/codexffmpeg/releases/download/9.9.9/ffmpeg-9.9.9-full_build.zip","digest":"sha256:1111111111111111111111111111111111111111111111111111111111111111"},
-          {"name":"ffmpeg-9.9.9-essentials_build.zip","browser_download_url":"https://github.com/GyanD/codexffmpeg/releases/download/9.9.9/ffmpeg-9.9.9-essentials_build.zip","digest":"sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}]}
-        """;
-
     [Fact]
-    public void Spiegel_wird_nur_mit_Pruefsumme_genommen()
+    public async Task Spiegel_Paket_wird_in_Teilen_geladen_und_geprueft()
     {
-        var gyan = FfmpegUpdate.ParseRelease("9.9.9")!;
-        var m = FfmpegUpdate.ParseMirror(MirrorJson, gyan)!;
-        Assert.Equal("GitHub", m.Source);
-        Assert.EndsWith("ffmpeg-9.9.9-essentials_build.zip", m.ZipUrl.ToString());
-        Assert.Equal(new string('a', 64), m.Sha256);
-        Assert.Null(FfmpegUpdate.ParseMirror(MirrorJson.Replace("\"digest\":\"sha256:AAAA", "\"x\":\"sha256:AAAA"), gyan));
-        Assert.Null(FfmpegUpdate.ParseMirror("<html>", gyan));
-    }
-
-    [Fact]
-    public async Task Liefert_der_Spiegel_nicht_kommt_es_von_gyan()
-    {
-        var zip = new byte[3000];
-        new Random(3).NextBytes(zip);
+        var zip = Data(3000);
+        var sha = Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant();
         var h = new RangeHandler(new()
         {
-            [FfmpegUpdate.VersionUrl.ToString()] = "9.9.9\n"u8.ToArray(),
-            [$"https://api.github.com/repos/{FfmpegUpdate.MirrorRepo}/releases/tags/9.9.9"] = System.Text.Encoding.UTF8.GetBytes(MirrorJson),
-            [FfmpegUpdate.ZipUrl.ToString()] = zip,
-            [FfmpegUpdate.ShaUrl.ToString()] = System.Text.Encoding.ASCII.GetBytes(Convert.ToHexString(SHA256.HashData(zip)).ToLowerInvariant()),
+            [FfmpegUpdate.LatestUrl.ToString()] = System.Text.Encoding.UTF8.GetBytes(FfmpegUpdateTests.MirrorJson("9.9.9", sha)),
+            [FfmpegUpdateTests.ZipUrl("9.9.9")] = zip,
         });
         using var http = new HttpClient(h);
         var release = (await FfmpegUpdate.CheckAsync(http))!;
         Assert.Equal("GitHub", release.Source);
+        Assert.Equal(sha, release.Sha256);
+        // Prüfsumme stimmt, aber es ist kein ZIP: scheitert beim Entpacken, nicht an der Prüfsumme.
         var ex = await Assert.ThrowsAnyAsync<Exception>(() => FfmpegUpdate.InstallAsync(http, release, Dir(), null));
         Assert.DoesNotContain("Prüfsumme", ex.Message);
     }
