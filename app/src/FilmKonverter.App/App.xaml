@@ -22,7 +22,6 @@
             <local:RenameStatusBrushConverter x:Key="RenameStatusBrush" />
             <local:InverseBoolConverter x:Key="Not" />
             <local:PercentWidthConverter x:Key="PercentWidth" />
-            <local:ThemeTextBrushConverter x:Key="ThemeTextBrush" />
             <local:ContrastTextConverter x:Key="ContrastText" />
 
             <Style TargetType="controls:SettingCard">

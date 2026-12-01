@@ -128,9 +128,8 @@ public sealed partial class ToolsViewModel : ObservableObject
         var rules = CleanupApplyRules;
         if (!CleanupDryRun)
         {
-            var ok = System.Windows.MessageBox.Show(TouchUpInfo.ConfirmText(profile, folder, rules),
-                App.Title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-            if (ok != System.Windows.MessageBoxResult.Yes) return;
+            var ok = Dialog.Ask(TouchUpInfo.ConfirmText(profile, folder, rules));
+            if (!ok) return;
             if (RefuseWhileBusy()) return;
         }
         NavigateToDashboard?.Invoke();

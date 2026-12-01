@@ -21,6 +21,7 @@ internal static class Palette
     public static readonly SolidColorBrush Amber = B("#D29922");
     public static readonly SolidColorBrush Gray = B("#6E7681");
     public static readonly SolidColorBrush Red = B("#DA3633");
+    public static readonly SolidColorBrush Purple = B("#8957E5");
 
     // Abzeichen mit weißer Schrift: dunkler, damit der Kontrast mindestens 4,5:1 erreicht.
     public static readonly SolidColorBrush BadgeGreen = B("#238636");
@@ -66,23 +67,6 @@ public static class ThemeColors
     public static SolidColorBrush Warn => IsLight ? LightWarn : DarkWarn;
     public static SolidColorBrush Err => IsLight ? LightErr : DarkErr;
     public static SolidColorBrush Info => IsLight ? LightInfo : DarkInfo;
-}
-
-/// <summary>Fest hinterlegte Textfarben (Hex aus dem ViewModel) auf die Farben des aktuellen Designs abbilden.</summary>
-public sealed class ThemeTextBrushConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => (value as string)?.ToUpperInvariant() switch
-    {
-        "#3FB950" => ThemeColors.Ok,
-        "#E3B341" => ThemeColors.Warn,
-        "#F85149" => ThemeColors.Err,
-        "#2F81F7" => ThemeColors.Info,
-        "#8B949E" => Palette.Resource("TextFillColorSecondaryBrush", Palette.Gray),
-        string s => new BrushConverter().ConvertFromString(s) as Brush ?? Binding.DoNothing,
-        _ => Binding.DoNothing,
-    };
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
 public sealed class LineKindBrushConverter : IValueConverter

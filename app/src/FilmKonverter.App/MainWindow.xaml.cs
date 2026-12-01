@@ -292,7 +292,7 @@ public partial class MainWindow
         // Kein ShowFromTray() hier: während des Schließens wirft Show(). Sichtbar macht CloseForExit das Fenster vorher.
         if (app.Rename.IsExecuting)
         {
-            MessageBox.Show(L.T("Gerade wird umbenannt. Bitte warten, bis es fertig ist.", "Renaming is in progress. Please wait until it has finished."), App.Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            Dialog.Info(L.T("Gerade wird umbenannt. Bitte warten, bis es fertig ist.", "Renaming is in progress. Please wait until it has finished."));
             e.Cancel = true;
             return;
         }
@@ -300,13 +300,11 @@ public partial class MainWindow
         {
             // Unabhängig von „Beim Beenden nachfragen“: ein halb geladenes Update ist sonst verloren, und es bleibt unklar, ob es eingesetzt ist.
             var working = run.IsRunning || converting || repairing;
-            var answer = MessageBox.Show(
-                L.T("Gerade wird ein Update geladen. Beim Beenden wird es abgebrochen (es wird nichts geändert, es kann später erneut geladen werden)."
+            var answer = Dialog.Ask(L.T("Gerade wird ein Update geladen. Beim Beenden wird es abgebrochen (es wird nichts geändert, es kann später erneut geladen werden)."
                     + (working ? " Die laufende Arbeit wird ebenfalls abgebrochen." : "") + "\n\nTrotzdem beenden?",
                     "An update is being downloaded. Exiting cancels it (nothing is changed, it can be downloaded again later)."
-                    + (working ? " The running work is cancelled as well." : "") + "\n\nExit anyway?"),
-                App.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (answer != MessageBoxResult.Yes)
+                    + (working ? " The running work is cancelled as well." : "") + "\n\nExit anyway?"), DialogKind.Warning);
+            if (!answer)
             {
                 e.Cancel = true;
                 return;
@@ -315,10 +313,8 @@ public partial class MainWindow
         }
         else if ((run.IsRunning || converting || repairing) && s.ConfirmExit)
         {
-            var answer = MessageBox.Show(
-                L.T("Es wird gerade gearbeitet. Beim Beenden wird die laufende Arbeit abgebrochen (Temp-Dateien werden gelöscht, nichts geht verloren).\n\nTrotzdem beenden?", "Work is in progress. Exiting cancels the running work (temp files are deleted, nothing is lost).\n\nExit anyway?"),
-                App.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (answer != MessageBoxResult.Yes)
+            var answer = Dialog.Ask(L.T("Es wird gerade gearbeitet. Beim Beenden wird die laufende Arbeit abgebrochen (Temp-Dateien werden gelöscht, nichts geht verloren).\n\nTrotzdem beenden?", "Work is in progress. Exiting cancels the running work (temp files are deleted, nothing is lost).\n\nExit anyway?"), DialogKind.Warning);
+            if (!answer)
             {
                 e.Cancel = true;
                 return;
@@ -362,6 +358,20 @@ public partial class MainWindow
 
     // ---------------- Screenshot-Modus (fuer den automatischen Test beim Build) ----------------
 
+    /// <summary>
+    /// Navigiert und markiert den passenden Eintrag links. ShowcaseAsync hängt den Fensterinhalt zum Rendern kurz ab; beim
+    /// Entladen leert die NavigationView (WPF-UI) ihre Zuordnung Seite → Eintrag, danach navigiert Navigate zwar noch, markiert
+    /// aber keinen Eintrag mehr (alle späteren Bilder zeigten keine oder eine veraltete Markierung).
+    /// </summary>
+    private void ShowPage(Type page)
+    {
+        RootNavigation.Navigate(page);
+        foreach (var item in RootNavigation.MenuItems.OfType<Wpf.Ui.Controls.NavigationViewItem>()
+                     .Concat(RootNavigation.FooterMenuItems.OfType<Wpf.Ui.Controls.NavigationViewItem>()))
+            item.IsActive = item.TargetPageType == page;
+    }
+
+
     private async Task TakeScreenshotsAsync(string folder)
     {
         Directory.CreateDirectory(folder);
@@ -398,7 +408,7 @@ public partial class MainWindow
         };
         foreach (var (page, name) in pages)
         {
-            RootNavigation.Navigate(page);
+            ShowPage(page);
             await Task.Delay(2000);
             if (page == typeof(FfmpegPage)) await ShowDemoFfmpegAsync();
             SavePng(this, Path.Combine(folder, name + ".png"));
@@ -425,19 +435,19 @@ public partial class MainWindow
         }
 
         AppState.Instance.Rename.FillMovieDemo();
-        RootNavigation.Navigate(typeof(DashboardPage));
+        ShowPage(typeof(DashboardPage));
         await Task.Delay(300);
-        RootNavigation.Navigate(typeof(RenamePage));
+        ShowPage(typeof(RenamePage));
         await Task.Delay(1500);
         SavePng(this, Path.Combine(folder, "4-umbenennen-filme.png"));
 
         await ShowcaseAllAsync(Path.Combine(folder, "showcase"));
 
         ThemeHelper.Apply(Core.Settings.ThemeMode.Light);
-        RootNavigation.Navigate(typeof(DashboardPage));
+        ShowPage(typeof(DashboardPage));
         await Task.Delay(2000);
         SavePng(this, Path.Combine(folder, "6-start-hell.png"));
-        RootNavigation.Navigate(typeof(ProfilesPage));
+        ShowPage(typeof(ProfilesPage));
         await Task.Delay(1500);
         SavePng(this, Path.Combine(folder, "7-profile-hell.png"));
     }
@@ -516,7 +526,7 @@ public partial class MainWindow
         const double width = 1440;
         const double scale = 1.5;
         RootNavigation.IsPaneOpen = paneOpen;
-        RootNavigation.Navigate(page);
+        ShowPage(page);
         await Task.Delay(1200);
         if (page == typeof(FfmpegPage)) await ShowDemoFfmpegAsync();
         if (tab >= 0 && FindChild<TabControl>(RootNavigation, _ => true) is { } tabs && tab < tabs.Items.Count)

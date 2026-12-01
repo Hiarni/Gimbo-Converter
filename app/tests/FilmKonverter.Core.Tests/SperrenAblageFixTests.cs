@@ -297,13 +297,13 @@ public sealed class SperrenAblageFixTests
     public void Probe_Ausschnitt_bei_TS_grob_springen_und_genau_schneiden()
     {
         var clip = new ProbeClip(600, 10);
-        var (pre, cut) = LibraryRun.ProbeCut(clip, timestampSource: false);
+        var (pre, cut) = LibraryRun.ProbeCut(clip, timestampSeek: null);
         Assert.Equal(new[] { "-ss", "600", "-t", "10" }, pre);
         Assert.Empty(cut);
-        (pre, cut) = LibraryRun.ProbeCut(clip, timestampSource: true);
+        (pre, cut) = LibraryRun.ProbeCut(clip, timestampSeek: 570);
         Assert.Equal(new[] { "-ss", "570" }, pre);
         Assert.Equal(new[] { "-ss", "30", "-t", "10" }, cut);
-        (pre, cut) = LibraryRun.ProbeCut(new ProbeClip(12.5, 10), timestampSource: true);
+        (pre, cut) = LibraryRun.ProbeCut(new ProbeClip(12.5, 10), timestampSeek: 0);
         Assert.Empty(pre);
         Assert.Equal(new[] { "-ss", "12.5", "-t", "10" }, cut);
     }

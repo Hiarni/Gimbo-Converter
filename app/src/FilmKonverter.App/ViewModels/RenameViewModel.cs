@@ -747,11 +747,9 @@ public sealed partial class RenameViewModel : ObservableObject
         var selected = Rows.Where(r => r.Item.Selected && r.CanSelect).Select(r => (r.Item, Name: r.Item.NewName)).ToList();
         var inLib = selected.Any(s => s.Item.Library is not null);
         if (BlockedByRun(selected.SelectMany(s => RenameGuard.Touched(s.Item)))) return;
-        var answer = System.Windows.MessageBox.Show(
-            L.T($"{Items(selected.Count)} umbenennen?\n\nBegleitdateien (.nfo, Untertitel, Bilder){(inLib ? ", die komprimierten Dateien im Ziel und die Konverter-Vermerke" : "")} werden mit umbenannt. Ordner bleiben unverändert.\n\nAlles lässt sich unten über „Rückgängig“ zurücknehmen.",
-                $"Rename {Items(selected.Count)}?\n\nCompanion files (.nfo, subtitles, images){(inLib ? ", the compressed files in the target and the converter notes" : "")} are renamed too. Folders stay unchanged.\n\nEverything can be reverted below via \"Undo\"."),
-            App.Title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-        if (answer != System.Windows.MessageBoxResult.Yes) return;
+        var answer = Dialog.Ask(L.T($"{Items(selected.Count)} umbenennen?\n\nBegleitdateien (.nfo, Untertitel, Bilder){(inLib ? ", die komprimierten Dateien im Ziel und die Konverter-Vermerke" : "")} werden mit umbenannt. Ordner bleiben unverändert.\n\nAlles lässt sich unten über „Rückgängig“ zurücknehmen.",
+                $"Rename {Items(selected.Count)}?\n\nCompanion files (.nfo, subtitles, images){(inLib ? ", the compressed files in the target and the converter notes" : "")} are renamed too. Folders stay unchanged.\n\nEverything can be reverted below via \"Undo\"."));
+        if (!answer) return;
         if (BlockedByRun(selected.SelectMany(s => RenameGuard.Touched(s.Item)))) return;
 
         if (!await IdleAfterValidationAsync()) return;
@@ -831,11 +829,9 @@ public sealed partial class RenameViewModel : ObservableObject
     private async Task DeleteJournalAsync()
     {
         if (SelectedJournal is not { } j) return;
-        var answer = System.Windows.MessageBox.Show(
-            L.T($"Diesen Lauf aus der Liste löschen?\n\n{j.Text}\n\nDie Dateien bleiben, wie sie sind. Rückgängig machen lässt er sich danach nicht mehr.",
-                $"Delete this run from the list?\n\n{j.Text}\n\nThe files stay as they are. It can no longer be undone afterwards."),
-            App.Title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-        if (answer != System.Windows.MessageBoxResult.Yes) return;
+        var answer = Dialog.Ask(L.T($"Diesen Lauf aus der Liste löschen?\n\n{j.Text}\n\nDie Dateien bleiben, wie sie sind. Rückgängig machen lässt er sich danach nicht mehr.",
+                $"Delete this run from the list?\n\n{j.Text}\n\nThe files stay as they are. It can no longer be undone afterwards."));
+        if (!answer) return;
         var n = await Io.RunAsync(() => RenamePlanner.DeleteJournals([j.File]), 0, 15000);
         Message = n == 1 ? L.T("Lauf aus der Liste gelöscht.", "Run deleted from the list.") : L.T("Konnte nicht gelöscht werden (gesperrt oder nicht erreichbar).", "Could not be deleted (locked or not reachable).");
         await LoadJournalsAsync();
@@ -846,11 +842,9 @@ public sealed partial class RenameViewModel : ObservableObject
     {
         var files = Journals.Where(j => j.File.Length > 0).Select(j => j.File).ToList();
         if (files.Count == 0) return;
-        var answer = System.Windows.MessageBox.Show(
-            L.T($"Alle {files.Count} früheren Läufe aus der Liste löschen?\n\nDie Dateien bleiben, wie sie sind. Rückgängig machen lassen sich diese Läufe danach nicht mehr.",
-                $"Delete all {files.Count} previous runs from the list?\n\nThe files stay as they are. These runs can no longer be undone afterwards."),
-            App.Title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning);
-        if (answer != System.Windows.MessageBoxResult.Yes) return;
+        var answer = Dialog.Ask(L.T($"Alle {files.Count} früheren Läufe aus der Liste löschen?\n\nDie Dateien bleiben, wie sie sind. Rückgängig machen lassen sich diese Läufe danach nicht mehr.",
+                $"Delete all {files.Count} previous runs from the list?\n\nThe files stay as they are. These runs can no longer be undone afterwards."), DialogKind.Warning);
+        if (!answer) return;
         var n = await Io.RunAsync(() => RenamePlanner.DeleteJournals(files), 0, 30000);
         Message = n == files.Count
             ? L.T($"{n} frühere Läufe gelöscht.", $"{n} previous runs deleted.")
@@ -880,10 +874,8 @@ public sealed partial class RenameViewModel : ObservableObject
             }
             if (BlockedByRun(files)) return;
         }
-        var answer = System.Windows.MessageBox.Show(
-            L.T($"Diesen Lauf rückgängig machen?\n\n{j.Text}", $"Undo this run?\n\n{j.Text}"),
-            App.Title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-        if (answer != System.Windows.MessageBoxResult.Yes) return;
+        var answer = Dialog.Ask(L.T($"Diesen Lauf rückgängig machen?\n\n{j.Text}", $"Undo this run?\n\n{j.Text}"));
+        if (!answer) return;
         if (_app.Run.IsBusy)
         {
             files ??= await Io.RunAsync(() => RenameGuard.JournalFiles(j.File), null, 15000);

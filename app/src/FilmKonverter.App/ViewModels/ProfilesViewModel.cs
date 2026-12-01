@@ -525,9 +525,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
     private void Delete()
     {
         if (Selected is null || Items.Count <= 1) return;
-        var answer = System.Windows.MessageBox.Show(L.T($"Profil \"{Selected.Name}\" löschen?", $"Delete profile \"{Selected.Name}\"?"), App.Title,
-            System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-        if (answer != System.Windows.MessageBoxResult.Yes) return;
+        var answer = Dialog.Ask(L.T($"Profil \"{Selected.Name}\" löschen?", $"Delete profile \"{Selected.Name}\"?"));
+        if (!answer) return;
         var i = Items.IndexOf(Selected);
         Items.Remove(Selected);
         // Absichtlich am Feld vorbei: das geloeschte Profil soll beim Wechsel nicht noch einmal gespeichert werden.
@@ -621,9 +620,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
     private void ResetToPreset()
     {
         if (Selected is null) return;
-        var answer = System.Windows.MessageBox.Show(L.T("Alle Einstellungen dieses Profils auf die Vorlage für den gewählten Encoder zurücksetzen?\nName und Ordner bleiben erhalten.", "Reset all settings of this profile to the template for the selected encoder?\nName and folders are kept."),
-            App.Title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-        if (answer != System.Windows.MessageBoxResult.Yes) return;
+        var answer = Dialog.Ask(L.T("Alle Einstellungen dieses Profils auf die Vorlage für den gewählten Encoder zurücksetzen?\nName und Ordner bleiben erhalten.", "Reset all settings of this profile to the template for the selected encoder?\nName and folders are kept."));
+        if (!answer) return;
         var preset = Selected.Encoder switch
         {
             EncoderKind.Amf => Profile.Amd(),

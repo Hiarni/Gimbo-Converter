@@ -306,7 +306,7 @@
                                                             <TextBlock Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Details}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Details}" />
                                                             <ui:Button Grid.Column="3" Padding="6" HorizontalAlignment="Right" Appearance="Transparent" Command="{Binding DataContext.OpenDuplicateCommand, ElementName=Root}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="{l:T 'Im Explorer zeigen', 'Show in Explorer'}" />
                                                             <TextBlock Grid.Row="1" Grid.ColumnSpan="3" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Folder}" TextWrapping="Wrap" />
-                                                            <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Margin="0,1,0,0" FontSize="12" FontWeight="SemiBold" Foreground="{Binding DecisionColor, Converter={StaticResource ThemeTextBrush}}" Text="{Binding Decision}" TextWrapping="Wrap" Visibility="{Binding Decision, Converter={StaticResource TextVis}}" />
+                                                            <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Margin="0,1,0,0" FontSize="12" FontWeight="SemiBold" Foreground="{Binding DecisionColor}" Text="{Binding Decision}" TextWrapping="Wrap" Visibility="{Binding Decision, Converter={StaticResource TextVis}}" />
                                                         </Grid>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>

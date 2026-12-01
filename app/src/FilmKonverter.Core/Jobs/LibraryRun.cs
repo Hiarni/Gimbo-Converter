@@ -1281,6 +1281,8 @@ public sealed class LibraryRun
             var probePlan = VideoOnly(plan);
             var cpuFallbackTried = false;
             var (outW, outH) = (0, 0);
+            // Schnitt je Ausschnitt einmal ermitteln: bei TS/M2TS kostet die Suche nach dem Sprungpunkt eigene ffmpeg-Läufe.
+            var cuts = new (string[] PreInput, string[] Output)?[clips.Count];
             var secs = clips[0].Length.ToString("0", Fmt.De);
             Info(label, L.T($"Suche ab {ep.QualityValueText} (bis +{Profile.TargetQualityRange}), Ziel SSIM {target.ToString("0.000", Fmt.De)} · " + (clips.Count == 1 ? $"1 Ausschnitt von {secs} s" : $"{clips.Count} Ausschnitte à {secs} s"),
                             $"Searching from {ep.QualityValueText} (up to +{Profile.TargetQualityRange}), target SSIM {target.ToString("0.000", Fmt.De)} · " + (clips.Count == 1 ? $"1 clip of {secs} s" : $"{clips.Count} clips of {secs} s")), LineKind.Dim, slot);
@@ -1296,7 +1298,8 @@ public sealed class LibraryRun
                     token.ThrowIfCancellationRequested();
                     var output = Path.Combine(dir, $"q{offset}_{i}.mkv");
                     var stage = L.T($"Zielqualität {prof.QualityValueText} · {i + 1}/{clips.Count}", $"Target quality {prof.QualityValueText} · {i + 1}/{clips.Count}");
-                    var res = await EncodeProbeAsync(prof, probePlan, source, output, clip, media, slot, stage, token).ConfigureAwait(false);
+                    var cut = cuts[i] ??= await ProbeCutAsync(_tools, source, media, probePlan.Video.Index, clip, token).ConfigureAwait(false);
+                    var res = await EncodeProbeAsync(prof, probePlan, source, output, clip, cut, media, slot, stage, token).ConfigureAwait(false);
                     if (!res.Success && !res.Cancelled && res.Started && probePlan.HwFrames is not null && !cpuFallbackTried)
                     {
                         cpuFallbackTried = true;
@@ -1304,7 +1307,7 @@ public sealed class LibraryRun
                         {
                             probePlan = VideoOnly(cpu);
                             TryDelete(output);
-                            res = await EncodeProbeAsync(prof, probePlan, source, output, clip, media, slot, stage, token).ConfigureAwait(false);
+                            res = await EncodeProbeAsync(prof, probePlan, source, output, clip, cut, media, slot, stage, token).ConfigureAwait(false);
                         }
                     }
                     if (res.Cancelled) throw new OperationCanceledException(token);
@@ -1320,7 +1323,7 @@ public sealed class LibraryRun
                         return null;
                     }
                     if (!await WaitWhilePausedAsync(token).ConfigureAwait(false) && token.IsCancellationRequested) throw new OperationCanceledException(token);
-                    var q = await QualityCheck.MeasureAsync(_tools, source, output, probePlan, outW, outH, clip.Start, clip.Length, 1, token, clip.Length, MeasureRunner(slot)).ConfigureAwait(false);
+                    var q = await QualityCheck.MeasureAsync(_tools, source, output, probePlan, outW, outH, clip.Start, clip.Length, 1, token, clip.Length, MeasureRunner(slot), media.DurationFromTimestamps).ConfigureAwait(false);
                     TryDelete(output);
                     if (q is null)
                     {
@@ -1365,24 +1368,28 @@ public sealed class LibraryRun
         ExtraVideo = [],
     };
 
-    // Vorlauf vor dem Ausschnitt bei TS/M2TS: dort springt die Suche über die Eingabe (ohne Index, lange GOPs) oft auf ein
-    // falsches Bild. Grob davor springen und den Rest genau dekodierend abschneiden.
-    public const double TsPreRollSeconds = 30;
-
-    public static (string[] PreInput, string[] Output) ProbeCut(ProbeClip clip, bool timestampSource)
+    /// <summary>
+    /// Schnitt für einen Probe-Ausschnitt. <paramref name="timestampSeek"/>: Sprungpunkt bei TS/M2TS (siehe
+    /// <see cref="QualityCheck.TimestampSeekPointAsync"/>), null bei anderen Quellen. Dort landet -ss vor -i auf dem nächsten
+    /// Schlüsselbild nach dem Suchpunkt, bei langen GOPs also hinter dem Ausschnitt. Deshalb nur bis zum geprüften Punkt davor
+    /// springen und den Rest mit -ss nach -i genau dekodierend abschneiden: Ohne -copyts zählen die Zeitstempel ab dem
+    /// Sprungpunkt, zusammen ergibt das genau clip.Start, wie bei der Messung (QualityCheck bekommt dieselben clip.Start/clip.Length).
+    /// </summary>
+    public static (string[] PreInput, string[] Output) ProbeCut(ProbeClip clip, double? timestampSeek)
     {
         static string S(double v) => v.ToString("0.###", Fmt.Inv);
-        if (!timestampSource) return (["-ss", S(clip.Start), "-t", S(clip.Length)], []);
-        var pre = Math.Min(clip.Start, TsPreRollSeconds);
-        var coarse = clip.Start - pre;
-        // Ausgabeseitiges -ss zählt ab dem Sprungziel der Eingabe (ohne -copyts beginnen die Zeitstempel dort bei 0):
-        // zusammen genau clip.Start, wie bei der Messung (QualityCheck bekommt dieselben clip.Start/clip.Length).
-        return (coarse > 0 ? ["-ss", S(coarse)] : [], ["-ss", S(pre), "-t", S(clip.Length)]);
+        if (timestampSeek is not double seek) return (["-ss", S(clip.Start), "-t", S(clip.Length)], []);
+        seek = Math.Clamp(Math.Round(seek, 3), 0, clip.Start);
+        return (seek > 0 ? ["-ss", S(seek)] : [], ["-ss", S(clip.Start - seek), "-t", S(clip.Length)]);
     }
 
-    private async Task<RunResult> EncodeProbeAsync(Profile prof, EncodePlan plan, string source, string output, ProbeClip clip, MediaInfo media, int slot, string stage, CancellationToken ct)
+    /// <summary>Wie <see cref="ProbeCut"/>, ermittelt bei TS/M2TS-Quellen den Sprungpunkt selbst.</summary>
+    public static async Task<(string[] PreInput, string[] Output)> ProbeCutAsync(FfmpegTools tools, string source, MediaInfo media, int videoIndex, ProbeClip clip, CancellationToken ct) =>
+        ProbeCut(clip, media.DurationFromTimestamps ? await QualityCheck.TimestampSeekPointAsync(tools, source, videoIndex, clip.Start, ct).ConfigureAwait(false) : null);
+
+    private async Task<RunResult> EncodeProbeAsync(Profile prof, EncodePlan plan, string source, string output, ProbeClip clip, (string[] PreInput, string[] Output) cut, MediaInfo media, int slot, string stage, CancellationToken ct)
     {
-        var (preInput, outCut) = ProbeCut(clip, media.DurationFromTimestamps);
+        var (preInput, outCut) = cut;
         var args = ArgsBuilder.BuildEncode(prof, plan, source, output, preInput);
         if (outCut.Length > 0) args.InsertRange(args.Count - 1, outCut);
         var run = new FfmpegRun(_tools.FfmpegPath, args, new RunOptions

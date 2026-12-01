@@ -916,11 +916,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     {
         var target = _queueTarget;
         if (string.IsNullOrEmpty(target)) return Task.CompletedTask;
-        var ok = System.Windows.MessageBox.Show(
-            L.T($"Die Warteschlange im Zielordner {target} gilt für alle PCs, die dorthin arbeiten. Wirklich alle Einträge entfernen?",
-                $"The queue in the target folder {target} applies to all PCs working into it. Really remove all entries?"),
-            App.Title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-        return ok == System.Windows.MessageBoxResult.Yes ? ChangeQueueAsync(target, WorkQueue.Clear) : Task.CompletedTask;
+        var ok = Dialog.Ask(L.T($"Die Warteschlange im Zielordner {target} gilt für alle PCs, die dorthin arbeiten. Wirklich alle Einträge entfernen?",
+                $"The queue in the target folder {target} applies to all PCs working into it. Really remove all entries?"));
+        return ok ? ChangeQueueAsync(target, WorkQueue.Clear) : Task.CompletedTask;
     }
 
     public void CheckSpace()
@@ -991,9 +989,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             };
             var parts = new List<string>();
             if (p.Total > 0) parts.Add($"{p.Done.ToString("N0", Fmt.De)} / {RunTexts.Files(p.Total)}");
-            if (p.Encoded > 0) parts.Add(L.T($"{p.Encoded.ToString("N0", Fmt.De)} komprimiert, {Fmt.Size(p.GainBytes)} gewonnen", $"{p.Encoded.ToString("N0", Fmt.De)} compressed, {Fmt.Size(p.GainBytes)} saved"));
+            // Geschütztes Leerzeichen vor % und GB/MB: bricht die Zeile um, bleiben Zahl und Einheit zusammen (wie in SpaceForecast).
+            var gain = Fmt.Size(p.GainBytes).Replace(' ', '\u00A0');
+            if (p.Encoded > 0) parts.Add(L.T($"{p.Encoded.ToString("N0", Fmt.De)} komprimiert, {gain} gewonnen", $"{p.Encoded.ToString("N0", Fmt.De)} compressed, {gain} saved"));
             foreach (var f in active ? p.Files : [])
-                parts.Add($"{Path.GetFileName(f.Name)} {f.Percent.ToString("0", Fmt.De)} %" + (f.EtaSeconds > 0 ? " · " + RunTexts.Eta(f.EtaSeconds) : ""));
+                parts.Add($"{Path.GetFileName(f.Name)} {f.Percent.ToString("0", Fmt.De)}\u00A0%" + (f.EtaSeconds > 0 ? " · " + RunTexts.Eta(f.EtaSeconds) : ""));
             if (parts.Count == 0 && p.Note.Length > 0) parts.Add(p.Note);
             Peers.Add(new PeerItem(p.Machine, head, string.Join("\n", parts), active, fresh));
         }

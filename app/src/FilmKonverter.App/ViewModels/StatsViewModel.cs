@@ -46,11 +46,9 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
     [RelayCommand(CanExecute = nameof(CanRefresh))]
     private async Task ResetAsync()
     {
-        var ok = System.Windows.MessageBox.Show(
-            L.T("Statistik zurücksetzen? Die Protokolle aller PCs werden archiviert (nicht gelöscht), die Statistik beginnt bei null. Auch Fehler und Qualitäts-Hinweise in der Problemliste verschwinden.",
-                "Reset statistics? The logs of all PCs are archived (not deleted), statistics start from zero. Errors and quality notes in the problem list disappear too."),
-            App.Title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-        if (ok != System.Windows.MessageBoxResult.Yes) return;
+        var ok = Dialog.Ask(L.T("Statistik zurücksetzen? Die Protokolle aller PCs werden archiviert (nicht gelöscht), die Statistik beginnt bei null. Auch Fehler und Qualitäts-Hinweise in der Problemliste verschwinden.",
+                "Reset statistics? The logs of all PCs are archived (not deleted), statistics start from zero. Errors and quality notes in the problem list disappear too."));
+        if (!ok) return;
         IsBusy = true;
         try
         {

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FilmKonverter.Core.Jobs;
@@ -37,13 +38,13 @@ public sealed record ShareRow(string Name, string Text, double Percent);
 
 public sealed record SortOption(string Key, string Text);
 
-public sealed record DuplicateFileRow(string Name, string Folder, string Size, string Details, string Path, string Decision, string DecisionColor);
+public sealed record DuplicateFileRow(string Name, string Folder, string Size, string Details, string Path, string Decision, Brush DecisionColor);
 
 public sealed record DuplicateRow(string Title, string Subtitle, string Note, List<DuplicateFileRow> Files);
 
 public sealed record MissingRow(string Group, string Season, string Have, string Missing);
 
-public sealed record ProblemRow(ProblemItem Item, string KindText, string Color, string TimeText, bool CanReset, bool CanEncode)
+public sealed record ProblemRow(ProblemItem Item, string KindText, Brush Color, string TimeText, bool CanReset, bool CanEncode)
 {
     public string Relative => Item.Relative;
     public string Reason => Item.Reason + (Item.Machine.Length > 0 ? " · " + Item.Machine : "");
@@ -294,14 +295,17 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     private static string FilesText(int n) => n == 1 ? L.T("1 Datei", "1 file") : L.T($"{n:N0} Dateien", $"{n:N0} files");
 
-    private static (string Text, string Color) DecisionText(DuplicateDecision? d) => d switch
+    // Textfarben des aktuellen Designs (im hellen Design dunklere Töne, siehe ThemeColors).
+    private static (string Text, Brush Color) DecisionText(DuplicateDecision? d) => d switch
     {
-        null => ("", "#8B949E"),
-        { WillDelete: true } => (L.T("Wird gelöscht: ", "Will be deleted: ") + d.Why, "#F85149"),
-        { IsKept: true } => (L.T("Wird behalten: ", "Will be kept: ") + d.Reason, "#3FB950"),
-        { Gone: true } => (L.T("Die Datei gibt es nicht mehr.", "The file no longer exists."), "#8B949E"),
-        _ => (L.T("Bleibt: ", "Stays: ") + d.Reason, "#E3B341"),
+        null => ("", SecondaryText),
+        { WillDelete: true } => (L.T("Wird gelöscht: ", "Will be deleted: ") + d.Why, Palette.TextErr),
+        { IsKept: true } => (L.T("Wird behalten: ", "Will be kept: ") + d.Reason, Palette.TextOk),
+        { Gone: true } => (L.T("Die Datei gibt es nicht mehr.", "The file no longer exists."), SecondaryText),
+        _ => (L.T("Bleibt: ", "Stays: ") + d.Reason, Palette.TextWarn),
     };
+
+    private static Brush SecondaryText => Palette.Resource("TextFillColorSecondaryBrush", Palette.Gray);
 
     private void ShowDuplicatesAndMissing(LibraryAnalysis a)
     {
@@ -376,10 +380,10 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     private static ProblemRow ToRow(ProblemItem i) => i.Kind switch
     {
-        ProblemKind.SkipList => new ProblemRow(i, L.T("AUSNAHME", "SKIP LIST"), "#9E6A03", i.Time?.ToString("dd.MM.yy HH:mm") ?? "", true, i.SourcePath is not null),
-        ProblemKind.Error => new ProblemRow(i, L.T("FEHLER", "ERROR"), "#DA3633", i.Time?.ToString("dd.MM.yy HH:mm") ?? "", i.MarkFile is not null, i.SourcePath is not null),
-        ProblemKind.Quality => new ProblemRow(i, L.T("QUALITÄT", "QUALITY"), "#8957E5", i.Time?.ToString("dd.MM.yy HH:mm") ?? "", false, false),
-        _ => new ProblemRow(i, L.T("DEFEKT", "DAMAGED"), "#6E7681", i.Time?.ToString("dd.MM.yy HH:mm") ?? "", false, i.SourcePath is not null),
+        ProblemKind.SkipList => new ProblemRow(i, L.T("AUSNAHME", "SKIP LIST"), Palette.BadgeAmber, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", true, i.SourcePath is not null),
+        ProblemKind.Error => new ProblemRow(i, L.T("FEHLER", "ERROR"), Palette.Red, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", i.MarkFile is not null, i.SourcePath is not null),
+        ProblemKind.Quality => new ProblemRow(i, L.T("QUALITÄT", "QUALITY"), Palette.Purple, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", false, false),
+        _ => new ProblemRow(i, L.T("DEFEKT", "DAMAGED"), Palette.Gray, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", false, i.SourcePath is not null),
     };
 
     private void FillProblems()
@@ -407,11 +411,9 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         var rows = _allProblems.Where(r => r.Item.Kind == ProblemKind.SkipList && (ProblemFilter == "all" || ProblemFilter == nameof(ProblemKind.SkipList))).ToList();
         if (rows.Count == 0) return;
-        var ok = System.Windows.MessageBox.Show(
-            L.T($"{rows.Count} Einträge von der Ausnahmeliste nehmen? Der nächste Lauf versucht diese Dateien erneut. Sinnvoll nach einer Änderung von Qualität oder Grenze.",
-                $"Remove {rows.Count} entries from the skip list? The next run tries these files again. Useful after changing quality or limit."),
-            App.Title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-        if (ok != System.Windows.MessageBoxResult.Yes) return;
+        var ok = Dialog.Ask(L.T($"{rows.Count} Einträge von der Ausnahmeliste nehmen? Der nächste Lauf versucht diese Dateien erneut. Sinnvoll nach einer Änderung von Qualität oder Grenze.",
+                $"Remove {rows.Count} entries from the skip list? The next run tries these files again. Useful after changing quality or limit."));
+        if (!ok) return;
         var done = await Io.RunAsync(() => rows.Where(r => ProblemFinder.Reset(r.Item)).ToList(), [], 120000);
         foreach (var r in done) _allProblems.Remove(r);
         FillProblems();
@@ -569,8 +571,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             + (folders.Count == 9 ? "\n" + L.T("… und 1 weiterer Ordner", "… and 1 more folder")
                 : folders.Count > 9 ? "\n" + L.T($"… und {folders.Count - 8:N0} weitere Ordner", $"… and {folders.Count - 8:N0} more folders") : "");
         var withTarget = !string.IsNullOrWhiteSpace(p.OutputDir);
-        var ok = System.Windows.MessageBox.Show(
-            L.T($"{FilesText(del.Count)} endgültig löschen ({Fmt.Size(bytes)})?\n\n"
+        var ok = Dialog.Ask(L.T($"{FilesText(del.Count)} endgültig löschen ({Fmt.Size(bytes)})?\n\n"
                 + "Das lässt sich nicht rückgängig machen: die Dateien kommen nicht in den Papierkorb.\n\n"
                 + "Gelöscht wird nur, was die Prüfung als überflüssig erkannt hat: ein kurzer Ausschnitt (Sample) neben dem Original, eine unvollständige Kopie oder die größere von zwei gleichwertigen Fassungen. Jede betroffene Datei steht mit Ordner und Grund in der Liste („Wird gelöscht: …“).\n\n"
                 + "Betroffene Ordner:\n" + folderLines
@@ -579,9 +580,8 @@ public sealed partial class LibraryViewModel : ObservableObject
                 + "This cannot be undone: the files do not go to the recycle bin.\n\n"
                 + "Only what the check found superfluous is deleted: a short excerpt (sample) next to its original, an incomplete copy or the larger of two equivalent versions. Every affected file is shown with its folder and the reason in the list (“Will be deleted: …”).\n\n"
                 + "Affected folders:\n" + folderLines
-                + (withTarget ? "\n\nIf a deleted file already has a compressed version in the target folder, that one is deleted too. The kept file and its compressed version stay untouched." : "")),
-            App.Title, System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning, System.Windows.MessageBoxResult.No);
-        if (ok != System.Windows.MessageBoxResult.Yes) return;
+                + (withTarget ? "\n\nIf a deleted file already has a compressed version in the target folder, that one is deleted too. The kept file and its compressed version stay untouched." : "")), DialogKind.Warning, defaultNo: true);
+        if (!ok) return;
         if (_app.Run.IsBusy) { Message = L.T(runBusy, "Please clean up after the running job has finished."); return; }
         if (IsBusy || !ReferenceEquals(a, _analysis) || !ReferenceEquals(plan, _plan)) return;
 

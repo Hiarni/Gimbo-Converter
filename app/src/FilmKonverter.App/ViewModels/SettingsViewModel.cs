@@ -444,10 +444,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             var loading = AppUpdateText;
             newExe = await AppUpdate.PrepareAsync(http, offer, exe, new Progress<double>(p => AppUpdateProgress = p * 100),
                 cts.Token, new Progress<string>(d => AppUpdateText = loading + " " + d));
-            var ok = System.Windows.MessageBox.Show(
-                L.T($"Version {offer.VersionText} ist geladen und geprüft. Gimbo wird jetzt beendet und neu gestartet.", $"Version {offer.VersionText} is downloaded and checked. Gimbo now closes and restarts."),
-                App.Title, System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Information, System.Windows.MessageBoxResult.OK);
-            if (ok != System.Windows.MessageBoxResult.OK || app.WorkInProgress || cts.IsCancellationRequested)
+            var ok = Dialog.OkCancel(L.T($"Version {offer.VersionText} ist geladen und geprüft. Gimbo wird jetzt beendet und neu gestartet.", $"Version {offer.VersionText} is downloaded and checked. Gimbo now closes and restarts."));
+            if (!ok || app.WorkInProgress || cts.IsCancellationRequested)
             {
                 AppUpdateText = L.T("Update abgebrochen, es wurde nichts geändert.", "Update cancelled, nothing was changed.");
                 AppUpdate.CleanupOld(exe);
@@ -522,9 +520,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     [RelayCommand]
     private void ResetStats()
     {
-        var answer = System.Windows.MessageBox.Show(L.T("Gesamtstatistik auf null setzen?", "Reset the overall statistics to zero?"), App.Title,
-            System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-        if (answer != System.Windows.MessageBoxResult.Yes) return;
+        var answer = Dialog.Ask(L.T("Gesamtstatistik auf null setzen?", "Reset the overall statistics to zero?"));
+        if (!answer) return;
         app.Stats.BytesSaved = 0;
         app.Stats.FilesEncoded = 0;
         app.Stats.FilesReplaced = 0;

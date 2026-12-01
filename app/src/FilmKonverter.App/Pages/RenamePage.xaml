@@ -89,7 +89,7 @@
                     </StackPanel>
                 </Grid>
                 <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Example}" />
-                <TextBlock Foreground="#E3B341" Text="{Binding TemplateWarning}" TextWrapping="Wrap" Visibility="{Binding TemplateWarning, Converter={StaticResource TextVis}}" />
+                <TextBlock Foreground="{Binding Path=(l:ThemeColors.Warn)}" Text="{Binding TemplateWarning}" TextWrapping="Wrap" Visibility="{Binding TemplateWarning, Converter={StaticResource TextVis}}" />
                 <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding TokenHelp}" TextWrapping="Wrap" />
                 <WrapPanel Margin="0,8,0,0">
                     <DockPanel Margin="0,0,24,4">
@@ -122,8 +122,8 @@
             <Border
                 Margin="0,0,0,8"
                 Padding="12,8"
-                Background="#26E3B341"
-                BorderBrush="#E3B341"
+                Background="#26D29922"
+                BorderBrush="#D29922"
                 BorderThickness="1"
                 CornerRadius="6"
                 Visibility="{Binding HasKindHint, Converter={StaticResource BoolVis}}">
