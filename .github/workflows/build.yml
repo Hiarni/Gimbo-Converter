@@ -7,6 +7,7 @@ on:
     paths:
       - 'app/**'
       - '.github/workflows/build.yml'
+      - '.github/scripts/**'
   workflow_dispatch:
     inputs:
       version:
@@ -14,69 +15,97 @@ on:
         required: false
         default: ''
 
+# Ein neuer Push bricht den alten Lauf desselben Zweigs ab; Tag-Builds und Releases von Hand laufen immer zu Ende.
+concurrency:
+  group: build-${{ github.ref }}-${{ inputs.version || 'ci' }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && !inputs.version }}
+
+permissions:
+  contents: read
+
+env:
+  # ffmpeg-Version vom gyan.dev-Spiegel (GyanD/codexffmpeg), z. B. '8.0.1'. Leer = neueste, bei Fehlern die vorletzte.
+  # Festlegen hier oder als Repository-Variable FFMPEG_VERSION (Settings > Secrets and variables > Actions > Variables).
+  FFMPEG_VERSION: ${{ vars.FFMPEG_VERSION }}
+  DOTNET_NOLOGO: 'true'
+
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 90
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - name: Versionsnummer pruefen (Tag oder Eingabe muss zur Version im Projekt passen)
+        id: version
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version != '' && inputs.version || github.ref_name }}
+        run: |
+          $tag = $env:VERSION
+          if (-not ($tag -match '^v(\d+\.\d+\.\d+)(-[0-9A-Za-z][0-9A-Za-z.-]*)?$')) { throw "Versionsnummer '$tag' passt nicht zum Muster vX.Y.Z oder vX.Y.Z-zusatz" }
+          $ver = $tag.Substring(1)
+          $base = $Matches[1]
+          [xml]$proj = Get-Content 'app/src/FilmKonverter.App/FilmKonverter.App.csproj' -Raw -Encoding utf8
+          $projVer = @($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
+          if (-not $projVer) { throw 'Keine <Version> in FilmKonverter.App.csproj' }
+          if ($ver -ne $projVer -and $base -ne $projVer) { throw "Tag $tag passt nicht zur Version $projVer in FilmKonverter.App.csproj" }
+          $pre = if ($tag.Contains('-')) { 'true' } else { 'false' }
+          "version=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "prerelease=$pre" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "Version $tag passt zu $projVer (Vorabversion: $pre)"
+
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
       - name: ffmpeg laden (voller Build mit DLLs vom gyan.dev-Spiegel, fuer Tests und Programm)
+        timeout-minutes: 30
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Essentials hat kein libsvtav1, libplacebo und Vulkan; der volle "shared"-Build hat alles und ist als ZIP am kleinsten.
           $ProgressPreference = 'SilentlyContinue'
-          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json'; 'User-Agent' = 'gimbo-build' }
-          $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/GyanD/codexffmpeg/releases/latest' -Headers $headers
-          $name = "ffmpeg-$($rel.tag_name)-full_build-shared.zip"
-          $asset = @($rel.assets | Where-Object { $_.name -eq $name }) | Select-Object -First 1
-          if (-not $asset) { throw "$name fehlt im Release $($rel.tag_name) von GyanD/codexffmpeg" }
-          if ("$($asset.digest)" -notmatch '^sha256:([0-9a-fA-F]{64})$') { throw "Keine SHA256-Pruefsumme fuer $name (digest: '$($asset.digest)')" }
-          $sha = $Matches[1].ToLowerInvariant()
-          $zip = Join-Path $env:RUNNER_TEMP $name
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
-          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actual -ne $sha) { throw "Pruefsumme von $name stimmt nicht: $actual statt $sha" }
-          $dest = Join-Path $env:RUNNER_TEMP 'ffmpeg-shared'
-          Expand-Archive -Path $zip -DestinationPath $dest -Force
-          $bin = Get-ChildItem $dest -Recurse -Filter ffprobe.exe | Where-Object { $_.Directory.Name -eq 'bin' } | Select-Object -First 1
-          if (-not $bin) { throw "bin\ffprobe.exe fehlt in $name" }
-          "FFMPEG_DIR=$($bin.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "FFMPEG_BUILD=$($name -replace '^ffmpeg-(.+)\.zip$', '$1')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "$name ($([Math]::Round($asset.size / 1MB)) MB), SHA256 $sha"
-          @(& (Join-Path $bin.DirectoryName 'ffmpeg.exe') -hide_banner -version)[0]
+          . ./.github/scripts/ffmpeg.ps1
+          $candidates = @(Get-FfmpegCandidates $env:FFMPEG_VERSION)
+          $got = $null
+          foreach ($rel in $candidates) {
+            try { $got = Install-FfmpegRelease $rel; break }
+            catch {
+              if ($rel -eq $candidates[-1]) { throw }
+              Write-Output "::warning::ffmpeg $($rel.tag_name) nicht nutzbar ($($_.Exception.Message)), nehme die vorige Version"
+            }
+          }
+          "FFMPEG_DIR=$($got.Bin)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "FFMPEG_BUILD=$($got.Build)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          (Invoke-Tool (Join-Path $got.Bin 'ffmpeg.exe') '-hide_banner', '-version').Lines[0]
 
       - name: Kern testen
+        timeout-minutes: 45
         env:
           GIMBO_NET_TESTS: "1"
           GH_TOKEN: ${{ github.token }}
-        run: dotnet test app/tests/FilmKonverter.Core.Tests -c Release --logger "console;verbosity=normal"
+        run: dotnet test app/tests/FilmKonverter.Core.Tests -c Release --logger "console;verbosity=normal" --blame-hang-timeout 15m --blame-hang-dump-type none
 
       - name: ffmpeg fuer das Programm einpacken (wird in die EXE eingebettet)
+        timeout-minutes: 15
         shell: pwsh
         run: |
+          . ./.github/scripts/ffmpeg.ps1
           $dir = $env:FFMPEG_DIR
           $ff = Join-Path $dir 'ffmpeg.exe'
-          # Pruefliste wie FfmpegUpdate.WantedEncoders / WantedFilters / WantedBsfs; ohne die Pflichtteile scheitert der Build.
-          $wantedEnc = 'hevc_nvenc','hevc_amf','hevc_qsv','libx265','h264_nvenc','h264_amf','h264_qsv','libx264','av1_nvenc','av1_amf','av1_qsv','libsvtav1','libmp3lame','aac','ac3','eac3','flac'
-          $wantedFlt = 'scale','zscale','tonemap','bwdif','ssim','scale_cuda','bwdif_cuda','libplacebo'
-          $wantedBsf = 'dovi_rpu','hevc_metadata','h264_metadata'
-          $required = 'libsvtav1','libplacebo','scale_cuda','bwdif_cuda','hevc_nvenc','av1_nvenc','libx265','libx264','zscale','dovi_rpu'
-          $enc = @(& $ff -hide_banner -encoders | ForEach-Object { $p = $_.Trim() -split '\s+'; if ($p.Count -ge 2 -and $p[0].Length -eq 6) { $p[1] } })
-          $flt = @(& $ff -hide_banner -filters | ForEach-Object { $p = $_.Trim() -split '\s+'; if ($p.Count -ge 3 -and $p[0].Length -in 2..4) { $p[1] } })
-          $bsf = @(& $ff -hide_banner -bsfs | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notmatch '[\s:]' })
-          $have = @($enc) + @($flt) + @($bsf)
-          "Encoder:";         $wantedEnc | ForEach-Object { '  {0,-12} {1}' -f $_, $(if ($enc -contains $_) { 'ja' } else { 'FEHLT' }) }
-          "Filter:";          $wantedFlt | ForEach-Object { '  {0,-12} {1}' -f $_, $(if ($flt -contains $_) { 'ja' } else { 'FEHLT' }) }
-          "Bitstream-Filter:"; $wantedBsf | ForEach-Object { '  {0,-12} {1}' -f $_, $(if ($bsf -contains $_) { 'ja' } else { 'FEHLT' }) }
-          $missing = @($required | Where-Object { $have -notcontains $_ })
+          $f = Get-FfmpegFeatures $ff
+          "Encoder:";         $FfmpegWantedEnc | ForEach-Object { '  {0,-12} {1}' -f $_, $(if ($f.Enc -contains $_) { 'ja' } else { 'FEHLT' }) }
+          "Filter:";          $FfmpegWantedFlt | ForEach-Object { '  {0,-12} {1}' -f $_, $(if ($f.Flt -contains $_) { 'ja' } else { 'FEHLT' }) }
+          "Bitstream-Filter:"; $FfmpegWantedBsf | ForEach-Object { '  {0,-12} {1}' -f $_, $(if ($f.Bsf -contains $_) { 'ja' } else { 'FEHLT' }) }
+          $missing = @($FfmpegRequired | Where-Object { $f.All -notcontains $_ })
           if ($missing.Count -gt 0) { throw "Dem ffmpeg-Build fehlt: $($missing -join ', ')" }
 
           # Eingebettet werden ffmpeg.exe, ffprobe.exe und alle DLLs aus bin (ohne ffplay.exe), dazu version.txt (Ordnername beim Entpacken).
@@ -87,12 +116,16 @@ jobs:
           Copy-Item (Join-Path $dir 'ffmpeg.exe'), (Join-Path $dir 'ffprobe.exe') $tmp
           Copy-Item (Join-Path $dir '*.dll') $tmp
           [IO.File]::WriteAllText((Join-Path $tmp 'version.txt'), $ver)
+          # Das Buendel selbst pruefen: alle noetigen DLLs da, ffmpeg und ffprobe starten aus diesem Ordner, Pflichtteile vorhanden.
+          $problems = @(Test-FfmpegFolder $tmp)
+          if ($problems.Count -gt 0) { throw "ffmpeg-Buendel unvollstaendig: $($problems -join '; ')" }
           Compress-Archive -Path (Join-Path $tmp '*') -DestinationPath 'app/src/FilmKonverter.App/ffmpeg-bundle.zip' -CompressionLevel Optimal -Force
           Get-ChildItem $tmp | Format-Table Name, Length
           Get-Item 'app/src/FilmKonverter.App/ffmpeg-bundle.zip' | Format-Table Name, Length
-          "Integriertes ffmpeg: $ver ($(@(& $ff -hide_banner -version)[0]))"
+          "Integriertes ffmpeg: $ver ($((Invoke-Tool $ff '-hide_banner', '-version').Lines[0]))"
 
       - name: Programm bauen (eine EXE, ohne Installation)
+        timeout-minutes: 20
         run: >
           dotnet publish app/src/FilmKonverter.App -c Release -r win-x64 --self-contained true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
@@ -109,12 +142,14 @@ jobs:
           Get-Item 'publish\Gimbo Converter.exe', 'Gimbo-Converter.zip' | Format-Table Name, Length
 
       - name: Programm starten und alle Seiten abfotografieren (Deutsch und Englisch)
+        timeout-minutes: 15
         shell: pwsh
         run: |
           foreach ($lang in 'de', 'en') {
             $shots = Join-Path $PWD "screenshots\$lang"
             $p = Start-Process -FilePath 'publish\Gimbo Converter.exe' -ArgumentList '--screenshots', "`"$shots`"", '--lang', $lang -PassThru
-            if (-not $p.WaitForExit(300000)) { $p.Kill(); throw "Programm haengt ($lang, keine Antwort nach 300 s)" }
+            # Haengt das Programm, wird es samt aller Unterprozesse (ffmpeg) beendet.
+            if (-not $p.WaitForExit(300000)) { $p.Kill($true); throw "Programm haengt ($lang, keine Antwort nach 300 s)" }
             if (Test-Path "$shots\FEHLER.txt") { Get-Content "$shots\FEHLER.txt"; throw "Fehler beim Start der Oberflaeche ($lang)" }
             if ($p.ExitCode -ne 0) { throw "Exit-Code $($p.ExitCode) ($lang)" }
             Get-ChildItem $shots | Format-Table Name, Length
@@ -129,15 +164,16 @@ jobs:
             }
           }
 
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
+      # Fuer ein Release muss die ZIP ankommen (der Release-Job holt sie hier ab), sonst darf das Hochladen scheitern.
+      - uses: actions/upload-artifact@v7
+        continue-on-error: ${{ steps.version.outputs.version == '' }}
         with:
           name: Gimbo-Converter
           path: Gimbo-Converter.zip
           if-no-files-found: error
           retention-days: 7
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         continue-on-error: true
         with:
@@ -146,12 +182,27 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  release:
+    needs: windows
+    if: needs.windows.outputs.version != ''
+    runs-on: windows-latest
+    timeout-minutes: 15
+    # Nur hier Schreibrecht: Release anlegen bzw. die Datei ersetzen.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: Gimbo-Converter
+
       - name: Release mit der EXE anlegen (Versions-Tag oder Eingabe beim manuellen Start)
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version != '' && inputs.version || github.ref_name }}
+          VERSION: ${{ needs.windows.outputs.version }}
+          PRERELEASE: ${{ needs.windows.outputs.prerelease }}
         run: |
           # Notizen aus CHANGELOG.md (Deutsch) und CHANGELOG.en.md (Englisch), Abschnitt "## X.Y.Z"
           $ver = $env:VERSION -replace '^v', ''
@@ -200,5 +251,17 @@ jobs:
             "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg' width='18' alt='DE'> [Einrichtung]($url/README.md) · [Alle Änderungen]($url/CHANGELOG.md) &nbsp;·&nbsp; <img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg' width='18' alt='GB'> [Setup]($url/README.en.md) · [Changelog]($url/CHANGELOG.en.md)"
           ) -join "`n"
           [IO.File]::WriteAllText((Join-Path $PWD 'notes.md'), $notes, [Text.UTF8Encoding]::new($false))
-          Copy-Item 'Gimbo-Converter.zip' "Gimbo-Converter-$env:VERSION.zip"
-          gh release create "$env:VERSION" "Gimbo-Converter-$env:VERSION.zip" --target "${{ github.sha }}" --title "Gimbo Converter $env:VERSION" --notes-file notes.md
+          $zip = "Gimbo-Converter-$env:VERSION.zip"
+          Copy-Item 'Gimbo-Converter.zip' $zip
+          # Gibt es das Release schon (z. B. erneuter Lauf), nur die Datei ersetzen; Text und Tag bleiben unverändert.
+          $PSNativeCommandUseErrorActionPreference = $false
+          gh release view "$env:VERSION" --json tagName 2>&1 | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            "Release $env:VERSION gibt es schon: ersetze $zip"
+            gh release upload "$env:VERSION" $zip --clobber
+          } else {
+            $extra = @()
+            if ($env:PRERELEASE -eq 'true') { $extra += '--prerelease' }
+            gh release create "$env:VERSION" $zip --target "${{ github.sha }}" --title "Gimbo Converter $env:VERSION" --notes-file notes.md @extra
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release scheiterte (Exit-Code $LASTEXITCODE)" }
