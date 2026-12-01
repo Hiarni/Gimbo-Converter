@@ -5,11 +5,14 @@ using Xunit;
 
 namespace FilmKonverter.Core.Tests;
 
+// Alle Tests, die DataStore (statische Ablage, Freigabe, Erreichbarkeits-Zwischenspeicher) anfassen, laufen in einer
+// Sammlung ohne Parallelität: ResetUsable und Share wirken auf alle gleichzeitig laufenden Tests.
+[Collection("DataStoreLocal")]
 public class DataStoreTests
 {
     private static (string Source, string Target) NewLib()
     {
-        var root = Path.Combine(Path.GetTempPath(), "gimbo-ds-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "gimbo-ds-" + Guid.NewGuid().ToString("N")[..8]);
         var source = Path.Combine(root, "Serien");
         var target = Path.Combine(root, "Komprimiert");
         Directory.CreateDirectory(source);
@@ -249,7 +252,7 @@ public class DataStoreTests
     [Fact]
     public void Sicherung_haengt_an_der_Quelle_und_mehrere_Quellen_in_ein_Ziel_teilen_sich_einen_Ort()
     {
-        var root = Path.Combine(Path.GetTempPath(), "gimbo-ds-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "gimbo-ds-" + Guid.NewGuid().ToString("N")[..8]);
         var target = Path.Combine(root, "Komprimiert");
         var serien = Path.Combine(root, "Serien");
         var filme = Path.Combine(root, "Filme");
@@ -275,7 +278,7 @@ public class DataStoreLocalTests
 {
     private static (string Source, string Target) NewLib()
     {
-        var root = Path.Combine(Path.GetTempPath(), "gimbo-ds-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "gimbo-ds-" + Guid.NewGuid().ToString("N")[..8]);
         var source = Path.Combine(root, "Serien");
         var target = Path.Combine(root, "Komprimiert");
         Directory.CreateDirectory(source);
@@ -518,12 +521,13 @@ public class DataStoreLocalTests
     }
 }
 
+[Collection("DataStoreLocal")]
 public class ErrorMarkPerPcTests
 {
     [Fact]
     public void Zwei_Fehlversuche_eines_anderen_PCs_sperren_diesen_PC_nicht()
     {
-        var root = Path.Combine(Path.GetTempPath(), "gimbo-ds-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "gimbo-ds-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(Path.Combine(root, "Serien", "S"));
         var p = new LibraryPaths(Path.Combine(root, "Serien"), Path.Combine(root, "Komprimiert"), Path.Combine(root, "Serien", "S", "Folge.mkv"));
         Directory.CreateDirectory(p.MarkDir);

@@ -182,23 +182,22 @@ public sealed class TargetQualityRunTests(TestMedia m)
 
     private static string Log(Recorder rec) => string.Join(" | ", rec.Lines.Select(l => l.Label + ": " + l.Text));
 
-    private static string[] TempFolders() => Directory.Exists(LibraryRun.TargetQualityTempRoot)
-        ? Directory.GetDirectories(LibraryRun.TargetQualityTempRoot) : [];
-
     [Fact]
     public async Task x265_sucht_den_Wert_an_Ausschnitten_und_raeumt_auf()
     {
         var (p, root) = Setup("Ziel", m.Long720, p => p.TargetSsim = 0.95);
-        var before = TempFolders();
+        // Eigener Probenordner: der gemeinsame unter %TEMP% gehört auch anderen Läufen (App, parallele Tests).
+        var probes = Path.Combine(root, "proben");
+        Directory.CreateDirectory(probes);
         var rec = new Recorder();
-        var (end, _) = await new LibraryRun(p, m.Tools, rec) { Cache = null, WriteStatsLog = false }
+        var (end, _) = await new LibraryRun(p, m.Tools, rec) { Cache = null, WriteStatsLog = false, TargetQualityTempDir = probes }
             .ProcessFileAsync(Path.Combine(root, "in", "Ziel.mkv"), CancellationToken.None);
         Assert.True(end.Outcome == Outcome.Encoded, end.Message + " | " + Log(rec));
         var final = rec.Lines.Last(l => l.Label == "Zielqualität");
         Assert.Matches(@"^CRF (2[6-9]|3[0-4]) gewählt \(SSIM 0,\d{3} ≥ 0,950\)", final.Text);
         Assert.Contains(rec.Lines, l => l.Label == "Zielqualität" && l.Text.StartsWith("Suche ab CRF 26"));
         Assert.True(rec.Lines.Count(l => l.Label == "Zielqualität" && l.Text.Contains(": SSIM ")) <= 4, Log(rec));
-        Assert.Empty(TempFolders().Except(before));
+        Assert.Empty(Directory.GetFileSystemEntries(probes));
     }
 
     [Fact]
@@ -206,7 +205,7 @@ public sealed class TargetQualityRunTests(TestMedia m)
     {
         var (p, root) = Setup("Streng", m.Long720, p => p.TargetSsim = 0.99999);
         var rec = new Recorder();
-        var (end, _) = await new LibraryRun(p, m.Tools, rec) { Cache = null, WriteStatsLog = false }
+        var (end, _) = await new LibraryRun(p, m.Tools, rec) { Cache = null, WriteStatsLog = false, TargetQualityTempDir = Path.Combine(root, "proben") }
             .ProcessFileAsync(Path.Combine(root, "in", "Streng.mkv"), CancellationToken.None);
         Assert.True(end.Outcome == Outcome.Encoded, end.Message + " | " + Log(rec));
         var final = rec.Lines.Last(l => l.Label == "Zielqualität");
@@ -220,22 +219,22 @@ public sealed class TargetQualityRunTests(TestMedia m)
     {
         var (p, root) = Setup("Kurz", m.Hevc8, p => p.TargetSsim = 0.95);
         var rec = new Recorder();
-        var (end, _) = await new LibraryRun(p, m.Tools, rec) { Cache = null, WriteStatsLog = false }
+        var (end, _) = await new LibraryRun(p, m.Tools, rec) { Cache = null, WriteStatsLog = false, TargetQualityTempDir = Path.Combine(root, "proben") }
             .ProcessFileAsync(Path.Combine(root, "in", "Kurz.mkv"), CancellationToken.None);
         Assert.True(end.Outcome == Outcome.Encoded, end.Message + " | " + Log(rec));
         Assert.Contains(rec.Lines, l => l.Label == "Zielqualität" && l.Text.StartsWith("Datei zu kurz"));
 
         var (pa, roota) = Setup("Ton", m.Hevc8, p => { p.SkipHevc = true; p.AudioOnlyForSkipped = true; });
         var reca = new Recorder();
-        await new LibraryRun(pa, m.Tools, reca) { Cache = null, WriteStatsLog = false }
+        await new LibraryRun(pa, m.Tools, reca) { Cache = null, WriteStatsLog = false, TargetQualityTempDir = Path.Combine(roota, "proben") }
             .ProcessFileAsync(Path.Combine(roota, "in", "Ton.mkv"), CancellationToken.None);
         Assert.DoesNotContain(reca.Lines, l => l.Label == "Zielqualität");
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task NVENC_mit_GPU_Kette_sucht_ebenfalls()
     {
-        if (!m.Tools.Encoders.Contains("hevc_nvenc") || !(await m.Tools.TestCodecAsync("hevc_nvenc")).Ok) return;
+        Skip.If(!m.Tools.Encoders.Contains("hevc_nvenc") || !(await m.Tools.TestCodecAsync("hevc_nvenc")).Ok, "Keine NVIDIA-Karte.");
         var src = Path.Combine(m.Dir, "tq-1080.mkv");
         if (!File.Exists(src))
             await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24", "-t", "24", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", src]);
@@ -249,7 +248,7 @@ public sealed class TargetQualityRunTests(TestMedia m)
             p.TargetSsim = 0.97;
         });
         var rec = new Recorder();
-        var (end, _) = await new LibraryRun(p, m.Tools, rec) { Cache = null, WriteStatsLog = false }
+        var (end, _) = await new LibraryRun(p, m.Tools, rec) { Cache = null, WriteStatsLog = false, TargetQualityTempDir = Path.Combine(root, "proben") }
             .ProcessFileAsync(Path.Combine(root, "in", "Gpu.mkv"), CancellationToken.None);
         Assert.True(end.Outcome == Outcome.Encoded, end.Message + " | " + Log(rec));
         var final = rec.Lines.Last(l => l.Label == "Zielqualität");

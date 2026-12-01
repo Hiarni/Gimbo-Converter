@@ -8,7 +8,7 @@ public sealed class LockTests
 {
     private static string NewLockDir()
     {
-        var root = Path.Combine(Path.GetTempPath(), "gimbo-lock-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "gimbo-lock-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(root);
         return Path.Combine(root, "Film.lock");
     }
@@ -42,10 +42,10 @@ public sealed class LockTests
         Assert.Contains("mid=" + FileLock.MachineId, File.ReadAllText(Info(dir)));
     }
 
-    [Fact]
+    [SkippableFact]
     public void Eigene_laufende_Sperre_ueber_anderen_Pfad_gilt_nicht_als_verwaist()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var dir = NewLockDir();
         var alias = @"\\?\" + Path.GetFullPath(dir);
         var first = FileLock.TryAcquire(dir, 24, out _);

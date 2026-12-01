@@ -226,11 +226,11 @@ public sealed class ConvertGpuRunTests(TestMedia m)
         return values.Average();
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Hdr10_Libplacebo_And_Zscale_BothGiveSdr()
     {
         var caps = await Caps();
-        if (!caps.Tonemap || caps.H264 is null) return;
+        Skip.If(!caps.Tonemap || caps.H264 is null, "Kein Tonemapping oder kein H.264-Encoder.");
         foreach (var gpu in caps.GpuTonemap ? new[] { true, false } : [false])
         {
             var c = new ConvertCaps { H264 = caps.H264, Hevc = caps.Hevc, Av1 = caps.Av1, Tonemap = true, GpuTonemap = gpu, DoviSafeH264 = true, DoviStrip = true };
@@ -246,11 +246,11 @@ public sealed class ConvertGpuRunTests(TestMedia m)
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Libplacebo_FailsAtRuntime_RetriesWithZscale()
     {
         var caps = await Caps();
-        if (!caps.Tonemap || caps.H264 is null) return;
+        Skip.If(!caps.Tonemap || caps.H264 is null, "Kein Tonemapping oder kein H.264-Encoder.");
         var c = new ConvertCaps { H264 = caps.H264, Hevc = caps.Hevc, Av1 = caps.Av1, Tonemap = true, GpuTonemap = true, DoviSafeH264 = true, DoviStrip = true };
         string[] names = ["VK_DRIVER_FILES", "VK_ICD_FILENAMES"];
         var old = names.Select(n => Environment.GetEnvironmentVariable(n)).ToArray();
@@ -280,11 +280,11 @@ public sealed class ConvertGpuRunTests(TestMedia m)
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Nvenc_GpuDecode_Works()
     {
         var caps = await Caps();
-        if (!caps.CudaDecode || caps.H264 != "h264_nvenc") return;
+        Skip.If(!caps.CudaDecode || caps.H264 != "h264_nvenc", "Keine NVIDIA-Karte mit CUDA-Dekodierung.");
         var plan = ConvertPlanner.Plan((await m.Tools.ProbeAsync(m.Hevc8))!, ConvertTarget.Compatible, caps, m.Hevc8);
         Assert.Contains("cuda", plan.PreInput);
         var (r, o) = await Convert(caps, m.Hevc8, ConvertTarget.Compatible);

@@ -63,7 +63,7 @@ public sealed class MovieRenameTests
 
     private static string NewDir()
     {
-        var d = Path.Combine(Path.GetTempPath(), "fk-movies-" + Guid.NewGuid().ToString("N")[..6]);
+        var d = Path.Combine(TestTemp.Root, "fk-movies-" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(d);
         return d;
     }

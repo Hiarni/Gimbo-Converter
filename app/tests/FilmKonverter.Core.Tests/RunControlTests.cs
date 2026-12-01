@@ -377,7 +377,7 @@ public sealed class RunControlTests
     {
         var p = Profile.Nvidia();
         p.Name = "Wohnzimmer";
-        p.OutputDir = Path.Combine(Path.GetTempPath(), "ziel");
+        p.OutputDir = Path.Combine(TestTemp.Root, "ziel");
         p.AudioLanguages = "de, en";
         p.RemoveCommentary = true;
         p.RemoveAudioDescription = true;
@@ -386,7 +386,7 @@ public sealed class RunControlTests
         p.KeepAttachments = false;
         Assert.Equal(6, TouchUpInfo.RemovalRules(p).Count);
 
-        var library = Path.Combine(Path.GetTempPath(), "Mediathek");
+        var library = Path.Combine(TestTemp.Root, "Mediathek");
         var text = TouchUpInfo.ConfirmText(p, library, applyRules: true);
         Assert.Contains("„Wohnzimmer“", text);
         Assert.Contains(library, text);
@@ -411,7 +411,7 @@ public sealed class RunControlTests
     {
         var p = Profile.Nvidia();
         p.AudioLanguages = "de";
-        var text = TouchUpInfo.ConfirmText(p, Path.Combine(Path.GetTempPath(), "Mediathek"), applyRules: false);
+        var text = TouchUpInfo.ConfirmText(p, Path.Combine(TestTemp.Root, "Mediathek"), applyRules: false);
         Assert.Contains("Es entfällt keine Spur", text);
         Assert.DoesNotContain("Tonspuren in anderen Sprachen", text);
         Assert.Contains($"„{p.Name}“", text);
@@ -425,19 +425,19 @@ public sealed class RunControlTests
     public void Nachbessern_erkennt_den_Zielordner_des_Profils()
     {
         var p = Profile.Nvidia();
-        p.OutputDir = Path.Combine(Path.GetTempPath(), "ziel");
+        p.OutputDir = Path.Combine(TestTemp.Root, "ziel");
         Assert.True(TouchUpInfo.IsProfileTarget("", p));
         Assert.True(TouchUpInfo.IsProfileTarget("  ", p));
         Assert.True(TouchUpInfo.IsProfileTarget(p.OutputDir + Path.DirectorySeparatorChar, p));
-        Assert.False(TouchUpInfo.IsProfileTarget(Path.Combine(Path.GetTempPath(), "Mediathek"), p));
+        Assert.False(TouchUpInfo.IsProfileTarget(Path.Combine(TestTemp.Root, "Mediathek"), p));
         Assert.True(TouchUpInfo.IsProfileTarget(Path.Combine(p.OutputDir, "Insel", "Staffel 1"), p));
-        Assert.False(TouchUpInfo.IsProfileTarget(Path.Combine(Path.GetTempPath(), "Mediathek"), null));
+        Assert.False(TouchUpInfo.IsProfileTarget(Path.Combine(TestTemp.Root, "Mediathek"), null));
     }
 
     [Fact]
     public void Umbenennen_ist_nur_gesperrt_wo_der_Lauf_arbeitet()
     {
-        var root = Path.Combine(Path.GetTempPath(), "guard-" + Guid.NewGuid().ToString("N")[..6]);
+        var root = Path.Combine(TestTemp.Root, "guard-" + Guid.NewGuid().ToString("N")[..6]);
         var input = Path.Combine(root, "Serien");
         var output = Path.Combine(root, "Komprimiert");
         var other = Path.Combine(root, "Downloads");
@@ -471,7 +471,7 @@ public sealed class RunControlTests
     [Fact]
     public void Rueckgaengig_wird_nach_den_Dateien_des_Protokolls_beurteilt()
     {
-        var root = Path.Combine(Path.GetTempPath(), "guard-" + Guid.NewGuid().ToString("N")[..6]);
+        var root = Path.Combine(TestTemp.Root, "guard-" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(root);
         try
         {
@@ -517,7 +517,7 @@ public sealed class RunControlMediaTests(TestMedia m)
 
     private static string NewDir(string name)
     {
-        var dir = Path.Combine(Path.GetTempPath(), "runctl-" + Guid.NewGuid().ToString("N")[..6], name);
+        var dir = Path.Combine(TestTemp.Root, "runctl-" + Guid.NewGuid().ToString("N")[..6], name);
         Directory.CreateDirectory(dir);
         return dir;
     }

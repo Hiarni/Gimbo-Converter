@@ -6,7 +6,7 @@ namespace FilmKonverter.Core.Tests;
 public sealed class TestMedia : IAsyncLifetime
 {
     public FfmpegTools Tools { get; private set; } = null!;
-    public string Dir { get; } = Path.Combine(Path.GetTempPath(), "fk-tests-" + Guid.NewGuid().ToString("N")[..8]);
+    public string Dir { get; } = Path.Combine(TestTemp.Root, "fk-tests-" + Guid.NewGuid().ToString("N")[..8]);
 
     public string Sdr8 => Path.Combine(Dir, "sdr8.mkv");
     public string Hdr10 => Path.Combine(Dir, "hdr10.mkv");

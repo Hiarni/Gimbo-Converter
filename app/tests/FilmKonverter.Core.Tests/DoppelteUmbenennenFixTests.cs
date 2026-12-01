@@ -6,7 +6,7 @@ namespace FilmKonverter.Core.Tests;
 
 public sealed class DoppelteUmbenennenFixTests
 {
-    private static string Tmp() { var d = Path.Combine(Path.GetTempPath(), "fk-dup-ren-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(d); return d; }
+    private static string Tmp() { var d = Path.Combine(TestTemp.Root, "fk-dup-ren-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(d); return d; }
 
     private static string Touch(string path, string content = "x")
     {
@@ -249,11 +249,11 @@ public sealed class DoppelteUmbenennenFixTests
         return null;
     }
 
-    [Fact]
+    [SkippableFact]
     public void Nicht_erreichbarer_Zielordner_ist_ein_Konflikt_und_die_Quelle_bleibt()
     {
         var output = MissingDrive();
-        if (output is null) return;
+        Skip.If(output is null, "Nur unter Windows mit freiem Laufwerksbuchstaben.");
         var input = Path.Combine(Tmp(), "Serien");
         var src = Touch(Path.Combine(input, "Insel", "Staffel 1", "Insel.S01E04.German.DL.720p.mkv"));
         var opt = new RenameOptions { LocalJournalDir = Path.Combine(Path.GetDirectoryName(input)!, "_lokal") };
@@ -288,7 +288,7 @@ public sealed class DoppelteUmbenennenFixTests
         RenameLibrary outer = new(root, Path.Combine(root, "Aussen")), inner = new(Path.Combine(root, "Serien"), Path.Combine(root, "Innen"));
         Assert.Same(inner, RenamePlanner.LibraryFor(file, [outer, inner]));
         Assert.Same(inner, RenamePlanner.LibraryFor(file, [inner, outer]));
-        Assert.Null(RenamePlanner.LibraryFor(Path.Combine(Path.GetTempPath(), "x.mkv"), [inner]));
+        Assert.Null(RenamePlanner.LibraryFor(Path.Combine(TestTemp.Root, "x.mkv"), [inner]));
     }
 
     [Fact]
@@ -341,12 +341,12 @@ public sealed class DoppelteUmbenennenFixTests
         return file;
     }
 
-    [Fact]
+    [SkippableFact]
     public void Teilweises_Rueckgaengig_laesst_die_offenen_Schritte_im_Protokoll()
     {
         // Offen bleibt nur, was in einem nicht erreichbaren Ordner liegt (Laufwerk weg).
         var away = MissingDrive();
-        if (away is null) return;
+        Skip.If(away is null, "Nur unter Windows mit freiem Laufwerksbuchstaben.");
         var d = Tmp();
         string P(string n) => Path.Combine(d, n);
         var far = Path.Combine(away, "Serie");

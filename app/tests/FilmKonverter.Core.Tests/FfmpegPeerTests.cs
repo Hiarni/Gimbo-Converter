@@ -32,7 +32,7 @@ public sealed class FfmpegVersionPeerTests
     [Fact]
     public void Status_alter_Versionen_ohne_ffmpeg_Feld_laesst_sich_lesen()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "fk-peer-" + Guid.NewGuid().ToString("N")[..8]);
+        var dir = Path.Combine(TestTemp.Root, "fk-peer-" + Guid.NewGuid().ToString("N")[..8]);
         try
         {
             Directory.CreateDirectory(StatusBoard.Folder(dir));

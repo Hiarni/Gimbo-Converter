@@ -51,10 +51,10 @@ public class EinstellungenUpdateFixTests
         Assert.Equal(17, new SettingsStore(store.Folder).LoadSettings().RescanMinutes);
     }
 
-    [Fact]
+    [SkippableFact]
     public void Dauerhaft_gesperrt_meldet_den_Fehler_und_raeumt_auf()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var store = new SettingsStore(Dir());
         var s = AppSettings.CreateDefault();
         store.SaveSettings(s);
@@ -70,10 +70,10 @@ public class EinstellungenUpdateFixTests
         Assert.Null(store.LastSaveError);
     }
 
-    [Fact]
+    [SkippableFact]
     public void Altes_Schema_gesperrt_wird_gelesen_nicht_Nur_Lesen()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var store = new SettingsStore(Dir());
         var old = AppSettings.CreateDefault();
         old.SchemaVersion = 6;
@@ -310,10 +310,10 @@ public class EinstellungenUpdateFixTests
         Assert.Equal([target], Directory.GetDirectories(root));
     }
 
-    [Fact]
+    [SkippableFact]
     public void Belegter_gleichnamiger_Ordner_bleibt_heil()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var root = Dir();
         var target = Path.Combine(root, "9.1-full_build-shared");
         Directory.CreateDirectory(target);

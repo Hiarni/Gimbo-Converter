@@ -49,7 +49,7 @@ public sealed class AblaeufeTests
 
     private static string NewDir()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "ablauf-" + Guid.NewGuid().ToString("N")[..8]);
+        var dir = Path.Combine(TestTemp.Root, "ablauf-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(dir);
         return dir;
     }
@@ -65,10 +65,10 @@ public sealed class AblaeufeTests
         Assert.False(FileReplace.IsInUse(new InvalidOperationException()));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Ersetzen_wartet_bis_ein_Player_die_Datei_freigibt()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var dir = NewDir();
         try
         {
@@ -93,10 +93,10 @@ public sealed class AblaeufeTests
         }
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Ersetzen_gibt_nach_einigen_Versuchen_auf_und_laesst_beide_Dateien_stehen()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var dir = NewDir();
         try
         {
@@ -302,10 +302,10 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.Equal(0, end.GainBytes);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Geoeffnete_Zieldatei_wird_kein_Fehlversuch_und_bleibt_erhalten()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var (p, file, paths) = BrokenTarget();
         var run = new LibraryRun(p, m.Tools, new Watch()) { Cache = null, WriteStatsLog = false, MoveRetryDelay = TimeSpan.FromMilliseconds(20) };
         FileEnd end;

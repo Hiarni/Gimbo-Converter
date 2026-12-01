@@ -12,7 +12,7 @@ public sealed class SperrenAblageFixTests
 {
     private static string NewRoot(string tag)
     {
-        var root = Path.Combine(Path.GetTempPath(), "gimbo-fix-" + tag + "-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "gimbo-fix-" + tag + "-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(root);
         return root;
     }
@@ -211,10 +211,10 @@ public sealed class SperrenAblageFixTests
 
     // ---------------- Ziel im Quellbaum unter anderer Schreibweise ----------------
 
-    [Fact]
+    [SkippableFact]
     public void Ziel_im_Quellbaum_wird_auch_unter_anderer_Schreibweise_ausgelassen()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var input = Path.Combine(NewRoot("alias"), "Quelle");
         var output = Path.Combine(input, "Komprimiert");
         Directory.CreateDirectory(Path.Combine(output, "Serie"));

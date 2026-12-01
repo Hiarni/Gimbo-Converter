@@ -8,7 +8,7 @@ namespace FilmKonverter.Core.Tests;
 public sealed class DuplicateMedia : IAsyncLifetime
 {
     public FfmpegTools Tools { get; private set; } = null!;
-    public string Dir { get; } = Path.Combine(Path.GetTempPath(), "fk-dup-" + Guid.NewGuid().ToString("N")[..8]);
+    public string Dir { get; } = Path.Combine(TestTemp.Root, "fk-dup-" + Guid.NewGuid().ToString("N")[..8]);
 
     public string Original => Path.Combine(Dir, "original.mkv");
     public string Reencoded => Path.Combine(Dir, "reencoded.mkv");

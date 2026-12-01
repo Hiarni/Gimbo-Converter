@@ -247,10 +247,10 @@ public sealed class KonvertierenRunde4Tests(TestMedia m)
         Assert.DoesNotContain("umgewandelt", FileConverter.FallbackFailedNote("x"));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Ziel_nicht_beschreibbar_meldet_keinen_Ersatzweg()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var caps = await Caps();
         var outDir = NewDir();
         var user = Environment.UserDomainName + "\\" + Environment.UserName;

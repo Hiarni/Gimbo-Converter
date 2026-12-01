@@ -10,7 +10,7 @@ namespace FilmKonverter.Core.Tests;
 
 public sealed class ReviewFix112Tests
 {
-    private static string Tmp() { var d = Path.Combine(Path.GetTempPath(), "fk-112-" + Guid.NewGuid().ToString("N")[..6]); Directory.CreateDirectory(d); return d; }
+    private static string Tmp() { var d = Path.Combine(TestTemp.Root, "fk-112-" + Guid.NewGuid().ToString("N")[..6]); Directory.CreateDirectory(d); return d; }
 
     [Fact]
     public void Aufloesung_hinter_der_Folge_ist_keine_Doppelfolge()
@@ -302,7 +302,7 @@ public sealed class TvAudioTests
     [Fact]
     public void Migration_schaltet_Tonumwandlung_fuer_bestehende_Profile_ein()
     {
-        var d = Path.Combine(Path.GetTempPath(), "fk-tv-" + Guid.NewGuid().ToString("N")[..6]);
+        var d = Path.Combine(TestTemp.Root, "fk-tv-" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(d);
         var store = new SettingsStore(d);
         File.WriteAllText(store.SettingsFile, "{\"SchemaVersion\":6,\"Profiles\":[{\"Name\":\"NVIDIA\",\"ConvertLosslessAudio\":false,\"ConvertDts\":false}],\"SelectedProfile\":\"NVIDIA\"}");
@@ -318,7 +318,7 @@ public sealed class FreshFileTests
     [Fact]
     public void Fertig_kopierte_Datei_mit_altem_Datum_laeuft_sofort()
     {
-        var f = Path.Combine(Path.GetTempPath(), "fk-fresh-" + Guid.NewGuid().ToString("N")[..6] + ".mkv");
+        var f = Path.Combine(TestTemp.Root, "fk-fresh-" + Guid.NewGuid().ToString("N")[..6] + ".mkv");
         File.WriteAllText(f, "x");
         File.SetLastWriteTime(f, DateTime.Now.AddDays(-30));
         Assert.False(Scanner.IsFresh(f, TimeSpan.FromMinutes(30)));
@@ -327,11 +327,11 @@ public sealed class FreshFileTests
         Assert.False(Scanner.IsFresh(f, TimeSpan.Zero));
     }
 
-    [Fact]
+    [SkippableFact]
     public void Datei_die_noch_kopiert_wird_wartet()
     {
-        if (!OperatingSystem.IsWindows()) return;
-        var f = Path.Combine(Path.GetTempPath(), "fk-copy-" + Guid.NewGuid().ToString("N")[..6] + ".mkv");
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
+        var f = Path.Combine(TestTemp.Root, "fk-copy-" + Guid.NewGuid().ToString("N")[..6] + ".mkv");
         using var writer = new FileStream(f, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
         writer.Write(new byte[10]);
         writer.Flush();
@@ -426,7 +426,7 @@ public sealed class V2Tests(TestMedia m)
         Assert.True(File.Exists(keepOut));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Beschaedigtes_Original_wird_trotzdem_nachgebessert_wenn_nichts_verloren_geht()
     {
         var lib = Path.Combine(m.Dir, "dmg-" + Guid.NewGuid().ToString("N")[..6]);
@@ -441,7 +441,7 @@ public sealed class V2Tests(TestMedia m)
         }
         File.SetLastWriteTime(file, DateTime.Now.AddHours(-1));
         var dec = await ProcessRunner.RunAsync(m.Tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), TimeSpan.FromMinutes(2));
-        if (ArgsBuilder.DecodeErrors(dec.StdErr.Split('\n').Where(l => l.Trim().Length > 0)).Count == 0 && dec.ExitCode == 0) return;
+        Skip.If(ArgsBuilder.DecodeErrors(dec.StdErr.Split('\n').Where(l => l.Trim().Length > 0)).Count == 0 && dec.ExitCode == 0, "Dieses ffmpeg bemerkt die Beschädigung nicht.");
         var p = Profile.Nvidia();
         p.OutputDir = Path.Combine(m.Dir, "nirgends");
         var obs = new Obs();

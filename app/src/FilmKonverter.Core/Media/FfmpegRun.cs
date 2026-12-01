@@ -26,13 +26,21 @@ public sealed class RunOptions
     public int EarlyAbortFromPercent { get; init; } = 10;
 
     public ProcessPriorityClass Priority { get; init; } = ProcessPriorityClass.Normal;
+
+    // Stall-Wächter: kommt so lange (ohne Pause gerechnet) keine Fortschrittszeile und ändert sich StallWatchFile nicht
+    // (Länge, Schreibzeit; +faststart schreibt am Ende ohne Meldung um), wird ffmpeg samt Unterprozessen beendet. null = aus.
+    public TimeSpan? StallTimeout { get; init; }
+    public string? StallWatchFile { get; init; }
 }
 
 public sealed record RunResult(int ExitCode, bool Aborted, string AbortMessage, bool Cancelled, IReadOnlyList<string> ErrorLines)
 {
-    public bool Success => !Aborted && !Cancelled && ExitCode == 0;
+    public bool Success => !Aborted && !Cancelled && !Stalled && ExitCode == 0;
 
     public bool Started { get; init; } = true;
+
+    // Vom Stall-Wächter beendet; der Grund steht zusätzlich als letzte Zeile in ErrorLines.
+    public bool Stalled { get; init; }
 }
 
 public sealed class FfmpegRun
@@ -127,12 +135,21 @@ public sealed class FfmpegRun
             ProcessRunner.TryKill(proc);
         });
 
+        // Lebenszeichen in aktiver Laufzeit (die Stoppuhr steht während einer Pause): Ticks, damit Interlocked genügt.
+        long lastSign = 0;
+        var stalled = false;
+        using var stallStop = new CancellationTokenSource();
+        var stallWatch = _opt.StallTimeout is { } limit && limit > TimeSpan.Zero
+            ? WatchStallAsync(limit, proc, () => Interlocked.Read(ref lastSign), () => stalled = true, stallStop.Token)
+            : Task.CompletedTask;
+
         try
         {
             while (true)
             {
                 var line = await proc.StandardOutput.ReadLineAsync(CancellationToken.None).ConfigureAwait(false);
                 if (line is null) break;
+                Interlocked.Exchange(ref lastSign, sw.Elapsed.Ticks);
                 var k = line.IndexOf('=');
                 if (k < 1) continue;
                 var key = line[..k].Trim();
@@ -160,6 +177,8 @@ public sealed class FfmpegRun
         }
         finally
         {
+            stallStop.Cancel();
+            await stallWatch.ConfigureAwait(false);
             lock (_pauseLock)
             {
                 _proc = null;
@@ -171,7 +190,49 @@ public sealed class FfmpegRun
 
         var errText = await errTask.ConfigureAwait(false);
         var errors = errText.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
+        if (stalled && !cancelled && !aborted)
+        {
+            var minutes = _opt.StallTimeout!.Value.TotalMinutes;
+            var span = minutes >= 1 ? minutes.ToString("0", Fmt.De) + " min" : _opt.StallTimeout.Value.TotalSeconds.ToString("0", Fmt.De) + " s";
+            errors.Add(L.T($"ffmpeg zeigte {span} lang keinen Fortschritt und wurde beendet.", $"ffmpeg showed no progress for {span} and was stopped."));
+            return new RunResult(proc.ExitCode == 0 ? -1 : proc.ExitCode, false, "", false, errors) { Stalled = true };
+        }
         return new RunResult(proc.ExitCode, aborted, abortMsg, cancelled, errors);
+    }
+
+    // Prüft alle paar Sekunden; die Zeit läuft nur, solange ffmpeg nicht angehalten ist (aktive Stoppuhr).
+    private async Task WatchStallAsync(TimeSpan limit, Process proc, Func<long> lastSign, Action markStalled, CancellationToken stop)
+    {
+        var poll = TimeSpan.FromMilliseconds(Math.Clamp(limit.TotalMilliseconds / 4, 50, 5000));
+        var seen = FileState(_opt.StallWatchFile);
+        var fileSign = TimeSpan.Zero;
+        while (!stop.IsCancellationRequested)
+        {
+            try { await Task.Delay(poll, stop).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+            var active = _sw.Elapsed;
+            var now = FileState(_opt.StallWatchFile);
+            if (now != seen) { seen = now; fileSign = active; }
+            var last = TimeSpan.FromTicks(Math.Max(lastSign(), fileSign.Ticks));
+            if (active - last <= limit) continue;
+            markStalled();
+            ProcessRunner.TryKill(proc);
+            return;
+        }
+    }
+
+    private static (long Length, long WriteTicks) FileState(string? file)
+    {
+        if (string.IsNullOrEmpty(file)) return (-1, -1);
+        try
+        {
+            var fi = new FileInfo(file);
+            return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc.Ticks) : (-1, -1);
+        }
+        catch
+        {
+            return (-1, -1);
+        }
     }
 
     /// <summary>

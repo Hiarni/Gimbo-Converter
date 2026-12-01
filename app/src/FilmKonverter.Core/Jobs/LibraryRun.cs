@@ -950,6 +950,8 @@ public sealed class LibraryRun
                     EarlyAbortPercent = plan.VideoCopy || existingBroken ? 0 : _p.EarlyAbortPercent,
                     EarlyAbortFromPercent = _p.EarlyAbortFromPercent,
                     Priority = Priority,
+                    StallTimeout = StallTimeout,
+                    StallWatchFile = paths.Temp,
                 });
                 res = await RunFfmpegAsync(slot, run, "Encoding", true, ct).ConfigureAwait(false);
                 Counters.AddEncodeSeconds(run.ActiveSeconds);
@@ -1260,6 +1262,13 @@ public sealed class LibraryRun
 
     public static string TargetQualityTempRoot => Path.Combine(Path.GetTempPath(), "GimboZielqualitaet");
 
+    // Ablage der Proben, je Datei ein eigener Unterordner. Austauschbar, damit Tests nur ihren eigenen Ordner sehen
+    // (der gemeinsame Ordner gehört allen Läufen und Programmen gleichzeitig).
+    public string TargetQualityTempDir { get; init; } = TargetQualityTempRoot;
+
+    // Ohne Lebenszeichen (Fortschrittszeile oder wachsende Temp-Datei) gilt ffmpeg als hängend und wird beendet; null = nie.
+    public TimeSpan? StallTimeout { get; init; } = TimeSpan.FromMinutes(15);
+
     // Kodiert kurze Ausschnitte mit derselben Kette wie der echte Plan (nur Video) und sucht den sparsamsten Wert,
     // der die Ziel-SSIM noch erreicht. Jeder Fehler hier führt zum Profilwert, nie zu einem Fehler der Datei.
     private async Task<Profile> ChooseTargetQualityAsync(string source, MediaInfo media, EncodePlan plan, Profile ep, EncodeCaps caps, int slot, CancellationToken ct)
@@ -1272,9 +1281,9 @@ public sealed class LibraryRun
             return ep;
         }
         var target = _p.TargetSsim;
-        var dir = Path.Combine(TargetQualityTempRoot, Guid.NewGuid().ToString("N")[..12]);
+        var dir = Path.Combine(TargetQualityTempDir, Guid.NewGuid().ToString("N")[..12]);
         var watch = Stopwatch.StartNew();
-        CleanOldTargetQualityFolders();
+        CleanOldTargetQualityFolders(TargetQualityTempDir);
         try
         {
             Directory.CreateDirectory(dir);
@@ -1401,11 +1410,11 @@ public sealed class LibraryRun
         return await RunFfmpegAsync(slot, run, stage, true, ct).ConfigureAwait(false);
     }
 
-    private static void CleanOldTargetQualityFolders()
+    private static void CleanOldTargetQualityFolders(string tempDir)
     {
         try
         {
-            var root = new DirectoryInfo(TargetQualityTempRoot);
+            var root = new DirectoryInfo(tempDir);
             if (!root.Exists) return;
             foreach (var d in root.EnumerateDirectories())
                 if (DateTime.UtcNow - d.LastWriteTimeUtc > TimeSpan.FromDays(1))

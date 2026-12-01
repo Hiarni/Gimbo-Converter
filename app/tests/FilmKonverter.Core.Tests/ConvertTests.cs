@@ -172,11 +172,11 @@ public sealed class ConvertTests(TestMedia m)
         Assert.Equal("aac", o2.Audio.Single().CodecName);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Av1_KeepsAllTracksInMkv()
     {
         var caps = await Caps();
-        if (caps.Av1 is null) return;
+        Skip.If(caps.Av1 is null, "Kein AV1-Encoder.");
         var (r, o) = await Convert(m.Multi, ConvertTarget.Av1);
         Assert.Equal(Outcome.Encoded, r.Outcome);
         Assert.Equal("av1", o!.Video!.CodecName);
@@ -395,19 +395,22 @@ public sealed class ConvertTests(TestMedia m)
         Assert.Equal(Path.Combine(outDir, "Film a b.mp4"), ConvertPlanner.OutputPath(src, null, outDir, true, ConvertTarget.Mobile, "a: b?"));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Stalled_FfmpegIsCancelled()
     {
         var dir = NewDir();
-        var fifo = Path.Combine(dir, "stumm.mkv");
-        if (OperatingSystem.IsWindows()) return;
-        var mk = await ProcessRunner.RunAsync("mkfifo", [fifo], TimeSpan.FromSeconds(10));
-        if (mk.ExitCode != 0) return;
-        var probed = (await m.Tools.ProbeAsync(m.Sdr8))!;
-        var fi = new FileInfo(fifo);
-        var info = new MediaInfo { Path = fifo, DurationSeconds = probed.DurationSeconds, FormatName = probed.FormatName, Streams = probed.Streams, SizeBytes = fi.Length, FileWriteTicks = fi.LastWriteTimeUtc.Ticks };
-        var conv = new FileConverter(m.Tools, await Caps()) { StallTimeout = TimeSpan.FromSeconds(4) };
-        var r = await conv.ConvertAsync(new ConvertJob(1, fifo, null, info), new ConvertOptions { Target = ConvertTarget.RemuxMkv, OutputDir = Path.Combine(dir, "o") }, null, CancellationToken.None);
+        var src = Path.Combine(dir, "stumm.mkv");
+        File.Copy(m.Sdr8, src);
+        // Das eigentliche Umwandeln (immer mit -progress) hängt ohne jede Ausgabe; Versions- und Encoder-Abfragen laufen echt.
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(dir, "wrap"), m.Tools, """
+            for a in "$@"; do if [ "$a" = "-progress" ]; then sleep 120; exit 1; fi; done
+            exec "$REAL" "$@"
+            """);
+        var conv = new FileConverter(tools, await Caps()) { StallTimeout = TimeSpan.FromSeconds(4) };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var r = await conv.ConvertAsync(new ConvertJob(1, src), new ConvertOptions { Target = ConvertTarget.RemuxMkv, OutputDir = Path.Combine(dir, "o") }, null, CancellationToken.None);
+        // Beendet heißt beendet: der hängende Prozess samt Unterprozessen ist weg, nicht erst nach seinen 120 s.
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(60), sw.Elapsed.ToString());
         Assert.Equal(Outcome.Error, r.Outcome);
         Assert.True(r.Message.Contains("reagiert") || r.Message.Contains("responded"), r.Message);
         Assert.Empty(Directory.GetFiles(Path.Combine(dir, "o")));

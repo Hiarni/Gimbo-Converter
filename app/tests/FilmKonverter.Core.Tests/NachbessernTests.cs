@@ -44,21 +44,8 @@ public sealed class NachbessernTests(TestMedia m)
         return (rec, run);
     }
 
-    private async Task<FfmpegTools> Wrapped(string? ffmpeg = null, string? ffprobe = null)
-    {
-        var dir = NewDir("wrap");
-        void Script(string name, string real, string? body)
-        {
-            var path = Path.Combine(dir, name);
-            File.WriteAllText(path, "#!/bin/bash\nREAL='" + real + "'\n" + (body ?? "exec \"$REAL\" \"$@\"") + "\n");
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UserWriteExecute);
-        }
-        Script("ffmpeg", m.Tools.FfmpegPath, ffmpeg);
-        Script("ffprobe", m.Tools.FfprobePath, ffprobe);
-        return await FfmpegTools.TryLoadAsync(dir) ?? throw new InvalidOperationException("Skript-ffmpeg startet nicht");
-    }
-
-    private const UnixFileMode UserWriteExecute = UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+    private Task<FfmpegTools> Wrapped(string? ffmpeg = null, string? ffprobe = null) =>
+        ScriptFfmpeg.CreateAsync(NewDir("wrap"), m.Tools, ffmpeg, ffprobe);
 
     private async Task<byte[]> StreamBytes(string file, int index)
     {
@@ -219,10 +206,9 @@ public sealed class NachbessernTests(TestMedia m)
         Assert.False(FfmpegErrors.IsDiskFull(real));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Lesefehler_beim_Umschreiben_laesst_das_Original_stehen()
     {
-        if (OperatingSystem.IsWindows()) return;
         var lib = NewDir("eio");
         var file = await Level62(lib);
         var size = new FileInfo(file).Length;
@@ -246,10 +232,9 @@ public sealed class NachbessernTests(TestMedia m)
         Assert.Empty(Directory.GetFiles(lib, "*.gimbo-tmp"));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Gekuerztes_Ergebnis_wird_verworfen_auch_wenn_nur_anderthalb_Sekunden_fehlen()
     {
-        if (OperatingSystem.IsWindows()) return;
         var lib = NewDir("kurz");
         var file = await Level62(lib, seconds: 10);
         var size = new FileInfo(file).Length;
@@ -288,10 +273,9 @@ public sealed class NachbessernTests(TestMedia m)
         Assert.False(DurationCheck.Matches(new MediaInfo { DurationSeconds = 300 }, 298.54, DurationCheck.CopyTolerance));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Verlorene_Sperre_laesst_keine_Temp_Datei_zurueck()
     {
-        if (OperatingSystem.IsWindows()) return;
         var lib = NewDir("sperre");
         var file = await Level62(lib);
         var size = new FileInfo(file).Length;

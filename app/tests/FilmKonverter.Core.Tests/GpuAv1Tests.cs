@@ -502,10 +502,10 @@ public sealed class GpuHardwareTests(TestMedia m)
         return f;
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task GPU_Kette_4K_10_Bit_wird_1080p_auf_der_Karte()
     {
-        if (!await NvidiaAsync()) return;
+        Skip.IfNot(await NvidiaAsync(), "Keine NVIDIA-Karte.");
         var src = await MakeAsync("gpu-uhd10.mkv", "-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=24", "-t", "2", "-pix_fmt", "p010le", "-c:v", "hevc_nvenc", "-profile:v", "main10", "-cq", "18");
         var (end, rec, o) = await RunAsync("Uhd", src);
         Assert.True(end.Outcome == Outcome.Encoded, end.Message + " | " + Log(rec));
@@ -515,10 +515,10 @@ public sealed class GpuHardwareTests(TestMedia m)
         Assert.DoesNotContain(rec.Lines, l => l.Text.Contains("Hardware-Dekodierung nicht möglich"));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task GPU_Kette_Deinterlacing_Bildrate_und_10_Bit()
     {
-        if (!await NvidiaAsync()) return;
+        Skip.IfNot(await NvidiaAsync(), "Keine NVIDIA-Karte.");
         var src = await MakeAsync("gpu-i1080.mkv", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=50", "-t", "2",
             "-vf", "format=yuv420p,tinterlace=interleave_top,fieldorder=tff,format=yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-flags", "+ilme+ildct", "-pix_fmt", "yuv420p");
         var (end, rec, o) = await RunAsync("Tv", src, p => { p.TenBit = true; p.MaxFps = 25; });
@@ -529,10 +529,10 @@ public sealed class GpuHardwareTests(TestMedia m)
         Assert.Contains(rec.Lines, l => l.Text.Contains("Deinterlacing (bwdif) (Grafikkarte)"));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task GPU_Kette_Hochkant()
     {
-        if (!await NvidiaAsync()) return;
+        Skip.IfNot(await NvidiaAsync(), "Keine NVIDIA-Karte.");
         var src = await MakeAsync("gpu-portrait.mkv", "-f", "lavfi", "-i", "testsrc2=size=2160x3840:rate=30", "-t", "1", "-c:v", "h264_nvenc", "-cq", "20");
         var (end, rec, o) = await RunAsync("Hoch", src);
         Assert.True(end.Outcome == Outcome.Encoded, end.Message + " | " + Log(rec));
@@ -540,10 +540,10 @@ public sealed class GpuHardwareTests(TestMedia m)
         Assert.Contains(rec.Lines, l => l.Text.Contains("(Grafikkarte)"));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task GPU_Kette_H264_breiter_als_4096_gleich_normale_Kette()
     {
-        if (!await NvidiaAsync()) return;
+        Skip.IfNot(await NvidiaAsync(), "Keine NVIDIA-Karte.");
         // H.264 breiter als 4096 kann NVDEC nicht: der Planner erkennt das, kein Abbruch mit Rückfall.
         var src = await MakeAsync("gpu-wide.mkv", "-f", "lavfi", "-i", "testsrc2=size=4352x2176:rate=24", "-t", "1", "-c:v", "libx264", "-preset", "ultrafast");
         var (end, rec, o) = await RunAsync("Breit", src);
@@ -553,10 +553,10 @@ public sealed class GpuHardwareTests(TestMedia m)
         Assert.Equal(1920, o!.Video!.Width);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task GPU_Kette_faellt_auf_die_normale_Kette_zurueck()
     {
-        if (!await NvidiaAsync()) return;
+        Skip.IfNot(await NvidiaAsync(), "Keine NVIDIA-Karte.");
         // Auflösung wechselt mitten im Strom auf über 4096 (ffprobe sieht nur den Anfang): NVDEC scheitert erst beim Kodieren.
         var src = Path.Combine(m.Dir, "gpu-switch.mkv");
         if (!File.Exists(src))
@@ -574,10 +574,10 @@ public sealed class GpuHardwareTests(TestMedia m)
         Assert.Equal(1920, o!.Video!.Width);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task AV1_mit_NVENC_und_HDR_Angaben()
     {
-        if (!await NvidiaAsync("av1_nvenc")) return;
+        Skip.IfNot(await NvidiaAsync("av1_nvenc"), "Keine NVIDIA-Karte mit AV1.");
         var (end, rec, o) = await RunAsync("Hdr", m.Hdr10, p => { p.TargetCodec = VideoCodec.Av1; p.Quality = 30; p.EarlyAbortPercent = 0; });
         Assert.True(end.Outcome is Outcome.Encoded or Outcome.Skipped, end.Message + " | " + Log(rec));
         Assert.Contains(rec.Lines, l => l.Text.StartsWith("AV1 main", StringComparison.Ordinal));
@@ -586,10 +586,10 @@ public sealed class GpuHardwareTests(TestMedia m)
         if (end.Outcome == Outcome.Encoded) Assert.Equal(("av1", HdrKind.Pq), (o!.Video!.CodecName, o.Hdr));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Dekodiertest_auf_der_Karte_findet_Fehler_und_laeuft_bei_Fehlstart_mit_dem_Prozessor()
     {
-        if (!await NvidiaAsync()) return;
+        Skip.IfNot(await NvidiaAsync(), "Keine NVIDIA-Karte.");
         var ok = await MakeAsync("gpu-dec.mkv", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24", "-t", "2", "-c:v", "hevc_nvenc", "-cq", "30");
         var r = await ProcessRunnerRun(ArgsBuilder.BuildDecodeTest(ok, true, FfmpegTools.NullTarget, "cuda"));
         Assert.Equal(0, r.ExitCode);

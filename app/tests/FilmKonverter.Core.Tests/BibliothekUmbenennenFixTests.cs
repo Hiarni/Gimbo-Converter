@@ -5,11 +5,12 @@ using Xunit;
 namespace FilmKonverter.Core.Tests;
 
 // Ablage waehrend eines Aussetzers, Sicherungen, Spiegel.
+[Collection("DataStoreLocal")]
 public class AblageAussetzerFixTests
 {
     private static (string Source, string Target) NewLib()
     {
-        var root = Path.Combine(Path.GetTempPath(), "gimbo-dsfix-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "gimbo-dsfix-" + Guid.NewGuid().ToString("N")[..8]);
         var source = Path.Combine(root, "Serien");
         var target = Path.Combine(root, "Komprimiert");
         Directory.CreateDirectory(Path.Combine(source, "Serie"));
@@ -140,7 +141,7 @@ public class FremdeAlteSperreFixTests
 {
     private static string NewLockDir()
     {
-        var root = Path.Combine(Path.GetTempPath(), "gimbo-lockfix-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "gimbo-lockfix-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(root);
         return Path.Combine(root, "Film.lock");
     }
@@ -263,7 +264,7 @@ public class FolgenNamenFixTests
     [Fact]
     public void Teil_1_ohne_weitere_Teile_bleibt_Titel()
     {
-        var root = Path.Combine(Path.GetTempPath(), "renfix-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "renfix-" + Guid.NewGuid().ToString("N")[..8]);
         var dir = Path.Combine(root, "Show", "Staffel 2");
         var single = Touch(Path.Combine(dir, "S02E01 - Teil 1.mkv"));
         var von = Touch(Path.Combine(dir, "Show.S02E03.Teil.1.von.2.German.mkv"));
@@ -291,7 +292,7 @@ public class UmbenennenSperrenFixTests
     [Fact]
     public void Reparatur_oder_Aufraeumen_im_Quellordner_blockiert_das_Umbenennen()
     {
-        var root = Path.Combine(Path.GetTempPath(), "renfix-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "renfix-" + Guid.NewGuid().ToString("N")[..8]);
         var dir = Path.Combine(root, "Insel", "Staffel 1");
         var a = Touch(Path.Combine(dir, "Insel.S01E04.German.DL.720p.mkv"));
         var b = Touch(Path.Combine(dir, "Insel.S01E05.German.DL.720p.mkv"));
@@ -313,7 +314,7 @@ public class UmbenennenSperrenFixTests
     [Fact]
     public void Rueckgaengig_prueft_und_sperrt_den_Zielordner()
     {
-        var root = Path.Combine(Path.GetTempPath(), "renfix-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "renfix-" + Guid.NewGuid().ToString("N")[..8]);
         var input = Path.Combine(root, "Serien");
         var output = Path.Combine(root, "Komprimiert");
         var src = Touch(Path.Combine(input, "Insel", "Staffel 1", "Insel.S01E04.German.DL.720p.mkv"));
@@ -349,7 +350,7 @@ public class UmbenennenSperrenFixTests
     [Fact]
     public void Zwei_Laeufe_in_derselben_Sekunde_bekommen_eigene_Protokolle()
     {
-        var root = Path.Combine(Path.GetTempPath(), "renfix-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "renfix-" + Guid.NewGuid().ToString("N")[..8]);
         var a = Touch(Path.Combine(root, "Insel", "Staffel 1", "Insel.S01E04.German.mkv"));
         var b = Touch(Path.Combine(root, "Insel", "Staffel 1", "Insel.S01E05.German.mkv"));
         var opt = new RenameOptions { LocalJournalDir = Path.Combine(root, "_lokal") };
@@ -364,7 +365,7 @@ public class UmbenennenSperrenFixTests
     [Fact]
     public void Kopie_und_Ergebnis_uebernehmen()
     {
-        var root = Path.Combine(Path.GetTempPath(), "renfix-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "renfix-" + Guid.NewGuid().ToString("N")[..8]);
         Touch(Path.Combine(root, "Insel", "Staffel 1", "Insel.S01E04.German.mkv"));
         var item = Assert.Single(RenamePlanner.Analyze([root], new RenameOptions()));
         var copy = item.Clone();

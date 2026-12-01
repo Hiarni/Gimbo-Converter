@@ -366,7 +366,7 @@ public sealed class SpaceForecastTests
         Assert.Equal(0.5, v.Fraction, 3);
         Assert.False(Library.SpaceForecast.Evaluate(snap, 900 * GB, 50 * GB, written).Warn);
 
-        var file = Path.Combine(Path.GetTempPath(), "fk-space-" + Guid.NewGuid().ToString("N")[..6] + ".json");
+        var file = Path.Combine(TestTemp.Root, "fk-space-" + Guid.NewGuid().ToString("N")[..6] + ".json");
         Library.SpaceForecast.Save(file, new Dictionary<string, Library.AnalysisSnapshot> { ["NVIDIA"] = snap });
         Assert.Equal(400, Library.SpaceForecast.Load(file)["nvidia"].OpenFiles);
     }
@@ -509,7 +509,7 @@ public sealed class StatsPeriodTests
     [Fact]
     public void Zuruecksetzen_archiviert_die_Protokolle()
     {
-        var root = Path.Combine(Path.GetTempPath(), "fk-arch-" + Guid.NewGuid().ToString("N")[..6]);
+        var root = Path.Combine(TestTemp.Root, "fk-arch-" + Guid.NewGuid().ToString("N")[..6]);
         StatsLog.Append(root, new StatsRecord { TimeUtc = DateTime.UtcNow, Machine = "PC1", Outcome = "Encoded", GainBytes = 5 });
         StatsLog.Append(root, new StatsRecord { TimeUtc = DateTime.UtcNow, Machine = "PC2", Outcome = "Encoded", GainBytes = 7 });
         Assert.Equal(2, StatsLog.ReadAll([root]).Count);
@@ -522,7 +522,7 @@ public sealed class StatsPeriodTests
 [Collection("media")]
 public sealed class DeepReviewTests(TestMedia m)
 {
-    private static string Tmp() { var d = Path.Combine(Path.GetTempPath(), "fk-deep-" + Guid.NewGuid().ToString("N")[..6]); Directory.CreateDirectory(d); return d; }
+    private static string Tmp() { var d = Path.Combine(TestTemp.Root, "fk-deep-" + Guid.NewGuid().ToString("N")[..6]); Directory.CreateDirectory(d); return d; }
 
     [Fact]
     public void Abgeschnittene_Laufzeit_wird_erkannt()

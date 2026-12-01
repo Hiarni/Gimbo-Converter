@@ -139,7 +139,7 @@ public sealed class KonverterKorrekturTests
     [Fact]
     public void Analyse_Zwischenspeicher_verwirft_Eintraege_alter_Fassung()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "fk-cache-" + Guid.NewGuid().ToString("N")[..6]);
+        var dir = Path.Combine(TestTemp.Root, "fk-cache-" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(dir);
         try
         {
@@ -195,10 +195,10 @@ public sealed class KonverterKorrekturMediaTests(TestMedia m)
         Assert.Equal(24, o.DurationSeconds, 0);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Quelle_die_noch_geschrieben_wird_wird_nicht_umgewandelt()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var dir = Path.Combine(m.Dir, "offen-" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(dir);
         var src = Path.Combine(dir, "quelle.mkv");

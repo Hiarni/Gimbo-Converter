@@ -8,7 +8,7 @@ public sealed class OptionsTests
 {
     private static string NewDir()
     {
-        var d = Path.Combine(Path.GetTempPath(), "gk-" + Guid.NewGuid().ToString("N")[..8]);
+        var d = Path.Combine(TestTemp.Root, "gk-" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(d);
         return d;
     }
@@ -169,5 +169,5 @@ public sealed class OptionsTests
     }
 
     [Fact]
-    public void Freier_Speicher_ist_bekannt() => Assert.True(Native.FreeBytes(Path.GetTempPath()) > 0);
+    public void Freier_Speicher_ist_bekannt() => Assert.True(Native.FreeBytes(TestTemp.Root) > 0);
 }

@@ -39,7 +39,7 @@ public sealed class RenameTests
     [InlineData("Titel mit Punkt am Ende.", "Titel mit Punkt am Ende")]
     public void Namen_werden_fuer_Windows_bereinigt(string input, string expected) => Assert.Equal(expected, RenamePlanner.Sanitize(input));
 
-    private static string NewRoot() => Path.Combine(Path.GetTempPath(), "ren-" + Guid.NewGuid().ToString("N")[..8]);
+    private static string NewRoot() => Path.Combine(TestTemp.Root, "ren-" + Guid.NewGuid().ToString("N")[..8]);
 
     private static string Touch(string path, string content = "x")
     {

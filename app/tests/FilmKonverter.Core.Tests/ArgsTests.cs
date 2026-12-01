@@ -159,7 +159,7 @@ public sealed class ReviewFixTests
     [Fact]
     public void Gleicher_Name_mit_anderer_Endung_nur_einmal()
     {
-        var root = Path.Combine(Path.GetTempPath(), "dup-" + Guid.NewGuid().ToString("N")[..6]);
+        var root = Path.Combine(TestTemp.Root, "dup-" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(root);
         File.WriteAllBytes(Path.Combine(root, "Film.mkv"), new byte[100]);
         File.WriteAllBytes(Path.Combine(root, "Film.avi"), new byte[300]);
@@ -172,7 +172,7 @@ public sealed class ReviewFixTests
     [Fact]
     public void Sperre_uebernehmen_und_fremde_nicht_freigeben()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "lock-" + Guid.NewGuid().ToString("N")[..6]);
+        var dir = Path.Combine(TestTemp.Root, "lock-" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(dir);
         var lockDir = Path.Combine(dir, "Film.lock");
 
@@ -195,7 +195,7 @@ public sealed class ReviewFixTests
     [Fact]
     public void Sperre_meldet_echte_Fehler()
     {
-        var missing = Path.Combine(Path.GetTempPath(), "fehlt-" + Guid.NewGuid().ToString("N")[..6], "x", "Film.lock");
+        var missing = Path.Combine(TestTemp.Root, "fehlt-" + Guid.NewGuid().ToString("N")[..6], "x", "Film.lock");
         Assert.Throws<IOException>(() => FileLock.TryAcquire(missing, 24, out _));
     }
 }

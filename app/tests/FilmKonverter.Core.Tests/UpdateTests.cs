@@ -22,9 +22,10 @@ internal sealed class FakeHandler(Dictionary<string, byte[]> files) : HttpMessag
     }
 }
 
-public class FfmpegUpdateTests
+// Je Test entpackt das Update den vollen ffmpeg-Build (mehrere 100 MB): nach jedem Test löschen.
+public class FfmpegUpdateTests : TempDirs
 {
-    private static string Dir() { var d = Path.Combine(Path.GetTempPath(), "gimbo-upd-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(d); return d; }
+    private string Dir() => NewTempDir("gimbo-upd-");
 
     private static string Exe(string name) => OperatingSystem.IsWindows() ? name + ".exe" : name;
 
@@ -242,10 +243,10 @@ public class FfmpegUpdateTests
         Assert.Equal(["8.1", "9.0"], Directory.GetDirectories(root).Select(Path.GetFileName).OrderBy(x => x).ToArray());
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Echte_Quelle_liefert_ein_brauchbares_Paket()
     {
-        if (Environment.GetEnvironmentVariable("GIMBO_NET_TESTS") != "1" || !OperatingSystem.IsWindows()) return;
+        Skip.If(Environment.GetEnvironmentVariable("GIMBO_NET_TESTS") != "1" || !OperatingSystem.IsWindows(), "Nur mit GIMBO_NET_TESTS=1 unter Windows (lädt aus dem Netz).");
         using var http = FfmpegUpdate.CreateClient();
         // Im Workflow teilen sich viele Läufe eine IP; mit Token greift das Abfragelimit der GitHub-API nicht.
         if (Environment.GetEnvironmentVariable("GH_TOKEN") is { Length: > 0 } token)
@@ -271,9 +272,9 @@ internal sealed class FfmpegTools_Locator
     public string Ffmpeg { get; } = Path.Combine(Environment.GetEnvironmentVariable("FFMPEG_DIR") is { Length: > 0 } d ? d : "/usr/bin", OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg");
 }
 
-public class AppUpdateTests
+public class AppUpdateTests : TempDirs
 {
-    private static string Dir() { var d = Path.Combine(Path.GetTempPath(), "gimbo-app-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(d); return d; }
+    private string Dir() => NewTempDir("gimbo-app-");
 
     /// <summary>Ein echtes Windows-Programm mit Versionsangabe (eine Bibliothek der Laufzeit, Version 10 oder neuer, also
     /// neuer als jede angebotene Testversion), auf mindestens 1,2 MB aufgefüllt; Byte 5 (im DOS-Kopf ohne Bedeutung) kennzeichnet die Fassung.</summary>

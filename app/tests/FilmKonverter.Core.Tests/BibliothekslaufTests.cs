@@ -35,18 +35,8 @@ public sealed class BibliothekslaufTests(TestMedia m)
         return rec;
     }
 
-    private async Task<FfmpegTools> WrappedFfmpeg(string body)
-    {
-        var dir = Path.Combine(m.Dir, "wrapb-" + Guid.NewGuid().ToString("N")[..6]);
-        Directory.CreateDirectory(dir);
-        foreach (var (name, real, text) in new[] { ("ffmpeg", m.Tools.FfmpegPath, body), ("ffprobe", m.Tools.FfprobePath, "exec \"$REAL\" \"$@\"") })
-        {
-            var path = Path.Combine(dir, name);
-            File.WriteAllText(path, "#!/bin/bash\nREAL='" + real + "'\n" + text + "\n");
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
-        return await FfmpegTools.TryLoadAsync(dir) ?? throw new InvalidOperationException("Skript-ffmpeg startet nicht");
-    }
+    private Task<FfmpegTools> WrappedFfmpeg(string body) =>
+        ScriptFfmpeg.CreateAsync(Path.Combine(m.Dir, "wrapb-" + Guid.NewGuid().ToString("N")[..6]), m.Tools, body);
 
     // ---------------- Fehlversuche ----------------
 
@@ -181,10 +171,9 @@ public sealed class BibliothekslaufTests(TestMedia m)
         Assert.Equal(Outcome.AlreadyOk, (await Run(p)).EndOf("Folge").Outcome);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Lesefehler_beim_Kodieren_verwirft_das_Ergebnis()
     {
-        if (OperatingSystem.IsWindows()) return;
         var (p, input, output) = NewLibrary();
         var file = Path.Combine(input, "Serie", "Folge.mkv");
         File.Copy(m.Sdr8, file);
@@ -207,10 +196,9 @@ public sealed class BibliothekslaufTests(TestMedia m)
         Assert.Equal(1, ErrorMarks.Get(paths, new FileInfo(file).Length)!.Count);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Gekuerzte_Kodierung_faellt_an_der_Laufzeit_auf()
     {
-        if (OperatingSystem.IsWindows()) return;
         var (p, input, output) = NewLibrary();
         var file = Path.Combine(input, "Serie", "Folge.mkv");
         await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-t", "10", "-c:v", "libx264", "-preset", "ultrafast", file]);
@@ -254,10 +242,10 @@ public sealed class BibliothekslaufTests(TestMedia m)
         Assert.True((await m.Tools.ProbeAsync(ts))!.DurationFromTimestamps);
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Quelle_die_gerade_geschrieben_wird_wird_unmittelbar_vor_dem_Kodieren_ausgelassen()
     {
-        if (!OperatingSystem.IsWindows()) return;
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var (p, input, output) = NewLibrary();
         var file = Path.Combine(input, "Serie", "Folge.mkv");
         File.Copy(m.Sdr8, file);

@@ -5,7 +5,7 @@ namespace FilmKonverter.Core.Tests;
 
 public sealed class RenameCompanionTests
 {
-    private static string NewRoot() => Path.Combine(Path.GetTempPath(), "renc-" + Guid.NewGuid().ToString("N")[..8]);
+    private static string NewRoot() => Path.Combine(TestTemp.Root, "renc-" + Guid.NewGuid().ToString("N")[..8]);
 
     private static string Touch(string path, string content = "x")
     {
@@ -121,7 +121,7 @@ public sealed class RenameCompanionTests
 
 public sealed class RenamePartTests
 {
-    private static string NewRoot() => Path.Combine(Path.GetTempPath(), "renp-" + Guid.NewGuid().ToString("N")[..8]);
+    private static string NewRoot() => Path.Combine(TestTemp.Root, "renp-" + Guid.NewGuid().ToString("N")[..8]);
 
     private static string Touch(string path, string content = "x")
     {
@@ -194,7 +194,7 @@ public sealed class RenameJournalDeleteTests
     [Fact]
     public void Protokolle_loeschen_laesst_Dateien_und_Fremdes_in_Ruhe()
     {
-        var root = Path.Combine(Path.GetTempPath(), "renj-" + Guid.NewGuid().ToString("N")[..8]);
+        var root = Path.Combine(TestTemp.Root, "renj-" + Guid.NewGuid().ToString("N")[..8]);
         var dir = Path.Combine(root, "Insel", "Staffel 1");
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "Insel.S01E04.German.DL.720p.mkv"), "x");

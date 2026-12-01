@@ -9,7 +9,7 @@ public sealed class UmbenennenRunde4Tests
 {
     private static string NewDir()
     {
-        var d = Path.Combine(Path.GetTempPath(), "fk-ren4-" + Guid.NewGuid().ToString("N")[..6]);
+        var d = Path.Combine(TestTemp.Root, "fk-ren4-" + Guid.NewGuid().ToString("N")[..6]);
         Directory.CreateDirectory(d);
         return d;
     }

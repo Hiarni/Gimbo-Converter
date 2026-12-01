@@ -19,7 +19,7 @@ public sealed class FfmpegLocatorTests
     [Fact]
     public void Entpacken_einmalig_und_alte_Versionen_weg()
     {
-        var root = Path.Combine(Path.GetTempPath(), "bundle-" + Guid.NewGuid().ToString("N")[..6]);
+        var root = Path.Combine(TestTemp.Root, "bundle-" + Guid.NewGuid().ToString("N")[..6]);
         byte[] MakeZip(string version, string content)
         {
             using var ms = new MemoryStream();
@@ -51,7 +51,7 @@ public sealed class FfmpegLocatorTests
     [Fact]
     public void Voller_shared_Build_ersetzt_entpacktes_Essentials_gleicher_Version_samt_DLLs()
     {
-        var root = Path.Combine(Path.GetTempPath(), "bundle-" + Guid.NewGuid().ToString("N")[..6]);
+        var root = Path.Combine(TestTemp.Root, "bundle-" + Guid.NewGuid().ToString("N")[..6]);
         // Stand bisheriger Nutzer: Essentials 9.1 ist schon entpackt.
         var old = Path.Combine(root, "9.1-essentials_build-www.gyan.dev");
         Directory.CreateDirectory(old);
@@ -80,12 +80,12 @@ public sealed class FfmpegLocatorTests
         Assert.True(File.Exists(Path.Combine(dir, "avfilter-12.dll")));
     }
 
-    [Fact]
+    [SkippableFact]
     public async Task Neueste_Version_gewinnt_bei_Gleichstand_die_integrierte()
     {
         var folder = Path.GetDirectoryName(Environment.GetEnvironmentVariable("FFMPEG_DIR") is { Length: > 0 } d
             ? Path.Combine(d, "x") : FfmpegTools.FindCandidateFolders().FirstOrDefault() is { } f ? Path.Combine(f, "x") : null);
-        if (folder is null) return;
+        Skip.If(folder is null, "Kein ffmpeg gefunden.");
         var t = (await FfmpegTools.TryLoadAsync(folder))!;
         var installed = new FfmpegCandidate(t, false);
         var bundled = new FfmpegCandidate(t, true);

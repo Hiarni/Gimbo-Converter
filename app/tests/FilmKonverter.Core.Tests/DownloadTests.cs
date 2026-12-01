@@ -31,9 +31,9 @@ internal sealed class RangeHandler(Dictionary<string, byte[]> files, bool ranges
     }
 }
 
-public class DownloadTests
+public class DownloadTests : TempDirs
 {
-    private static string Dir() { var d = Path.Combine(Path.GetTempPath(), "gimbo-dl-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(d); return d; }
+    private string Dir() => NewTempDir("gimbo-dl-");
 
     private static byte[] Data(int size)
     {
