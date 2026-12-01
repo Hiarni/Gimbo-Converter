@@ -21,14 +21,14 @@
 
             <TextBlock Margin="2,4,0,8" Style="{StaticResource GroupTitle}" Text="{l:T 'Aktiv', 'Active'}" />
             <c:SettingCard Description="{Binding ActiveText}" Header="{Binding Version}" Icon="{Binding Loaded, Converter={x:Static c:UiConverters.BoolSymbol}, ConverterParameter=CheckmarkCircle24|ErrorCircle24}" Tone="{Binding Loaded, Converter={x:Static c:UiConverters.Tone}, ConverterParameter=Ok|Error}">
-                <ui:Button Command="{Binding SearchCommand}" Content="{l:T 'Neu suchen', 'Search again'}" Icon="{ui:SymbolIcon ArrowSync24}" ToolTip="{l:T 'Installierte ffmpeg-Versionen auf diesem PC neu suchen', 'Search this PC for installed ffmpeg versions again'}" />
+                <ui:Button Command="{Binding SearchCommand}" Content="{l:T 'Neu suchen', 'Search again'}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="{l:T 'Installierte ffmpeg-Versionen auf diesem PC neu suchen', 'Search this PC for installed ffmpeg versions again'}" />
             </c:SettingCard>
             <c:UiInfoBar Margin="0,0,0,4" Text="{Binding Message}" />
 
             <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Integriertes ffmpeg aktualisieren', 'Update the built-in ffmpeg'}" />
             <c:SettingCard Description="{Binding UpdateText}" Header="{Binding BundledVersionText}" Icon="ArrowDownload24">
                 <WrapPanel>
-                    <ui:Button Margin="0,2,0,2" Command="{Binding CheckUpdateCommand}" Content="{l:T 'Suchen', 'Check'}" Icon="{ui:SymbolIcon ArrowSync24}" IsEnabled="{Binding Updating, Converter={StaticResource Not}}" ToolTip="{l:T 'Nach einer neueren ffmpeg-Version suchen', 'Check for a newer ffmpeg version'}" />
+                    <ui:Button Margin="0,2,0,2" Command="{Binding CheckUpdateCommand}" Content="{l:T 'Suchen', 'Check'}" Icon="{ui:SymbolIcon ArrowClockwise24}" IsEnabled="{Binding Updating, Converter={StaticResource Not}}" ToolTip="{l:T 'Nach einer neueren ffmpeg-Version suchen', 'Check for a newer ffmpeg version'}" />
                     <ui:Button Margin="8,2,0,2" Appearance="Primary" Command="{Binding InstallUpdateCommand}" Content="{l:T 'Aktualisieren', 'Update'}" Icon="{ui:SymbolIcon ArrowDownload24}" IsEnabled="{Binding Updating, Converter={StaticResource Not}}" Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolVis}}" />
                     <ui:Button Margin="8,2,0,2" Command="{Binding RollbackCommand}" Content="{l:T 'Zurück zur vorherigen', 'Back to previous'}" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="{l:T 'Wieder die vorher verwendete ffmpeg-Version nehmen', 'Go back to the previously used ffmpeg version'}" Visibility="{Binding CanRollback, Converter={StaticResource BoolVis}}" />
                 </WrapPanel>

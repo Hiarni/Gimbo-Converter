@@ -167,7 +167,7 @@
                         Margin="8,0,0,4"
                         AutomationProperties.Name="{l:T 'Neu einlesen', 'Re-scan'}"
                         Command="{Binding AnalyzeCommand}"
-                        Icon="{ui:SymbolIcon ArrowSync24}"
+                        Icon="{ui:SymbolIcon ArrowClockwise24}"
                         ToolTip="{l:T 'Neu einlesen (die gewählten Ordner erneut durchsuchen)', 'Re-scan (search the chosen folders again)'}" />
                     <ui:Button Margin="8,0,0,4" Appearance="Primary" Command="{Binding ExecuteCommand}" Icon="{ui:SymbolIcon Rename24}" ToolTip="{l:T 'Alle angehakten Einträge umbenennen', 'Rename all ticked entries'}">
                         <ui:Button.Content>

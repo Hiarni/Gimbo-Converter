@@ -168,7 +168,7 @@
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Programm-Update', 'Program update'}" />
                     <c:SettingCard Header="{l:T 'Neue Version von Gimbo', 'New version of Gimbo'}" Description="{Binding AppUpdateText}" Icon="ArrowDownload24">
                         <StackPanel Orientation="Horizontal">
-                            <ui:Button Command="{Binding CheckAppUpdateCommand}" Content="{l:T 'Suchen', 'Check'}" Icon="{ui:SymbolIcon ArrowSync24}" IsEnabled="{Binding AppUpdating, Converter={StaticResource Not}}" ToolTip="{l:T 'Nach einer neuen Version von Gimbo suchen', 'Check for a new version of Gimbo'}" />
+                            <ui:Button Command="{Binding CheckAppUpdateCommand}" Content="{l:T 'Suchen', 'Check'}" Icon="{ui:SymbolIcon ArrowClockwise24}" IsEnabled="{Binding AppUpdating, Converter={StaticResource Not}}" ToolTip="{l:T 'Nach einer neuen Version von Gimbo suchen', 'Check for a new version of Gimbo'}" />
                             <ui:Button Margin="8,0,0,0" Appearance="Primary" Command="{Binding InstallAppUpdateCommand}" Content="{l:T 'Jetzt aktualisieren', 'Update now'}" Icon="{ui:SymbolIcon ArrowDownload24}" IsEnabled="{Binding AppUpdating, Converter={StaticResource Not}}" Visibility="{Binding AppUpdateAvailable, Converter={StaticResource BoolVis}}" />
                             <ui:Button Margin="8,0,0,0" Command="{Binding CancelAppUpdateCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Dismiss24}" Visibility="{Binding AppUpdating, Converter={StaticResource BoolVis}}" />
                         </StackPanel>
