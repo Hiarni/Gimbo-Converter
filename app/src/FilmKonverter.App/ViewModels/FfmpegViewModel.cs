@@ -117,12 +117,28 @@ public sealed partial class FfmpegViewModel : ObservableObject
     [RelayCommand]
     private Task SearchAsync() => ReloadAsync();
 
+    // Eingetragen oder gewählt werden darf auch ffmpeg.exe selbst: dann gilt ihr Ordner (ffprobe.exe muss daneben liegen).
+    public static string FolderOf(string path)
+    {
+        var p = (path ?? "").Trim().Trim('"');
+        return p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(p) is { Length: > 0 } dir ? dir : p;
+    }
+
     [RelayCommand]
     private async Task LoadAsync()
     {
+        Folder = FolderOf(Folder);
         if (await FfmpegTools.TryLoadAsync(Folder) is null)
         {
-            Message = L.T("In diesem Ordner wurden ffmpeg und ffprobe nicht gefunden.", "ffmpeg and ffprobe were not found in this folder.");
+            var hasFfmpeg = File.Exists(Path.Combine(Folder, "ffmpeg.exe"));
+            var hasProbe = File.Exists(Path.Combine(Folder, "ffprobe.exe"));
+            Message = hasFfmpeg && !hasProbe
+                ? L.T($"Neben ffmpeg.exe fehlt ffprobe.exe (im Ordner {Folder}). Beide gehören zusammen, z.B. aus demselben ZIP-Paket.",
+                      $"ffprobe.exe is missing next to ffmpeg.exe (in the folder {Folder}). Both belong together, e.g. from the same ZIP package.")
+                : hasFfmpeg && hasProbe
+                    ? L.T("ffmpeg.exe und ffprobe.exe liegen in diesem Ordner, ließen sich aber nicht starten. Ist es eine Windows-Version (64 Bit)?",
+                          "ffmpeg.exe and ffprobe.exe are in this folder but could not be started. Is it a Windows build (64 bit)?")
+                    : L.T("In diesem Ordner wurden ffmpeg und ffprobe nicht gefunden.", "ffmpeg and ffprobe were not found in this folder.");
             return;
         }
         _app.Settings.FfmpegDir = Folder;
@@ -141,6 +157,26 @@ public sealed partial class FfmpegViewModel : ObservableObject
         if (Directory.Exists(Folder)) dlg.InitialDirectory = Folder;
         if (dlg.ShowDialog() != true) return;
         Folder = dlg.FolderName;
+        await LoadAsync();
+    }
+
+    [RelayCommand]
+    private async Task BrowseFileAsync()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = L.T("ffmpeg.exe wählen (ffprobe.exe muss im selben Ordner liegen)", "Choose ffmpeg.exe (ffprobe.exe must be in the same folder)"),
+            Filter = "ffmpeg.exe|ffmpeg.exe" + L.T("|Programme (*.exe)|*.exe", "|Programs (*.exe)|*.exe"),
+        };
+        var start = FolderOf(Folder);
+        if (start.Length > 0 && Directory.Exists(start)) dlg.InitialDirectory = start;
+        if (dlg.ShowDialog() != true) return;
+        if (!Path.GetFileName(dlg.FileName).Equals("ffmpeg.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            Message = L.T($"Bitte ffmpeg.exe wählen (gewählt: {Path.GetFileName(dlg.FileName)}).", $"Please choose ffmpeg.exe (chosen: {Path.GetFileName(dlg.FileName)}).");
+            return;
+        }
+        Folder = dlg.FileName;
         await LoadAsync();
     }
 

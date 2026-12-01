@@ -21,7 +21,19 @@ public sealed record HistoryItem(DateTime Time, string Badge, Outcome Outcome, s
 
 public sealed record PeerItem(string Machine, string Headline, string Detail, bool Active, bool Fresh);
 
-public sealed record QueueItem(QueueEntry Entry, string Name, string Detail, string Target = "");
+public sealed record QueueItem(QueueEntry Entry, string Name, string Detail, string Target = "", bool IsFile = false)
+{
+    // Einzelne Datei: vorn der Dateiname (sonst schneidet die Kürzung gerade die Folge ab), dahinter gedämpft der Ordner.
+    public string Title => IsFile ? Path.GetFileName(Entry.Relative) : Name;
+
+    public string Where => IsFile && Path.GetDirectoryName(Entry.Relative) is { Length: > 0 } d ? d : "";
+
+    public string FullName => Entry.Relative.Length == 0 ? Name : Entry.Relative;
+
+    public string RemoveTip => IsFile
+        ? L.T("Aus der Warteschlange nehmen (die Datei bleibt unberührt)", "Remove from the queue (the file stays untouched)")
+        : L.T("Aus der Warteschlange nehmen (der Ordner bleibt unberührt)", "Remove from the queue (the folder stays untouched)");
+}
 
 public sealed partial class RunViewModel : ObservableObject, IRunObserver
 {
@@ -375,13 +387,18 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     {
         _cleanup = new CleanupRun(p, tools, this) { Priority = _app.FfmpegPriority };
         await _cleanup.RunAsync(opt, ct);
-    }, needsInput: false, needsEncoder: false, folders: p => [string.IsNullOrWhiteSpace(opt.Folder) ? p.OutputDir : opt.Folder.Trim()]);
+    }, needsInput: false, needsEncoder: false, folders: p => opt.Files is { Count: > 0 } files
+        ? FoldersOf(files)
+        : [string.IsNullOrWhiteSpace(opt.Folder) ? p.OutputDir : opt.Folder.Trim()]);
+
+    private static List<string> FoldersOf(IEnumerable<string> files) =>
+        [.. files.Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)];
 
     public Task StartVerifyAsync(VerifyOptions opt) => RunGuardedAsync(RunKind.Verify, L.T("Prüflauf", "Verification"), async (p, tools, ct) =>
     {
         _verify = new VerifyRun(p, tools, this);
         await _verify.RunAsync(opt, ct);
-    }, needsInput: false, needsEncoder: false, folders: p => [p.OutputDir]);
+    }, needsInput: false, needsEncoder: false, folders: p => opt.Files is { Count: > 0 } files ? [p.OutputDir, .. FoldersOf(files)] : [p.OutputDir]);
 
     public (double Start, double Length) LastTestClip { get; private set; }
 
@@ -938,9 +955,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     {
         _queueTarget = target;
         Queue.Clear();
-        foreach (var e in list) Queue.Add(new QueueItem(e, e.Name, QueueDetail(e.AddedBy, e.AddedUtc.ToLocalTime()), target ?? ""));
+        var exts = QueueExtensions();
+        foreach (var e in list) Queue.Add(new QueueItem(e, e.Name, QueueDetail(e.AddedBy, e.AddedUtc.ToLocalTime()), target ?? "", e.LooksLikeFile(exts)));
         HasQueue = Queue.Count > 0;
     }
+
+    private List<string> QueueExtensions() =>
+        [.. ((_runProfile ?? SelectedProfile)?.Extensions ?? []).Concat(Profile.DefaultExtensions)];
 
     private static string QueueDetail(string addedBy, DateTime added) =>
         L.T($"von {addedBy} · {added:dd.MM. HH:mm}", $"by {addedBy} · {added:g}");
@@ -1083,6 +1104,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         Queue.Clear();
         Queue.Add(new QueueItem(new QueueEntry { Relative = DemoText.T(@"Serie F") }, DemoText.T("Serie F"), QueueDetail("PC-1", day.AddHours(8).AddMinutes(12))));
         Queue.Add(new QueueItem(new QueueEntry { Relative = DemoText.T(@"Serie G\Staffel 2") }, DemoText.T(@"Serie G\Staffel 2"), QueueDetail("PC-2", day.AddHours(8).AddMinutes(40))));
+        var episode = DemoText.T(@"Serie H\Staffel 1\Serie.H.S01E04.German.DL.1080p.WEB.h264.mkv");
+        Queue.Add(new QueueItem(new QueueEntry { Relative = episode }, episode, QueueDetail("PC-1", day.AddHours(9).AddMinutes(5)), IsFile: true));
         HasQueue = true;
         SpaceWarning = SpaceForecast.Evaluate(
             new AnalysisSnapshot { Profile = "NVIDIA", CreatedUtc = day.AddDays(-1).AddHours(12).ToUniversalTime(), OpenFiles = 448, EstimatedOutputBytes = (long)(300.21 * gb) },

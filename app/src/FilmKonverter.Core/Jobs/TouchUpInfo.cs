@@ -15,6 +15,12 @@ public static class TouchUpInfo
     public static bool IsProfileTarget(string? folder, Profile? profile) =>
         string.IsNullOrWhiteSpace(folder) || (profile is not null && Library.Scanner.IsInside(folder.Trim(), profile.OutputDir));
 
+    // Ausgewählte Einzeldateien: alle im Zielordner des Profils?
+    public static bool AreProfileTarget(IReadOnlyList<string> files, Profile? profile) =>
+        files.Count > 0 && profile is not null && files.All(f => Library.Scanner.IsInside(f, profile.OutputDir));
+
+    public static string SelectionText(int count) => count == 1 ? L.T("1 Datei", "1 file") : L.T($"{count} Dateien", $"{count} files");
+
     public static List<string> RemovalRules(Profile p)
     {
         var list = new List<string>();
@@ -33,10 +39,17 @@ public static class TouchUpInfo
 
     public static string ConfirmText(Profile p, string? folder, bool applyRules)
     {
-        var own = IsProfileTarget(folder, p);
         var where = string.IsNullOrWhiteSpace(folder)
             ? L.T($"im Zielordner des Profils „{p.Name}“ ({p.OutputDir})", $"in the target folder of the profile “{p.Name}” ({p.OutputDir})")
             : L.T($"in {folder.Trim()}", $"in {folder.Trim()}");
+        return ConfirmText(p, where, IsProfileTarget(folder, p), applyRules);
+    }
+
+    public static string ConfirmText(Profile p, IReadOnlyList<string> files, bool applyRules) =>
+        ConfirmText(p, L.T($"der Auswahl ({SelectionText(files.Count)})", $"of the selection ({SelectionText(files.Count)})"), AreProfileTarget(files, p), applyRules);
+
+    private static string ConfirmText(Profile p, string where, bool own, bool applyRules)
+    {
         var safe = L.T("Das Video wird nur kopiert (nicht neu kodiert). Jede neue Datei wird geprüft, bevor sie die alte ersetzt.",
                        "The video is only copied (not re-encoded). Each new file is checked before it replaces the old one.");
         var only = L.T("Angefasst werden nur MKV-Dateien, bei denen sich wirklich etwas ändert. Sie werden an Ort und Stelle ersetzt.",

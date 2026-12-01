@@ -117,11 +117,31 @@
                 Symbol="SpeakerEdit24"
                 Tone="Orange">
                 <StackPanel>
-                    <TextBlock Margin="0,0,0,4" Style="{StaticResource FieldLabel}" Text="{l:T 'Ordner (leer = Zielordner des Profils), z.B. die Bibliothek des Medienservers', 'Folder (empty = profile target folder), e.g. the media server library'}" />
+                    <TextBlock Margin="0,0,0,4" Style="{StaticResource FieldLabel}" Text="{l:T 'Ordner (leer = Zielordner des Profils), z.B. die Bibliothek des Medienservers, oder einzelne Dateien', 'Folder (empty = profile target folder), e.g. the media server library, or single files'}" TextWrapping="Wrap" />
                     <DockPanel>
-                        <ui:Button Margin="8,0,0,0" Command="{Binding PickCleanupFolderCommand}" Content="{l:T 'Wählen …', 'Choose …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Folder24}" ToolTip="{l:T 'Ordner wählen', 'Choose a folder'}" />
-                        <TextBox Text="{Binding CleanupFolder, UpdateSourceTrigger=LostFocus}" />
+                        <ui:Button Margin="8,0,0,0" Command="{Binding PickCleanupFilesCommand}" Content="{l:T 'Dateien …', 'Files …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'Einzelne MKV-Dateien wählen (mehrere mit Strg)', 'Choose single MKV files (several with Ctrl)'}" />
+                        <ui:Button Margin="8,0,0,0" Command="{Binding PickCleanupFolderCommand}" Content="{l:T 'Ordner …', 'Folder …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="{l:T 'Ordner wählen', 'Choose a folder'}" />
+                        <TextBox IsEnabled="{Binding CleanupFiles.Any, Converter={StaticResource Not}}" Text="{Binding CleanupFolder, UpdateSourceTrigger=LostFocus}" />
                     </DockPanel>
+                    <Border Margin="0,8,0,0" Padding="10,6,6,6" Style="{StaticResource UiRow}" Visibility="{Binding CleanupFiles.Any, Converter={StaticResource BoolVis}}">
+                        <DockPanel>
+                            <ui:Button
+                                Padding="6"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="{l:T 'Dateiauswahl leeren', 'Clear file selection'}"
+                                Appearance="Transparent"
+                                Command="{Binding ClearCleanupFilesCommand}"
+                                DockPanel.Dock="Right"
+                                Icon="{ui:SymbolIcon Eraser24}"
+                                ToolTip="{l:T 'Dateiauswahl leeren (dann gilt wieder der Ordner)', 'Clear the file selection (the folder applies again)'}" />
+                            <c:UiIconBadge Margin="0,0,10,0" VerticalAlignment="Center" DockPanel.Dock="Left" Size="30" Symbol="Video24" Tone="Orange" />
+                            <StackPanel VerticalAlignment="Center" ToolTip="{Binding CleanupFiles.Tip}">
+                                <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding CleanupFiles.Title}" />
+                                <TextBlock Margin="0,1,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding CleanupFiles.Names}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock Margin="0,1,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{l:T 'Nur die Auswahl wird nachgebessert, der Ordner oben zählt solange nicht.', 'Only the selection is touched up, the folder above does not count meanwhile.'}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                     <ui:ToggleSwitch Margin="0,14,0,0" Content="{l:T 'Auch Ton- und Untertitel-Regeln des Profils anwenden', 'Also apply the profile audio and subtitle rules'}" IsChecked="{Binding CleanupApplyRules}" />
                     <TextBlock Margin="0,4,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{l:T 'Sprachen, Kommentar, Hörfilm, Standardspur, Untertitel. Aus = nur Video-Level und Ton für Fernseher korrigieren, keine Spur entfällt.', 'Languages, commentary, audio description, default track, subtitles. Off = only correct video level and audio for TVs, no track is dropped.'}" TextWrapping="Wrap" />
                     <ui:ToggleSwitch Margin="0,10,0,0" Content="{l:T 'Nur anzeigen, was sich ändern würde (Probelauf)', 'Only show what would change (dry run)'}" IsChecked="{Binding CleanupDryRun}" />
@@ -130,21 +150,44 @@
             </c:UiSection>
 
             <c:UiSection
-                Description="{l:T 'Dekodiert alle Dateien im Zielordner vollständig und streng. Es wird nichts kodiert. Bereits geprüfte, unveränderte Dateien werden übersprungen. Mehrere PCs können gleichzeitig prüfen.', 'Fully and strictly decodes all files in the target folder. Nothing is encoded. Files already checked and unchanged are skipped. Multiple PCs can verify at the same time.'}"
+                Description="{l:T 'Dekodiert alle Dateien im Zielordner oder gezielt ausgewählte Dateien vollständig und streng. Es wird nichts kodiert. Bereits geprüfte, unveränderte Dateien werden übersprungen. Mehrere PCs können gleichzeitig prüfen.', 'Fully and strictly decodes all files in the target folder or specifically selected files. Nothing is encoded. Files already checked and unchanged are skipped. Multiple PCs can verify at the same time.'}"
                 Header="{l:T 'Prüflauf: fertige Dateien auf Schäden prüfen', 'Verification: check finished files for damage'}"
                 Padding="20,16"
                 Symbol="ShieldCheckmark24"
                 Tone="Ok">
                 <StackPanel>
-                    <TextBlock Margin="0,0,0,4" Style="{StaticResource FieldLabel}" Text="{l:T 'Nur Dateien der letzten Tage prüfen (0 = alle)', 'Only check files from the last days (0 = all)'}" />
-                    <StackPanel Orientation="Horizontal">
-                        <TextBox Width="90" Text="{Binding VerifyDays, UpdateSourceTrigger=PropertyChanged}" />
-                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Tage', 'days'}" />
-                    </StackPanel>
+                    <TextBlock Margin="0,0,0,4" Style="{StaticResource FieldLabel}" Text="{l:T 'Nur Dateien der letzten Tage prüfen (0 = alle) oder einzelne Dateien', 'Only check files from the last days (0 = all) or single files'}" TextWrapping="Wrap" />
+                    <DockPanel>
+                        <ui:Button Margin="8,0,0,0" Command="{Binding PickVerifyFilesCommand}" Content="{l:T 'Dateien …', 'Files …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'Einzelne Dateien zum Prüfen wählen (mehrere mit Strg)', 'Choose single files to check (several with Ctrl)'}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBox Width="90" IsEnabled="{Binding VerifyFiles.Any, Converter={StaticResource Not}}" Text="{Binding VerifyDays, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Tage', 'days'}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Margin="0,8,0,0" Padding="10,6,6,6" Style="{StaticResource UiRow}" Visibility="{Binding VerifyFiles.Any, Converter={StaticResource BoolVis}}">
+                        <DockPanel>
+                            <ui:Button
+                                Padding="6"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="{l:T 'Dateiauswahl leeren', 'Clear file selection'}"
+                                Appearance="Transparent"
+                                Command="{Binding ClearVerifyFilesCommand}"
+                                DockPanel.Dock="Right"
+                                Icon="{ui:SymbolIcon Eraser24}"
+                                ToolTip="{l:T 'Dateiauswahl leeren (dann gilt wieder der Zielordner)', 'Clear the file selection (the target folder applies again)'}" />
+                            <c:UiIconBadge Margin="0,0,10,0" VerticalAlignment="Center" DockPanel.Dock="Left" Size="30" Symbol="Video24" Tone="Ok" />
+                            <StackPanel VerticalAlignment="Center" ToolTip="{Binding VerifyFiles.Tip}">
+                                <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding VerifyFiles.Title}" />
+                                <TextBlock Margin="0,1,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding VerifyFiles.Names}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock Margin="0,1,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{l:T 'Nur die Auswahl wird geprüft, die Tage zählen solange nicht.', 'Only the selection is checked, the days do not count meanwhile.'}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                     <ui:ToggleSwitch Margin="0,14,0,0" IsChecked="{Binding VerifyDelete}">
                         <!--  als TextBlock, sonst wird der Unterstrich in „_Defekt“ als Zugriffstaste verschluckt  -->
                         <TextBlock Text="{l:T 'Beschädigte Dateien nach _Defekt verschieben (der nächste normale Lauf kodiert sie neu aus der Quelle)', 'Move damaged files to _Defekt (the next normal run re-encodes them from the source)'}" TextWrapping="Wrap" />
                     </ui:ToggleSwitch>
+                    <TextBlock Margin="0,4,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{l:T 'Verschoben wird nur, was im Zielordner des Profils liegt. Ausgewählte Dateien von anderswo werden nur geprüft und im Prüfbericht gemeldet.', 'Only files in the profile target folder are moved. Selected files from elsewhere are only checked and reported in the verification report.'}" TextWrapping="Wrap" />
                     <ui:Button Margin="0,14,0,0" Appearance="Primary" Command="{Binding StartVerifyCommand}" Content="{l:T 'Prüflauf starten', 'Start verification'}" Icon="{ui:SymbolIcon ShieldCheckmark24}" />
                 </StackPanel>
             </c:UiSection>

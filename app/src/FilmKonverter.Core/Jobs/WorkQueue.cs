@@ -14,6 +14,14 @@ public sealed class QueueEntry
 
     public string Name => Relative.Length == 0 ? L.T("(ganze Quelle)", "(whole source)") : Relative;
 
+    // Eintrag fuer eine einzelne Datei (statt eines Ordners): an der Endung erkannt, ohne Zugriff auf die Quelle.
+    public bool LooksLikeFile(IEnumerable<string> extensions)
+    {
+        if (Relative.Length == 0) return false;
+        var ext = Path.GetExtension(Relative);
+        return ext.Length > 1 && extensions.Any(e => ext.Equals(e.StartsWith('.') ? e : "." + e, StringComparison.OrdinalIgnoreCase));
+    }
+
     // Felder neuerer Versionen beim Zurueckschreiben behalten, statt sie still zu verwerfen.
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; set; }

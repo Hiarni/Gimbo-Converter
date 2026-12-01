@@ -43,10 +43,11 @@
             <c:SettingCard Description="{Binding ModeHint}" Header="{l:T 'Welche Version verwenden', 'Which version to use'}" Icon="Options24">
                 <ComboBox MinWidth="300" DisplayMemberPath="Text" ItemsSource="{Binding Modes}" SelectedValue="{Binding Mode}" SelectedValuePath="Mode" />
             </c:SettingCard>
-            <c:SettingCard Description="{l:T 'Muss ffmpeg.exe und ffprobe.exe enthalten.', 'Must contain ffmpeg.exe and ffprobe.exe.'}" Header="{l:T 'Eigener Ordner', 'Custom folder'}" Icon="Folder24" IsEnabled="{Binding IsCustom}" Wide="True">
+            <c:SettingCard Description="{l:T 'Muss ffmpeg.exe und ffprobe.exe enthalten. Statt des Ordners lässt sich auch ffmpeg.exe selbst wählen.', 'Must contain ffmpeg.exe and ffprobe.exe. Instead of the folder, ffmpeg.exe itself can be chosen too.'}" Header="{l:T 'Eigener Ordner', 'Custom folder'}" Icon="Folder24" IsEnabled="{Binding IsCustom}" Wide="True">
                 <DockPanel>
                     <ui:Button Margin="8,0,0,0" Appearance="Primary" Command="{Binding LoadCommand}" Content="{l:T 'Laden', 'Load'}" DockPanel.Dock="Right" ToolTip="{l:T 'ffmpeg aus diesem Ordner verwenden', 'Use ffmpeg from this folder'}" />
-                    <ui:Button Margin="8,0,0,0" Command="{Binding BrowseCommand}" Content="{l:T 'Wählen …', 'Choose …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Folder24}" ToolTip="{l:T 'Ordner wählen', 'Choose a folder'}" />
+                    <ui:Button Margin="8,0,0,0" Command="{Binding BrowseFileCommand}" Content="ffmpeg.exe …" DockPanel.Dock="Right" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'ffmpeg.exe direkt wählen; ihr Ordner wird übernommen (ffprobe.exe muss daneben liegen)', 'Choose ffmpeg.exe directly; its folder is used (ffprobe.exe must be next to it)'}" />
+                    <ui:Button Margin="8,0,0,0" Command="{Binding BrowseCommand}" Content="{l:T 'Ordner …', 'Folder …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="{l:T 'Ordner mit ffmpeg.exe und ffprobe.exe wählen', 'Choose the folder with ffmpeg.exe and ffprobe.exe'}" />
                     <TextBox Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" />
                 </DockPanel>
             </c:SettingCard>

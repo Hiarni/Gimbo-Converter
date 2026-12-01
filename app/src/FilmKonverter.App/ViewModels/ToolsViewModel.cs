@@ -25,6 +25,35 @@ public sealed record TestRowItem(string Clip, string Size, string Ratio, string 
     };
 }
 
+// Gezielt ausgewählte Einzeldateien (Nachbessern, Prüflauf): Anzeige „3 Dateien“, Namen und ToolTip mit den Pfaden.
+public sealed class FileSelection
+{
+    public FileSelection(IReadOnlyList<string> files) => Files = files;
+
+    public IReadOnlyList<string> Files { get; }
+
+    public bool Any => Files.Count > 0;
+
+    public string Title => Files.Count == 1
+        ? L.T("1 Datei ausgewählt", "1 file selected")
+        : L.T($"{Files.Count} Dateien ausgewählt", $"{Files.Count} files selected");
+
+    public string Names => string.Join(", ", Files.Select(Path.GetFileName));
+
+    public string Tip
+    {
+        get
+        {
+            const int max = 15;
+            var lines = Files.Take(max).ToList();
+            if (Files.Count > max) lines.Add(L.T($"… und {Files.Count - max} weitere", $"… and {Files.Count - max} more"));
+            return string.Join("\n", lines);
+        }
+    }
+
+    public static readonly FileSelection None = new([]);
+}
+
 public sealed partial class ToolsViewModel : ObservableObject
 {
     private readonly AppState app;
@@ -78,9 +107,37 @@ public sealed partial class ToolsViewModel : ObservableObject
     private async Task StartVerifyAsync()
     {
         if (RefuseWhileBusy()) return;
+        var files = VerifyFiles.Files;
         NavigateToDashboard?.Invoke();
-        await app.Run.StartVerifyAsync(new VerifyOptions { Days = VerifyDays, DeleteBroken = VerifyDelete });
+        await app.Run.StartVerifyAsync(new VerifyOptions { Days = VerifyDays, DeleteBroken = VerifyDelete, Files = files.Count > 0 ? files : null });
     }
+
+    // Prüflauf für gezielt ausgewählte Dateien (statt aller Dateien im Ziel der letzten Tage).
+    [ObservableProperty] private FileSelection _verifyFiles = FileSelection.None;
+
+    private static string VideoFilter(Profile? p)
+    {
+        var types = (p?.Extensions is { Count: > 0 } own ? own : [.. Profile.DefaultExtensions]).Append(".mkv")
+            .Select(e => "*" + (e.StartsWith('.') ? e : "." + e)).Distinct(StringComparer.OrdinalIgnoreCase);
+        return "Videos|" + string.Join(";", types) + L.T("|Alle Dateien|*.*", "|All files|*.*");
+    }
+
+    [RelayCommand]
+    private void PickVerifyFiles()
+    {
+        var p = SelectedProfile;
+        var dlg = new OpenFileDialog
+        {
+            Title = L.T("Dateien für den Prüflauf wählen (mehrere mit Strg)", "Choose files for the verification (several with Ctrl)"),
+            Filter = VideoFilter(p),
+            Multiselect = true,
+        };
+        if (p is not null && Io.DirExistsQuick(p.OutputDir)) dlg.InitialDirectory = p.OutputDir;
+        if (dlg.ShowDialog() == true && dlg.FileNames.Length > 0) VerifyFiles = new FileSelection(dlg.FileNames);
+    }
+
+    [RelayCommand]
+    private void ClearVerifyFiles() => VerifyFiles = FileSelection.None;
 
     [ObservableProperty] private bool _cleanupDryRun = true;
 
@@ -115,8 +172,39 @@ public sealed partial class ToolsViewModel : ObservableObject
     {
         var dlg = new OpenFolderDialog { Title = L.T("Ordner zum Nachbessern wählen (z.B. die Bibliothek des Medienservers)", "Choose the folder to touch up (e.g. the media server library)") };
         if (Io.DirExistsQuick(CleanupFolder, 800)) dlg.InitialDirectory = CleanupFolder;
-        if (dlg.ShowDialog() == true) CleanupFolder = dlg.FolderName;
+        if (dlg.ShowDialog() != true) return;
+        CleanupFiles = FileSelection.None;
+        CleanupFolder = dlg.FolderName;
     }
+
+    // Nachbessern für gezielt ausgewählte MKV-Dateien: hat Vorrang vor dem Ordner, solange etwas ausgewählt ist.
+    [ObservableProperty] private FileSelection _cleanupFiles = FileSelection.None;
+
+    [RelayCommand]
+    private void PickCleanupFiles()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = L.T("MKV-Dateien zum Nachbessern wählen (mehrere mit Strg)", "Choose MKV files to touch up (several with Ctrl)"),
+            Filter = L.T("MKV-Videos|*.mkv", "MKV videos|*.mkv"),
+            Multiselect = true,
+        };
+        var start = CleanupFolder.Length > 0 ? CleanupFolder : SelectedProfile?.OutputDir ?? "";
+        if (start.Length > 0 && Io.DirExistsQuick(start, 800)) dlg.InitialDirectory = start;
+        if (dlg.ShowDialog() != true || dlg.FileNames.Length == 0) return;
+        CleanupFiles = new FileSelection(dlg.FileNames);
+        if (CleanupApplyRules && !TouchUpInfo.AreProfileTarget(CleanupFiles.Files, SelectedProfile))
+        {
+            app.Settings.CleanupApplyRules = false;
+            app.Save();
+            OnPropertyChanged(nameof(CleanupApplyRules));
+            Message = L.T("Nicht alle ausgewählten Dateien liegen im Zielordner des Profils. Die Ton- und Untertitel-Regeln des Profils sind deshalb erst einmal ausgeschaltet: es wird nur die Abspielbarkeit korrigiert, keine Spur entfällt. Bei Bedarf wieder einschalten.",
+                          "Not all selected files are in the profile's target folder. The profile's audio and subtitle rules are therefore switched off for now: only playability is corrected, no track is dropped. Switch them on again if needed.");
+        }
+    }
+
+    [RelayCommand]
+    private void ClearCleanupFiles() => CleanupFiles = FileSelection.None;
 
     [RelayCommand]
     private async Task StartCleanupAsync()
@@ -124,17 +212,24 @@ public sealed partial class ToolsViewModel : ObservableObject
         if (RefuseWhileBusy()) return;
         var profile = SelectedProfile;
         if (profile is null) { Message = L.T("Kein Profil vorhanden.", "No profile available."); return; }
+        var files = CleanupFiles.Files;
         var folder = CleanupFolder;
-        if (folder.Length > 0 && !await Io.DirExistsAsync(folder, 8000)) { Message = L.T($"Ordner nicht erreichbar: {folder}", $"Folder not reachable: {folder}"); return; }
+        if (files.Count == 0 && folder.Length > 0 && !await Io.DirExistsAsync(folder, 8000)) { Message = L.T($"Ordner nicht erreichbar: {folder}", $"Folder not reachable: {folder}"); return; }
         var rules = CleanupApplyRules;
         if (!CleanupDryRun)
         {
-            var ok = Dialog.Ask(TouchUpInfo.ConfirmText(profile, folder, rules));
+            var ok = Dialog.Ask(files.Count > 0 ? TouchUpInfo.ConfirmText(profile, files, rules) : TouchUpInfo.ConfirmText(profile, folder, rules));
             if (!ok) return;
             if (RefuseWhileBusy()) return;
         }
         NavigateToDashboard?.Invoke();
-        await app.Run.StartCleanupAsync(new CleanupOptions { DryRun = CleanupDryRun, Folder = folder.Length > 0 ? folder : null, ApplyProfileRules = rules });
+        await app.Run.StartCleanupAsync(new CleanupOptions
+        {
+            DryRun = CleanupDryRun,
+            Folder = files.Count == 0 && folder.Length > 0 ? folder : null,
+            Files = files.Count > 0 ? files : null,
+            ApplyProfileRules = rules,
+        });
     }
 
     [RelayCommand]
@@ -201,6 +296,8 @@ public sealed partial class ToolsViewModel : ObservableObject
         const long mb = 1024 * 1024;
         const double gb = 1024d * mb;
         TestFile = DemoText.T(@"\\NAS\Serien\Serie C\Staffel 7\Serie.C.S07E01.German.DL.1080p.BluRay.x264.mkv");
+        VerifyFiles = new FileSelection([DemoText.T(@"\\NAS\Komprimiert\Serie A\Staffel 3\Serie.A.S03E01.German.DL.1080p.BluRay.x264.mkv"),
+            DemoText.T(@"\\NAS\Komprimiert\Serie A\Staffel 3\Serie.A.S03E02.German.DL.1080p.BluRay.x264.mkv")]);
         TestedFile = TestFile;
         TestFolder = DemoText.T(@"\\NAS\Komprimiert\_Test\Serie.C.S07E01.German.DL.1080p.BluRay.x264");
         TestRows.Clear();

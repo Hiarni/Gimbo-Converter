@@ -59,12 +59,28 @@
                     Content="Start"
                     Icon="{ui:SymbolIcon Play24}"
                     ToolTip="{l:T 'Lauf mit dem gewählten Profil starten', 'Start a run with the selected profile'}" />
-                <ui:Button
+                <ui:DropDownButton
+                    x:Name="PickButton"
                     Margin="0,0,8,8"
-                    Click="OnPickSelection"
-                    Content="{l:T 'Vorziehen …', 'Prioritise …'}"
+                    AutomationProperties.Name="{l:T 'Vorziehen', 'Prioritise'}"
+                    Content="{l:T 'Vorziehen', 'Prioritise'}"
                     Icon="{ui:SymbolIcon FolderArrowUp24}"
-                    ToolTip="{l:T 'Bestimmte Serien oder Staffeln vorziehen: sie kommen in die Warteschlange. Ordner und Dateien lassen sich auch einfach hierher ziehen.', 'Prioritise certain series or seasons: they go into the queue. Folders and files can also simply be dragged here.'}" />
+                    ToolTip="{l:T 'Bestimmte Serien, Staffeln oder einzelne Folgen vorziehen: sie kommen in die Warteschlange. Ordner und Dateien lassen sich auch einfach hierher ziehen.', 'Prioritise certain series, seasons or single episodes: they go into the queue. Folders and files can also simply be dragged here.'}">
+                    <ui:DropDownButton.Flyout>
+                        <ContextMenu x:Name="PickMenu" MinWidth="200">
+                            <MenuItem Click="OnPickSelection" Header="{l:T 'Ordner …', 'Folders …'}" ToolTip="{l:T 'Serien- oder Staffelordner wählen (mehrere mit Strg)', 'Choose series or season folders (several with Ctrl)'}">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="FolderAdd24" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Click="OnPickFiles" Header="{l:T 'Dateien …', 'Files …'}" ToolTip="{l:T 'Einzelne Folgen oder Filme wählen (mehrere mit Strg)', 'Choose single episodes or movies (several with Ctrl)'}">
+                                <MenuItem.Icon>
+                                    <ui:SymbolIcon Symbol="DocumentAdd24" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                        </ContextMenu>
+                    </ui:DropDownButton.Flyout>
+                </ui:DropDownButton>
                 <ui:Button
                     Margin="0,0,8,8"
                     Command="{Binding PauseCommand}"
@@ -192,7 +208,7 @@
                         <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="32" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="VideoClip24" />
                     </Grid>
                     <TextBlock Margin="0,16,0,6" Style="{StaticResource EmptyTitle}" FontSize="20" Text="{l:T 'Bereit zum Komprimieren', 'Ready to compress'}" />
-                    <TextBlock Style="{StaticResource EmptyText}" MaxWidth="560" Text="{l:T 'Profil wählen und Start drücken: Gimbo geht den Quellordner Folge für Folge durch, kodiert nach HEVC und behält nur, was wirklich kleiner wird. Serien- oder Staffelordner lassen sich auch einfach hierher ziehen, dann kommen sie zuerst dran.', 'Choose a profile and press Start: Gimbo works through the source folder episode by episode, encodes to HEVC and only keeps what really gets smaller. Series or season folders can also simply be dragged here, then they come first.'}" />
+                    <TextBlock Style="{StaticResource EmptyText}" MaxWidth="560" Text="{l:T 'Profil wählen und Start drücken: Gimbo geht den Quellordner Folge für Folge durch, kodiert nach HEVC und behält nur, was wirklich kleiner wird. Serien- oder Staffelordner und einzelne Folgen lassen sich auch einfach hierher ziehen, dann kommen sie zuerst dran.', 'Choose a profile and press Start: Gimbo works through the source folder episode by episode, encodes to HEVC and only keeps what really gets smaller. Series or season folders and single episodes can also simply be dragged here, then they come first.'}" />
                     <WrapPanel Margin="0,18,0,0" HorizontalAlignment="Center">
                         <ui:Button
                             MinWidth="150"
@@ -209,8 +225,16 @@
                             Click="OnPickSelection"
                             Content="{l:T 'Ordner vorziehen …', 'Prioritise folders …'}"
                             FontSize="15"
-                            Icon="{ui:SymbolIcon FolderArrowUp24}"
+                            Icon="{ui:SymbolIcon FolderAdd24}"
                             ToolTip="{l:T 'Bestimmte Serien oder Staffeln vorziehen: sie kommen in die Warteschlange.', 'Prioritise certain series or seasons: they go into the queue.'}" />
+                        <ui:Button
+                            Margin="4,0,4,8"
+                            Padding="14,9"
+                            Click="OnPickFiles"
+                            Content="{l:T 'Dateien vorziehen …', 'Prioritise files …'}"
+                            FontSize="15"
+                            Icon="{ui:SymbolIcon DocumentAdd24}"
+                            ToolTip="{l:T 'Einzelne Folgen oder Filme vorziehen: sie kommen in die Warteschlange.', 'Prioritise single episodes or movies: they go into the queue.'}" />
                     </WrapPanel>
                     <c:AdaptiveGrid MaxWidth="720" Margin="0,18,0,0" Gap="10" MinItemWidth="180">
                         <c:KpiCard Caption="{l:T 'Insgesamt gewonnen', 'Saved in total'}" Symbol="Savings24" Tone="{Binding Path=(l:ThemeColors.Info)}" Value="{Binding TotalSavedText}" />
@@ -300,15 +324,27 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
-                                        <ui:SymbolIcon Margin="0,0,8,0" VerticalAlignment="Center" FontSize="15" Foreground="{Binding Path=(c:Tones.Amber)}" Symbol="Folder24" />
-                                        <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
-                                    </StackPanel>
+                                    <DockPanel VerticalAlignment="Center" LastChildFill="True" ToolTip="{Binding FullName}">
+                                        <ui:SymbolIcon Margin="0,0,8,0" VerticalAlignment="Center" DockPanel.Dock="Left" FontSize="15" Foreground="{Binding Path=(c:Tones.Amber)}">
+                                            <ui:SymbolIcon.Style>
+                                                <Style TargetType="ui:SymbolIcon">
+                                                    <Setter Property="Symbol" Value="Folder24" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsFile}" Value="True">
+                                                            <Setter Property="Symbol" Value="Video24" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ui:SymbolIcon.Style>
+                                        </ui:SymbolIcon>
+                                        <TextBlock VerticalAlignment="Center" DockPanel.Dock="Left" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Where}" TextTrimming="CharacterEllipsis" Visibility="{Binding Where, Converter={StaticResource TextVis}}" />
+                                    </DockPanel>
                                     <TextBlock Grid.Column="1" Margin="12,0" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Detail}" />
                                     <StackPanel Grid.Column="2" Orientation="Horizontal">
                                         <ui:Button Padding="6" AutomationProperties.Name="{l:T 'In der Warteschlange nach vorn', 'Move up in the queue'}" Appearance="Transparent" Command="{Binding DataContext.QueueUpCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon ArrowUp24}" ToolTip="{l:T 'In der Warteschlange nach vorn (kommt früher dran)', 'Move up in the queue (comes earlier)'}" />
                                         <ui:Button Padding="6" AutomationProperties.Name="{l:T 'In der Warteschlange nach hinten', 'Move down in the queue'}" Appearance="Transparent" Command="{Binding DataContext.QueueDownCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon ArrowDown24}" ToolTip="{l:T 'In der Warteschlange nach hinten (kommt später dran)', 'Move down in the queue (comes later)'}" />
-                                        <ui:Button Padding="6" AutomationProperties.Name="{l:T 'Aus der Warteschlange nehmen', 'Remove from the queue'}" Appearance="Transparent" Command="{Binding DataContext.QueueRemoveCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="{l:T 'Aus der Warteschlange nehmen (der Ordner bleibt unberührt)', 'Remove from the queue (the folder stays untouched)'}" />
+                                        <ui:Button Padding="6" AutomationProperties.Name="{l:T 'Aus der Warteschlange nehmen', 'Remove from the queue'}" Appearance="Transparent" Command="{Binding DataContext.QueueRemoveCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="{Binding RemoveTip}" />
                                     </StackPanel>
                                 </Grid>
                             </DataTemplate>

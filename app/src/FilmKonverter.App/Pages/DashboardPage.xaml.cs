@@ -45,4 +45,19 @@ public partial class DashboardPage
         if (p is not null && Io.DirExistsQuick(p.InputDir)) dlg.InitialDirectory = p.InputDir;
         if (dlg.ShowDialog() == true && dlg.FolderNames.Length > 0) await run.StartSelectionAsync(dlg.FolderNames);
     }
+
+    private async void OnPickFiles(object sender, RoutedEventArgs e)
+    {
+        var run = AppState.Instance.Run;
+        var p = AppState.Instance.Profiles.Selected;
+        var types = (p?.Extensions is { Count: > 0 } own ? own : [.. Core.Settings.Profile.DefaultExtensions]).Select(x => "*" + (x.StartsWith('.') ? x : "." + x));
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = L.T("Folgen oder Filme zum Kodieren wählen (mehrere mit Strg)", "Choose episodes or movies to encode (several with Ctrl)"),
+            Filter = L.T("Videos|", "Videos|") + string.Join(";", types) + L.T("|Alle Dateien|*.*", "|All files|*.*"),
+            Multiselect = true,
+        };
+        if (p is not null && Io.DirExistsQuick(p.InputDir)) dlg.InitialDirectory = p.InputDir;
+        if (dlg.ShowDialog() == true && dlg.FileNames.Length > 0) await run.StartSelectionAsync(dlg.FileNames);
+    }
 }

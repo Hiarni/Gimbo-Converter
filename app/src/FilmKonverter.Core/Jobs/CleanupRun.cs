@@ -12,6 +12,9 @@ public sealed class CleanupOptions
 
     public string? Folder { get; init; }
 
+    // Gezielt ausgewählte MKV-Dateien: wird gesetzt, gilt nur diese Liste (statt Folder bzw. Zielordner).
+    public IReadOnlyList<string>? Files { get; init; }
+
     public bool ApplyProfileRules { get; init; } = true;
 
     public int SkipNewerThanMinutes { get; init; } = 10;
@@ -145,25 +148,52 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         var totals = new SortedDictionary<ChangeKind, int>();
         try
         {
-            var root = string.IsNullOrWhiteSpace(opt.Folder) ? profile.OutputDir : opt.Folder.Trim();
             var rules = opt.ApplyProfileRules ? profile : PlayabilityRules(profile);
-            if (!Directory.Exists(root)) throw new DirectoryNotFoundException(L.T($"Ordner nicht erreichbar: {root}", $"Folder not reachable: {root}"));
-            if (!string.IsNullOrWhiteSpace(profile.OutputDir)) await Task.Run(() => DataStore.Sync(profile.OutputDir), ct);
-            observer.ScanStarted(root);
             var window = TimeSpan.FromMinutes(Math.Max(0, opt.SkipNewerThanMinutes));
-            var (scan, others, targetRel) = await Task.Run(() => (
-                Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = window }),
-                CountOtherVideos(root),
-                TargetRelative(root, profile.OutputDir)), ct);
-            files = scan.Files;
-            Counters.Total = files.Count;
             var left = new List<string>();
-            if (others > 0) left.Add(L.T($"{others} andere Videodateien (nur MKV wird nachgebessert)", $"{others} other video files (only MKV is touched up)"));
-            if (scan.TooNew > 0) left.Add(L.T($"{scan.TooNew} in den letzten {opt.SkipNewerThanMinutes} Minuten geändert (werden vielleicht noch geschrieben)", $"{scan.TooNew} changed in the last {opt.SkipNewerThanMinutes} minutes (may still be written)"));
-            Counters.Filtered = others + scan.TooNew;
+            string root;
+            string? targetRel;
+            Dictionary<string, string?>? targetOf = null;
+            PickedFiles? picked = null;
+            if (opt.Files is { Count: > 0 })
+            {
+                // Einzeldateien: genau diese Liste, ohne Suche. Ziel und Vermerke je Ordner der Datei bestimmen, so stimmen sie auch,
+                // wenn die Dateien aus verschiedenen Ordnern (oder gar nicht aus dem Zielordner) kommen.
+                if (!string.IsNullOrWhiteSpace(profile.OutputDir)) await Task.Run(() => DataStore.Sync(profile.OutputDir), ct);
+                picked = await Task.Run(() => PickedFiles.Of(opt.Files, [".mkv"]), ct);
+                root = picked.CommonFolder ?? Path.GetDirectoryName(picked.Files.FirstOrDefault() ?? "") ?? "";
+                observer.ScanStarted(root);
+                var dirs = picked.Files.Select(f => Path.GetDirectoryName(f)!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                targetOf = await Task.Run(() => dirs.ToDictionary(d => d, d => TargetRelative(d, profile.OutputDir), StringComparer.OrdinalIgnoreCase), ct);
+                targetRel = null;
+                files = picked.Files;
+                if (picked.Unsuitable > 0) left.Add(L.T($"{picked.Unsuitable} keine MKV-Dateien (nur MKV wird nachgebessert)", $"{picked.Unsuitable} not MKV files (only MKV is touched up)"));
+                if (picked.Missing > 0) left.Add(L.T($"{picked.Missing} nicht gefunden", $"{picked.Missing} not found"));
+                Counters.Filtered = picked.Unsuitable + picked.Missing;
+            }
+            else
+            {
+                root = string.IsNullOrWhiteSpace(opt.Folder) ? profile.OutputDir : opt.Folder.Trim();
+                if (!Directory.Exists(root)) throw new DirectoryNotFoundException(L.T($"Ordner nicht erreichbar: {root}", $"Folder not reachable: {root}"));
+                if (!string.IsNullOrWhiteSpace(profile.OutputDir)) await Task.Run(() => DataStore.Sync(profile.OutputDir), ct);
+                observer.ScanStarted(root);
+                var (scan, others, rel) = await Task.Run(() => (
+                    Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = window }),
+                    CountOtherVideos(root),
+                    TargetRelative(root, profile.OutputDir)), ct);
+                files = scan.Files;
+                targetRel = rel;
+                if (others > 0) left.Add(L.T($"{others} andere Videodateien (nur MKV wird nachgebessert)", $"{others} other video files (only MKV is touched up)"));
+                if (scan.TooNew > 0) left.Add(L.T($"{scan.TooNew} in den letzten {opt.SkipNewerThanMinutes} Minuten geändert (werden vielleicht noch geschrieben)", $"{scan.TooNew} changed in the last {opt.SkipNewerThanMinutes} minutes (may still be written)"));
+                Counters.Filtered = others + scan.TooNew;
+            }
+            Counters.Total = files.Count;
             Counters.FilterText = string.Join(", ", left);
             observer.ScanDone(files.Count);
-            if (left.Count > 0) observer.Status(L.T($"{files.Count} MKV-Dateien gefunden, ausgelassen: {Counters.FilterText}.", $"{files.Count} MKV files found, left out: {Counters.FilterText}."));
+            if (left.Count > 0)
+                observer.Status(picked is not null
+                    ? L.T($"{files.Count} MKV-Dateien ausgewählt, ausgelassen: {Counters.FilterText}.", $"{files.Count} MKV files selected, left out: {Counters.FilterText}.")
+                    : L.T($"{files.Count} MKV-Dateien gefunden, ausgelassen: {Counters.FilterText}.", $"{files.Count} MKV files found, left out: {Counters.FilterText}."));
             if (!opt.ApplyProfileRules)
                 observer.Status(L.T("Nur Abspielbarkeit: keine Spur entfällt. Ton, den Fernseher nicht abspielen, wird umgewandelt, auch wenn die Umwandlung im Profil ausgeschaltet ist.",
                                     "Playability only: no track is dropped. Audio that TVs cannot play is converted, even if conversion is switched off in the profile."));
@@ -178,9 +208,11 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 var file = files[i];
                 long size = 0;
                 try { size = new FileInfo(file).Length; } catch { }
-                var start = new FileStart(i + 1, files.Count, Path.GetRelativePath(root, file), file, size);
+                var start = new FileStart(i + 1, files.Count, picked is not null ? picked.Display(file) : Path.GetRelativePath(root, file), file, size);
                 observer.FileStarted(start);
-                var res = await CleanFileAsync(root, targetRel, file, opt, rules, window, ct);
+                var res = picked is not null && targetOf is not null
+                    ? await CleanFileAsync(Path.GetDirectoryName(file)!, targetOf.GetValueOrDefault(Path.GetDirectoryName(file)!), file, opt, rules, window, ct)
+                    : await CleanFileAsync(root, targetRel, file, opt, rules, window, ct);
                 if (res.Counted)
                 {
                     changedFiles++;
