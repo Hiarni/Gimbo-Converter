@@ -117,12 +117,25 @@ public partial class App : Application
         var window = new MainWindow();
         MainWindow = window;
 
+        var toastStart = ScreenshotFolder is null && Notifier.StartedByToast(e.Args);
         if (ScreenshotFolder is null)
         {
-            Tray = new TrayIcon(app.Run, ShowMainWindow, ExitApp) { Visible = s.ShowTrayIcon };
-            void Deliver(string title, string text, bool warn)
+            // Hinweise als Windows-Benachrichtigung (Rückfall: eigenes Hinweisfenster), nie im Screenshot-Modus.
+            Notices = new Notifier(OnNoticeAction) { LogSink = app.WriteLog };
+            var host = new AppTrayHost(this, app);
+            _trayHost = host;
+            Tray = new TrayIcon(host, Notices)
             {
-                Tray?.Notify(title, text, warn);
+                Visible = s.ShowTrayIcon,
+                LogSink = app.WriteLog,
+                Enrich = n => n.Kind == NoticeKind.Update ? n with { CanInstallUpdate = app.SettingsPage.AppUpdateAvailable } : n,
+            };
+            // Anmelden (Klicks auf Benachrichtigungen kommen an) erst, wenn das Fenster steht; nach Start per Benachrichtigung gleich.
+            if (toastStart) Notices.Register();
+            else Dispatcher.BeginInvoke(() => Notices?.Register(), DispatcherPriority.ApplicationIdle);
+            void Deliver(Notice notice, string title, string text, bool warn)
+            {
+                Tray?.Notify(notice);
                 var push = app.Settings.PushUrl;
                 if (push.Length > 0)
                     PushNotify.Fire(push, title, text, warn, err => { try { app.WriteLog("Handy-Benachrichtigung fehlgeschlagen: " + err); } catch { } });
@@ -130,21 +143,26 @@ public partial class App : Application
             void Notify(string title, string text, bool warn)
             {
                 if (!app.Settings.Notifications && !warn) return;
-                Deliver(title, text, warn);
+                Deliver(Notice.From(title, text, warn), title, text, warn);
             }
-            app.Run.Notify += Notify;
+            app.Run.Notify += (title, text, warn) =>
+            {
+                if (!app.Settings.Notifications && !warn) return;
+                Deliver(RunNotice(app, title, text, warn), title, text, warn);
+            };
             // Meldungen je Datei hängen nur an "Für jede fertige Datei" (prüft der Lauf selbst), nicht an "Wenn ein Lauf fertig ist".
-            app.Run.NotifyFile += (title, text) => Deliver(title, text, false);
+            app.Run.NotifyFile += (title, text) => Deliver(new Notice(NoticeKind.Done, title, text), title, text, false);
             app.Convert.Notify += Notify;
             app.Repair.Notify += Notify;
         }
 
-        var hidden = (StartedByAutostart && s.AutostartMinimized) || s.StartMinimized;
+        var hidden = (StartedByAutostart && s.AutostartMinimized) || s.StartMinimized || toastStart;
         if (hidden && ScreenshotFolder is null)
         {
             // Ganz in den Infobereich nur beim Windows-Start mit "nur im Infobereich" oder wenn Minimieren ohnehin dorthin führt;
-            // sonst minimiert in der Taskleiste.
-            window.StartHidden = s.ShowTrayIcon && ((StartedByAutostart && s.AutostartMinimized) || s.MinimizeToTray);
+            // sonst minimiert in der Taskleiste. Startet Windows das Programm für einen Klick auf eine Benachrichtigung,
+            // entscheidet die Aktion (Öffnen holt das Fenster, „Zielordner“ öffnet nur den Ordner).
+            window.StartHidden = s.ShowTrayIcon && ((StartedByAutostart && s.AutostartMinimized) || s.MinimizeToTray || toastStart);
             window.WindowState = WindowState.Minimized;
         }
         window.Show();
@@ -154,6 +172,53 @@ public partial class App : Application
     {
         if (MainWindow is not MainWindow w) return;
         w.ShowFromTray();
+    }
+
+    public Notifier? Notices { get; private set; }
+
+    private AppTrayHost? _trayHost;
+
+    /// <summary>Klick auf einen Hinweis oder einen seiner Knöpfe (Windows-Benachrichtigung oder eigenes Hinweisfenster).</summary>
+    private void OnNoticeAction(string action, string path)
+    {
+        switch (action)
+        {
+            case Notifier.ActionFolder:
+                AppTrayHost.OpenFolder(path.Length > 0 ? path : _trayHost?.TargetFolder() ?? "");
+                break;
+            case Notifier.ActionUpdate:
+            case Notifier.ActionInstall:
+                (MainWindow as MainWindow)?.ShowPageFromTray(typeof(Pages.SettingsPage));
+                var vm = AppState.Instance.SettingsPage;
+                if (action == Notifier.ActionInstall && vm.InstallAppUpdateCommand.CanExecute(null)) vm.InstallAppUpdateCommand.Execute(null);
+                break;
+            default:
+                ShowMainWindow();
+                break;
+        }
+    }
+
+    /// <summary>„Lauf fertig“ mit Zahlen, Bild und Knopf „Zielordner“; andere Meldungen des Laufs wie bisher.</summary>
+    private static Notice RunNotice(AppState app, string title, string text, bool warn)
+    {
+        var run = app.Run;
+        var profile = AppTrayHost.ProfileOf(run.RunTitle, app.Settings);
+        var folder = app.Settings.FindProfile(profile)?.OutputDir ?? "";
+        var done = title == L.T("Gimbo Konverter – fertig", "Gimbo Converter – done");
+        var pass = title == L.T("Gimbo Konverter – Durchlauf beendet", "Gimbo Converter – pass finished");
+        if ((!done && !pass) || run.Done == 0) return Notice.From(title, text, warn) with { Folder = warn ? folder : "" };
+        var compress = AppTrayHost.IsCompress(run.RunTitle);
+        var line = profile + " · " + Core.Jobs.RunTexts.Files(run.Done) + (done && run.ElapsedText.Length > 0 ? L.T(" in ", " in ") + run.ElapsedText : "");
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // Beim Komprimieren stehen die Zahlen im Bild; sonst (z. B. Prüflauf) die Zusammenfassung als Text.
+        var more = compress ? lines.Skip(1).Where(l => !l.EndsWith(L.T("gewonnen", "saved"), StringComparison.Ordinal)) : lines.Take(1);
+        return new Notice(run.CountErrors > 0 ? NoticeKind.Warning : NoticeKind.Done,
+            done ? L.T("Lauf fertig", "Run finished") : L.T("Durchlauf fertig", "Pass finished"),
+            string.Join("\n", new[] { line }.Concat(more)))
+        {
+            Counts = new RunCounts(run.CountNew, run.CountOk, run.CountSkipped, run.CountErrors, run.GainText, compress),
+            Folder = folder,
+        };
     }
 
     public void ExitApp()
@@ -210,6 +275,7 @@ public partial class App : Application
     {
         if (_ranAsMain) { try { AppState.Instance.Save(); } catch { } }
         Tray?.Dispose();
+        Notices?.Dispose();
         _instance?.Dispose();
         base.OnExit(e);
     }

@@ -71,6 +71,18 @@ die folgende Software anderer Hersteller, jeweils unter deren eigener Lizenz.
 - Further notices of components contained in the package:
   [CommunityToolkit/dotnet ThirdPartyNotices.txt](https://github.com/CommunityToolkit/dotnet/blob/main/ThirdPartyNotices.txt)
 
+## Microsoft.Toolkit.Uwp.Notifications
+
+- **Version:** 7.1.3 · [github.com/CommunityToolkit/WindowsCommunityToolkit](https://github.com/CommunityToolkit/WindowsCommunityToolkit)
+  (Windows notifications / Windows-Benachrichtigungen)
+- **License / Lizenz:** MIT · (c) .NET Foundation and Contributors. All rights reserved.
+
+## C#/WinRT and Windows SDK projection / C#/WinRT und Windows-SDK-Projektion
+
+- `WinRT.Runtime.dll`, `Microsoft.Windows.SDK.NET.dll` (access to Windows APIs such as notifications /
+  Zugriff auf Windows-Schnittstellen wie Benachrichtigungen) · [github.com/microsoft/CsWinRT](https://github.com/microsoft/CsWinRT)
+- **License / Lizenz:** MIT · Copyright (c) Microsoft Corporation
+
 ## .NET Runtime, WPF and Windows Forms
 
 - The release is published self-contained and includes the .NET 10 runtime.

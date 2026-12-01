@@ -545,6 +545,7 @@ public partial class MainWindow
         await ShowcaseAsync(folder, typeof(StatsPage), "15-statistik-hell", -1, 900, false);
         ThemeHelper.Apply(Core.Settings.ThemeMode.Dark);
         RootNavigation.IsPaneOpen = false;
+        await ShowcaseTrayAsync(folder);
     }
 
     private async Task ShowcaseAsync(string folder, Type page, string name, int tab, double minHeight, bool paneOpen, double width = 1440, bool grow = true)
