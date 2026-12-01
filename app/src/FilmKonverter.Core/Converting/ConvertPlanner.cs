@@ -158,6 +158,18 @@ public sealed class ConvertPlan
     public ConvertPlan? Fallback { get; init; }
     /// <summary>Warum es trotz Grafikkarten-Weg keinen Ersatzplan gibt (z. B. ohne zscale keine HDR-Umrechnung auf dem Prozessor); wird an Fehlermeldungen angehängt.</summary>
     public string? NoFallbackReason { get; init; }
+    /// <summary>
+    /// Titelbilder (attached_pic) für MKV-Ziele: Der Matroska-Muxer würde sie als eigene Videospur schreiben, deshalb zieht
+    /// FileConverter sie vorher heraus und hängt sie mit -attach an (nach <see cref="AttachmentCount"/> übernommenen Anhängen).
+    /// </summary>
+    public IReadOnlyList<StreamInfo> CoverAttachments { get; init; } = [];
+    /// <summary>Anzahl der aus der Quelle übernommenen Anhänge (Schriftarten); die Titelbild-Anhänge zählen dahinter weiter.</summary>
+    public int AttachmentCount { get; init; }
+    /// <summary>
+    /// Nur MP4: soll die n-te Untertitelspur der Ausgabe Standard sein? Der mov-Muxer schaltet je Typ die erste Spur ein, wenn
+    /// keine Standard ist; FileConverter löscht danach das enabled-Kennzeichen der übrigen (<see cref="Mp4TrackFlags"/>).
+    /// </summary>
+    public IReadOnlyList<bool>? Mp4SubtitleDefaults { get; init; }
 
     public bool Ok => Error is null;
 
@@ -454,6 +466,7 @@ public static class ConvertPlanner
         // ---------------- Untertitel ----------------
         var subArgs = new List<string>();
         var subOut = 0;
+        var subDefaults = new List<bool>();
         int droppedImage = 0, droppedOther = 0;
         foreach (var s in m.Subtitles)
         {
@@ -468,6 +481,7 @@ public static class ConvertPlanner
             }
             output.AddRange(["-map", "0:" + I(s.Index)]);
             subArgs.AddRange([$"-c:s:{I(subOut)}", codec, $"-disposition:s:{I(subOut)}", AudioPlanner.CurrentDisposition(s)]);
+            subDefaults.Add(s.IsDefault);
             subOut++;
         }
         if (droppedImage > 0)
@@ -483,12 +497,57 @@ public static class ConvertPlanner
             else foreach (var t in attach) output.AddRange(["-map", "0:" + I(t.Index)]);
         }
 
+        // ---------------- Titelbilder ----------------
+        // Ein Titelbild ist eine Videospur mit attached_pic (MP4: covr; MKV: Bild-Anhang, den ffprobe als solche Spur zeigt).
+        // MP4: als attached_pic-Spur kopieren (der mov-Muxer kann JPEG, PNG, BMP). MKV: der Matroska-Muxer würde daraus eine
+        // gewöhnliche Videospur mit einem Bild machen, deshalb zieht FileConverter das Bild heraus und hängt es an.
+        var pictures = m.Streams.Where(s => s.CodecType == "video" && s.AttachedPic).ToList();
+        var coverArgs = new List<string>();
+        var mkvCovers = new List<StreamInfo>();
+        if (pictures.Count > 0)
+        {
+            var droppedCovers = 0;
+            if (mp4)
+            {
+                var vi = 1;
+                foreach (var p in pictures)
+                {
+                    if (!Mp4Covers.Contains(p.CodecName)) { droppedCovers++; continue; }
+                    output.AddRange(["-map", "0:" + I(p.Index)]);
+                    coverArgs.AddRange([$"-c:v:{I(vi)}", "copy", $"-disposition:v:{I(vi)}", "attached_pic"]);
+                    vi++;
+                }
+                // Alle Video-Angaben gelten sonst auch für die Titelbild-Spur (Encoder, Filter, hvc1, Bitstream-Filter).
+                if (vi > 1) videoArgs = ScopeToFirstVideo(videoArgs);
+            }
+            else
+            {
+                foreach (var p in pictures)
+                    if (CoverMime(p) is null) droppedCovers++;
+                    else mkvCovers.Add(p);
+            }
+            var kept = pictures.Count - droppedCovers;
+            if (kept > 0) changes.Add(kept == 1 ? L.T("Titelbild übernommen", "cover picture kept") : L.T($"{kept} Titelbilder übernommen", $"{kept} cover pictures kept"));
+            if (droppedCovers > 0)
+                warnings.Add(L.T($"{droppedCovers} Titelbild{(droppedCovers == 1 ? "" : "er")} entfällt (Bildformat passt nicht in {(mp4 ? "MP4" : "MKV")})",
+                                 $"{droppedCovers} cover picture{(droppedCovers == 1 ? " is" : "s are")} dropped (image format does not fit into {(mp4 ? "MP4" : "MKV")})"));
+        }
+
+        // ---------------- Nicht erkannte Spuren ----------------
+        // ffprobe erkennt manche Spuren beim kurzen Anlesen nicht (z.B. AAC-LATM in TS-Aufnahmen mit sehr hoher Video-Datenrate):
+        // ohne Codec lässt sich nichts übernehmen, die Spur entfiele sonst stillschweigend.
+        var unknown = m.Streams.Where(s => s.CodecType is "" or "unknown").ToList();
+        if (unknown.Count > 0)
+            warnings.Add(L.T($"{unknown.Count} Spur{(unknown.Count == 1 ? "" : "en")} nicht erkannt, entfällt (#{string.Join(", #", unknown.Select(s => I(s.Index)))}, z.B. Ton in Aufnahmen mit sehr hoher Datenrate)",
+                             $"{unknown.Count} track{(unknown.Count == 1 ? " was" : "s were")} not recognised and {(unknown.Count == 1 ? "is" : "are")} dropped (#{string.Join(", #", unknown.Select(s => I(s.Index)))}, e.g. audio in recordings with a very high data rate)"));
+
         output.AddRange(["-map_metadata", "0", "-map_chapters", "0"]);
         output.AddRange(videoArgs);
         if (encodes && !mp4) foreach (var tag in ArgsBuilder.StatsTags) output.AddRange(["-metadata:s:v:0", tag + "="]);
+        output.AddRange(coverArgs);
         output.AddRange(audioArgs);
         output.AddRange(subArgs);
-        if (!mp4 && attach.Count > 0) output.AddRange(["-c:t", "copy"]);
+        if (!mp4 && (attach.Count > 0 || mkvCovers.Count > 0)) output.AddRange(["-c:t", "copy"]);
         if (mp4) output.AddRange(["-movflags", "+faststart"]);
         output.AddRange(["-max_muxing_queue_size", "9999"]);
 
@@ -498,7 +557,48 @@ public static class ConvertPlanner
             HasVideo = true, AudioCount = audioOut, Encodes = encodes || converted.Count > 0,
             Fallback = gpuPath ? Plan(m, target, caps.WithoutGpuPaths(), sourcePath) : null,
             NoFallbackReason = noFallback,
+            CoverAttachments = mkvCovers,
+            AttachmentCount = mp4 ? 0 : attach.Count,
+            Mp4SubtitleDefaults = mp4 && subOut > 0 ? subDefaults : null,
         };
+    }
+
+    /// <summary>Bildformate, die der mov-Muxer als Titelbild (covr) schreiben kann.</summary>
+    public static readonly HashSet<string> Mp4Covers = new(StringComparer.OrdinalIgnoreCase) { "mjpeg", "png", "bmp" };
+
+    /// <summary>MIME-Typ eines Titelbilds für den MKV-Anhang (wie CleanupRun.ExtractCoverAsync); null, wenn unbekannt.</summary>
+    public static string? CoverMime(StreamInfo pic) =>
+        pic.MimeType.Length > 0 ? pic.MimeType : pic.CodecName.ToLowerInvariant() switch
+        {
+            "mjpeg" => "image/jpeg",
+            "png" => "image/png",
+            "gif" => "image/gif",
+            "tiff" => "image/tiff",
+            "bmp" => "image/bmp",
+            "webp" => "image/webp",
+            _ => null,
+        };
+
+    /// <summary>
+    /// Bindet Video-Angaben (Paare aus Option und Wert) an die erste Videospur der Ausgabe: „-c:v“ wird „-c:v:0“, „-vf“ wird
+    /// „-filter:v:0“, Optionen ohne Spurangabe („-preset“, „-pix_fmt“) bekommen „:v:0“. Nötig, sobald weitere Videospuren
+    /// (Titelbilder) mitlaufen, die nur kopiert werden.
+    /// </summary>
+    public static List<string> ScopeToFirstVideo(IReadOnlyList<string> args)
+    {
+        var result = new List<string>(args.Count);
+        for (var k = 0; k < args.Count; k++)
+        {
+            var a = args[k];
+            if (k % 2 == 0 && a.StartsWith('-'))
+            {
+                if (a == "-vf") a = "-filter:v:0";
+                else if (a.EndsWith(":v", StringComparison.Ordinal)) a += ":0";
+                else if (!a.Contains(':')) a += ":v:0";
+            }
+            result.Add(a);
+        }
+        return result;
     }
 
     /// <summary>Löscht die HDR-Seitendaten der Bilder (sidedata-Filter); bei Dolby Vision auch die DV-Daten.</summary>

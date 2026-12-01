@@ -61,7 +61,9 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
 
     public static Dictionary<int, string> ReserveOutputs(IReadOnlyList<ConvertJob> jobs, ConvertOptions opt)
     {
-        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Die Quellen der Liste sind belegt: „A\Film.mkv“ nach MP4 darf nicht „A\Film.mp4“ heißen, wenn das selbst eine Quelle ist
+        // (sonst „Gibt es schon“ mit Verweis auf die andere Quelle).
+        var taken = new HashSet<string>(jobs.Select(j => SafeFullPath(j.Source)).OfType<string>(), StringComparer.OrdinalIgnoreCase);
         var result = new Dictionary<int, string>();
         foreach (var job in jobs)
         {
@@ -73,6 +75,12 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
             result[job.Id] = path;
         }
         return result;
+    }
+
+    private static string? SafeFullPath(string path)
+    {
+        try { return Path.GetFullPath(path); }
+        catch { return null; }
     }
 
     public static bool IsTempName(string file) =>
@@ -126,9 +134,26 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         var temp = output + "." + Guid.NewGuid().ToString("N")[..6] + ".gimbo-tmp";
         var srcBytes = new FileInfo(src).Length;
         observer?.Started(job, output);
+        string? coverDir = null;
         try
         {
-            var (fail, end) = await AttemptAsync(job, src, temp, media, plan, opt, observer, ct).ConfigureAwait(false);
+            // Titelbilder für MKV: vorher herausziehen und mit -attach anhängen (gilt für den Ersatzplan genauso, gleiche Quelle).
+            var covers = new List<CoverFile>();
+            var extraWarnings = new List<string>();
+            if (plan.CoverAttachments.Count > 0)
+            {
+                coverDir = Path.Combine(Path.GetTempPath(), "gimbo-cover-" + Guid.NewGuid().ToString("N")[..10]);
+                Directory.CreateDirectory(coverDir);
+                foreach (var pic in plan.CoverAttachments)
+                {
+                    var cover = await CleanupRun.ExtractCoverAsync(tools, src, pic, Path.Combine(coverDir, covers.Count.ToString(Fmt.Inv) + ".bin"), ct).ConfigureAwait(false);
+                    if (cover is not null) covers.Add(cover);
+                }
+                var lost = plan.CoverAttachments.Count - covers.Count;
+                if (lost > 0) extraWarnings.Add(L.T($"{lost} Titelbild{(lost == 1 ? "" : "er")} ließ sich nicht übernehmen", $"{lost} cover picture{(lost == 1 ? "" : "s")} could not be carried over"));
+            }
+
+            var (fail, end, notes) = await AttemptAsync(job, src, temp, media, plan, covers, opt, observer, ct).ConfigureAwait(false);
             var gpuPlan = plan;
             string? gpuFailure = null;
             // Grafikkarten-Weg gescheitert (libplacebo/Vulkan, CUDA-Dekodierung): Fehler, Hänger oder ein Ergebnis, das die Prüfung
@@ -137,15 +162,15 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
             {
                 gpuFailure = fail.Message;
                 plan = plan.Fallback!;
-                (fail, end) = await AttemptAsync(job, src, temp, media, plan, opt, observer, ct).ConfigureAwait(false);
+                (fail, end, notes) = await AttemptAsync(job, src, temp, media, plan, covers, opt, observer, ct).ConfigureAwait(false);
             }
-            var note = gpuFailure is null ? null : FallbackNote(gpuFailure);
             var newWarnings = gpuFailure is null ? [] : plan.Warnings.Except(gpuPlan.Warnings).ToList();
             if (fail is not null)
             {
                 TryDelete(temp);
                 if (fail.Outcome != Outcome.Error) return fail;
-                if (note is not null) return fail with { Message = fail.Message + " · " + note, Changes = plan.Changes, Warnings = plan.Warnings, UsedFallback = true };
+                // Auch der Ersatzplan ist gescheitert: nichts wurde umgewandelt.
+                if (gpuFailure is not null) return fail with { Message = fail.Message + " · " + FallbackFailedNote(gpuFailure), Changes = plan.Changes, Warnings = plan.Warnings, UsedFallback = true };
                 if (plan.NoFallbackReason is { } why && end is AttemptEnd.FfmpegFailed or AttemptEnd.Stalled or AttemptEnd.Discarded)
                     return fail with { Message = fail.Message + " · " + why };
                 return fail;
@@ -154,22 +179,31 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
             File.Move(temp, output);
             var outBytes = new FileInfo(output).Length;
             var message = $"{Fmt.Size(srcBytes)} » {Fmt.Size(outBytes)}";
-            if (note is not null) message += " · " + note + string.Concat(newWarnings.Select(w => " · " + w));
-            return new ConvertResult(Outcome.Encoded, message, output, srcBytes, outBytes, plan.Changes, plan.Warnings, UsedFallback: note is not null);
+            if (gpuFailure is not null) message += " · " + FallbackNote(gpuFailure) + string.Concat(newWarnings.Select(w => " · " + w));
+            extraWarnings.AddRange(notes);
+            message += string.Concat(extraWarnings.Select(w => " · " + w));
+            var warnings = extraWarnings.Count == 0 ? plan.Warnings : [.. plan.Warnings, .. extraWarnings];
+            return new ConvertResult(Outcome.Encoded, message, output, srcBytes, outBytes, plan.Changes, warnings, UsedFallback: gpuFailure is not null);
         }
         catch
         {
             TryDelete(temp);
             throw;
         }
+        finally
+        {
+            if (coverDir is not null) { try { Directory.Delete(coverDir, true); } catch { } }
+        }
     }
 
     /// <summary>Wie ein einzelner Versuch geendet hat; entscheidet, ob der Ersatzplan ohne Grafikkarte laufen darf.</summary>
-    public enum AttemptEnd { Ok, Cancelled, Stalled, FfmpegFailed, ReadError, Discarded }
+    /// <remarks>OutputError: die Ausgabe ließ sich nicht öffnen oder schreiben (Rechte, Speicherplatz, schreibgeschützt).</remarks>
+    public enum AttemptEnd { Ok, Cancelled, Stalled, FfmpegFailed, ReadError, Discarded, OutputError }
 
     /// <summary>
     /// Ersatzplan ohne Grafikkarte nehmen? Ja, wenn ffmpeg scheitert, hängt oder die Prüfung das Ergebnis verwirft: all das passt
-    /// zu Vulkan-/CUDA-Problemen. Nein bei Abbruch durch den Nutzer und bei Lesefehlern der Quelle (Netzwerk, Datenträger).
+    /// zu Vulkan-/CUDA-Problemen. Nein bei Abbruch durch den Nutzer, bei Lesefehlern der Quelle (Netzwerk, Datenträger) und wenn
+    /// die Ausgabe nicht geschrieben werden kann (daran ändert der Prozessor-Weg nichts).
     /// </summary>
     public static bool ShouldUseFallback(ConvertPlan plan, AttemptEnd end, bool userCancelled) =>
         plan.Fallback is not null && !userCancelled && end is AttemptEnd.FfmpegFailed or AttemptEnd.Stalled or AttemptEnd.Discarded;
@@ -177,39 +211,75 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
     public static string FallbackNote(string gpuFailure) =>
         L.T($"Grafikkarten-Weg gescheitert ({gpuFailure}), ohne Grafikkarte umgewandelt", $"GPU path failed ({gpuFailure}), converted without the GPU");
 
-    private async Task<(ConvertResult? Fail, AttemptEnd End)> AttemptAsync(ConvertJob job, string src, string temp, MediaInfo media, ConvertPlan plan, ConvertOptions opt, IConvertObserver? observer, CancellationToken ct)
+    public static string FallbackFailedNote(string gpuFailure) =>
+        L.T($"Grafikkarten-Weg gescheitert ({gpuFailure}), ohne Grafikkarte ebenfalls nicht gelungen", $"GPU path failed ({gpuFailure}), also failed without the GPU");
+
+    private static readonly string[] OutputErrorPatterns =
+    [
+        "Error opening output",
+        "Permission denied",
+        "Read-only file system",
+    ];
+
+    /// <summary>ffmpeg konnte die Ausgabe nicht öffnen oder schreiben (Rechte, schreibgeschützt, Speicherplatz voll).</summary>
+    public static bool IsOutputError(IEnumerable<string> errorLines)
+    {
+        var lines = errorLines.ToList();
+        if (lines.Any(l => l.Contains("Error opening input", StringComparison.OrdinalIgnoreCase))) return false;
+        return FfmpegErrors.IsDiskFull(lines) || lines.Any(l => OutputErrorPatterns.Any(p => l.Contains(p, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private async Task<(ConvertResult? Fail, AttemptEnd End, List<string> Notes)> AttemptAsync(ConvertJob job, string src, string temp, MediaInfo media, ConvertPlan plan,
+        IReadOnlyList<CoverFile> covers, ConvertOptions opt, IConvertObserver? observer, CancellationToken ct)
     {
         TryDelete(temp);
-        var (res, stalled) = await RunPlanAsync(job, src, temp, media, plan, opt, observer, ct).ConfigureAwait(false);
-        if (ct.IsCancellationRequested) return (new ConvertResult(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), AttemptEnd.Cancelled);
+        var (res, stalled) = await RunPlanAsync(job, src, temp, media, plan, covers, opt, observer, ct).ConfigureAwait(false);
+        if (ct.IsCancellationRequested) return (new ConvertResult(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), AttemptEnd.Cancelled, []);
         if (stalled)
-            return (new ConvertResult(Outcome.Error, L.T($"ffmpeg reagiert seit {StallTimeout.TotalMinutes:0} Minuten nicht mehr, abgebrochen.", $"ffmpeg has not responded for {StallTimeout.TotalMinutes:0} minutes, cancelled.")), AttemptEnd.Stalled);
-        if (res.Cancelled) return (new ConvertResult(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), AttemptEnd.Cancelled);
+            return (new ConvertResult(Outcome.Error, L.T($"ffmpeg reagiert seit {StallTimeout.TotalMinutes:0} Minuten nicht mehr, abgebrochen.", $"ffmpeg has not responded for {StallTimeout.TotalMinutes:0} minutes, cancelled.")), AttemptEnd.Stalled, []);
+        if (res.Cancelled) return (new ConvertResult(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), AttemptEnd.Cancelled, []);
         if (!res.Success || !File.Exists(temp))
         {
             var why = res.ErrorLines.LastOrDefault(l => !l.StartsWith("Conversion failed", StringComparison.OrdinalIgnoreCase)) ?? $"Exit-Code {res.ExitCode}";
-            return (new ConvertResult(Outcome.Error, L.T($"ffmpeg-Fehler: {why}", $"ffmpeg error: {why}")), AttemptEnd.FfmpegFailed);
+            if (IsOutputError(res.ErrorLines))
+                return (new ConvertResult(Outcome.Error, L.T($"Ziel nicht beschreibbar: {why}", $"Target not writable: {why}")), AttemptEnd.OutputError, []);
+            return (new ConvertResult(Outcome.Error, L.T($"ffmpeg-Fehler: {why}", $"ffmpeg error: {why}")), AttemptEnd.FfmpegFailed, []);
         }
         if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } read)
-            return (new ConvertResult(Outcome.Error, L.T($"Lesefehler in der Quelle: {read[0]}", $"Read error in the source: {read[0]}")), AttemptEnd.ReadError);
-        var problem = await CheckAsync(temp, media, plan, ct).ConfigureAwait(false);
-        if (problem is not null) return (new ConvertResult(Outcome.Error, L.T($"Verworfen: {problem}", $"Discarded: {problem}")), AttemptEnd.Discarded);
-        return (null, AttemptEnd.Ok);
+            return (new ConvertResult(Outcome.Error, L.T($"Lesefehler in der Quelle: {read[0]}", $"Read error in the source: {read[0]}")), AttemptEnd.ReadError, []);
+        // MP4: der Muxer hat die erste Untertitelspur eingeschaltet, auch wenn sie nicht Standard sein soll – Kennzeichen nachziehen.
+        if (plan.Mp4SubtitleDefaults is { } subDefaults && subDefaults.Any(d => !d)) Mp4TrackFlags.ApplySubtitleEnabled(temp, subDefaults);
+        var (problem, o) = await CheckAsync(temp, media, plan, ct).ConfigureAwait(false);
+        if (problem is not null) return (new ConvertResult(Outcome.Error, L.T($"Verworfen: {problem}", $"Discarded: {problem}")), AttemptEnd.Discarded, []);
+        var notes = new List<string>();
+        if (plan.Mp4SubtitleDefaults is { } planned && o is not null && !o.Subtitles.Select(s => s.IsDefault).SequenceEqual(planned))
+            notes.Add(L.T("Untertitel-Kennzeichen in MP4 nicht genau übernommen: ein Untertitel kann automatisch erscheinen (MKV behält sie)",
+                          "subtitle flags not carried over exactly in MP4: a subtitle may appear automatically (MKV keeps them)"));
+        return (null, AttemptEnd.Ok, notes);
     }
 
-    public static List<string> BuildArgs(string src, string temp, ConvertPlan plan)
+    public static List<string> BuildArgs(string src, string temp, ConvertPlan plan, IReadOnlyList<CoverFile>? covers = null)
     {
         var args = new List<string> { "-hide_banner", "-y" };
         args.AddRange(plan.PreInput);
         args.AddRange(["-i", src]);
         args.AddRange(plan.Output);
+        // Titelbilder als MKV-Anhänge, hinter den übernommenen Anhängen der Quelle.
+        var n = plan.AttachmentCount;
+        foreach (var c in covers ?? [])
+        {
+            var spec = "-metadata:s:t:" + n.ToString(Fmt.Inv);
+            args.AddRange(["-attach", c.File, spec, "mimetype=" + c.MimeType, spec, "filename=" + c.FileName]);
+            if (c.Title.Length > 0) args.AddRange([spec, "title=" + c.Title]);
+            n++;
+        }
         args.AddRange(["-f", Muxer(plan.Extension), temp]);
         return args;
     }
 
-    private async Task<(RunResult Res, bool Stalled)> RunPlanAsync(ConvertJob job, string src, string temp, MediaInfo media, ConvertPlan plan, ConvertOptions opt, IConvertObserver? observer, CancellationToken ct)
+    private async Task<(RunResult Res, bool Stalled)> RunPlanAsync(ConvertJob job, string src, string temp, MediaInfo media, ConvertPlan plan, IReadOnlyList<CoverFile> covers, ConvertOptions opt, IConvertObserver? observer, CancellationToken ct)
     {
-        var run = new FfmpegRun(tools.FfmpegPath, BuildArgs(src, temp, plan), new RunOptions
+        var run = new FfmpegRun(tools.FfmpegPath, BuildArgs(src, temp, plan, covers), new RunOptions
         {
             DurationSeconds = media.DurationSeconds,
             SourceFps = plan.HasVideo ? media.Fps : 0,
@@ -251,21 +321,21 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         return (res, stalled);
     }
 
-    private async Task<string?> CheckAsync(string file, MediaInfo source, ConvertPlan plan, CancellationToken ct)
+    private async Task<(string? Problem, MediaInfo? Output)> CheckAsync(string file, MediaInfo source, ConvertPlan plan, CancellationToken ct)
     {
         var o = await tools.ProbeAsync(file, ct).ConfigureAwait(false);
-        if (o is null) return L.T("Ergebnis nicht lesbar", "result not readable");
-        if (plan.HasVideo && o.Video is null) return L.T("Video fehlt", "video missing");
-        if (o.Audio.Count() < plan.AudioCount) return L.T("Tonspuren fehlen", "audio tracks missing");
+        if (o is null) return (L.T("Ergebnis nicht lesbar", "result not readable"), null);
+        if (plan.HasVideo && o.Video is null) return (L.T("Video fehlt", "video missing"), o);
+        if (o.Audio.Count() < plan.AudioCount) return (L.T("Tonspuren fehlen", "audio tracks missing"), o);
         if (DurationMismatch(source, o, plan) is not null)
-            return L.T($"Laufzeit {Fmt.Time(o.DurationSeconds)} statt {Fmt.Time(source.DurationSeconds)}", $"duration {Fmt.Time(o.DurationSeconds)} instead of {Fmt.Time(source.DurationSeconds)}");
+            return (L.T($"Laufzeit {Fmt.Time(o.DurationSeconds)} statt {Fmt.Time(source.DurationSeconds)}", $"duration {Fmt.Time(o.DurationSeconds)} instead of {Fmt.Time(source.DurationSeconds)}"), o);
         if (plan.HasVideo)
         {
             var dec = await ProcessRunner.RunAsync(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), TimeSpan.FromMinutes(5), ct).ConfigureAwait(false);
             if (dec.ExitCode != 0 || ArgsBuilder.DecodeErrors(dec.StdErr.Split('\n').Where(l => l.Trim().Length > 0)).Count > 0)
-                return L.T("Dekodierprüfung fehlgeschlagen", "decoding check failed");
+                return (L.T("Dekodierprüfung fehlgeschlagen", "decoding check failed"), o);
         }
-        return null;
+        return (null, o);
     }
 
     public static string? DurationMismatch(MediaInfo source, MediaInfo output, ConvertPlan plan)
