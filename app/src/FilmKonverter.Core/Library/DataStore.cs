@@ -61,15 +61,68 @@ public static class DataStore
 
     public static void Relink(IEnumerable<(string OutputRoot, string InputRoot)> pairs)
     {
+        lock (ActiveLock)
+        {
+            _lastRelink = pairs.ToList();
+            ApplyRelink();
+        }
+    }
+
+    // Laufende Laeufe (Bibliothek, Nachbessern) halten ihr Paar Ziel/Quelle fest: aendert sich das Profil waehrend eines
+    // Laufs, landeten die Vermerke der gerade bearbeiteten Datei sonst in einem verwaisten lokalen Ordner. Solange ein
+    // Lauf ein Ziel haelt, bleibt dessen Zuordnung unveraendert; die neue gilt, sobald der letzte Lauf es freigibt.
+    private static readonly object ActiveLock = new();
+    private static readonly Dictionary<string, (string Input, int Count)> Active = new(PathCmp);
+    private static List<(string OutputRoot, string InputRoot)>? _lastRelink;
+
+    public static IDisposable KeepLinked(string outputRoot, string inputRoot)
+    {
+        if (string.IsNullOrWhiteSpace(outputRoot) || string.IsNullOrWhiteSpace(inputRoot)) return new Holder(null);
+        var key = Norm(outputRoot);
+        lock (ActiveLock)
+        {
+            Link(outputRoot, inputRoot);
+            Active[key] = Active.TryGetValue(key, out var a) ? (a.Input, a.Count + 1) : (Norm(inputRoot), 1);
+        }
+        return new Holder(key);
+    }
+
+    private sealed class Holder(string? key) : IDisposable
+    {
+        private string? _key = key;
+
+        public void Dispose()
+        {
+            var key = Interlocked.Exchange(ref _key, null);
+            if (key is null) return;
+            lock (ActiveLock)
+            {
+                if (!Active.TryGetValue(key, out var a)) return;
+                if (a.Count > 1) Active[key] = (a.Input, a.Count - 1);
+                else
+                {
+                    Active.Remove(key);
+                    if (_lastRelink is not null) ApplyRelink();
+                }
+            }
+        }
+    }
+
+    private static void ApplyRelink()
+    {
         var fresh = new Dictionary<string, List<string>>(PathCmp);
-        foreach (var (o, i) in pairs)
+        foreach (var (o, i) in _lastRelink ?? [])
         {
             if (string.IsNullOrWhiteSpace(o) || string.IsNullOrWhiteSpace(i)) continue;
             if (!fresh.TryGetValue(Norm(o), out var list)) fresh[Norm(o)] = list = [];
             if (!list.Contains(Norm(i), PathCmp)) list.Add(Norm(i));
         }
-        foreach (var key in Sources.Keys) if (!fresh.ContainsKey(key)) Sources.TryRemove(key, out _);
-        foreach (var (key, list) in fresh) Sources[key] = [.. list];
+        foreach (var key in Sources.Keys) if (!fresh.ContainsKey(key) && !Active.ContainsKey(key)) Sources.TryRemove(key, out _);
+        foreach (var (key, list) in fresh)
+        {
+            if (Active.ContainsKey(key)) continue;
+            Sources[key] = [.. list];
+        }
     }
 
     public static string? SourceOf(string outputRoot)
@@ -270,13 +323,77 @@ public static class DataStore
         if (known && c.Ok && now - c.CheckedUtc < RecheckAfter) return true;
         if (known && !c.Ok && now - c.CheckedUtc < RetryAfter) return false;
         var wasOk = known && c.Ok;
-        var probe = Task.Run(() => (wasOk && Directory.Exists(shared)) || Prepare(shared));
+        // Auf eigenem Thread, nicht im Pool: ist der Pool ausgelastet (viele Arbeiter, haengendes SMB), startete die Probe
+        // sonst erst nach dem Zeitlimit und die Ablage galt faelschlich zwei Minuten lang als weg.
+        var probe = Util.NetPath.OnOwnThread(() => (wasOk && Directory.Exists(shared)) || Prepare(shared));
         var ok = probe.Wait(TimeSpan.FromSeconds(4)) && probe.Result;
         UsableCache[shared] = (ok, DateTime.UtcNow);
         return ok;
     }
 
     public static void ResetUsable() => UsableCache.Clear();
+
+    // Beim naechsten Zugriff erneut pruefen, ob der gemeinsame Ordner dieses Ziels (wieder) da ist (z. B. am Laufende,
+    // damit waehrend eines Aussetzers lokal Geschriebenes gleich uebernommen wird).
+    public static void Recheck(string outputRoot)
+    {
+        if (SharedRoot(outputRoot) is { } shared) UsableCache.TryRemove(shared, out _);
+    }
+
+    // Liegt fuer dieses Ziel lokal etwas zum Abgleich bereit (Aussetzer oder offen vorgemerkte Vermerke)?
+    public static bool HasPending(string outputRoot)
+    {
+        if (string.IsNullOrWhiteSpace(outputRoot) || SharedRoot(outputRoot) is null) return false;
+        try
+        {
+            var local = LocalRoot(outputRoot);
+            return File.Exists(Path.Combine(local, OfflineFile)) || File.Exists(Path.Combine(local, PendingFile));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // ---------------- Schreiben in die Ablage ----------------
+
+    // Schreibt eine Vermerkdatei (Merkliste, Pruefung) in die Ablage. Faellt der gemeinsame Ordner zwischen Pfadwahl und
+    // Schreiben weg (er gilt nach einer Pruefung eine Minute lang als erreichbar), geht der Vermerk nicht verloren: der
+    // gemeinsame Ordner gilt ab sofort als weg, geschrieben wird in den lokalen Spiegel, als Aussetzer und offen vorgemerkt.
+    // write bekommt den Pfad, in den tatsaechlich geschrieben wird, und darf dort auch lesen (Fehlvermerke zaehlen weiter).
+    public static bool WriteFile(string outputRoot, string file, Action<string> write)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            write(file);
+            Backup(outputRoot, file);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (SharedRoot(outputRoot) is not { } shared || LocalTwin(outputRoot, file) is not { } local) return false;
+            UsableCache[shared] = (false, DateTime.UtcNow);
+            // Root vermerkt den Aussetzer (lokal ab jetzt), der naechste Abgleich uebernimmt den Vermerk.
+            if (!PathCmp.Equals(Root(outputRoot), LocalRoot(outputRoot))) return false;
+            LogSyncError(LocalRoot(outputRoot), $"{file}: {ex.Message} (lokal geschrieben)");
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+                write(local);
+                NotePending(outputRoot, local);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     private static bool Prepare(string shared)
     {
@@ -430,8 +547,13 @@ public static class DataStore
 
         var sharedMarks = Path.Combine(shared, MarksName);
         var localMarks = Path.Combine(local, MarksName);
-        var marksRestored = restore ? CopyMissing(localMarks, sharedMarks) : 0;
-        var logsRestored = SyncStats(Path.Combine(shared, StatsName), Path.Combine(local, StatsName));
+        // Beim Zurueckspielen gescheiterte Kopien bleiben lokal (keep) und die Kennung wird nicht uebernommen: der naechste
+        // Abgleich spielt sie erneut zurueck. Sonst loeschte das Angleichen des Spiegels sie endgueltig.
+        var restoreFailed = new HashSet<string>(PathCmp);
+        var restoreBroken = false;
+        var marksRestored = restore ? CopyMissing(local, localMarks, sharedMarks, restoreFailed, out restoreBroken) : 0;
+        int logsRestored;
+        lock (StatsLock) logsRestored = SyncStats(Path.Combine(shared, StatsName), Path.Combine(local, StatsName));
 
         // Der gemeinsame Ordner ist (wieder) da: spaetestens jetzt endet ein Aussetzer.
         NoteOnline(local);
@@ -448,6 +570,8 @@ public static class DataStore
         }
 
         var due = force || restore || outages.Count > 0 || !LastMirror.TryGetValue(shared, out var last) || DateTime.UtcNow - last >= MirrorEvery;
+        // Liess sich der lokale Spiegel beim Zurueckspielen nicht einmal auflisten, ist unbekannt, was fehlt: nicht angleichen.
+        if (restoreBroken) due = false;
         if (due)
         {
             // Einzelne Dateien, die nicht uebernommen werden konnten (z. B. Rechte auf dem NAS), bleiben lokal unangetastet
@@ -459,6 +583,7 @@ public static class DataStore
             var keep = failed.Concat(fresh.Where(f => !pending.Contains(f)))
                 .Where(f => f.StartsWith(MarksName + Path.DirectorySeparatorChar, cmp))
                 .Select(f => f[(MarksName.Length + 1)..]).ToHashSet(PathCmp);
+            keep.UnionWith(restoreFailed);
             Mirror(sharedMarks, localMarks, keep);
             LastMirror[shared] = DateTime.UtcNow;
             if (outages.Count > 0) ClearOffline(local, outages);
@@ -472,7 +597,7 @@ public static class DataStore
                 WritePending(local, failed);
             }
         }
-        if (restore) WriteText(Path.Combine(local, IdFile), sharedId);
+        if (restore && !restoreBroken && restoreFailed.Count == 0) WriteText(Path.Combine(local, IdFile), sharedId);
         return new SyncResult(restore && (marksRestored > 0 || logsRestored > 0), marksRestored, logsRestored);
     }
 
@@ -569,7 +694,9 @@ public static class DataStore
             var s = Path.Combine(sharedStats, name);
             var l = Path.Combine(localStats, name);
             var ls = Length(s);
-            var ll = Length(l);
+            var ll = Length(l, local: true);
+            // Nicht lesbar (Aussetzer) ist nicht "fehlt": sonst ueberschriebe eine aeltere Fassung die neuere.
+            if (ls < 0 || ll < 0) continue;
             if (ll > ls) { if (Replace(l, s)) restored++; }
             else if (ls > ll) Replace(s, l);
         }
@@ -711,20 +838,38 @@ public static class DataStore
 
     // ---------------- Hilfen ----------------
 
-    private static int CopyMissing(string from, string to)
+    // Gescheiterte Dateien landen (relativ zu from) in failed; broken: from liess sich nicht auflisten.
+    private static int CopyMissing(string local, string from, string to, HashSet<string> failed, out bool broken)
     {
+        broken = false;
         var n = 0;
-        foreach (var f in SafeFiles(from, "*", recursive: true))
+        List<string> files;
+        try
         {
+            files = Directory.Exists(from) ? Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories).ToList() : [];
+        }
+        catch (Exception ex)
+        {
+            broken = true;
+            LogSyncError(local, $"{from}: {ex.Message}");
+            return 0;
+        }
+        foreach (var f in files)
+        {
+            var rel = Path.GetRelativePath(from, f);
             try
             {
-                var t = Path.Combine(to, Path.GetRelativePath(from, f));
+                var t = Path.Combine(to, rel);
                 if (File.Exists(t)) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(t)!);
                 File.Copy(f, t);
                 n++;
             }
-            catch { }
+            catch (Exception ex)
+            {
+                failed.Add(rel);
+                LogSyncError(local, $"{f}: {ex.Message}");
+            }
         }
         return n;
     }
@@ -861,10 +1006,33 @@ public static class DataStore
         }
     }
 
-    private static long Length(string file)
+    // 0: existiert nicht (Ordner ist da). -1: nicht lesbar oder Ordner nicht erreichbar.
+    private static long Length(string file, bool local = false)
     {
-        try { var fi = new FileInfo(file); return fi.Exists ? fi.Length : 0; } catch { return 0; }
+        try
+        {
+            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return fs.Length;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            if (local) return 0;
+            try { return Directory.Exists(Path.GetDirectoryName(file)) || ex is DirectoryNotFoundException && ParentExists(file) ? 0 : -1; }
+            catch { return -1; }
+        }
+        catch
+        {
+            return -1;
+        }
     }
+
+    // Der Statistik-Ordner selbst fehlt noch (erster Abgleich): gilt als leer, wenn der Ordner darueber da ist.
+    private static bool ParentExists(string file) =>
+        Path.GetDirectoryName(Path.GetDirectoryName(file)) is { Length: > 0 } up && Directory.Exists(up);
+
+    // Gemeinsam fuer Anhaengen (StatsLog) und Abgleich der Protokolle: sonst kopiert ein Abgleich zwischen den beiden
+    // Schreibschritten eines Datensatzes die laengere Fassung hinueber, und der Datensatz steht doppelt.
+    internal static readonly object StatsLock = new();
 
     private static List<string> SafeFiles(string dir, string pattern, bool recursive = false)
     {

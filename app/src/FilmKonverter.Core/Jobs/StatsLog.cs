@@ -35,7 +35,9 @@ public sealed class StatsRecord
 
 public static class StatsLog
 {
-    private static readonly object WriteLock = new();
+    // Derselbe Lock wie der Abgleich der Protokolle (DataStore.Sync): sonst kopiert ein Abgleich zwischen den beiden
+    // Schreibschritten eines Datensatzes (Sicherung, dann gemeinsam) die laengere Fassung hinueber, und er steht doppelt.
+    private static object WriteLock => DataStore.StatsLock;
     private static readonly JsonSerializerOptions Json = new();
 
     public static string Folder(string outputRoot) => DataStore.Stats(outputRoot);

@@ -4,6 +4,10 @@ using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Library;
 
+// Owned: die Sperre gehoert nachweislich noch diesem Aufruf. Lost: nachweislich weg oder einem anderen uebergeben.
+// Unknown: nicht pruefbar (Ziel gerade nicht erreichbar, Lesefehler) - das ist kein Beleg fuer einen anderen PC.
+public enum LockState { Owned, Lost, Unknown }
+
 public sealed class FileLock : IDisposable
 {
     private static readonly TimeSpan Heartbeat = TimeSpan.FromMinutes(10);
@@ -13,7 +17,8 @@ public sealed class FileLock : IDisposable
     private readonly string _token;
     private readonly string _purpose;
     private readonly Timer _timer;
-    private bool _released;
+    private volatile bool _released;
+    private int _beating;
 
     private FileLock(string folder, string token, string purpose)
     {
@@ -65,9 +70,11 @@ public sealed class FileLock : IDisposable
         }
     }
 
-    public bool StillOwned()
+    public bool StillOwned() => Check() == LockState.Owned;
+
+    public LockState Check()
     {
-        if (_released) return false;
+        if (_released) return LockState.Lost;
         var text = ReadShared(InfoFile(Folder), out var missing);
         // Leerer Text: ein Lesen genau zwischen zwei Schreibschritten (aeltere Versionen kuerzen erst, dann schreiben sie).
         // Einmal kurz warten und nochmal lesen, bevor die Sperre als verloren gilt.
@@ -76,11 +83,47 @@ public sealed class FileLock : IDisposable
             Thread.Sleep(StillOwnedRetry);
             text = ReadShared(InfoFile(Folder), out missing);
         }
-        if (text is not null) return text.Contains(_token, StringComparison.Ordinal);
-        return !missing && Directory.Exists(Folder);
+        if (text is not null) return text.Contains(_token, StringComparison.Ordinal) ? LockState.Owned : LockState.Lost;
+        // Nicht lesbar: liegt der Sperrordner sichtbar da (Freigabeverletzung, Virenscanner), gilt sie wie bisher als gehalten;
+        // ist auch er nicht erreichbar (Netzfehler), ist sie offen, nicht verloren.
+        if (!missing)
+        {
+            try { return Directory.Exists(Folder) ? LockState.Owned : LockState.Unknown; }
+            catch { return LockState.Unknown; }
+        }
+        // info.txt fehlt: nur verloren, wenn der Ordner darueber erreichbar ist. Ist das ganze Ziel weg (NAS, WLAN,
+        // Laufwerk getrennt), meldet Windows ebenfalls "nicht gefunden".
+        return ParentReachable(Folder) ? LockState.Lost : LockState.Unknown;
+    }
+
+    private static bool ParentReachable(string folder)
+    {
+        try
+        {
+            var parent = Path.GetDirectoryName(Path.GetFullPath(folder).TrimEnd('\\', '/'));
+            return !string.IsNullOrEmpty(parent) && Directory.Exists(parent);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private void Beat()
+    {
+        if (_released) return;
+        if (Interlocked.Exchange(ref _beating, 1) == 1) return;
+        try
+        {
+            BeatCore();
+        }
+        finally
+        {
+            Volatile.Write(ref _beating, 0);
+        }
+    }
+
+    private void BeatCore()
     {
         if (_released) return;
         try
@@ -200,20 +243,37 @@ public sealed class FileLock : IDisposable
 
     public static FileLock? TryAcquire(string lockFolder, int staleHours, out string owner, string purpose = "")
     {
+        var key = Key(lockFolder);
+        var token = "#" + Guid.NewGuid().ToString("N")[..10];
+        bool reserved;
+        // Held nur zum Reservieren des Schluessels sperren: die Ein-/Ausgabe auf dem NAS (Ordner anlegen, verschieben, warten)
+        // laeuft ausserhalb, sonst blockiert ein haengendes SMB alle Sperren dieses Prozesses.
+        // Den Token vorab als lebend eintragen: eine andere Schreibweise desselben Ordners (Z:\ oder \\nas\) sieht die
+        // frisch geschriebene info.txt so nie als verwaiste Sperre dieses Prozesses.
         lock (Held)
         {
-            if (Held.Contains(Key(lockFolder)))
-            {
-                owner = ReadOwner(lockFolder) is { Length: > 0 } o ? o : ComputerName;
-                return null;
-            }
-            var l = TryAcquireCore(lockFolder, staleHours, out owner, purpose);
-            if (l is not null)
-            {
-                Held.Add(Key(lockFolder));
-                LiveTokens.Add(l._token);
-            }
+            reserved = Held.Add(key);
+            if (reserved) LiveTokens.Add(token);
+        }
+        if (!reserved)
+        {
+            owner = ReadOwner(lockFolder) is { Length: > 0 } o ? o : ComputerName;
+            return null;
+        }
+        FileLock? l = null;
+        try
+        {
+            l = TryAcquireCore(lockFolder, staleHours, out owner, purpose, token);
             return l;
+        }
+        finally
+        {
+            if (l is null)
+                lock (Held)
+                {
+                    Held.Remove(key);
+                    LiveTokens.Remove(token);
+                }
         }
     }
 
@@ -222,7 +282,10 @@ public sealed class FileLock : IDisposable
     // Tokens aller lebenden Sperren dieses Prozesses, unabhaengig von der Schreibweise des Pfads (Z:\ oder \\nas\).
     private static readonly HashSet<string> LiveTokens = new(StringComparer.Ordinal);
 
-    private static bool HeldByThisProcess(string infoText) => LiveTokens.Any(t => infoText.Contains(t, StringComparison.Ordinal));
+    private static bool HeldByThisProcess(string infoText)
+    {
+        lock (Held) return LiveTokens.Any(t => infoText.Contains(t, StringComparison.Ordinal));
+    }
 
     private static string Key(string folder)
     {
@@ -230,10 +293,10 @@ public sealed class FileLock : IDisposable
         catch { return folder; }
     }
 
-    private static FileLock? TryAcquireCore(string lockFolder, int staleHours, out string owner, string purpose)
+    private static FileLock? TryAcquireCore(string lockFolder, int staleHours, out string owner, string purpose, string token)
     {
         owner = "";
-        if (Native.TryCreateDirectoryExclusive(lockFolder)) return Take(lockFolder, purpose, out owner);
+        if (Native.TryCreateDirectoryExclusive(lockFolder)) return Take(lockFolder, purpose, token, out owner);
 
         owner = ReadOwner(lockFolder);
         if (IsStale(lockFolder, owner, staleHours))
@@ -258,17 +321,16 @@ public sealed class FileLock : IDisposable
             catch
             {
             }
-            if (Native.TryCreateDirectoryExclusive(lockFolder)) return Take(lockFolder, purpose, out owner);
+            if (Native.TryCreateDirectoryExclusive(lockFolder)) return Take(lockFolder, purpose, token, out owner);
             owner = ReadOwner(lockFolder);
         }
         if (owner.Length == 0) owner = L.T("anderem PC", "another PC");
         return null;
     }
 
-    private static FileLock? Take(string folder, string purpose, out string owner)
+    private static FileLock? Take(string folder, string purpose, string token, out string owner)
     {
         owner = "";
-        var token = "#" + Guid.NewGuid().ToString("N")[..10];
         var bytes = Utf8.GetBytes(InfoText(token, purpose));
         var info = InfoFile(folder);
         for (var i = 0; ; i++)
@@ -410,29 +472,20 @@ public sealed class FileLock : IDisposable
     {
         if (_released) return;
         _released = true;
-        using (var done = new ManualResetEvent(false))
-        {
-            if (_timer.Dispose(done)) done.WaitOne(TimeSpan.FromSeconds(5));
-        }
+        // Ohne WaitHandle: haengt ein Herzschlag laenger an SMB, wuerde die Laufzeit ein schon freigegebenes Ereignis
+        // signalisieren (ObjectDisposedException im Threadpool beendet den Prozess). Beat prueft _released selbst.
+        _timer.Dispose();
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (Volatile.Read(ref _beating) == 1 && DateTime.UtcNow < until) Thread.Sleep(20);
         try
         {
-            string? text = null;
-            for (var i = 0; i < 3; i++)
-            {
-                text = ReadShared(InfoFile(Folder), out var missing);
-                if (text is not null || missing) break;
-                Thread.Sleep(200);
-            }
-            if (text is null || !text.Contains(_token, StringComparison.Ordinal)) return;
-            for (var i = 0; ; i++)
-            {
-                try { Directory.Delete(Folder, recursive: true); break; }
-                catch (DirectoryNotFoundException) { break; }
-                catch when (i < 3) { Thread.Sleep(200); }
-            }
+            // Ziel nicht erreichbar: nicht still aufgeben (die Sperre laege sonst bis zur Stundenregel fuer alle PCs da),
+            // sondern das Loeschen nachholen, sobald es wieder geht.
+            if (!TryRelease(Folder, _token)) AddPending(Folder, _token);
         }
         catch
         {
+            AddPending(Folder, _token);
         }
         finally
         {
@@ -441,6 +494,90 @@ public sealed class FileLock : IDisposable
                 Held.Remove(Key(Folder));
                 LiveTokens.Remove(_token);
             }
+        }
+    }
+
+    // true: erledigt (geloescht, schon weg oder inzwischen fremd). false: nicht pruefbar oder nicht loeschbar, spaeter erneut.
+    private static bool TryRelease(string folder, string token)
+    {
+        string? text = null;
+        var missing = false;
+        for (var i = 0; i < 3; i++)
+        {
+            text = ReadShared(InfoFile(folder), out missing);
+            if (text is not null || missing) break;
+            Thread.Sleep(200);
+        }
+        if (text is null) return missing && ParentReachable(folder);
+        if (!text.Contains(token, StringComparison.Ordinal)) return true;
+        for (var i = 0; ; i++)
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+                return true;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return ParentReachable(folder);
+            }
+            catch when (i < 3)
+            {
+                Thread.Sleep(200);
+            }
+            catch
+            {
+                return !Directory.Exists(folder) && ParentReachable(folder);
+            }
+        }
+    }
+
+    // ---------------- Freigaben, die wegen eines Aussetzers nachgeholt werden ----------------
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Pending = new(StringComparer.Ordinal);
+    private static Timer? _pendingTimer;
+    private static int _pendingBusy;
+
+    public static TimeSpan PendingRetryInterval { get; set; } = TimeSpan.FromSeconds(30);
+
+    public static int PendingReleaseCount => Pending.Count;
+
+    private static void AddPending(string folder, string token)
+    {
+        Pending[token] = folder;
+        lock (Pending)
+        {
+            _pendingTimer ??= new Timer(_ => RetryPendingReleases(), null, PendingRetryInterval, PendingRetryInterval);
+        }
+    }
+
+    // Holt liegen gebliebene Freigaben nach (im Takt und am Laufende). Nie gleichzeitig zweimal. Eine eigene liegen
+    // gebliebene Sperre haelt diesen Prozess ohnehin nicht auf: IsStale erkennt sie als nicht mehr gehalten.
+    public static void RetryPendingReleases()
+    {
+        if (Pending.IsEmpty || Interlocked.Exchange(ref _pendingBusy, 1) == 1) return;
+        try
+        {
+            foreach (var (token, folder) in Pending.ToArray())
+            {
+                bool done;
+                try { done = TryRelease(folder, token); }
+                catch { done = false; }
+                if (done) Pending.TryRemove(token, out _);
+            }
+            if (Pending.IsEmpty)
+                lock (Pending)
+                {
+                    if (Pending.IsEmpty)
+                    {
+                        _pendingTimer?.Dispose();
+                        _pendingTimer = null;
+                    }
+                }
+        }
+        finally
+        {
+            Volatile.Write(ref _pendingBusy, 0);
         }
     }
 }

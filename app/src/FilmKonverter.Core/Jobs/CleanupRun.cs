@@ -116,48 +116,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         return r;
     }
 
-    public static string? TargetRelative(string root, string outputDir)
-    {
-        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(outputDir)) return null;
-        try
-        {
-            if (Scanner.IsInside(root, outputDir))
-            {
-                var rel = Path.GetRelativePath(outputDir, root);
-                return rel == "." ? "" : rel;
-            }
-            if (!Directory.Exists(outputDir)) return null;
-            var marker = ".gimbo-ort-" + Guid.NewGuid().ToString("N") + ".tmp";
-            var markerFile = Path.Combine(outputDir, marker);
-            try
-            {
-                File.WriteAllText(markerFile, "");
-                var below = new List<string>();
-                var dir = Path.GetFullPath(root);
-                for (var depth = 0; depth < 64 && !string.IsNullOrEmpty(dir); depth++)
-                {
-                    if (File.Exists(Path.Combine(dir, marker)))
-                    {
-                        below.Reverse();
-                        return below.Count == 0 ? "" : Path.Combine([.. below]);
-                    }
-                    var trimmed = dir.TrimEnd('\\', '/');
-                    var parent = Path.GetDirectoryName(trimmed.Length == 0 ? dir : trimmed);
-                    if (string.IsNullOrEmpty(parent) || parent == dir) break;
-                    below.Add(Path.GetFileName(trimmed));
-                    dir = parent;
-                }
-            }
-            finally
-            {
-                try { File.Delete(markerFile); } catch { }
-            }
-        }
-        catch
-        {
-        }
-        return null;
-    }
+    // Gleicher Ordner unter anderer Schreibweise (Laufwerksbuchstabe gegen UNC): siehe Scanner.RelativeInside.
+    public static string? TargetRelative(string root, string outputDir) => Scanner.RelativeInside(root, outputDir);
 
     private int CountOtherVideos(string root)
     {
@@ -407,6 +367,11 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                     { Label = L.T("WÜRDE ÄNDERN", "WOULD CHANGE") }, all, Counted: true, WouldChange: true);
             }
 
+            // Schreibgeschützt (Attribut): vorab melden, statt erst umzuschreiben und dann bei jedem Lauf am Ersetzen zu scheitern.
+            if (FileReplace.IsReadOnly(file))
+                return Plain(new FileEnd(Outcome.Skipped, L.T("Schreibgeschützt: die Datei ist als schreibgeschützt markiert und bleibt unverändert. Zum Nachbessern den Schreibschutz in den Dateieigenschaften entfernen.",
+                    "Read-only: the file is marked read-only and stays unchanged. To touch it up, clear the read-only flag in the file properties.")));
+
             lk = FileLock.TryAcquire(Path.Combine(dir, name + ".lock"), profile.LockStaleHours, out var owner, "Bereinigung");
             if (lk is null) return Plain(new FileEnd(Outcome.OtherPc, L.T($"bei {owner} in Arbeit", $"in progress on {owner}")));
 
@@ -503,10 +468,13 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             if (problem is not null) { TryDelete(temp); return Plain(new FileEnd(Outcome.Error, L.T($"Verworfen: {problem}. Original bleibt.", $"Discarded: {problem}. The original stays."))); }
 
             var newBytes = new FileInfo(temp).Length;
-            if (!lk.StillOwned())
+            if (lk.Check() is var lockState && lockState != LockState.Owned)
             {
                 if (Stamp(temp) == own) TryDelete(temp);
-                return Plain(new FileEnd(Outcome.OtherPc, L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Ergebnis verworfen, Original bleibt.", "The lock was taken over by another PC meanwhile. Result discarded, the original stays.")));
+                // Nicht prüfbar (Ordner kurz weg) ist kein anderer PC: als Fehler melden, beim nächsten Mal erneut.
+                return Plain(lockState == LockState.Unknown
+                    ? new FileEnd(Outcome.Error, L.T("Sperre nicht prüfbar, der Ordner ist gerade nicht erreichbar (Netzwerk?). Ergebnis verworfen, Original bleibt, beim nächsten Mal erneut.", "Lock cannot be checked, the folder is not reachable right now (network?). Result discarded, the original stays, tried again next time."))
+                    : new FileEnd(Outcome.OtherPc, L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Ergebnis verworfen, Original bleibt.", "The lock was taken over by another PC meanwhile. Result discarded, the original stays.")));
             }
             // Während des Umschreibens kann ein anderes Werkzeug (Sonarr/Radarr, Kopieren) die Datei ersetzt haben,
             // die Sperrdatei kennt es nicht. Dann würde die neuere Fassung mit der alten überschrieben.

@@ -42,6 +42,31 @@ public sealed class LibraryPaths
         Lock = Path.Combine(TargetDir, Name + ".lock");
         var relSource = Path.GetRelativePath(inputRoot, source);
         RelativeFile = relSource;
+        Problem = Check(inputRoot);
+    }
+
+    // Nicht null: die Pfade taugen nicht (Quelle ausserhalb der Quelle des Profils, Ziel ausserhalb des Zielordners,
+    // Ausgabe gleich Quelle). Dann darf nichts geschrieben werden, sonst wuerde das Original ueberschrieben.
+    public string? Problem { get; }
+
+    private string? Check(string inputRoot)
+    {
+        try
+        {
+            if (!Scanner.IsInside(Source, inputRoot))
+                return L.T($"Quelle liegt nicht im Quellordner des Profils: {Source}", $"Source is not inside the profile's source folder: {Source}");
+            if (!Scanner.IsInside(TargetDir, OutputRoot) || !Scanner.IsInside(Output, OutputRoot))
+                return L.T($"Zielpfad liegt nicht im Zielordner: {Output}", $"Target path is not inside the target folder: {Output}");
+            var cmp = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            var src = Path.GetFullPath(Source);
+            if (string.Equals(Path.GetFullPath(Output), src, cmp) || string.Equals(Path.GetFullPath(Temp), src, cmp))
+                return L.T($"Zieldatei wäre die Quelle selbst: {Output}", $"Target file would be the source itself: {Output}");
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex.Message;
+        }
     }
 
     public string RelativeOutput => Path.GetRelativePath(OutputRoot, Output);
@@ -66,8 +91,24 @@ public sealed class ScanFilter
         MinBytes = Math.Max(0, p.MinSizeMb) * 1024L * 1024L,
         SkipNewerThan = TimeSpan.FromMinutes(Math.Max(0, p.SkipNewerThanMinutes)),
         Order = p.Order,
-        ExcludeDir = Scanner.IsInside(p.OutputDir, p.InputDir) ? p.OutputDir : null,
+        ExcludeDir = OutputInside(p.InputDir, p.OutputDir),
     };
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string? Dir, DateTime CheckedUtc)> InsideCache = new(StringComparer.OrdinalIgnoreCase);
+
+    // Liegt das Ziel im Quellbaum, auch unter anderer Schreibweise (Z:\Filme\Komprimiert und \\nas\media\Filme\Komprimiert)?
+    // Dann der Zielordner in der Schreibweise der Quelle, damit der Scanner ihn auslaesst und Ausgaben nicht erneut kodiert.
+    public static string? OutputInside(string inputDir, string outputDir)
+    {
+        if (string.IsNullOrWhiteSpace(inputDir) || string.IsNullOrWhiteSpace(outputDir)) return null;
+        if (Scanner.IsInside(outputDir, inputDir)) return outputDir;
+        var key = inputDir + "|" + outputDir;
+        if (InsideCache.TryGetValue(key, out var c) && DateTime.UtcNow - c.CheckedUtc < TimeSpan.FromMinutes(10)) return c.Dir;
+        var rel = Scanner.RelativeInside(outputDir, inputDir);
+        var dir = rel is null ? null : rel.Length == 0 ? inputDir : Path.Combine(inputDir, rel);
+        InsideCache[key] = (dir, DateTime.UtcNow);
+        return dir;
+    }
 }
 
 public sealed record ScanResult(List<string> Files, int Excluded, int TooSmall, int TooNew, int Duplicates = 0)
@@ -214,6 +255,52 @@ public static class Scanner
         return p == pattern.Length;
     }
 
+    // Pfad von path relativ zu folder ("" = derselbe Ordner), auch wenn beide verschieden geschrieben sind (Laufwerksbuchstabe
+    // gegen UNC, verschiedene Freigaben auf denselben Ordner): eine Markierungsdatei in folder wird von path aus aufwaerts
+    // gesucht. null: liegt nicht darin oder nicht pruefbar (folder fehlt oder ist nicht beschreibbar).
+    public static string? RelativeInside(string path, string folder)
+    {
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(folder)) return null;
+        try
+        {
+            if (IsInside(path, folder))
+            {
+                var rel = Path.GetRelativePath(folder, path);
+                return rel == "." ? "" : rel;
+            }
+            if (!Directory.Exists(folder)) return null;
+            var marker = ".gimbo-ort-" + Guid.NewGuid().ToString("N") + ".tmp";
+            var markerFile = Path.Combine(folder, marker);
+            try
+            {
+                File.WriteAllText(markerFile, "");
+                var below = new List<string>();
+                var dir = Path.GetFullPath(path);
+                for (var depth = 0; depth < 64 && !string.IsNullOrEmpty(dir); depth++)
+                {
+                    if (File.Exists(Path.Combine(dir, marker)))
+                    {
+                        below.Reverse();
+                        return below.Count == 0 ? "" : Path.Combine([.. below]);
+                    }
+                    var trimmed = dir.TrimEnd('\\', '/');
+                    var parent = Path.GetDirectoryName(trimmed.Length == 0 ? dir : trimmed);
+                    if (string.IsNullOrEmpty(parent) || parent == dir) break;
+                    below.Add(Path.GetFileName(trimmed));
+                    dir = parent;
+                }
+            }
+            finally
+            {
+                try { File.Delete(markerFile); } catch { }
+            }
+        }
+        catch
+        {
+        }
+        return null;
+    }
+
     public static bool IsInside(string path, string folder)
     {
         if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(folder)) return false;
@@ -232,7 +319,13 @@ public static class Scanner
 
 public static class Sidecars
 {
-    public static readonly string[] Extensions = [".srt", ".ass", ".ssa", ".sub", ".idx", ".sup", ".vtt", ".nfo", ".jpg", ".jpeg", ".png", ".webp"];
+    // Wie beim Umbenennen (RenamePlanner): auch Tonspuren (.mka), Untertitel-Container (.mks) und Schnittlisten (.edl).
+    public static readonly string[] Extensions = [".srt", ".ass", ".ssa", ".sub", ".idx", ".sup", ".vtt", ".nfo", ".jpg", ".jpeg", ".png", ".webp", ".mka", ".mks", ".edl"];
+
+    // Kodi-Bilder hinter "-": "Film-poster.jpg", "Film-fanart.jpg", "Film-clearlogo.png".
+    public static readonly string[] ArtworkMarks = ["thumb", "poster", "fanart", "banner", "clearlogo", "clearart", "discart", "landscape", "keyart", "logo", "characterart"];
+
+    private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp"];
 
     public static int Copy(string source, string targetDir)
     {
@@ -240,12 +333,16 @@ public static class Sidecars
         if (dir is null || !Directory.Exists(dir)) return 0;
         var name = Path.GetFileNameWithoutExtension(source);
         var n = 0;
-        foreach (var f in Directory.EnumerateFiles(dir, name + ".*"))
+        foreach (var f in Directory.EnumerateFiles(dir, name + "*"))
         {
             var fn = Path.GetFileName(f);
-            if (!Extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) continue;
+            if (!fn.StartsWith(name, StringComparison.OrdinalIgnoreCase)) continue;
+            var ext = Path.GetExtension(f);
+            if (!Extensions.Contains(ext, StringComparer.OrdinalIgnoreCase)) continue;
             var rest = fn[name.Length..];
-            if (!(rest.StartsWith('.') || rest.Length == 0)) continue;
+            var artwork = rest.StartsWith('-') && ImageExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase)
+                          && ArtworkMarks.Contains(rest[1..^ext.Length], StringComparer.OrdinalIgnoreCase);
+            if (!(rest.StartsWith('.') || rest.Length == 0 || artwork)) continue;
             var target = Path.Combine(targetDir, fn);
             if (File.Exists(target)) continue;
             try { File.Copy(f, target); n++; } catch { }

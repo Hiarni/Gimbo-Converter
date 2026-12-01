@@ -57,15 +57,20 @@ public static partial class ErrorMarks
         {
             // Ordner einmal bestimmen: Aufraeumen, Lesen und Schreiben passieren so in derselben Ablage.
             var dir = p.MarkDir;
-            Directory.CreateDirectory(dir);
             var f = Path.Combine(dir, $"{p.Name}.fehler_{sourceBytes}.txt");
             foreach (var old in Own(dir, p).Where(o => !SamePath(o, f))) TryDelete(p, old);
-            var lines = File.Exists(f) ? File.ReadAllLines(f).Where(l => l.Trim().Length > 0).ToList() : [];
             var text = string.Join(" ", reason.Split('\r', '\n').Select(x => x.Trim()).Where(x => x.Length > 0));
-            lines.Add($"{lines.Count + 1} - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName} - {text}");
-            File.WriteAllLines(f, lines);
-            DataStore.Backup(p.OutputRoot, f);
-            return lines.Count;
+            var count = 0;
+            // Faellt der gemeinsame Ordner gerade weg, schreibt WriteFile lokal weiter (dort liegt die Sicherung der
+            // bisherigen Zeilen) und merkt den Vermerk fuer den naechsten Abgleich vor, statt ihn zu verlieren.
+            var ok = DataStore.WriteFile(p.OutputRoot, f, target =>
+            {
+                var lines = File.Exists(target) ? File.ReadAllLines(target).Where(l => l.Trim().Length > 0).ToList() : [];
+                lines.Add($"{lines.Count + 1} - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName} - {text}");
+                File.WriteAllLines(target, lines);
+                count = lines.Count;
+            });
+            return ok ? count : 0;
         }
         catch
         {

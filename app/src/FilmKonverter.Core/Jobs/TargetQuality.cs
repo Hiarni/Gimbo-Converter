@@ -18,6 +18,9 @@ public sealed record TargetQualityStep(int Offset, double Ssim);
 public sealed record TargetQualityResult(TargetQualityOutcome Outcome, int Offset, double? Ssim, IReadOnlyList<TargetQualityStep> Steps)
 {
     public int Probes => Steps.Count;
+
+    // Grund, wenn eine Probe mit einem Fehler abbrach (sonst null): erscheint in der Anzeige statt eines stillen Abbruchs.
+    public string? Reason { get; init; }
 }
 
 public sealed record ProbeClip(double Start, double Length);
@@ -45,9 +48,10 @@ public static class TargetQuality
             var mid = lo + (hi - lo) / 2;
             if (mid < 0) mid = 0;
             double? v;
+            string? reason = null;
             try { v = await measure(mid, ct).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is not OperationCanceledException) { v = null; }
-            if (v is not double s || double.IsNaN(s)) return new TargetQualityResult(TargetQualityOutcome.Failed, 0, null, steps);
+            catch (Exception ex) when (ex is not OperationCanceledException) { v = null; reason = ex.Message; }
+            if (v is not double s || double.IsNaN(s)) return new TargetQualityResult(TargetQualityOutcome.Failed, 0, null, steps) { Reason = reason };
             steps.Add(new TargetQualityStep(mid, s));
             if (s >= target) { lo = mid; loSsim = s; }
             else hi = mid;
@@ -85,6 +89,7 @@ public static class TargetQuality
             TargetQualityOutcome.Found => L.T($"{chosen.QualityValueText} gewählt (SSIM {r.Ssim!.Value.ToString("0.000", Fmt.De)} ≥ {t})", $"{chosen.QualityValueText} chosen (SSIM {r.Ssim!.Value.ToString("0.000", Fmt.De)} ≥ {t})") + took,
             TargetQualityOutcome.NotReached when r.Ssim is double s => L.T($"Ziel {t} schon beim Profilwert verfehlt (SSIM {s.ToString("0.000", Fmt.De)}), bleibt bei {chosen.QualityValueText}", $"Target {t} already missed at the profile value (SSIM {s.ToString("0.000", Fmt.De)}), stays at {chosen.QualityValueText}") + took,
             TargetQualityOutcome.NotReached => L.T($"Ziel {t} nicht erreicht, bleibt bei {chosen.QualityValueText}", $"Target {t} not reached, stays at {chosen.QualityValueText}") + took,
+            _ when r.Reason is { Length: > 0 } why => L.T($"Suche nicht möglich ({why}), bleibt bei {chosen.QualityValueText}", $"Search not possible ({why}), stays at {chosen.QualityValueText}"),
             _ => L.T($"Suche nicht möglich, bleibt bei {chosen.QualityValueText}", $"Search not possible, stays at {chosen.QualityValueText}"),
         };
     }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using FilmKonverter.Core.Library;
 using FilmKonverter.Core.Util;
 
@@ -12,6 +13,20 @@ public sealed class QueueEntry
     public DateTime AddedUtc { get; set; }
 
     public string Name => Relative.Length == 0 ? L.T("(ganze Quelle)", "(whole source)") : Relative;
+
+    // Felder neuerer Versionen beim Zurueckschreiben behalten, statt sie still zu verwerfen.
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+
+    // Nur Pfade unterhalb der Quelle: gewurzelte Pfade (D:\Filme\x.mkv, \\nas\...) und ".."-Teile ergaeben sonst einen
+    // Zielordner im Quellordner, und die Ausgabe ueberschriebe das Original.
+    public static bool IsSafeRelative(string? relative)
+    {
+        if (relative is null) return false;
+        if (relative.Length == 0) return true;
+        if (Path.IsPathRooted(relative) || relative.Contains(':') || relative.IndexOfAny(Path.GetInvalidPathChars()) >= 0) return false;
+        return !relative.Split('\\', '/').Any(s => s.Trim() == "..");
+    }
 }
 
 public static class WorkQueue
@@ -33,7 +48,7 @@ public static class WorkQueue
         try
         {
             using var fs = new FileStream(FileOf(outputRoot), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            list = (JsonSerializer.Deserialize<List<QueueEntry?>>(fs, Json) ?? []).Where(e => e is not null).Select(e => e!).ToList();
+            list = (JsonSerializer.Deserialize<List<QueueEntry?>>(fs, Json) ?? []).Where(e => e is not null && QueueEntry.IsSafeRelative(e.Relative)).Select(e => e!).ToList();
             return ReadState.Ok;
         }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)

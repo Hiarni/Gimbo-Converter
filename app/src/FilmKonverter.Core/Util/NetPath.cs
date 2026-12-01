@@ -6,10 +6,15 @@ public static class NetPath
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(15);
 
+    // Proben auf eigenem Thread statt im Threadpool: ist der Pool ausgelastet, startete die Probe sonst erst nach dem
+    // Zeitlimit, und ein erreichbarer Ordner galt als weg.
+    public static Task<T> OnOwnThread<T>(Func<T> probe) =>
+        Task.Factory.StartNew(probe, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
     public static async Task<bool> DirReachableAsync(string? path, TimeSpan timeout, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
-        var t = Task.Run(() => Directory.Exists(path));
+        var t = OnOwnThread(() => Directory.Exists(path));
         try
         {
             var done = await Task.WhenAny(t, Task.Delay(timeout, ct)).ConfigureAwait(false);
@@ -30,7 +35,7 @@ public static class NetPath
     public static bool DirReachable(string? path, TimeSpan timeout)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
-        var t = Task.Run(() => Directory.Exists(path));
+        var t = OnOwnThread(() => Directory.Exists(path));
         try { return t.Wait(timeout) && t.Result; }
         catch { return false; }
     }
@@ -38,7 +43,7 @@ public static class NetPath
     public static bool FileReachable(string? path, TimeSpan timeout)
     {
         if (string.IsNullOrWhiteSpace(path)) return false;
-        var t = Task.Run(() => File.Exists(path));
+        var t = OnOwnThread(() => File.Exists(path));
         try { return t.Wait(timeout) && t.Result; }
         catch { return false; }
     }

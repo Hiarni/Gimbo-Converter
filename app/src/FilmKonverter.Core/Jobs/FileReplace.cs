@@ -8,23 +8,72 @@ public static class FileReplace
 
     public static readonly TimeSpan DefaultDelay = TimeSpan.FromSeconds(2);
 
-    public static async Task MoveAsync(string from, string to, TimeSpan delay, CancellationToken ct)
+    // keepReadOnly: eine schreibgeschützte Zieldatei (Attribut) wird trotzdem ersetzt, das Attribut kurz entfernt und an der
+    // neuen Datei wieder gesetzt. Ohne keepReadOnly scheitert das Ersetzen dann sofort mit ReadOnlyFileException, statt
+    // fünfmal als "gerade geöffnet" zu warten.
+    public static async Task MoveAsync(string from, string to, TimeSpan delay, CancellationToken ct, bool keepReadOnly = false)
     {
-        for (var attempt = 1; ; attempt++)
+        var readOnly = IsReadOnly(to);
+        if (readOnly && !keepReadOnly) throw new ReadOnlyFileException(to);
+        if (readOnly) SetReadOnly(to, false);
+        var moved = false;
+        try
         {
-            try
+            for (var attempt = 1; ; attempt++)
             {
-                File.Move(from, to, overwrite: true);
-                return;
+                try
+                {
+                    File.Move(from, to, overwrite: true);
+                    moved = true;
+                    return;
+                }
+                catch (Exception ex) when (attempt < Attempts && IsInUse(ex))
+                {
+                    await Task.Delay(delay, ct).ConfigureAwait(false);
+                }
             }
-            catch (Exception ex) when (attempt < Attempts && IsInUse(ex))
-            {
-                await Task.Delay(delay, ct).ConfigureAwait(false);
-            }
+        }
+        finally
+        {
+            // Nach dem Ersetzen gilt der Schutz für die neue Datei, nach einem Fehlschlag weiter für die alte.
+            if (readOnly && (moved || File.Exists(to))) SetReadOnly(to, true);
         }
     }
 
     // Zugriff verweigert, Freigabe- oder Sperrverletzung: die Datei ist gerade geöffnet, nicht kaputt.
+    // Ein schreibgeschütztes Ziel ist nicht "gerade geöffnet": das meldet ReadOnlyFileException.
     public static bool IsInUse(Exception ex) =>
-        ex is UnauthorizedAccessException || (ex is IOException io && (io.HResult & 0xFFFF) is 5 or 32 or 33);
+        ex is not ReadOnlyFileException && (ex is UnauthorizedAccessException || (ex is IOException io && (io.HResult & 0xFFFF) is 5 or 32 or 33));
+
+    public static bool IsReadOnly(string file)
+    {
+        try
+        {
+            var fi = new FileInfo(file);
+            return fi.Exists && (fi.Attributes & FileAttributes.ReadOnly) != 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void SetReadOnly(string file, bool on)
+    {
+        try
+        {
+            var a = File.GetAttributes(file);
+            var b = on ? a | FileAttributes.ReadOnly : a & ~FileAttributes.ReadOnly;
+            if (a != b) File.SetAttributes(file, b);
+        }
+        catch
+        {
+        }
+    }
+}
+
+public sealed class ReadOnlyFileException(string file)
+    : UnauthorizedAccessException(Util.L.T($"Datei ist schreibgeschützt: {file}", $"File is read-only: {file}"))
+{
+    public string File { get; } = file;
 }

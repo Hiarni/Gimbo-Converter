@@ -201,6 +201,9 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
 
     private static string Seconds(double s) => s.ToString("0.0", Fmt.De) + " s";
 
+    public static string ReadOnlyText => L.T("Schreibgeschützt: die Datei ist als schreibgeschützt markiert und bleibt unverändert. Zum Reparieren den Schreibschutz in den Dateieigenschaften entfernen.",
+        "Read-only: the file is marked read-only and stays unchanged. To repair it, clear the read-only flag in the file properties.");
+
     public async Task<RepairResult> RepairFileAsync(string file, RepairOptions opt, CancellationToken ct)
     {
         var dir = Path.GetDirectoryName(file)!;
@@ -222,6 +225,9 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             if (!plan.NeedsWork) return new RepairResult(RepairOutcome.Fine, L.T("Nichts zu tun.", "Nothing to do."));
             var all = string.Join("; ", plan.Changes.Concat(plan.Notes));
             if (opt.DryRun) return new RepairResult(RepairOutcome.WouldChange, L.T($"Probelauf, würde ändern: {all}", $"Dry run, would change: {all}"));
+            // Schreibgeschützt (Attribut): vorab melden, statt die Datei erst komplett umzuschreiben und dann bei jedem Lauf
+            // am Ersetzen zu scheitern. Der Schutz ist meist gewollt, also nicht still aufheben.
+            if (FileReplace.IsReadOnly(file)) return new RepairResult(RepairOutcome.Skipped, ReadOnlyText);
             if (Scanner.StillBeingWritten(file)) return new RepairResult(RepairOutcome.Skipped, L.T("Wird gerade geschrieben, beim nächsten Mal.", "Still being written, next time."));
 
             lk = FileLock.TryAcquire(Path.Combine(dir, name + ".lock"), opt.LockStaleHours, out var owner, "Reparatur");
@@ -283,11 +289,13 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
                 fi.Refresh();
                 if (!fi.Exists || fi.Length != oldBytes || fi.LastWriteTimeUtc != written) problem = L.T("Original wurde während der Reparatur verändert", "original was changed during the repair");
             }
-            if (!lk.StillOwned())
+            if (lk.Check() is var lockState && lockState != LockState.Owned)
             {
                 // Der Temp-Name ist für alle PCs gleich: nach einer Übernahme nur die eigene Fassung löschen (wie CleanupRun).
                 if (Stamp(temp) == own) TryDelete(temp);
-                problem ??= L.T("Sperre wurde von einem anderen PC übernommen", "lock was taken over by another PC");
+                problem ??= lockState == LockState.Unknown
+                    ? L.T("Sperre nicht prüfbar, der Ordner ist gerade nicht erreichbar (Netzwerk?)", "lock cannot be checked, the folder is not reachable right now (network?)")
+                    : L.T("Sperre wurde von einem anderen PC übernommen", "lock was taken over by another PC");
                 return new RepairResult(RepairOutcome.Failed, L.T($"Verworfen: {problem}. Original bleibt.", $"Discarded: {problem}. The original stays."));
             }
             if (problem is not null)

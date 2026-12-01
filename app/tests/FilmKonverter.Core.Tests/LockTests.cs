@@ -163,7 +163,7 @@ public sealed class LockTests
 
     private static FileLock? Take(string folder)
     {
-        var args = new object?[] { folder, "Test", null };
+        var args = new object?[] { folder, "Test", "#" + Guid.NewGuid().ToString("N")[..10], null };
         return (FileLock?)typeof(FileLock).GetMethod("Take", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, args);
     }
 

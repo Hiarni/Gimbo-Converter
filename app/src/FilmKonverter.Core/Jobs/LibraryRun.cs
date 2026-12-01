@@ -71,16 +71,19 @@ public sealed class LibraryRun
     {
         var cancelled = false;
         var total = 0;
+        IDisposable? linked = null;
         try
         {
             if (!Directory.Exists(_p.InputDir)) throw new DirectoryNotFoundException(L.T($"Quellordner nicht erreichbar: {_p.InputDir}", $"Source folder not reachable: {_p.InputDir}"));
             if (string.IsNullOrWhiteSpace(_p.OutputDir)) throw new InvalidOperationException(L.T("Kein Zielordner eingestellt.", "No target folder set."));
-            if (Scanner.IsInside(_p.InputDir, _p.OutputDir))
+            // Auch unter anderer Schreibweise (Z:\ gegen \\nas\): Markierungsdatei statt Textvergleich.
+            if (Scanner.IsInside(_p.InputDir, _p.OutputDir) || Scanner.RelativeInside(_p.InputDir, _p.OutputDir) is not null)
                 throw new InvalidOperationException(L.T("Der Quellordner liegt im Zielordner (oder ist derselbe). Bitte getrennte Ordner wählen.", "The source folder is inside the target folder (or the same). Please choose separate folders."));
             if (_p.IsAv1 && await _tools.EncodeCapsAsync(_p, ct).ConfigureAwait(false) is { Av1: false } noAv1)
                 throw new InvalidOperationException(noAv1.Av1Message);
             Directory.CreateDirectory(_p.OutputDir);
-            DataStore.Link(_p.OutputDir, _p.InputDir);
+            // Die Zuordnung Ziel → Quelle (Ablage der Vermerke) bleibt während des Laufs fest, auch wenn das Profil sich ändert.
+            linked = DataStore.KeepLinked(_p.OutputDir, _p.InputDir);
             await Task.Run(() => DataStore.Sync(_p.OutputDir), ct).ConfigureAwait(false);
 
             _obs.ScanStarted(QueueOnly ? L.T("Warteschlange", "queue") : Sources is null ? _p.InputDir : string.Join(", ", Sources.Select(s => Path.GetFileName(s.TrimEnd('\\', '/')))));
@@ -176,8 +179,14 @@ public sealed class LibraryRun
                         string? missing;
                         try { missing = await MissingRootAsync(ct).ConfigureAwait(false); }
                         catch (OperationCanceledException) { break; }
-                        if (missing is null) break;
+                        // Transient: ein kurzer Aussetzer (z. B. Sperre nicht prüfbar), der beim Nachsehen schon vorbei sein kann.
+                        if (missing is null && !attempt.State.Transient) break;
                         attempt.Release();
+                        if (missing is null)
+                        {
+                            try { await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(5000, Math.Max(10, RootRetryInterval.TotalMilliseconds))), ct).ConfigureAwait(false); }
+                            catch (OperationCanceledException) { end = new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")); reason = null; break; }
+                        }
                         netRetries++;
                         Info(L.T("Netzwerk", "Network"), L.T($"{end.Message} · Quelle oder Ziel nicht erreichbar: warte und versuche die Datei danach erneut.", $"{end.Message} · Source or target not reachable: waiting, then trying the file again."), LineKind.Warn, slot);
                         string? stop = null;
@@ -228,6 +237,15 @@ public sealed class LibraryRun
         }
         finally
         {
+            // Was während eines Aussetzers der Ablage lokal vermerkt wurde, gleich übernehmen statt erst beim nächsten Lauf.
+            if (linked is not null && DataStore.HasPending(_p.OutputDir))
+            {
+                DataStore.Recheck(_p.OutputDir);
+                DataStore.Sync(_p.OutputDir);
+            }
+            linked?.Dispose();
+            // Sperren, deren Freigabe wegen eines Aussetzers liegen blieb: jetzt noch einmal versuchen.
+            FileLock.RetryPendingReleases();
             Cache?.Save();
             _obs.RunFinished(Counters, cancelled || ct.IsCancellationRequested);
         }
@@ -335,7 +353,10 @@ public sealed class LibraryRun
         {
             if (!Directory.Exists(_p.InputDir)) return ([], true);
             var filter = _queueFilter ?? ScanFilter.FromProfile(_p);
+            // Nur Einträge unterhalb der Quelle: ein gewurzelter Pfad oder ".." ergäbe sonst ein Ziel im Quellordner.
+            if (!QueueEntry.IsSafeRelative(e.Relative)) return ([], false);
             var path = e.Relative.Length == 0 ? _p.InputDir : Path.Combine(_p.InputDir, e.Relative);
+            if (!Scanner.IsInside(path, _p.InputDir)) return ([], false);
             if (filter.ExcludeDir is { } ex && Scanner.IsInside(path, ex)) return ([], false);
             if (Directory.Exists(path))
             {
@@ -657,6 +678,8 @@ public sealed class LibraryRun
         public FileLock? Lock;
         public long SourceBytes = -1;
         public bool NotTheFile;
+        // Kurzer Aussetzer: auch dann erneut versuchen, wenn Quelle und Ziel beim Nachsehen schon wieder erreichbar sind.
+        public bool Transient;
     }
 
     public async Task<(FileEnd End, string? SkipReason)> ProcessFileAsync(string source, CancellationToken ct, int slot = 0, FileFacts? facts = null, bool chosen = false)
@@ -730,8 +753,15 @@ public sealed class LibraryRun
     {
         var tag = _p.MarkTag;
         FileLock? fileLock = null;
+        string? coverDir = null;
         try
         {
+            // Ungültige Pfade (Ziel außerhalb des Zielordners, Ausgabe gleich Quelle): nichts schreiben, auch keinen Vermerk.
+            if (paths.Problem is { } bad)
+            {
+                state.NotTheFile = true;
+                return (new FileEnd(Outcome.Error, bad), null);
+            }
             if (!File.Exists(source))
                 return (new FileEnd(Outcome.Error, L.T("Datei nicht gefunden - während des Laufs umbenannt oder verschoben?", "File not found - renamed or moved during the run?")), null);
             var srcBytes = new FileInfo(source).Length;
@@ -787,13 +817,23 @@ public sealed class LibraryRun
             if (outputExists)
             {
                 oldBytes = new FileInfo(paths.Output).Length;
-                var (ok, text, unreadable, noVideo, offline) = await CheckExistingAsync(source, paths.Output, oldBytes, srcBytes, ct).ConfigureAwait(false);
+                var existing = await CheckExistingAsync(source, paths.Output, oldBytes, srcBytes, ct).ConfigureAwait(false);
+                var (ok, text, unreadable, noVideo, offline) = existing;
                 Info(L.T("Vorhanden", "Existing"), text, ok ? LineKind.Ok : LineKind.Warn);
                 if (offline)
                 {
                     // Wie ein Netzproblem: kein Fehlversuch, der Lauf wartet auf das Ziel und versucht die Datei erneut.
                     state.NotTheFile = true;
                     return (new FileEnd(Outcome.Error, L.T("Vorhandene Zieldatei nicht erreichbar (Netzwerk?).", "Existing target file not reachable (network?).")), null);
+                }
+                if (existing.SourceUnknown)
+                {
+                    // Ohne lesbare Quelle ist die Laufzeit nicht prüfbar: eine abgeschnittene Ausgabe bekäme sonst "erfüllt die Vorgaben".
+                    // Wie ein Aussetzer behandeln: kein Vermerk (weder ok noch Fehlversuch), später erneut.
+                    state.NotTheFile = true;
+                    state.Transient = true;
+                    return (new FileEnd(Outcome.Error, L.T("Quelle gerade nicht lesbar: Laufzeit der vorhandenen Zieldatei nicht prüfbar. Kein Vermerk, später erneut.",
+                        "Source not readable right now: duration of the existing target file cannot be checked. Nothing noted, tried again later.")), null);
                 }
                 existingBroken = unreadable;
                 existingNoVideo = noVideo;
@@ -825,7 +865,16 @@ public sealed class LibraryRun
                 facts.SourceCodec = media.Video?.CodecName ?? "";
                 facts.SourceHeight = media.Video is { } sv0 ? Profile.ClassHeight(sv0.DisplayWidth, sv0.DisplayHeight) : 0;
             }
-            if (media is null) return (new FileEnd(Outcome.Error, L.T("Quelle nicht lesbar (ffprobe).", "Source not readable (ffprobe).")), null);
+            if (media is null)
+            {
+                // Eine gerade kopierte Datei (MP4 mit dem Inhaltsverzeichnis am Ende) ist noch nicht lesbar: "zu neu", kein Fehlversuch.
+                if (Scanner.StillBeingWritten(source) || FileStamp(source) != (probeSize, probeTime))
+                {
+                    state.NotTheFile = true;
+                    return (new FileEnd(Outcome.Skipped, L.T("Zu neu: die Quelle wird gerade noch geschrieben oder kopiert. Beim nächsten Lauf.", "Too new: the source is still being written or copied. Next run.")), "zu neu");
+                }
+                return (new FileEnd(Outcome.Error, L.T("Quelle nicht lesbar (ffprobe).", "Source not readable (ffprobe).")), null);
+            }
             Info(L.T("Quelle", "Source"), FileCard.Source(media, srcBytes));
             if (FileCard.Rate(media) is { Length: > 0 } rate) Info(L.T("Datenrate", "Bitrate"), rate, LineKind.Dim);
 
@@ -861,16 +910,31 @@ public sealed class LibraryRun
             Info(L.T("Ton", "Audio"), FileCard.Audio(plan.Audio), plan.Audio.Changed ? LineKind.Info : LineKind.Dim);
             if (FileCard.Subtitles(plan.Subs) is { Length: > 0 } subs) Info(L.T("Untertitel", "Subtitles"), subs, plan.Subs.Changed ? LineKind.Info : LineKind.Dim);
             if (plan.AttachmentIndexes.Count > 0) Info(L.T("Anhänge", "Attachments"), L.T($"{plan.AttachmentIndexes.Count} übernommen (Schriftarten, Bilder)", $"{plan.AttachmentIndexes.Count} kept (fonts, images)"), LineKind.Dim);
+            // Spuren, die ffprobe nicht einordnen kann (z. B. LATM-Ton bei sehr hoher Video-Datenrate), fehlen in der Ausgabe.
+            if (UnknownTracks(media) is > 0 and var unknown)
+                Info(L.T("Hinweis", "Note"), L.T($"Die Quelle hat {unknown} Spur(en) unbekannter Art (von ffprobe nicht erkannt, z. B. Ton): sie fehlen in der neuen Datei.",
+                    $"The source has {unknown} track(s) of unknown type (not recognized by ffprobe, e.g. audio): they will be missing from the new file."), LineKind.Warn);
 
             if (Scanner.StillBeingWritten(source))
                 return (new FileEnd(Outcome.Skipped, L.T("Zu neu: die Quelle wird gerade noch geschrieben oder kopiert. Beim nächsten Lauf.", "Too new: the source is still being written or copied. Next run.")), "zu neu");
+
+            // Titelbilder (MKV-Bildanhang, MP4-Cover) kommen als Anhang in die neue Datei, statt still zu entfallen.
+            if (plan.Covers.Count == 0 && media.Streams.Any(s => s.CodecType == "video" && s.AttachedPic))
+            {
+                coverDir = Path.Combine(Path.GetTempPath(), "gimbo-titelbild-" + Guid.NewGuid().ToString("N")[..10]);
+                var covers = await ExtractCoversAsync(source, media, coverDir, ct).ConfigureAwait(false);
+                if (covers.Count > 0)
+                {
+                    plan = plan with { Covers = covers };
+                    Info(L.T("Titelbild", "Cover"), L.T($"{covers.Count} übernommen", $"{covers.Count} kept"), LineKind.Dim);
+                }
+            }
 
             if (_p.TargetQualityMode && !plan.VideoCopy)
                 ep = await ChooseTargetQualityAsync(source, media, plan, ep, caps, slot, ct).ConfigureAwait(false);
 
             // Die Zielqualitätssuche kann Minuten dauern, und "-y" überschreibt die für alle PCs gleiche Temp-Datei.
-            if (fileLock is not null && !fileLock.StillOwned())
-                return (new FileEnd(Outcome.OtherPc, L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Nicht gestartet.", "The lock was taken over by another PC meanwhile. Not started.")), null);
+            if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } notStarted) return notStarted;
             DeleteTempIfOwned(fileLock, paths);
             RunResult res;
             facts.EncodeSeconds = 0;
@@ -893,12 +957,11 @@ public sealed class LibraryRun
                 // GPU-Kette gescheitert (nicht an Platz, Lesefehler oder geänderter Quelle): einmal mit der normalen Kette.
                 if (plan.HwFrames is null || !GpuChainFailed(res, source, srcBytes)) break;
                 if (Planner.DecideWithoutGpu(media, _p, caps).Plan is not { } cpuPlan) break;
-                if (fileLock is not null && !fileLock.StillOwned())
-                    return (new FileEnd(Outcome.OtherPc, L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Ergebnis verworfen.", "The lock was taken over by another PC meanwhile. Result discarded.")), null);
+                if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } gone) return gone;
                 DeleteTempIfOwned(fileLock, paths);
                 ShowErrors(res.ErrorLines, false);
                 Info("GPU", L.T("GPU-Kette nicht möglich, normale Kette.", "GPU pipeline not possible, normal pipeline."), LineKind.Warn);
-                plan = cpuPlan;
+                plan = cpuPlan.Covers.Count == 0 ? cpuPlan with { Covers = plan.Covers } : cpuPlan;
             }
 
             if (res.Cancelled) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
@@ -1076,11 +1139,13 @@ public sealed class LibraryRun
                 return (new FileEnd(Outcome.Skipped, L.T("Neue Datei nicht kleiner als die vorhandene. Vorhandene bleibt erhalten.", "New file not smaller than the existing one. The existing file is kept.")), "nicht kleiner");
             }
 
-            if (fileLock is not null && !fileLock.StillOwned())
-            {
-                return (new FileEnd(Outcome.OtherPc, L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Ergebnis verworfen.", "The lock was taken over by another PC meanwhile. Result discarded.")), null);
-            }
-            try { await FileReplace.MoveAsync(paths.Temp, paths.Output, MoveRetryDelay, ct).ConfigureAwait(false); }
+            // Fertiges Ergebnis: ist die Sperre gerade nicht prüfbar (Ziel kurz weg), erst auf das Ziel warten, statt es zu verwerfen.
+            if (await LockGoneAsync(fileLock, state, true, ct).ConfigureAwait(false) is { } lost) return lost;
+            if (FileReplace.IsReadOnly(paths.Output))
+                Info(L.T("Hinweis", "Note"), L.T("Die vorhandene Zieldatei ist schreibgeschützt: sie wird ersetzt, die neue Datei bleibt schreibgeschützt.",
+                    "The existing target file is read-only: it is replaced, the new file stays read-only."), LineKind.Dim);
+            // Die Zieldatei ist eine Ausgabe dieses Programms; ein Schreibschutz-Attribut daran wird beim Ersetzen beibehalten.
+            try { await FileReplace.MoveAsync(paths.Temp, paths.Output, MoveRetryDelay, ct, keepReadOnly: true).ConfigureAwait(false); }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Die Temp-Datei taugt beim nächsten Versuch nicht als Ergebnis (keine Gewähr, dass Quelle und Profil noch passen), also weg damit.
@@ -1132,6 +1197,63 @@ public sealed class LibraryRun
             if (ex is Win32Exception) Halt(L.T($"Werkzeug nicht startbar ({ex.Message}). Lauf angehalten.", $"Tool could not be started ({ex.Message}). Run stopped."));
             return (new FileEnd(Outcome.Error, ex.Message), null);
         }
+        finally
+        {
+            if (coverDir is not null) try { if (Directory.Exists(coverDir)) Directory.Delete(coverDir, true); } catch { }
+        }
+    }
+
+    // null: die Sperre gehört noch diesem Lauf. Sonst das Ende der Datei: nachweislich verloren (anderer PC) oder nicht
+    // prüfbar (Ziel gerade nicht erreichbar). Nicht prüfbar ist kein anderer PC: kein Fehlversuch, Warten und erneuter Versuch.
+    // resultReady: ein fertiges Ergebnis wartet aufs Verschieben, dann vorher einige Male auf das Ziel warten.
+    private async Task<(FileEnd, string?)?> LockGoneAsync(FileLock? fileLock, FileState state, bool resultReady, CancellationToken ct)
+    {
+        if (fileLock is null) return null;
+        var s = fileLock.Check();
+        for (var i = 0; resultReady && s == LockState.Unknown && i < LockWaitAttempts; i++)
+        {
+            await Task.Delay(RootRetryInterval, ct).ConfigureAwait(false);
+            s = fileLock.Check();
+        }
+        if (s == LockState.Owned) return null;
+        if (s == LockState.Lost)
+            return (new FileEnd(Outcome.OtherPc, resultReady
+                ? L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Ergebnis verworfen.", "The lock was taken over by another PC meanwhile. Result discarded.")
+                : L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Nicht gestartet.", "The lock was taken over by another PC meanwhile. Not started.")), null);
+        state.NotTheFile = true;
+        state.Transient = true;
+        return (new FileEnd(Outcome.Error, resultReady
+            ? L.T("Sperre nicht prüfbar: das Ziel ist gerade nicht erreichbar (Netzwerk?). Ergebnis verworfen, kein Fehlversuch, die Datei wird erneut versucht.",
+                  "Lock cannot be checked: the target is not reachable right now (network?). Result discarded, no failed attempt, the file is tried again.")
+            : L.T("Sperre nicht prüfbar: das Ziel ist gerade nicht erreichbar (Netzwerk?). Nicht gestartet, kein Fehlversuch, die Datei wird erneut versucht.",
+                  "Lock cannot be checked: the target is not reachable right now (network?). Not started, no failed attempt, the file is tried again.")), null);
+    }
+
+    // Wie oft vor dem Verschieben eines fertigen Ergebnisses auf ein kurz weggefallenes Ziel gewartet wird (je RootRetryInterval).
+    public int LockWaitAttempts { get; init; } = 5;
+
+    private static int UnknownTracks(MediaInfo media) =>
+        media.Streams.Count(s => string.IsNullOrEmpty(s.CodecType) || s.CodecType.Equals("unknown", StringComparison.OrdinalIgnoreCase));
+
+    private async Task<List<CoverFile>> ExtractCoversAsync(string source, MediaInfo media, string dir, CancellationToken ct)
+    {
+        var covers = new List<CoverFile>();
+        var label = L.T("Titelbild", "Cover");
+        try
+        {
+            Directory.CreateDirectory(dir);
+            foreach (var pic in media.Streams.Where(s => s.CodecType == "video" && s.AttachedPic))
+            {
+                var cover = await CleanupRun.ExtractCoverAsync(_tools, source, pic, Path.Combine(dir, covers.Count.ToString(Fmt.Inv) + ".bin"), ct).ConfigureAwait(false);
+                if (cover is null) Info(label, L.T($"Titelbild (Spur {pic.Index}) ließ sich nicht übernehmen, es fehlt in der neuen Datei.", $"Cover (track {pic.Index}) could not be carried over, it is missing from the new file."), LineKind.Warn);
+                else covers.Add(cover);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Info(label, L.T($"Titelbilder ließen sich nicht übernehmen ({ex.Message}), sie fehlen in der neuen Datei.", $"Covers could not be carried over ({ex.Message}), they are missing from the new file."), LineKind.Warn);
+        }
+        return covers;
     }
 
     // ---------------- Zielqualität je Datei ----------------
@@ -1192,7 +1314,11 @@ public sealed class LibraryRun
                         return null;
                     }
                     if (outW <= 0 && (await _tools.ProbeAsync(output, token).ConfigureAwait(false))?.Video is { } v) (outW, outH) = (v.Width, v.Height);
-                    if (outW <= 0) return null;
+                    if (outW <= 0)
+                    {
+                        Info(label, L.T($"Probe mit {prof.QualityValueText} nicht lesbar (Bildgröße fehlt)", $"Probe with {prof.QualityValueText} not readable (picture size missing)"), LineKind.Dim, slot);
+                        return null;
+                    }
                     if (!await WaitWhilePausedAsync(token).ConfigureAwait(false) && token.IsCancellationRequested) throw new OperationCanceledException(token);
                     var q = await QualityCheck.MeasureAsync(_tools, source, output, probePlan, outW, outH, clip.Start, clip.Length, 1, token, clip.Length, MeasureRunner(slot)).ConfigureAwait(false);
                     TryDelete(output);
@@ -1239,10 +1365,26 @@ public sealed class LibraryRun
         ExtraVideo = [],
     };
 
+    // Vorlauf vor dem Ausschnitt bei TS/M2TS: dort springt die Suche über die Eingabe (ohne Index, lange GOPs) oft auf ein
+    // falsches Bild. Grob davor springen und den Rest genau dekodierend abschneiden.
+    public const double TsPreRollSeconds = 30;
+
+    public static (string[] PreInput, string[] Output) ProbeCut(ProbeClip clip, bool timestampSource)
+    {
+        static string S(double v) => v.ToString("0.###", Fmt.Inv);
+        if (!timestampSource) return (["-ss", S(clip.Start), "-t", S(clip.Length)], []);
+        var pre = Math.Min(clip.Start, TsPreRollSeconds);
+        var coarse = clip.Start - pre;
+        // Ausgabeseitiges -ss zählt ab dem Sprungziel der Eingabe (ohne -copyts beginnen die Zeitstempel dort bei 0):
+        // zusammen genau clip.Start, wie bei der Messung (QualityCheck bekommt dieselben clip.Start/clip.Length).
+        return (coarse > 0 ? ["-ss", S(coarse)] : [], ["-ss", S(pre), "-t", S(clip.Length)]);
+    }
+
     private async Task<RunResult> EncodeProbeAsync(Profile prof, EncodePlan plan, string source, string output, ProbeClip clip, MediaInfo media, int slot, string stage, CancellationToken ct)
     {
-        var args = ArgsBuilder.BuildEncode(prof, plan, source, output,
-            ["-ss", clip.Start.ToString("0.###", Fmt.Inv), "-t", clip.Length.ToString("0.###", Fmt.Inv)]);
+        var (preInput, outCut) = ProbeCut(clip, media.DurationFromTimestamps);
+        var args = ArgsBuilder.BuildEncode(prof, plan, source, output, preInput);
+        if (outCut.Length > 0) args.InsertRange(args.Count - 1, outCut);
         var run = new FfmpegRun(_tools.FfmpegPath, args, new RunOptions
         {
             DurationSeconds = clip.Length,
@@ -1366,7 +1508,11 @@ public sealed class LibraryRun
 
     // Unreadable: kaputt oder abgeschnitten, wird in jedem Fall ersetzt. NoVideo: der Grund war, dass ffprobe kein Video las.
     // Offline: ffprobe las nichts, und die Zieldatei ist gerade nicht erreichbar (SMB-Aussetzer) - das ist ein Netzproblem, kein Defekt.
-    private sealed record ExistingCheck(bool Ok, string Text, bool Unreadable, bool NoVideo = false, bool Offline = false);
+    // SourceUnknown: die Quelle liess sich nicht lesen, die Laufzeit der Zieldatei ist ungeprueft (dann nie Ok).
+    private sealed record ExistingCheck(bool Ok, string Text, bool Unreadable, bool NoVideo = false, bool Offline = false)
+    {
+        public bool SourceUnknown { get; init; }
+    }
 
     private static bool Readable(MediaInfo? info) => info?.Video is { Width: > 0, Height: > 0 };
 
@@ -1392,6 +1538,7 @@ public sealed class LibraryRun
             return new ExistingCheck(false, text + L.T("   » neu kodieren: ", "   » re-encode: ") + string.Join(", ", why), true, NoVideo: true);
         }
         var unreadable = false;
+        var sourceChecked = false;
         {
             text += $" · {v.Width}x{v.Height}";
             var (maxW, maxH) = Limits(v);
@@ -1414,9 +1561,12 @@ public sealed class LibraryRun
                     unreadable = true;
                     why.Add(L.T($"Laufzeit {Fmt.Time(info!.DurationSeconds)} statt {Fmt.Time(srcInfo.DurationSeconds)}", $"duration {Fmt.Time(info.DurationSeconds)} instead of {Fmt.Time(srcInfo.DurationSeconds)}"));
                 }
+                sourceChecked = srcInfo is not null;
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { }
         }
+        if (why.Count == 0 && !sourceChecked)
+            return new ExistingCheck(false, text + L.T("   » Quelle nicht lesbar, Laufzeit nicht prüfbar", "   » source not readable, duration cannot be checked"), false) { SourceUnknown = true };
         return why.Count == 0 ? new ExistingCheck(true, text + "   » ok", false) : new ExistingCheck(false, text + L.T("   » neu kodieren: ", "   » re-encode: ") + string.Join(", ", why), unreadable);
     }
 
@@ -1464,13 +1614,23 @@ public sealed class LibraryRun
         if (_p.LimitsResolution && v.DisplayWidth > maxW) return L.T($"Ausgabe breiter als {maxW}.", $"Output wider than {maxW}.");
         if (_p.LimitsResolution && v.DisplayHeight > maxH) return L.T($"Ausgabe höher als {maxH}.", $"Output taller than {maxH}.");
         var pix = v.PixFmt.ToLowerInvariant();
-        var okPix = plan.BitDepth == 10 ? pix is "yuv420p10le" or "p010le" : pix is "yuv420p" or "nv12";
+        var okPix = OutputPixFmtOk(pix, plan.BitDepth);
         if (!okPix) return L.T($"Falsches Pixelformat in der Ausgabe: {v.PixFmt}.", $"Wrong pixel format in the output: {v.PixFmt}.");
         Tracks:
         if (DurationMismatch(src, o, plan.VideoCopy ? AudioOnlyToleranceFor(src) : null) is { } dm) return dm;
         if (o.Audio.Count() < plan.Audio.Tracks.Count) return L.T($"Tonspuren fehlen in der Ausgabe ({o.Audio.Count()} statt {plan.Audio.Tracks.Count}).", $"Audio tracks missing in the output ({o.Audio.Count()} instead of {plan.Audio.Tracks.Count}).");
         if (o.Subtitles.Count() < plan.Subs.Tracks.Count) return L.T($"Untertitel fehlen in der Ausgabe ({o.Subtitles.Count()} statt {plan.Subs.Tracks.Count}).", $"Subtitles missing in the output ({o.Subtitles.Count()} instead of {plan.Subs.Tracks.Count}).");
+        var pictures = o.Streams.Count(s => s.CodecType == "video" && s.AttachedPic);
+        if (pictures < plan.Covers.Count) return L.T($"Titelbild fehlt in der Ausgabe ({pictures} statt {plan.Covers.Count}).", $"Cover missing in the output ({pictures} instead of {plan.Covers.Count}).");
         return null;
+    }
+
+    // Vollbereich-Quellen (yuvj420p, color_range=pc, z. B. Handy-Videos) behalten bei 8 Bit ihr yuvj-Format: das ist richtig.
+    // Für 10 Bit gibt es kein yuvj-Gegenstück, der Bereich steht dort nur in color_range.
+    public static bool OutputPixFmtOk(string pixFmt, int bitDepth)
+    {
+        var pix = (pixFmt ?? "").ToLowerInvariant();
+        return bitDepth == 10 ? pix is "yuv420p10le" or "p010le" : pix is "yuv420p" or "yuvj420p" or "nv12";
     }
 
     private void ShowErrors(IReadOnlyList<string> lines, bool red)

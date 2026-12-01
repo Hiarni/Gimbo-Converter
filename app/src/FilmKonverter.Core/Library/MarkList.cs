@@ -23,18 +23,17 @@ public static class MarkList
         }
     }
 
-    public static void Mark(LibraryPaths p, string tag, string reason, string settingsText, int limit)
+    // Schreibfehler im gemeinsamen Ordner landen nicht im Nichts: DataStore.WriteFile schreibt dann lokal und merkt vor.
+    public static bool Mark(LibraryPaths p, string tag, string reason, string settingsText, int limit)
     {
         try
         {
-            var dir = p.MarkDir;
-            var file = MarkFile(dir, p, tag);
-            Directory.CreateDirectory(dir);
-            File.WriteAllText(file, $"{reason} - {settingsText} - Grenze {limit} - {FileLock.ComputerName} - Quelle {p.Source}");
-            DataStore.Backup(p.OutputRoot, file);
+            var text = $"{reason} - {settingsText} - Grenze {limit} - {FileLock.ComputerName} - Quelle {p.Source}";
+            return DataStore.WriteFile(p.OutputRoot, MarkFile(p.MarkDir, p, tag), f => File.WriteAllText(f, text));
         }
         catch
         {
+            return false;
         }
     }
 
@@ -46,17 +45,17 @@ public static class MarkList
     public static bool IsOk(LibraryPaths p, string tag, long sourceBytes, long outputBytes) =>
         File.Exists(OkFile(p, tag, sourceBytes, outputBytes));
 
-    public static void MarkOk(LibraryPaths p, string tag, long sourceBytes, long outputBytes)
+    public static bool MarkOk(LibraryPaths p, string tag, long sourceBytes, long outputBytes)
     {
         try
         {
-            var dir = p.MarkDir;
-            var file = OkFile(dir, p, tag, sourceBytes, outputBytes);
-            Directory.CreateDirectory(dir);
-            File.WriteAllText(file, $"erfuellt die Vorgaben - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName}");
-            DataStore.Backup(p.OutputRoot, file);
+            var text = $"erfuellt die Vorgaben - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName}";
+            return DataStore.WriteFile(p.OutputRoot, OkFile(p.MarkDir, p, tag, sourceBytes, outputBytes), f => File.WriteAllText(f, text));
         }
-        catch { }
+        catch
+        {
+            return false;
+        }
     }
 
     public static string VerifyFile(string outputRoot, string outputFile, long size)
@@ -67,16 +66,17 @@ public static class MarkList
 
     public static bool IsVerified(string outputRoot, string outputFile, long size) => File.Exists(VerifyFile(outputRoot, outputFile, size));
 
-    public static void MarkVerified(string outputRoot, string outputFile, long size, string how)
+    public static bool MarkVerified(string outputRoot, string outputFile, long size, string how)
     {
         try
         {
-            var f = VerifyFile(outputRoot, outputFile, size);
-            Directory.CreateDirectory(Path.GetDirectoryName(f)!);
-            File.WriteAllText(f, $"geprueft {how} - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName}");
-            DataStore.Backup(outputRoot, f);
+            var text = $"geprueft {how} - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName}";
+            return DataStore.WriteFile(outputRoot, VerifyFile(outputRoot, outputFile, size), f => File.WriteAllText(f, text));
         }
-        catch { }
+        catch
+        {
+            return false;
+        }
     }
 
     public static IEnumerable<string> OwnMarks(string dir, string name)
