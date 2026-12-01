@@ -12,6 +12,57 @@
 
 </div>
 
+## 2.5.2
+
+- Umbenennen erkennt Serienfolgen im Modus Filme (und Filme im Modus Serien) und bietet den Wechsel an. Fassungen wie Extended oder Director's Cut bleiben im Namen erhalten
+- Rückfragen erscheinen in der Sprache und im Design des Programms, das helle Design ist überall gut lesbar
+- Mehrere PCs: Ein kurzer Ausfall des Ziels oder der gemeinsamen Ablage kostet keine Sperren, Vermerke oder Statistik mehr
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-35.svg" alt="35 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Quellen im Vollbereich (yuvj420p, z. B. von Kameras und Handys) werden nicht mehr nach dem Kodieren verworfen |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Titelbilder bleiben beim Komprimieren und Konvertieren erhalten, in MKV als Anhang |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Die Qualitätsmessung (SSIM) stimmt jetzt auch bei MP4 mit 23,976 Bildern pro Sekunde und bei TS-Aufnahmen |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Die Zielqualitätssuche nimmt bei TS-Aufnahmen genau den gewünschten Ausschnitt |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Hängt ffmpeg ohne Fortschritt, wird es nach 15 Minuten beendet und die Datei erneut ohne Grafikkarte versucht |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Eine nicht erkannte Spur der Quelle wird angezeigt statt still wegzufallen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine gerade noch kopierte Datei gilt als „zu neu“ statt als Fehlversuch |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Schreibgeschützte Zieldateien werden ersetzt; schreibgeschützte Originale meldet Reparieren vorab, statt umsonst zu rechnen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Begleitdateien wie .mka, .mks, .edl und Kodi-Bilder (Film-poster.jpg usw.) werden mitkopiert |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Warteschlangen-Einträge mit Pfaden außerhalb der Quelle werden abgelehnt, nichts wird an falscher Stelle geschrieben |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein Ziel im Quellordner wird auch erkannt, wenn einmal über Laufwerksbuchstaben und einmal über den Netzwerkpfad zugegriffen wird |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Fällt das Ziel kurz aus, gilt die Datei nicht mehr als „von anderem PC übernommen“ und die Sperre bleibt nicht liegen |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Vermerke und Statistik gehen nicht mehr verloren, wenn die gemeinsame Ablage beim Schreiben wegfällt |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ändert sich das Profil während eines Laufs, bleibt die Ablage des laufenden Laufs gleich |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Serienfolgen im Modus Filme werden nie zum Filmnamen umbenannt; ein Hinweis bietet den Wechsel des Modus an |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Fassungen nach dem Jahr (Extended, Director's Cut, 3D, Open Matte usw.) bleiben erhalten, auch aus dem Ordnernamen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | „Part 1“ wird nicht mehr zu „CD1“, „Doctor Who (2005) (2005)“ und „S01E04 - – Titel“ entstehen nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Samples und Trailer werden im Modus Serien nicht umbenannt, „&“- und „+“-Doppelfolgen werden erkannt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Weichen Ordner- und Dateijahr ab oder mischt ein Ordner mehrere Serien, steht der Eintrag auf „prüfen“ |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ein belegter Name einer Begleitdatei fällt schon in der Analyse auf; Rückgängig verschiebt nur innerhalb der Ordner des Laufs |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-8B5CF6?style=flat-square" alt="Konvertieren"></picture> | Liegen Film.mkv und Film.mp4 nebeneinander, bekommt die Ausgabe einen eigenen Namen statt „gibt es schon“ |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-8B5CF6?style=flat-square" alt="Konvertieren"></picture> | In MP4 wird der erste Untertitel nicht mehr ungewollt zum Standard |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-8B5CF6?style=flat-square" alt="Konvertieren"></picture> | Ist das Ziel nicht beschreibbar, gibt es eine klare Meldung statt eines sinnlosen Ersatzwegs |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Einstellungen werden auch gespeichert, wenn die Datei schreibgeschützt oder kurz gesperrt ist; Kommentare oder einzelne falsche Werte machen die Datei nicht mehr unbrauchbar |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Updates prüfen Version und, wenn vorhanden, die Prüfsumme; eine schreibgeschützte EXE blockiert das nächste Update nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Beim Beenden während eines Updates fragt das Programm nach, alte Download-Reste werden weggeräumt |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Profil-Import lehnt leere oder fremde Dateien mit klarer Meldung ab |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Die gespeicherte Fensterlage wird auf den Bildschirm begrenzt, der Autostart-Eintrag einer anderen Kopie bleibt stehen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Der Dauerbetrieb rechnet über die Zeitumstellung richtig, Startfehler werden gemeldet statt zu hängen |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Rückfragen folgen der Sprache und dem Design des Programms |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Im hellen Design sind alle Farben gut lesbar, Abzeichen haben mehr Kontrast |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Bibliothek und Umbenennen scrollen in kleinen Fenstern, statt die Liste zu verstecken |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Kontrollkästchen in der Umbenennen-Liste sind wieder vollständig zu sehen |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Menü „Neu aus Vorlage“ und ausgewählter Profileintrag sind lesbar, Auswahlkreise stehen auf Höhe der Überschrift |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Scrollleisten liegen nicht mehr auf den Karten, Zahl und Einheit („54 %“, „300 GB“) werden nicht mehr getrennt, der Ordnername „_Defekt“ steht in den Werkzeugen wieder mit Unterstrich |
+
+</details>
+
 ## 2.5.1
 
 - Das eingebaute ffmpeg ist jetzt der volle Build: AV1 über den Prozessor und die HDR-Umrechnung auf der Grafikkarte funktionieren damit überall, ohne eigenes ffmpeg. Auch das ffmpeg-Update im Programm lädt ab jetzt den vollen Build

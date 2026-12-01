@@ -12,6 +12,57 @@
 
 </div>
 
+## 2.5.2
+
+- Rename detects episodes in Movies mode (and movies in Series mode) and offers to switch. Editions such as Extended or Director's Cut stay in the name
+- Prompts appear in the language and theme of the program, the light theme is easy to read everywhere
+- Multiple PCs: a short outage of the target or the shared storage no longer costs locks, notes or statistics
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-35.svg" alt="35 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Full-range sources (yuvj420p, e.g. from cameras and phones) are no longer discarded after encoding |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Cover images are kept when compressing and converting, in MKV as an attachment |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | The quality measurement (SSIM) is now also correct for MP4 at 23.976 frames per second and for TS recordings |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | The target quality search uses exactly the intended clip for TS recordings |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | If ffmpeg hangs without progress, it is stopped after 15 minutes and the file is retried without the graphics card |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | An unrecognised track in the source is shown instead of being dropped silently |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A file that is still being copied counts as “too new” instead of a failed attempt |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Read-only target files are replaced; Repair reports read-only originals up front instead of encoding for nothing |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Companion files such as .mka, .mks, .edl and Kodi images (Movie-poster.jpg etc.) are copied along |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Queue entries with paths outside the source are rejected, nothing is written in the wrong place |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A target inside the source folder is also detected when one is reached by drive letter and the other by network path |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | If the target drops out briefly, the file no longer counts as “taken over by another PC” and the lock is not left behind |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Notes and statistics are no longer lost if the shared storage drops out while writing |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | If the profile changes during a run, the running job keeps its storage |
+| <picture><img src="https://img.shields.io/badge/Rename-F59E0B?style=flat-square" alt="Rename"></picture> | Episodes in Movies mode are never renamed to a movie name; a notice offers to switch the mode |
+| <picture><img src="https://img.shields.io/badge/Rename-F59E0B?style=flat-square" alt="Rename"></picture> | Editions after the year (Extended, Director's Cut, 3D, Open Matte etc.) are kept, also from the folder name |
+| <picture><img src="https://img.shields.io/badge/Rename-F59E0B?style=flat-square" alt="Rename"></picture> | “Part 1” no longer becomes “CD1”, “Doctor Who (2005) (2005)” and “S01E04 - – Title” no longer occur |
+| <picture><img src="https://img.shields.io/badge/Rename-F59E0B?style=flat-square" alt="Rename"></picture> | Samples and trailers are not renamed in Series mode, “&” and “+” double episodes are recognised |
+| <picture><img src="https://img.shields.io/badge/Rename-F59E0B?style=flat-square" alt="Rename"></picture> | If folder and file year differ or a folder mixes several series, the entry is marked “check” |
+| <picture><img src="https://img.shields.io/badge/Rename-F59E0B?style=flat-square" alt="Rename"></picture> | A taken name of a companion file is found during analysis; Undo only moves within the run's folders |
+| <picture><img src="https://img.shields.io/badge/Convert-8B5CF6?style=flat-square" alt="Convert"></picture> | If Movie.mkv and Movie.mp4 sit side by side, the output gets its own name instead of “already exists” |
+| <picture><img src="https://img.shields.io/badge/Convert-8B5CF6?style=flat-square" alt="Convert"></picture> | In MP4 the first subtitle no longer becomes the default unintentionally |
+| <picture><img src="https://img.shields.io/badge/Convert-8B5CF6?style=flat-square" alt="Convert"></picture> | If the target is not writable, there is a clear message instead of a pointless fallback |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Settings are also saved if the file is read-only or briefly locked; comments or single wrong values no longer make the file unusable |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Updates check the version and, if present, the checksum; a read-only EXE no longer blocks the next update |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Exiting during an update asks first, old download leftovers are cleaned up |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Profile import rejects empty or foreign files with a clear message |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | The saved window position is limited to the screen, the autostart entry of another copy is left alone |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Continuous mode handles the clock change correctly, start errors are reported instead of hanging |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Prompts follow the language and theme of the program |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | In the light theme all colours are easy to read, badges have more contrast |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Library and Rename scroll in small windows instead of hiding the list |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Checkboxes in the Rename list are fully visible again |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The “New from template” menu and the selected profile are readable, radio circles line up with the heading |
+| <picture><img src="https://img.shields.io/badge/Minor-64748B?style=flat-square" alt="Minor"></picture> | Scroll bars no longer cover the cards, number and unit (“54 %”, “300 GB”) are no longer split, the folder name “_Defekt” shows its underscore again in Tools |
+
+</details>
+
 ## 2.5.1
 
 - The built-in ffmpeg is now the full build: AV1 on the CPU and HDR conversion on the graphics card now work everywhere, without your own ffmpeg. The ffmpeg update in the program now also downloads the full build
