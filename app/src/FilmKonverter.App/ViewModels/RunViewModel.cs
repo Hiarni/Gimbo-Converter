@@ -42,6 +42,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         Slots.Add(new SlotViewModel(0));
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _timer.Tick += (_, _) => OnTimer();
+        History.CollectionChanged += (_, _) => { if (History.Count <= 1) RefreshWelcome(); };
         if (Application.Current is not null) _timer.Start();
     }
 
@@ -108,6 +109,56 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     [ObservableProperty] private string _elapsedText = "";
 
     [ObservableProperty] private string _sinceStartText = "";
+
+    // ---------------- Anzeige auf der Startseite ----------------
+
+    /// <summary>Kein Lauf und noch nichts gelaufen: die Startseite zeigt eine Begrüßung statt leerer Zähler.</summary>
+    [ObservableProperty] private bool _showWelcome = true;
+    [ObservableProperty] private string _totalSavedText = "–";
+    [ObservableProperty] private string _totalFilesText = "–";
+    [ObservableProperty] private string _lastRunText = "–";
+    [ObservableProperty] private string _overallEtaText = "";
+    [ObservableProperty] private string _listPercentText = "0 %";
+    [ObservableProperty] private double _shareNew = double.NaN;
+    [ObservableProperty] private double _shareOk = double.NaN;
+    [ObservableProperty] private double _shareSkipped = double.NaN;
+    [ObservableProperty] private double _shareOther = double.NaN;
+    [ObservableProperty] private double _shareErrors = double.NaN;
+    [ObservableProperty] private string _chipNewText = "";
+    [ObservableProperty] private string _chipSkippedText = "";
+    [ObservableProperty] private string _chipErrorsText = "";
+
+    partial void OnIsRunningChanged(bool value) => RefreshWelcome();
+    partial void OnStartingChanged(bool value) => RefreshWelcome();
+    partial void OnTotalChanged(int value) => RefreshWelcome();
+    partial void OnListPercentChanged(double value) => ListPercentText = Fmt.Percent(Math.Clamp(value, 0, 100) / 100, 0);
+
+    /// <summary>Begrüßung und Gesamtzahlen dieses PCs auffrischen (auch beim Öffnen der Startseite).</summary>
+    public void RefreshWelcome()
+    {
+        ShowWelcome = !IsBusy && Total == 0 && History.Count == 0;
+        if (!IsRunning) OverallEtaText = "";
+        var st = _app.Stats;
+        if (st is null) return;
+        TotalSavedText = st.BytesSaved > 0 ? Fmt.Size(st.BytesSaved) : "–";
+        var files = st.FilesEncoded + st.FilesReplaced;
+        TotalFilesText = files > 0 ? files.ToString("N0", Fmt.De) : "–";
+        LastRunText = st.LastRun is { } d ? d.ToString(L.German ? "dd.MM.yyyy, HH:mm" : "g", L.Culture) : L.T("noch keiner", "none yet");
+    }
+
+    private void UpdateShares()
+    {
+        double Share(int n) => Done > 0 ? n * 100d / Done : double.NaN;
+        ShareNew = Share(CountNew);
+        ShareOk = Share(CountOk);
+        ShareSkipped = Share(CountSkipped);
+        ShareOther = Share(CountOther);
+        ShareErrors = Share(CountErrors);
+        string N(int n) => n.ToString("N0", Fmt.De);
+        ChipNewText = L.T($"{N(CountNew)} komprimiert", $"{N(CountNew)} compressed");
+        ChipSkippedText = L.T($"{N(CountSkipped)} übersprungen", $"{N(CountSkipped)} skipped");
+        ChipErrorsText = CountErrors == 1 ? L.T("1 Fehler", "1 error") : L.T($"{N(CountErrors)} Fehler", $"{N(CountErrors)} errors");
+    }
 
     private Profile? SelectedProfile => _app.Settings.FindProfile(_app.Settings.SelectedProfile) ?? _app.Settings.Profiles.FirstOrDefault();
 
@@ -1054,6 +1105,31 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         Add(t.AddMinutes(-15), Outcome.Skipped, DemoText.T(@"Serie C\Staffel 8\Serie C.S08E10.German.DL.1080p.AMZN.WEB.H265.mkv"), L.T("Früh abgebrochen. Wäre nicht klein genug geworden.", "Aborted early. Would not be small enough."));
         Add(t.AddMinutes(-21), Outcome.Replaced, DemoText.T(@"Serie A\Staffel 2\Serie.A.S02E09.Der.Anruf.German.DL.AC3.5.1.1080p.Bluray.x264-iND.mkv"), DemoText.T(@"Serie A\Staffel 2\Serie.A.S02E09.Der.Anruf.German.DL.AC3.5.1.1080p.Bluray.x264-iND.mkv"));
         Add(t.AddMinutes(-35), Outcome.Error, DemoText.T(@"Serie D\Staffel 1\Serie.D.S01E04.German.DL.720p.mkv"), L.T("Prüfung: Datei ist beschädigt (Fehler beim Dekodieren).", "Check: file is damaged (decoding errors)."));
+        UpdateShares();
+        UpdateSummary();
+        RefreshWelcome();
+    }
+
+    /// <summary>Nur Screenshot-Modus: Startseite ohne Lauf (Begrüßung) mit Beispielzahlen. Danach FillDemo für den Lauf.</summary>
+    public void FillWelcomeDemo()
+    {
+        IsRunning = false;
+        foreach (var sl in Slots) sl.Reset();
+        while (Slots.Count > 1) Slots.RemoveAt(Slots.Count - 1);
+        History.Clear();
+        Queue.Clear();
+        HasQueue = false;
+        Peers.Clear();
+        HasPeers = false;
+        SpaceWarning = "";
+        Total = 0; Done = 0; ListPercent = 0;
+        CountNew = CountOk = CountSkipped = CountOther = CountErrors = 0;
+        RunTitle = L.T("Bereit", "Ready");
+        StatusText = L.T("Profil wählen und Start drücken.", "Choose a profile and press Start.");
+        RefreshWelcome();
+        TotalSavedText = Fmt.Size(1.62 * 1024 * 1024 * 1024 * 1024);
+        TotalFilesText = 3184.ToString("N0", Fmt.De);
+        LastRunText = new DateTime(2026, 11, 13, 22, 47, 0).ToString(L.German ? "dd.MM.yyyy, HH:mm" : "g", L.Culture);
     }
 
     private void ResetCounters()
@@ -1080,6 +1156,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         GainText = RunTexts.Gain(_tally.GainBytes);
         ListPercent = Total > 0 ? Math.Min(100, Done * 100d / Total) : 0;
         SinceStartText = RunTexts.PassNote(_tally);
+        UpdateShares();
     }
 
     // ---------------- IRunObserver (Hintergrund-Thread -> Oberflaeche) ----------------
@@ -1180,6 +1257,10 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             StagePercent = busy.Average(x => x.StagePercent);
         }
         ActiveFraction = busy.Sum(x => x.Fraction);
+        var eta = busy.Where(x => x.HasStage && x.EtaSeconds > 0 && !double.IsNaN(x.EtaSeconds)).Select(x => x.EtaSeconds).DefaultIfEmpty(-1).Max();
+        OverallEtaText = eta <= 0 || eta > 359999 ? ""
+            : (busy.Count > 1 ? L.T("Laufende Dateien fertig in ", "Current files done in ") : L.T("Aktuelle Datei fertig in ", "Current file done in "))
+              + Fmt.Time(eta) + L.T($" · gegen {DateTime.Now.AddSeconds(eta):HH:mm} Uhr", $" · around {DateTime.Now.AddSeconds(eta).ToString("t", L.Culture)}");
     }
 
     public void FileFinished(FileStart start, FileEnd end) => Ui(() =>

@@ -5,23 +5,17 @@
     xmlns:l="clr-namespace:FilmKonverter.App"
     xmlns:b="clr-namespace:FilmKonverter.App.Behaviors"
     xmlns:app="clr-namespace:FilmKonverter.App"
+    xmlns:c="clr-namespace:FilmKonverter.App.Controls"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     x:Name="Root"
     Title="Bibliothek"
     ScrollViewer.CanContentScroll="False">
     <Page.Resources>
-        <DataTemplate x:Key="ShareRowTemplate">
-            <Grid Margin="0,3">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="70" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Name}" />
-                <ProgressBar Grid.Column="1" Height="6" VerticalAlignment="Center" Maximum="100" Value="{Binding Percent, Mode=OneWay}" />
-                <TextBlock Grid.Column="2" MinWidth="150" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Text}" TextAlignment="Right" />
-            </Grid>
-        </DataTemplate>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Controls/Visuals.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
     </Page.Resources>
     <Grid Margin="24,8,24,16">
         <Grid.RowDefinitions>
@@ -41,9 +35,9 @@
                     IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}"
                     ItemsSource="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.Items}"
                     SelectedItem="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.Selected}" />
-                <ui:Button Margin="0,0,8,8" Appearance="Primary" Command="{Binding AnalyzeCommand}" Content="{l:T 'Analysieren', 'Analyse'}" Icon="{ui:SymbolIcon DataPie24}" />
-                <ui:Button Margin="0,0,8,8" Command="{Binding CancelCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Dismiss24}" />
-                <ui:Button Margin="0,0,8,8" Command="{Binding EncodeAllCommand}" Content="{l:T 'Alles Offene kodieren (größtes Potenzial zuerst)', 'Encode everything open (largest saving first)'}" Icon="{ui:SymbolIcon Play24}" />
+                <ui:Button Margin="0,0,8,8" Appearance="Primary" Command="{Binding AnalyzeCommand}" Content="{l:T 'Analysieren', 'Analyse'}" Icon="{ui:SymbolIcon DataPie24}" ToolTip="{l:T 'Quellordner des Profils lesen und Größe, Codecs und Sparpotenzial ermitteln', 'Read the profile source folder and work out size, codecs and possible savings'}" />
+                <ui:Button Margin="0,0,8,8" Command="{Binding CancelCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="{l:T 'Analyse oder Prüfung abbrechen', 'Cancel the analysis or check'}" />
+                <ui:Button Margin="0,0,8,8" Command="{Binding EncodeAllCommand}" Content="{l:T 'Alles Offene kodieren (größtes Potenzial zuerst)', 'Encode everything open (largest saving first)'}" Icon="{ui:SymbolIcon Play24}" ToolTip="{l:T 'Startet einen Lauf über alle offenen Serien und Filme, die mit der größten Ersparnis zuerst', 'Starts a run over all open series and movies, the largest saving first'}" />
             </WrapPanel>
             <TextBlock Margin="2,0,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding ProfileText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
         </StackPanel>
@@ -60,7 +54,7 @@
                 <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Message}" TextWrapping="Wrap" />
             </Border>
             <StackPanel Margin="0,0,0,10" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}">
-                <ProgressBar Height="4" IsIndeterminate="{Binding ProgressIndeterminate}" Maximum="100" Value="{Binding Progress}" />
+                <ProgressBar Height="6" IsIndeterminate="{Binding ProgressIndeterminate}" Maximum="100" Value="{Binding Progress}" />
                 <TextBlock Margin="0,6,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding ProgressText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
             </StackPanel>
         </StackPanel>
@@ -69,7 +63,7 @@
             <TabItem Header="{l:T 'Übersicht', 'Overview'}">
                 <!-- Bei kleinen Fenstern scrollt der ganze Reiter, damit die Liste nicht auf null Höhe schrumpft -->
                 <ScrollViewer Margin="0,8,0,0" b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                <Grid MinHeight="580" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                <Grid x:Name="Overview" MinHeight="580" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Style.Triggers>
@@ -86,57 +80,53 @@
                         <RowDefinition Height="*" MinHeight="240" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                <Grid Grid.Row="0" Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <ui:Card Grid.Column="0" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
-                        <StackPanel>
-                            <TextBlock Style="{StaticResource BigNumber}" Text="{Binding TotalText}" />
-                            <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding TotalDetail}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </ui:Card>
-                    <ui:Card Grid.Column="1" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
-                        <StackPanel>
-                            <TextBlock Foreground="{Binding Path=(l:ThemeColors.Ok)}" Style="{StaticResource BigNumber}" Text="{Binding DoneText}" />
-                            <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding DoneDetail}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </ui:Card>
-                    <ui:Card Grid.Column="2" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
-                        <StackPanel>
-                            <TextBlock Foreground="{Binding Path=(l:ThemeColors.Warn)}" Style="{StaticResource BigNumber}" Text="{Binding OpenText}" />
-                            <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding OpenDetail}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </ui:Card>
-                    <ui:Card Grid.Column="3" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
-                        <StackPanel>
-                            <TextBlock Foreground="{Binding Path=(l:ThemeColors.Info)}" Style="{StaticResource BigNumber}" Text="{Binding SavingText}" />
-                            <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding SavingDetail}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </ui:Card>
-                </Grid>
+                <c:AdaptiveGrid x:Name="OverviewKpis" Grid.Row="0" Margin="0,0,0,12" MinItemWidth="180" SizeChanged="OnOverviewPartSized">
+                    <c:KpiCard Caption="{l:T 'Bibliothek', 'Library'}" Detail="{Binding TotalDetail}" Symbol="Database24" Tone="{Binding Path=(c:Tones.Accent)}" Value="{Binding TotalText}" />
+                    <c:KpiCard Caption="{l:T 'Bereits gewonnen', 'Saved so far'}" Detail="{Binding DoneDetail}" Share="{Binding DoneShare}" Symbol="CheckmarkCircle24" Tone="{Binding Path=(l:ThemeColors.Ok)}" Value="{Binding DoneText}" />
+                    <c:KpiCard Caption="{l:T 'Noch offen', 'Still open'}" Detail="{Binding OpenDetail}" Share="{Binding OpenShare}" Symbol="HourglassHalf24" Tone="{Binding Path=(l:ThemeColors.Warn)}" Value="{Binding OpenText}" />
+                    <c:KpiCard Caption="{l:T 'Noch zu gewinnen', 'Still to be saved'}" Detail="{Binding SavingDetail}" Share="{Binding SavingShare}" Symbol="Savings24" Tone="{Binding Path=(l:ThemeColors.Info)}" Value="{Binding SavingText}" />
+                </c:AdaptiveGrid>
 
-                <Grid Grid.Row="1" Margin="0,0,0,10" Visibility="{Binding HasResult, Converter={StaticResource BoolVis}}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <ui:Card Grid.Column="0" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
+                <c:AdaptiveGrid x:Name="OverviewShares" Grid.Row="1" Margin="0,0,0,12" Gap="12" MinItemWidth="360" SizeChanged="OnOverviewPartSized" Visibility="{Binding HasResult, Converter={StaticResource BoolVis}}">
+                    <Border Margin="0" Style="{StaticResource Panel}">
                         <StackPanel>
-                            <TextBlock Margin="0,0,0,6" Style="{StaticResource SectionTitle}" Text="{l:T 'Video-Codecs (nach Größe)', 'Video codecs (by size)'}" />
-                            <ItemsControl ItemsSource="{Binding Codecs}" ItemTemplate="{StaticResource ShareRowTemplate}" />
+                            <c:PanelHeader Subtitle="{l:T 'Anteil am Speicherplatz der Quelle', 'Share of the source storage'}" Symbol="VideoClip24" Title="{l:T 'Video-Codecs', 'Video codecs'}" Tone="{Binding Path=(c:Tones.Purple)}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="120" Height="120" Margin="0,0,18,0" VerticalAlignment="Center">
+                                    <c:DonutChart AutomationProperties.Name="{l:T 'Video-Codecs', 'Video codecs'}" Slices="{Binding CodecSlices}" Thickness="16" />
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                                        <TextBlock HorizontalAlignment="Center" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding CodecCenter}" />
+                                        <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Codecs', 'codecs'}" />
+                                    </StackPanel>
+                                </Grid>
+                                <ItemsControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" ItemTemplate="{StaticResource LegendTemplate}" ItemsSource="{Binding CodecLegend}" />
+                            </Grid>
                         </StackPanel>
-                    </ui:Card>
-                    <ui:Card Grid.Column="1" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
+                    </Border>
+                    <Border Margin="0" Style="{StaticResource Panel}">
                         <StackPanel>
-                            <TextBlock Margin="0,0,0,6" Style="{StaticResource SectionTitle}" Text="{l:T 'Auflösung der Quellen', 'Source resolution'}" />
-                            <ItemsControl ItemsSource="{Binding Resolutions}" ItemTemplate="{StaticResource ShareRowTemplate}" />
+                            <c:PanelHeader Subtitle="{l:T 'Anteil am Speicherplatz der Quelle', 'Share of the source storage'}" Symbol="ResizeVideo24" Title="{l:T 'Auflösung der Quellen', 'Source resolution'}" Tone="{Binding Path=(c:Tones.Amber)}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid Width="120" Height="120" Margin="0,0,18,0" VerticalAlignment="Center">
+                                    <c:DonutChart AutomationProperties.Name="{l:T 'Auflösung der Quellen', 'Source resolution'}" Slices="{Binding ResolutionSlices}" Thickness="16" />
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                                        <TextBlock HorizontalAlignment="Center" FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding ResolutionCenter}" />
+                                        <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Klassen', 'classes'}" />
+                                    </StackPanel>
+                                </Grid>
+                                <ItemsControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" ItemTemplate="{StaticResource LegendTemplate}" ItemsSource="{Binding ResolutionLegend}" />
+                            </Grid>
                         </StackPanel>
-                    </ui:Card>
-                </Grid>
+                    </Border>
+                </c:AdaptiveGrid>
 
                 <ui:Card Grid.Row="2" Padding="0" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
                     <Grid>
@@ -151,7 +141,13 @@
                                 <ui:TextBox Width="170" Margin="0,0,8,0" Icon="{ui:SymbolIcon Search24}" PlaceholderText="{l:T 'Suchen …', 'Search …'}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
                                 <ComboBox Width="210" DisplayMemberPath="Text" ItemsSource="{Binding Sorts}" SelectedValue="{Binding Sort}" SelectedValuePath="Key" />
                             </StackPanel>
-                            <TextBlock VerticalAlignment="Center" Style="{StaticResource SectionTitle}" Text="{l:T 'Serien und Filme', 'Series and movies'}" />
+                            <StackPanel Orientation="Horizontal">
+                                <Grid Width="28" Height="28" Margin="0,0,10,0" VerticalAlignment="Center">
+                                    <Ellipse Fill="{Binding Path=(c:Tones.Accent), Converter={StaticResource Tint}, ConverterParameter=0.18}" />
+                                    <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="TextBulletListSquare24" />
+                                </Grid>
+                                <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{l:T 'Serien und Filme', 'Series and movies'}" />
+                            </StackPanel>
                         </DockPanel>
                         <Grid Grid.Row="1" Margin="16,6,28,4">
                             <Grid.ColumnDefinitions>
@@ -172,6 +168,14 @@
                             <TextBlock Grid.Column="5" Margin="8,0,0,0" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Fertig', 'Done'}" />
                             <TextBlock Grid.Column="6" Margin="12,0,0,0" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Offen · Ersparnis (geschätzt)', 'Open · saving (est.)'}" TextTrimming="CharacterEllipsis" />
                         </Grid>
+                        <StackPanel Grid.Row="2" Margin="16,20" VerticalAlignment="Center" Visibility="{Binding HasResult, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
+                            <Grid Style="{StaticResource EmptyIcon}">
+                                <Ellipse Fill="{Binding Path=(c:Tones.Accent), Converter={StaticResource Tint}, ConverterParameter=0.16}" />
+                                <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="30" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="DataPie24" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource EmptyTitle}" Text="{l:T 'Noch nicht analysiert', 'Not analysed yet'}" />
+                            <TextBlock Style="{StaticResource EmptyText}" Text="{l:T '„Analysieren“ liest den Quellordner des Profils und zeigt danach hier jede Serie und jeden Film mit Größe, Codec, Fortschritt und geschätzter Ersparnis.', '“Analyse” reads the source folder of the profile and then shows every series and movie here with size, codec, progress and estimated saving.'}" />
+                        </StackPanel>
                         <ItemsControl
                             Grid.Row="2"
                             Margin="16,0,12,8"
@@ -209,12 +213,22 @@
                                         <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding SizeText}" TextAlignment="Right" />
                                         <TextBlock Grid.Column="3" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding RateText}" TextAlignment="Right" />
                                         <TextBlock Grid.Column="4" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding CodecText}" TextTrimming="CharacterEllipsis" />
-                                        <Grid Grid.Column="5" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <Grid Grid.Column="5" Margin="8,0,0,0" VerticalAlignment="Center" Background="Transparent" ToolTip="{Binding DoneTooltip}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="44" />
                                             </Grid.ColumnDefinitions>
-                                            <ProgressBar Height="4" VerticalAlignment="Center" Maximum="100" Value="{Binding DonePercent, Mode=OneWay}" />
+                                            <Grid x:Name="DoneTrack" Height="6" VerticalAlignment="Center">
+                                                <Border Background="{Binding Path=(l:ThemeColors.Ok), Converter={StaticResource Tint}, ConverterParameter=0.16}" CornerRadius="3" />
+                                                <Border HorizontalAlignment="Left" Background="{Binding Path=(l:ThemeColors.Ok)}" CornerRadius="3">
+                                                    <Border.Width>
+                                                        <MultiBinding Converter="{StaticResource VPercentWidth}">
+                                                            <Binding Mode="OneWay" Path="DonePercent" />
+                                                            <Binding ElementName="DoneTrack" Path="ActualWidth" />
+                                                        </MultiBinding>
+                                                    </Border.Width>
+                                                </Border>
+                                            </Grid>
                                             <TextBlock Grid.Column="1" FontSize="12" Style="{StaticResource Muted}" Text="{Binding DoneText}" TextAlignment="Right" TextWrapping="NoWrap" />
                                         </Grid>
                                         <Grid Grid.Column="6" Margin="12,0,0,0" VerticalAlignment="Center">
@@ -226,31 +240,37 @@
                                                 <TextBlock Margin="8,0,0,0" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{Binding Path=(l:ThemeColors.Info)}" Text="{Binding SavingText}" />
                                                 <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding OpenText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                             </DockPanel>
-                                            <Border Grid.Row="1" Height="3" Margin="0,3,0,0" HorizontalAlignment="Left" Background="#2F81F7" CornerRadius="1.5">
-                                                <Border.Width>
-                                                    <MultiBinding Converter="{StaticResource PercentWidth}">
-                                                        <Binding Path="SavingBar" />
-                                                        <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=Grid}" />
-                                                    </MultiBinding>
-                                                </Border.Width>
-                                            </Border>
+                                            <Grid x:Name="SaveTrack" Grid.Row="1" Height="6" Margin="0,4,0,0">
+                                                <Border Background="{Binding Path=(l:ThemeColors.Info), Converter={StaticResource Tint}, ConverterParameter=0.12}" CornerRadius="3" />
+                                                <Border HorizontalAlignment="Left" Background="{Binding Path=(l:ThemeColors.Info)}" CornerRadius="3">
+                                                    <Border.Width>
+                                                        <MultiBinding Converter="{StaticResource VPercentWidth}">
+                                                            <Binding Path="SavingBar" />
+                                                            <Binding ElementName="SaveTrack" Path="ActualWidth" />
+                                                        </MultiBinding>
+                                                    </Border.Width>
+                                                </Border>
+                                            </Grid>
                                         </Grid>
                                         <StackPanel Grid.Column="7" Margin="4,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
                                             <ui:Button
                                                 Padding="6"
+                                                AutomationProperties.Name="{l:T 'Ordner im Explorer öffnen', 'Open folder in Explorer'}"
                                                 Appearance="Transparent"
                                                 Command="{Binding DataContext.OpenGroupFolderCommand, ElementName=Root}"
                                                 CommandParameter="{Binding}"
                                                 Icon="{ui:SymbolIcon FolderOpen24}"
-                                                ToolTip="{l:T 'Im Explorer zeigen', 'Show in Explorer'}" />
+                                                ToolTip="{l:T 'Ordner im Explorer öffnen', 'Open folder in Explorer'}" />
                                             <ui:Button
                                                 Padding="6"
+                                                AutomationProperties.Name="{l:T 'Offene Dateien jetzt kodieren', 'Encode open files now'}"
                                                 Appearance="Transparent"
                                                 Command="{Binding DataContext.EncodeGroupCommand, ElementName=Root}"
                                                 CommandParameter="{Binding}"
                                                 Icon="{ui:SymbolIcon Play24}"
                                                 IsEnabled="{Binding CanEncode}"
-                                                ToolTip="{l:T 'Jetzt kodieren', 'Encode now'}" />
+                                                ToolTip="{l:T 'Offene Dateien dieser Serie bzw. dieses Films jetzt kodieren (kommt sofort dran)', 'Encode the open files of this series or movie now (starts right away)'}"
+                                                ToolTipService.ShowOnDisabled="True" />
                                         </StackPanel>
                                     </Grid>
                                 </DataTemplate>
@@ -259,7 +279,7 @@
                     </Grid>
                 </ui:Card>
 
-                <TextBlock Grid.Row="3" Margin="2,8,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Footer}" TextWrapping="Wrap" />
+                <TextBlock x:Name="OverviewFooter" Grid.Row="3" Margin="2,8,0,0" FontSize="12" Style="{StaticResource Muted}" SizeChanged="OnOverviewPartSized" Text="{Binding Footer}" TextWrapping="Wrap" />
                 </Grid>
                 </ScrollViewer>
             </TabItem>
@@ -272,19 +292,36 @@
                     </Grid.RowDefinitions>
                     <DockPanel Margin="2,0,0,10">
                         <StackPanel Margin="12,0,0,0" VerticalAlignment="Top" DockPanel.Dock="Right" Orientation="Horizontal">
-                            <ui:Button Margin="0,0,8,0" Command="{Binding CheckDuplicatesCommand}" Content="{l:T '1. Prüfen', '1. Check'}" Icon="{ui:SymbolIcon Search24}" ToolTip="{l:T 'Vergleicht die Dateien im selben Ordner und zeigt für jede, was mit ihr passieren würde. Löscht nichts.', 'Compares the files in the same folder and shows for each one what would happen to it. Deletes nothing.'}" />
+                            <ui:Button Margin="0,0,8,0" Command="{Binding CheckDuplicatesCommand}" Content="{l:T '1. Prüfen', '1. Check'}" Icon="{ui:SymbolIcon DocumentSearch24}" ToolTip="{l:T 'Vergleicht die Dateien im selben Ordner und zeigt für jede, was mit ihr passieren würde. Löscht nichts.', 'Compares the files in the same folder and shows for each one what would happen to it. Deletes nothing.'}" />
                             <ui:Button Command="{Binding DeleteDuplicatesCommand}" Content="{l:T '2. Löschen …', '2. Delete …'}" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Löscht nach einer Rückfrage die Dateien, bei denen „Wird gelöscht“ steht. Erst nach dem Prüfen möglich.', 'Deletes, after asking, the files marked “Will be deleted”. Only possible after checking.'}" />
                         </StackPanel>
-                        <TextBlock Style="{StaticResource Muted}" Text="{Binding DuplicatesSummary}" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Muted}" Text="{Binding DuplicatesSummary}" TextWrapping="Wrap" Visibility="{Binding Duplicates.Count, Converter={StaticResource PosVis}}" />
                     </DockPanel>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <Border Grid.Row="1" Padding="24,32" VerticalAlignment="Top" Style="{StaticResource Panel}" Visibility="{Binding Duplicates.Count, Converter={StaticResource PosVis}, ConverterParameter=invert}">
+                        <StackPanel>
+                            <Grid Style="{StaticResource EmptyIcon}">
+                                <Ellipse Fill="{Binding Path=(l:ThemeColors.Ok), Converter={StaticResource Tint}, ConverterParameter=0.16}" />
+                                <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="30" Foreground="{Binding Path=(l:ThemeColors.Ok)}" Symbol="DocumentCopy24" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource EmptyTitle}" Text="{l:T 'Keine Doppelten', 'No duplicates'}" Visibility="{Binding HasResult, Converter={StaticResource BoolVis}}" />
+                            <TextBlock Style="{StaticResource EmptyTitle}" Text="{l:T 'Noch nicht analysiert', 'Not analysed yet'}" Visibility="{Binding HasResult, Converter={StaticResource BoolVis}, ConverterParameter=invert}" />
+                            <TextBlock Style="{StaticResource EmptyText}" Text="{Binding DuplicatesSummary}" />
+                        </StackPanel>
+                    </Border>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding Duplicates.Count, Converter={StaticResource PosVis}}">
                         <ItemsControl Margin="0,0,12,0" ItemsSource="{Binding Duplicates}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <ui:Card Margin="0,0,0,8" Padding="16,10">
+                                    <ui:Card Margin="0,0,0,8" Padding="16,12">
                                         <StackPanel>
-                                            <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Title}" />
-                                            <TextBlock Margin="0,2,0,6" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Subtitle}" />
+                                            <DockPanel Margin="0,0,0,8">
+                                                <Grid Width="28" Height="28" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                    <Ellipse Fill="{Binding Path=(c:Tones.Purple), Converter={StaticResource Tint}, ConverterParameter=0.18}" />
+                                                    <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="15" Foreground="{Binding Path=(c:Tones.Purple)}" Symbol="DocumentCopy24" />
+                                                </Grid>
+                                                <c:Chip Margin="10,0,0,0" Content="{Binding Subtitle}" DockPanel.Dock="Right" Tone="{Binding Path=(c:Tones.Purple)}" />
+                                                <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
                                             <TextBlock Margin="0,0,0,6" FontSize="12" Foreground="{Binding Path=(l:ThemeColors.Warn)}" Text="{Binding Note}" TextWrapping="Wrap" Visibility="{Binding Note, Converter={StaticResource TextVis}}" />
                                             <ItemsControl ItemsSource="{Binding Files}">
                                                 <ItemsControl.ItemTemplate>
@@ -304,7 +341,7 @@
                                                             <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
                                                             <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Size}" TextAlignment="Right" />
                                                             <TextBlock Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Details}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Details}" />
-                                                            <ui:Button Grid.Column="3" Padding="6" HorizontalAlignment="Right" Appearance="Transparent" Command="{Binding DataContext.OpenDuplicateCommand, ElementName=Root}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="{l:T 'Im Explorer zeigen', 'Show in Explorer'}" />
+                                                            <ui:Button Grid.Column="3" Padding="6" HorizontalAlignment="Right" Appearance="Transparent" Command="{Binding DataContext.OpenDuplicateCommand, ElementName=Root}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon FolderOpen24}" AutomationProperties.Name="{l:T 'Datei im Explorer zeigen', 'Show file in Explorer'}" ToolTip="{l:T 'Datei im Explorer zeigen', 'Show file in Explorer'}" />
                                                             <TextBlock Grid.Row="1" Grid.ColumnSpan="3" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Folder}" TextWrapping="Wrap" />
                                                             <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Margin="0,1,0,0" FontSize="12" FontWeight="SemiBold" Foreground="{Binding DecisionColor}" Text="{Binding Decision}" TextWrapping="Wrap" Visibility="{Binding Decision, Converter={StaticResource TextVis}}" />
                                                         </Grid>
@@ -326,23 +363,36 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Margin="2,0,0,10" Style="{StaticResource Muted}" Text="{Binding MissingSummary}" TextWrapping="Wrap" />
-                    <ui:Card Grid.Row="1" Padding="16,10" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
+                    <TextBlock Margin="2,0,0,10" Style="{StaticResource Muted}" Text="{Binding MissingSummary}" TextWrapping="Wrap" Visibility="{Binding Missing.Count, Converter={StaticResource PosVis}}" />
+                    <Border Grid.Row="0" Grid.RowSpan="2" Padding="24,32" VerticalAlignment="Top" Style="{StaticResource Panel}" Visibility="{Binding Missing.Count, Converter={StaticResource PosVis}, ConverterParameter=invert}">
+                        <StackPanel>
+                            <Grid Style="{StaticResource EmptyIcon}">
+                                <Ellipse Fill="{Binding Path=(l:ThemeColors.Ok), Converter={StaticResource Tint}, ConverterParameter=0.16}" />
+                                <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="30" Foreground="{Binding Path=(l:ThemeColors.Ok)}" Symbol="CheckmarkCircle24" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource EmptyTitle}" Text="{l:T 'Keine Lücken', 'No gaps'}" Visibility="{Binding HasResult, Converter={StaticResource BoolVis}}" />
+                            <TextBlock Style="{StaticResource EmptyTitle}" Text="{l:T 'Noch nicht analysiert', 'Not analysed yet'}" Visibility="{Binding HasResult, Converter={StaticResource BoolVis}, ConverterParameter=invert}" />
+                            <TextBlock Style="{StaticResource EmptyText}" Text="{Binding MissingSummary}" />
+                        </StackPanel>
+                    </Border>
+                    <ui:Card Grid.Row="1" Padding="16,10" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding Missing.Count, Converter={StaticResource PosVis}}">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding Missing}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="0,4">
+                                        <Grid Margin="0,5">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="3*" />
-                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="120" />
                                                 <ColumnDefinition Width="110" />
                                                 <ColumnDefinition Width="4*" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Group}" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Grid.Column="1" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Season}" />
-                                            <TextBlock Grid.Column="2" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Have}" />
-                                            <TextBlock Grid.Column="3" FontWeight="SemiBold" Foreground="{Binding Path=(l:ThemeColors.Warn)}" Text="{Binding Missing}" TextWrapping="Wrap" />
+                                            <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Group}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Group}" />
+                                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Season}" />
+                                            <TextBlock Grid.Column="2" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Have}" />
+                                            <c:Chip Grid.Column="3" Symbol="Warning24" Tone="{Binding Path=(l:ThemeColors.Warn)}">
+                                                <TextBlock Text="{Binding Missing}" TextWrapping="Wrap" />
+                                            </c:Chip>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -361,11 +411,22 @@
                     </Grid.RowDefinitions>
                     <WrapPanel Margin="0,0,0,8">
                         <ComboBox Width="260" Margin="0,0,8,4" DisplayMemberPath="Text" ItemsSource="{Binding ProblemFilters}" SelectedValue="{Binding ProblemFilter}" SelectedValuePath="Key" />
-                        <ui:Button Margin="0,0,8,4" Command="{Binding RefreshProblemsCommand}" Content="{l:T 'Aktualisieren', 'Refresh'}" Icon="{ui:SymbolIcon ArrowSync24}" />
-                        <ui:Button Margin="0,0,8,4" Command="{Binding ResetAllSkipListCommand}" Content="{l:T 'Ausnahmeliste zurücksetzen …', 'Reset skip list …'}" Icon="{ui:SymbolIcon ArrowCounterclockwise24}" ToolTip="{l:T 'Alle angezeigten Einträge der Ausnahmeliste entfernen: der nächste Lauf versucht sie erneut', 'Remove all shown skip list entries: the next run tries them again'}" />
+                        <ui:Button Margin="0,0,8,4" Command="{Binding RefreshProblemsCommand}" Content="{l:T 'Aktualisieren', 'Refresh'}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="{l:T 'Problemliste neu einlesen', 'Read the problem list again'}" />
+                        <ui:Button Margin="0,0,8,4" Command="{Binding ResetAllSkipListCommand}" Content="{l:T 'Ausnahmeliste zurücksetzen …', 'Reset skip list …'}" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="{l:T 'Alle angezeigten Einträge der Ausnahmeliste entfernen: der nächste Lauf versucht sie erneut', 'Remove all shown skip list entries: the next run tries them again'}" />
                     </WrapPanel>
-                    <TextBlock Grid.Row="1" Margin="2,0,0,8" Style="{StaticResource Muted}" Text="{Binding ProblemsSummary}" TextWrapping="Wrap" />
-                    <ui:Card Grid.Row="2" Padding="12,8" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch">
+                    <TextBlock Grid.Row="1" Margin="2,0,0,8" Style="{StaticResource Muted}" Text="{Binding ProblemsSummary}" TextWrapping="Wrap" Visibility="{Binding Problems.Count, Converter={StaticResource PosVis}}" />
+                    <Border Grid.Row="2" Padding="24,32" VerticalAlignment="Top" Style="{StaticResource Panel}" Visibility="{Binding Problems.Count, Converter={StaticResource PosVis}, ConverterParameter=invert}">
+                        <StackPanel>
+                            <Grid Style="{StaticResource EmptyIcon}">
+                                <Ellipse Fill="{Binding Path=(l:ThemeColors.Ok), Converter={StaticResource Tint}, ConverterParameter=0.16}" />
+                                <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="30" Foreground="{Binding Path=(l:ThemeColors.Ok)}" Symbol="ShieldCheckmark24" />
+                            </Grid>
+                            <TextBlock Style="{StaticResource EmptyTitle}" Text="{l:T 'Keine Probleme', 'No problems'}" Visibility="{Binding HasResult, Converter={StaticResource BoolVis}}" />
+                            <TextBlock Style="{StaticResource EmptyTitle}" Text="{l:T 'Keine Probleme', 'No problems'}" Visibility="{Binding HasResult, Converter={StaticResource BoolVis}, ConverterParameter=invert}" />
+                            <TextBlock Style="{StaticResource EmptyText}" Text="{Binding ProblemsSummary}" />
+                        </StackPanel>
+                    </Border>
+                    <ui:Card Grid.Row="2" Padding="12,8" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding Problems.Count, Converter={StaticResource PosVis}}">
                         <ItemsControl ItemsSource="{Binding Problems}" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
                             <ItemsControl.Template>
                                 <ControlTemplate TargetType="ItemsControl">
@@ -381,24 +442,29 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Grid Margin="0,3">
+                                    <Grid Margin="0,4">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="104" />
+                                            <ColumnDefinition Width="110" />
                                             <ColumnDefinition Width="4*" />
                                             <ColumnDefinition Width="4*" />
                                             <ColumnDefinition Width="100" />
                                             <ColumnDefinition Width="112" />
                                         </Grid.ColumnDefinitions>
-                                        <Border Margin="0,0,10,0" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{Binding Color}" CornerRadius="4">
-                                            <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="White" Text="{Binding KindText}" />
-                                        </Border>
+                                        <c:Chip Margin="0,0,10,0" Padding="7,1,8,2" Content="{Binding KindText}" FontSize="11">
+                                            <c:Chip.Tone>
+                                                <MultiBinding Converter="{StaticResource OutcomeTone}">
+                                                    <Binding Path="Item.Kind" />
+                                                    <Binding Path="(c:Tones.Accent)" />
+                                                </MultiBinding>
+                                            </c:Chip.Tone>
+                                        </c:Chip>
                                         <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Relative}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Relative}" />
                                         <TextBlock Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Reason}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Reason}" />
                                         <TextBlock Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Text="{Binding TimeText}" />
                                         <StackPanel Grid.Column="4" HorizontalAlignment="Right" Orientation="Horizontal">
-                                            <ui:Button Padding="6" Appearance="Transparent" Command="{Binding DataContext.OpenProblemCommand, ElementName=Root}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="{l:T 'Im Explorer zeigen', 'Show in Explorer'}" />
-                                            <ui:Button Padding="6" Appearance="Transparent" Command="{Binding DataContext.ResetProblemCommand, ElementName=Root}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon ArrowCounterclockwise24}" IsEnabled="{Binding CanReset}" ToolTip="{l:T 'Von der Ausnahmeliste nehmen: der nächste Lauf versucht es erneut', 'Remove from the skip list: the next run tries again'}" />
-                                            <ui:Button Padding="6" Appearance="Transparent" Command="{Binding DataContext.EncodeProblemCommand, ElementName=Root}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon Play24}" IsEnabled="{Binding CanEncode}" ToolTip="{l:T 'Jetzt erneut kodieren', 'Encode again now'}" />
+                                            <ui:Button Padding="6" AutomationProperties.Name="{l:T 'Datei im Explorer zeigen', 'Show file in Explorer'}" Appearance="Transparent" Command="{Binding DataContext.OpenProblemCommand, ElementName=Root}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="{l:T 'Datei im Explorer zeigen', 'Show file in Explorer'}" />
+                                            <ui:Button Padding="6" AutomationProperties.Name="{l:T 'Von der Ausnahmeliste nehmen', 'Remove from the skip list'}" Appearance="Transparent" Command="{Binding DataContext.ResetProblemCommand, ElementName=Root}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon ArrowUndo24}" IsEnabled="{Binding CanReset}" ToolTip="{l:T 'Von der Ausnahmeliste nehmen: der nächste Lauf versucht es erneut', 'Remove from the skip list: the next run tries again'}" ToolTipService.ShowOnDisabled="True" />
+                                            <ui:Button Padding="6" AutomationProperties.Name="{l:T 'Jetzt erneut kodieren', 'Encode again now'}" Appearance="Transparent" Command="{Binding DataContext.EncodeProblemCommand, ElementName=Root}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon Play24}" IsEnabled="{Binding CanEncode}" ToolTip="{l:T 'Jetzt erneut kodieren (kommt sofort dran)', 'Encode again now (starts right away)'}" ToolTipService.ShowOnDisabled="True" />
                                         </StackPanel>
                                     </Grid>
                                 </DataTemplate>

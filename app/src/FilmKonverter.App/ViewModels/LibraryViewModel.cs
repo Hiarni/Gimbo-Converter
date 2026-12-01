@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FilmKonverter.App.Controls;
 using FilmKonverter.Core.Jobs;
 using FilmKonverter.Core.Library;
 using FilmKonverter.Core.Media;
@@ -22,6 +23,7 @@ public sealed class GroupRow(GroupSummary g, double maxSaving)
 
     private string? MainSkipReason => Data.SkipReasons.OrderByDescending(r => r.Value).Select(r => r.Key.TrimEnd('.')).FirstOrDefault();
     public double DonePercent => Data.DonePercent;
+    public string DoneTooltip => L.T($"{Data.Done:N0} von {Data.Files:N0} Dateien fertig", $"{Data.Done:N0} of {Data.Files:N0} files done");
     public string DoneText => Data.Files == 0 ? "" : Fmt.Percent(Data.Done / (double)Data.Files, 0);
     public string RateText => Data.AvgMbit > 0 ? Data.AvgMbit.ToString("N1", Fmt.De) + " Mbit/s" : "?";
     public string CodecText => Data.CodecText;
@@ -33,8 +35,6 @@ public sealed class GroupRow(GroupSummary g, double maxSaving)
         $"{Data.Done} done ({Fmt.Size(Data.SavedBytes)} saved), {Data.Open} open, {Data.Skip} skipped" + (Data.InProgress > 0 ? $", {Data.InProgress} in progress" : "") + (Data.Unreadable > 0 ? $", {Data.Unreadable} not readable" : ""))
         + string.Concat(Data.SkipReasons.OrderByDescending(r => r.Value).Select(r => $"\n{L.T("Übersprungen", "Skipped")} ({r.Value}): {r.Key}"));
 }
-
-public sealed record ShareRow(string Name, string Text, double Percent);
 
 public sealed record SortOption(string Key, string Text);
 
@@ -69,6 +69,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         {
             if (e.PropertyName == nameof(ProfilesViewModel.Selected)) OnProfileChanged();
         };
+        // Legenden tragen Farben des Designs; beim Wechsel neu füllen.
+        Tones.Changed += () => { if (_analysis is { } a) FillShares(a); };
     }
 
     // Die Profilseite meldet Selected auch beim Speichern, Umbenennen und Auffrischen der Liste,
@@ -84,8 +86,10 @@ public sealed partial class LibraryViewModel : ObservableObject
     public long? LastOpenBytes => _analysis?.OpenBytes;
 
     public ObservableCollection<GroupRow> Groups { get; } = [];
-    public ObservableCollection<ShareRow> Codecs { get; } = [];
-    public ObservableCollection<ShareRow> Resolutions { get; } = [];
+    public ObservableCollection<ChartSlice> CodecSlices { get; } = [];
+    public ObservableCollection<LegendRow> CodecLegend { get; } = [];
+    public ObservableCollection<ChartSlice> ResolutionSlices { get; } = [];
+    public ObservableCollection<LegendRow> ResolutionLegend { get; } = [];
     public ObservableCollection<DuplicateRow> Duplicates { get; } = [];
     public ObservableCollection<MissingRow> Missing { get; } = [];
     public ObservableCollection<ProblemRow> Problems { get; } = [];
@@ -137,6 +141,11 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty] private string _savingText = "–";
     [ObservableProperty] private string _savingDetail = "";
     [ObservableProperty] private string _footer = "";
+    [ObservableProperty] private double _doneShare = double.NaN;
+    [ObservableProperty] private double _openShare = double.NaN;
+    [ObservableProperty] private double _savingShare = double.NaN;
+    [ObservableProperty] private string _codecCenter = "";
+    [ObservableProperty] private string _resolutionCenter = "";
 
     [ObservableProperty] private string _sort = "saving";
     [ObservableProperty] private string _search = "";
@@ -240,8 +249,11 @@ public sealed partial class LibraryViewModel : ObservableObject
         HasResult = false;
         TotalText = DoneText = OpenText = SavingText = "–";
         TotalDetail = DoneDetail = OpenDetail = SavingDetail = Footer = "";
-        Codecs.Clear();
-        Resolutions.Clear();
+        DoneShare = OpenShare = SavingShare = double.NaN;
+        CodecSlices.Clear();
+        CodecLegend.Clear();
+        ResolutionSlices.Clear();
+        ResolutionLegend.Clear();
         Groups.Clear();
         Duplicates.Clear();
         Missing.Clear();
@@ -276,12 +288,10 @@ public sealed partial class LibraryViewModel : ObservableObject
             : L.T("noch zu gewinnen · grob geschätzt (wird genauer, sobald Dateien fertig sind)", "still to be saved · rough estimate (gets better once files are finished)");
 
         var total = Math.Max(1, a.SourceBytes);
-        Codecs.Clear();
-        foreach (var c in a.CodecShare.Take(6))
-            Codecs.Add(new ShareRow(c.Codec, L.T($"{c.Files:N0} Dateien · {Fmt.Size(c.Bytes)}", $"{c.Files:N0} files · {Fmt.Size(c.Bytes)}"), c.Bytes * 100d / total));
-        Resolutions.Clear();
-        foreach (var r in a.ResolutionShare.Take(6))
-            Resolutions.Add(new ShareRow(r.Name, L.T($"{r.Files:N0} Dateien · {Fmt.Size(r.Bytes)}", $"{r.Files:N0} files · {Fmt.Size(r.Bytes)}"), r.Bytes * 100d / total));
+        DoneShare = files > 0 ? done * 100d / files : double.NaN;
+        OpenShare = a.OpenBytes * 100d / total;
+        SavingShare = a.OpenBytes > 0 ? Math.Min(100, a.EstimatedSaving * 100d / a.OpenBytes) : double.NaN;
+        FillShares(a);
 
         var unreadable = a.Count(AnalysisState.Unreadable);
         var busy = a.Count(AnalysisState.InProgress);
@@ -291,6 +301,32 @@ public sealed partial class LibraryViewModel : ObservableObject
                  + (unreadable > 0 ? L.T($" · {unreadable} nicht lesbar", $" · {unreadable} not readable") : "")
                  + L.T(". Schätzung = typische HEVC-Datenrate für die Ausgabeauflösung plus Ton.", ". Estimate = typical HEVC bitrate for the output resolution plus audio.");
         FillGroups();
+    }
+
+    /// <summary>Codec- und Auflösungsverteilung als Ring mit Legende (je höchstens sechs Einträge, der Rest als „Andere“).</summary>
+    private void FillShares(LibraryAnalysis a)
+    {
+        var total = Math.Max(1, a.SourceBytes);
+        void Fill(ObservableCollection<ChartSlice> slices, ObservableCollection<LegendRow> legend, IEnumerable<(string Name, int Files, long Bytes)> rows, int colorOffset)
+        {
+            slices.Clear();
+            legend.Clear();
+            var list = rows.OrderByDescending(r => r.Bytes).ToList();
+            if (list.Count > 6)
+                list = [.. list.Take(5), (L.T("Andere", "Other"), list.Skip(5).Sum(r => r.Files), list.Skip(5).Sum(r => r.Bytes))];
+            for (var i = 0; i < list.Count; i++)
+            {
+                var (name, n, bytes) = list[i];
+                var share = Fmt.Percent(bytes / (double)total, 0);
+                var tip = L.T($"{name}: {n:N0} Dateien · {Fmt.Size(bytes)} ({share} der Bibliothek)", $"{name}: {n:N0} files · {Fmt.Size(bytes)} ({share} of the library)");
+                slices.Add(new ChartSlice(name, bytes, i + colorOffset, tip));
+                legend.Add(new LegendRow(name, Fmt.Size(bytes), share, Tones.SeriesAt(i + colorOffset), tip));
+            }
+        }
+        Fill(CodecSlices, CodecLegend, a.CodecShare.Select(c => (c.Codec, c.Files, c.Bytes)), 0);
+        Fill(ResolutionSlices, ResolutionLegend, a.ResolutionShare.Select(r => (r.Name, r.Files, r.Bytes)), 1);
+        CodecCenter = a.CodecShare.Count.ToString("N0", Fmt.De);
+        ResolutionCenter = a.ResolutionShare.Count.ToString("N0", Fmt.De);
     }
 
     private static string FilesText(int n) => n == 1 ? L.T("1 Datei", "1 file") : L.T($"{n:N0} Dateien", $"{n:N0} files");

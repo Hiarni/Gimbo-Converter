@@ -450,6 +450,32 @@ public partial class MainWindow
         ShowPage(typeof(ProfilesPage));
         await Task.Delay(1500);
         SavePng(this, Path.Combine(folder, "7-profile-hell.png"));
+
+        await SmallWindowAndWelcomeAsync(folder);
+    }
+
+    /// <summary>
+    /// Start, Statistik und Bibliothek in kleinen Fenstern (die Seiten müssen scrollen, nichts darf abgeschnitten sein)
+    /// und die Startseite ohne Lauf (Begrüßung), dunkel und hell. Nur Screenshot-Modus.
+    /// Gerendert wie die Präsentationsbilder (Fensterinhalt in fester Größe), weil das echte Fenster im Screenshot-Modus
+    /// nicht zuverlässig kleiner wird.
+    /// </summary>
+    private async Task SmallWindowAndWelcomeAsync(string folder)
+    {
+        ThemeHelper.Apply(Core.Settings.ThemeMode.Dark);
+        foreach (var (sw, sh) in new[] { (1000d, 640d), (910d, 490d) })
+        {
+            foreach (var (page, name) in new[] { (typeof(DashboardPage), "start"), (typeof(StatsPage), "statistik"), (typeof(LibraryPage), "bibliothek") })
+                await ShowcaseAsync(folder, page, $"8-{name}-{sw:0}x{sh:0}", -1, sh, false, sw, grow: false);
+        }
+
+        AppState.Instance.Run.FillWelcomeDemo();
+        var showcase = Path.Combine(folder, "showcase");
+        await ShowcaseAsync(folder, typeof(DashboardPage), "9-start-leer-1000x640", -1, 640, false, 1000, grow: false);
+        await ShowcaseAsync(showcase, typeof(DashboardPage), "21-start-leer", -1, 900, false);
+        ThemeHelper.Apply(Core.Settings.ThemeMode.Light);
+        await ShowcaseAsync(showcase, typeof(DashboardPage), "22-start-leer-hell", -1, 900, false);
+        ThemeHelper.Apply(Core.Settings.ThemeMode.Dark);
     }
 
     /// <summary>Ersetzt auf der ffmpeg-Seite die echten Ordner dieses PCs (mit Benutzernamen) durch neutrale Demo-Pfade.
@@ -521,9 +547,8 @@ public partial class MainWindow
         RootNavigation.IsPaneOpen = false;
     }
 
-    private async Task ShowcaseAsync(string folder, Type page, string name, int tab, double minHeight, bool paneOpen)
+    private async Task ShowcaseAsync(string folder, Type page, string name, int tab, double minHeight, bool paneOpen, double width = 1440, bool grow = true)
     {
-        const double width = 1440;
         const double scale = 1.5;
         RootNavigation.IsPaneOpen = paneOpen;
         ShowPage(page);
@@ -550,7 +575,7 @@ public partial class MainWindow
             }
             Layout();
             await Task.Delay(400);
-            for (var pass = 0; pass < 6; pass++)
+            for (var pass = 0; grow && pass < 6; pass++)
             {
                 Layout();
                 var sv = FindChildren<ScrollViewer>(host).Where(x => Behaviors.Wheel.GetScrollPage(x) && x.ActualHeight > 0).OrderByDescending(x => x.ScrollableHeight).FirstOrDefault();

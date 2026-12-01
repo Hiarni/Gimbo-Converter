@@ -9,6 +9,8 @@ public partial class DashboardPage
     {
         InitializeComponent();
         DataContext = AppState.Instance.Run;
+        // Gesamtzahlen der Begrüßung (Ersparnis, letzter Lauf) beim Öffnen auffrischen
+        Loaded += (_, _) => { if (App.ScreenshotFolder is null) AppState.Instance.Run.RefreshWelcome(); };
     }
 
     private static string[] DroppedPaths(DragEventArgs e) =>

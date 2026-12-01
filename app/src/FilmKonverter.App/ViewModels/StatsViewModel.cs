@@ -3,24 +3,30 @@ using System.Windows;
 using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FilmKonverter.App.Controls;
 using FilmKonverter.Core.Jobs;
 using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.App.ViewModels;
 
-public sealed record BarItem(string Label, double Height, string Tooltip, bool ShowLabel);
+public sealed record RankRow(string Name, string Text, double Percent, string Value, SolidColorBrush Brush);
 
-public sealed record RankRow(string Name, string Text, double Percent, string Value);
+public sealed record MachineRow(string Machine, string Files, string Gain, string Ratio, string Speed, string Time, string Errors, double Share, SolidColorBrush Brush);
 
-public sealed record MachineRow(string Machine, string Files, string Gain, string Ratio, string Speed, string Time, string Errors);
+/// <summary>Zeile der Legende neben einem Ringdiagramm.</summary>
+public sealed record LegendRow(string Label, string Value, string Share, SolidColorBrush Brush, string Tooltip);
 
 public sealed partial class StatsViewModel(AppState app) : ObservableObject
 {
-    public const double ChartHeight = 150;
-
     private List<StatsRecord> _records = [];
+    private bool _themeHooked;
 
-    public ObservableCollection<BarItem> Bars { get; } = [];
+    public ObservableCollection<ChartBar> Bars { get; } = [];
+    public ObservableCollection<ChartPoint> CumulativePoints { get; } = [];
+    public ObservableCollection<ChartSlice> ResultSlices { get; } = [];
+    public ObservableCollection<LegendRow> ResultLegend { get; } = [];
+    public ObservableCollection<ChartSlice> CodecSlices { get; } = [];
+    public ObservableCollection<LegendRow> CodecLegend { get; } = [];
     public ObservableCollection<MachineRow> Machines { get; } = [];
     public ObservableCollection<RankRow> Codecs { get; } = [];
     public ObservableCollection<RankRow> Resolutions { get; } = [];
@@ -88,8 +94,17 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
     [ObservableProperty] private string _forecast = "";
     [ObservableProperty] private string _chartTitle = "";
     [ObservableProperty] private string _chartMax = "";
-    [ObservableProperty] private PointCollection _cumulative = [];
+    [ObservableProperty] private string _chartSubtitle = "";
+    [ObservableProperty] private double _barAxisMax = 1;
+    [ObservableProperty] private List<ChartTick> _barTicks = [];
+    [ObservableProperty] private double _barAverage = double.NaN;
+    [ObservableProperty] private string _barAverageLabel = "";
+    [ObservableProperty] private double _cumulativeAxisMax = 1;
+    [ObservableProperty] private List<ChartTick> _cumulativeTicks = [];
     [ObservableProperty] private string _cumulativeText = "";
+    [ObservableProperty] private string _resultTotal = "0";
+    [ObservableProperty] private string _codecTotal = "";
+    [ObservableProperty] private double _ratioShare = double.NaN;
     [ObservableProperty] private string _footer = "";
 
     private bool CanRefresh() => !IsBusy;
@@ -125,6 +140,12 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
 
     private void Show()
     {
+        if (!_themeHooked)
+        {
+            // Legenden und Ranglisten tragen Farben des Designs; beim Wechsel neu aufbauen.
+            _themeHooked = true;
+            Tones.Changed += () => { if (_records.Count > 0) Show(); };
+        }
         var s = StatsSummary.Build(_records, DateTime.Now, PeriodValue);
         HasData = _records.Count > 0;
         IsEmpty = !HasData;
@@ -141,6 +162,7 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         FilesDetail = L.T($"Dateien komprimiert · davon {s.AudioOnly:N0} nur Ton · {s.Skipped:N0} übersprungen", $"files compressed · {s.AudioOnly:N0} audio only · {s.Skipped:N0} skipped")
                       + (s.Cleaned > 0 ? L.T($" · {s.Cleaned:N0} nachgebessert", $" · {s.Cleaned:N0} touched up") : "");
         RatioText = s.SourceBytes > 0 ? Fmt.Percent(s.Ratio, 0) : "–";
+        RatioShare = s.SourceBytes > 0 ? s.Ratio * 100 : double.NaN;
         RatioDetail = s.SourceBytes > 0 ? L.T($"der Originalgröße bleiben: {Fmt.Size(s.SourceBytes)} » {Fmt.Size(s.OutputBytes)}", $"of the original size remains: {Fmt.Size(s.SourceBytes)} » {Fmt.Size(s.OutputBytes)}") : L.T("Größe nachher / vorher", "size after / before");
         TimeText = FormatHours(s.EncodeSeconds);
         TimeDetail = L.T($"Rechenzeit · {s.DurationSeconds / 3600:N0} Stunden Video · Fehlerquote {Fmt.Percent(s.ErrorRate, 1)}", $"encoding time · {s.DurationSeconds / 3600:N0} hours of video · error rate {Fmt.Percent(s.ErrorRate, 1)}");
@@ -160,7 +182,7 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
 
         Bars.Clear();
         var points = s.Buckets;
-        var max = Math.Max(1, points.Count == 0 ? 1 : points.Max(p => p.GainBytes));
+        var max = points.Count == 0 ? 0 : points.Max(p => p.GainBytes);
         ChartTitle = s.Grain switch
         {
             StatsGrain.Week => L.T("Gewonnen pro Woche", "Saved per week"),
@@ -168,8 +190,25 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
             StatsGrain.Year => L.T("Gewonnen pro Jahr", "Saved per year"),
             _ => L.T("Gewonnen pro Tag", "Saved per day"),
         };
-        ChartMax = Fmt.Size(max);
-        var every = Math.Max(1, (int)Math.Ceiling(points.Count / 8d));
+        ChartMax = Fmt.Size(Math.Max(1, max));
+        var (axisMax, ticks) = ChartMath.SizeAxis(Math.Max(max, 1024d * 1024 * 1024));
+        BarAxisMax = axisMax;
+        BarTicks = ticks;
+        var active = points.Where(p => p.GainBytes > 0).ToList();
+        var avg = active.Count > 0 ? active.Average(p => (double)p.GainBytes) : double.NaN;
+        BarAverage = avg;
+        var unitText = s.Grain switch
+        {
+            StatsGrain.Week => L.T("Woche", "week"),
+            StatsGrain.Month => L.T("Monat", "month"),
+            StatsGrain.Year => L.T("Jahr", "year"),
+            _ => L.T("Tag", "day"),
+        };
+        BarAverageLabel = double.IsNaN(avg) ? "" : "Ø " + Fmt.Size(avg);
+        ChartSubtitle = active.Count == 0
+            ? L.T("Im Zeitraum noch nichts gewonnen.", "Nothing saved in this period yet.")
+            : L.T($"Spitze {Fmt.Size(max)} · Ø {Fmt.Size(avg)} pro {unitText} mit Arbeit · Maus auf eine Säule zeigt Details",
+                  $"Peak {Fmt.Size(max)} · avg {Fmt.Size(avg)} per {unitText} with work · hover a bar for details");
         for (var i = 0; i < points.Count; i++)
         {
             var p = points[i];
@@ -179,50 +218,92 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
                 StatsGrain.Week => L.T($"KW {week}", $"W{week}"),
                 StatsGrain.Month => p.Date.ToString(points.Count > 12 ? "MM/yy" : "MMM", L.Culture),
                 StatsGrain.Year => p.Date.ToString("yyyy", L.Culture),
-                _ => p.Date.ToString("dd.MM.", L.Culture),
+                _ => p.Date.ToString(L.German ? "dd.MM." : "M/d", L.Culture),
             };
             var head = s.Grain switch
             {
                 StatsGrain.Week => L.T($"Woche ab {p.Date:dd.MM.yyyy} (KW {week})", $"Week from {p.Date:d} (W{week})"),
                 StatsGrain.Month => p.Date.ToString("MMMM yyyy", L.Culture),
                 StatsGrain.Year => p.Date.ToString("yyyy", L.Culture),
-                _ => p.Date.ToString("ddd dd.MM.yyyy", L.Culture),
+                _ => p.Date.ToString(L.German ? "ddd dd.MM.yyyy" : "ddd, MMM d, yyyy", L.Culture),
             };
-            var tip = head + L.T($"\n{Fmt.Size(p.GainBytes)} gewonnen · {p.Files} Dateien", $"\n{Fmt.Size(p.GainBytes)} saved · {p.Files} files");
-            var show = (points.Count - 1 - i) % every == 0;
-            Bars.Add(new BarItem(label, Math.Max(p.GainBytes > 0 ? 2 : 0, p.GainBytes / (double)max * ChartHeight), tip, show));
+            var tip = head + (p.GainBytes > 0
+                ? L.T($"\n{Fmt.Size(p.GainBytes)} gewonnen · {p.Files} Dateien", $"\n{Fmt.Size(p.GainBytes)} saved · {p.Files} files")
+                : L.T("\nnichts gewonnen", "\nnothing saved"));
+            Bars.Add(new ChartBar(label, p.GainBytes, tip, Fmt.Size(p.GainBytes)));
         }
 
-        var cum = new PointCollection();
+        CumulativePoints.Clear();
         if (s.Cumulative.Count > 1)
         {
             var cmax = Math.Max(1, s.Cumulative[^1].GainBytes);
-            cum.Add(new Point(0, 100));
-            for (var i = 0; i < s.Cumulative.Count; i++)
-                cum.Add(new Point(i * 1000d / (s.Cumulative.Count - 1), 100 - s.Cumulative[i].GainBytes * 100d / cmax));
-            cum.Add(new Point(1000, 100));
-            CumulativeText = L.T($"{s.Cumulative[0].Date:dd.MM.yyyy} bis heute · {Fmt.Size(cmax)}", $"{s.Cumulative[0].Date:d} until today · {Fmt.Size(cmax)}");
+            var (cAxis, cTicks) = ChartMath.SizeAxis(cmax, 3);
+            CumulativeAxisMax = cAxis;
+            CumulativeTicks = cTicks;
+            foreach (var c in s.Cumulative)
+                CumulativePoints.Add(new ChartPoint(c.Date.ToString(L.German ? "dd.MM." : "M/d", L.Culture), c.GainBytes,
+                    L.T($"bis {c.Date:dd.MM.yyyy}: {Fmt.Size(c.GainBytes)} gewonnen", $"until {c.Date:d}: {Fmt.Size(c.GainBytes)} saved")));
+            CumulativeText = L.T($"{s.Cumulative[0].Date:dd.MM.yyyy} bis heute · zusammen {Fmt.Size(cmax)}", $"{s.Cumulative[0].Date:d} until today · {Fmt.Size(cmax)} in total");
         }
         else CumulativeText = "";
-        cum.Freeze();
-        Cumulative = cum;
+
+        // Ergebnisse als Ring: komprimiert (Bild), nur Ton, nachgebessert, übersprungen, Fehler
+        ResultSlices.Clear();
+        ResultLegend.Clear();
+        var results = new (string Label, int Count, int Color)[]
+        {
+            (L.T("Komprimiert", "Compressed"), s.Files - s.AudioOnly, 4),
+            (L.T("Nur Ton", "Audio only"), s.AudioOnly, 0),
+            (L.T("Nachgebessert", "Touched up"), s.Cleaned, 1),
+            (L.T("Übersprungen", "Skipped"), s.Skipped, 2),
+            (L.T("Fehler", "Errors"), s.Errors, 7),
+        };
+        var resultSum = Math.Max(1, results.Sum(r => r.Count));
+        ResultTotal = results.Sum(r => r.Count).ToString("N0", Fmt.De);
+        foreach (var (label, count, color) in results)
+        {
+            if (count <= 0) continue;
+            var share = Fmt.Percent(count / (double)resultSum, 0);
+            var tip = $"{label}: {count.ToString("N0", Fmt.De)} ({share})";
+            ResultSlices.Add(new ChartSlice(label, count, color, tip));
+            ResultLegend.Add(new LegendRow(label, count.ToString("N0", Fmt.De), share, Tones.SeriesAt(color), tip));
+        }
+
+        CodecSlices.Clear();
+        CodecLegend.Clear();
+        var codecSum = Math.Max(1, s.Codecs.Sum(c => c.GainBytes));
+        CodecTotal = Fmt.Size(s.Codecs.Sum(c => c.GainBytes));
+        for (var i = 0; i < s.Codecs.Count; i++)
+        {
+            var c = s.Codecs[i];
+            var share = Fmt.Percent(c.GainBytes / (double)codecSum, 0);
+            var tip = L.T($"{c.Key}: {Fmt.Size(c.GainBytes)} gewonnen ({share}) · {c.Files:N0} Dateien · bleiben {Fmt.Percent(c.Ratio, 0)}",
+                          $"{c.Key}: {Fmt.Size(c.GainBytes)} saved ({share}) · {c.Files:N0} files · {Fmt.Percent(c.Ratio, 0)} remains");
+            CodecSlices.Add(new ChartSlice(c.Key, c.GainBytes, i, tip));
+            CodecLegend.Add(new LegendRow(c.Key, Fmt.Size(c.GainBytes), share, Tones.SeriesAt(i), tip));
+        }
 
         Machines.Clear();
-        foreach (var m in s.Machines)
+        var machineMax = Math.Max(1, s.Machines.Count == 0 ? 1 : s.Machines.Max(m => m.GainBytes));
+        for (var i = 0; i < s.Machines.Count; i++)
+        {
+            var m = s.Machines[i];
             Machines.Add(new MachineRow(m.Key, m.Files.ToString("N0", Fmt.De), Fmt.Size(m.GainBytes), m.SourceBytes > 0 ? Fmt.Percent(m.Ratio, 0) : "–",
-                m.Speed > 0 ? m.Speed.ToString("N1", Fmt.De) + "x" : "–", FormatHours(m.EncodeSeconds), m.Errors.ToString("N0", Fmt.De)));
+                m.Speed > 0 ? m.Speed.ToString("N1", Fmt.De) + "x" : "–", FormatHours(m.EncodeSeconds), m.Errors.ToString("N0", Fmt.De),
+                m.GainBytes * 100d / machineMax, Tones.SeriesAt(i == 0 ? 0 : i + 1)));
+        }
 
-        Fill(Codecs, s.Codecs);
-        Fill(Resolutions, s.Resolutions);
-        Fill(Groups, s.Groups);
+        Fill(Codecs, s.Codecs, i => Tones.SeriesAt(i));
+        Fill(Resolutions, s.Resolutions, i => Tones.SeriesAt(i + 1));
+        Fill(Groups, s.Groups, _ => Tones.Accent);
 
         TopSavings.Clear();
         var topMax = Math.Max(1, s.TopSavings.FirstOrDefault()?.GainBytes ?? 1);
         foreach (var r in s.TopSavings)
-            TopSavings.Add(new RankRow(Path.GetFileName(r.File), $"{Fmt.Size(r.SourceBytes)} » {Fmt.Size(r.OutputBytes)} · {r.TimeUtc.ToLocalTime():dd.MM.yyyy} · {r.Machine}", r.GainBytes * 100d / topMax, Fmt.Size(r.GainBytes)));
+            TopSavings.Add(new RankRow(Path.GetFileName(r.File), $"{Fmt.Size(r.SourceBytes)} » {Fmt.Size(r.OutputBytes)} · {r.TimeUtc.ToLocalTime():dd.MM.yyyy} · {r.Machine}", r.GainBytes * 100d / topMax, Fmt.Size(r.GainBytes), Tones.Green));
         WorstRatios.Clear();
         foreach (var r in s.WorstRatios)
-            WorstRatios.Add(new RankRow(Path.GetFileName(r.File), $"{Fmt.Size(r.SourceBytes)} » {Fmt.Size(r.OutputBytes)} · {LibraryCodec(r.SourceCodec)} · {r.Profile}", r.Ratio * 100, Fmt.Percent(r.Ratio, 0)));
+            WorstRatios.Add(new RankRow(Path.GetFileName(r.File), $"{Fmt.Size(r.SourceBytes)} » {Fmt.Size(r.OutputBytes)} · {LibraryCodec(r.SourceCodec)} · {r.Profile}", r.Ratio * 100, Fmt.Percent(r.Ratio, 0), Tones.Amber));
 
         Footer = HasData
             ? L.T($"{_records.Count:N0} Einträge aus {string.Join(", ", s.Machines.Select(m => m.Key))}. Die Protokolle sind im Datenordner dieses PCs gesichert.",
@@ -232,14 +313,17 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
 
     private static string LibraryCodec(string c) => Core.Library.LibraryAnalyzer.CodecName(c);
 
-    private static void Fill(ObservableCollection<RankRow> target, List<StatsBucket> buckets)
+    private static void Fill(ObservableCollection<RankRow> target, List<StatsBucket> buckets, Func<int, SolidColorBrush> color)
     {
         target.Clear();
         var max = Math.Max(1, buckets.Count == 0 ? 1 : buckets.Max(b => b.GainBytes));
-        foreach (var b in buckets)
+        for (var i = 0; i < buckets.Count; i++)
+        {
+            var b = buckets[i];
             target.Add(new RankRow(b.Key,
                 L.T($"{b.Files:N0} Dateien · bleiben {Fmt.Percent(b.Ratio, 0)}", $"{b.Files:N0} files · {Fmt.Percent(b.Ratio, 0)} remains"),
-                b.GainBytes * 100d / max, Fmt.Size(b.GainBytes)));
+                b.GainBytes * 100d / max, Fmt.Size(b.GainBytes), color(i)));
+        }
     }
 
     private static string FormatHours(double seconds) =>
@@ -272,6 +356,18 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
                     EncodeSeconds = audioOnly ? dur / 40d : dur / (machine == "PC-2" ? 1.6 : 4.2), SourceCodec = codec, SourceHeight = h, OutputHeight = Math.Min(h, 1080), AudioOnly = audioOnly,
                 });
             }
+        }
+        // Ein paar übersprungene Dateien, damit der Ergebnis-Ring alle Arten zeigt (eigener Zufall, die übrigen Demodaten bleiben gleich).
+        var skip = new Random(11);
+        for (var i = 0; i < 14; i++)
+        {
+            var (g, codec, h, size) = groups[skip.Next(groups.Length)];
+            list.Add(new StatsRecord
+            {
+                TimeUtc = DateTime.UtcNow.AddDays(-skip.Next(0, 60)).AddMinutes(-skip.Next(0, 600)), Machine = skip.Next(2) == 0 ? "PC-1" : "PC-2", Profile = "NVIDIA",
+                File = DemoText.T($@"{g}\Staffel {skip.Next(1, 6)}\{g.Replace(' ', '.')}.S0{skip.Next(1, 6)}E{skip.Next(1, 22):00}.mkv"), Group = g, Outcome = "Skipped",
+                SourceBytes = (long)size, SourceCodec = codec, SourceHeight = h,
+            });
         }
         _records = list.OrderBy(r => r.TimeUtc).ToList();
         Show();
