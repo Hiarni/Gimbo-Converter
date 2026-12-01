@@ -93,14 +93,15 @@
                     <c:UiSection Header="{l:T 'Speichern', 'Save to'}" IsEnabled="{Binding IsIdle}" Symbol="Save24" Tone="Info">
                         <StackPanel>
                             <!--  Ohne GroupName: die beiden Knöpfe bilden über ihr gemeinsames Panel eine Gruppe nur auf dieser Seite.  -->
-                            <UniformGrid Columns="2">
-                                <RadioButton Margin="0,0,3,0" Padding="10,8" IsChecked="{Binding ToFolder, Converter={StaticResource Not}, Mode=TwoWay}" Style="{StaticResource UiChoiceCard}">
+                            <!--  Untereinander: nebeneinander wurden die Texte in der schmalen Spalte abgeschnitten.  -->
+                            <UniformGrid Columns="1">
+                                <RadioButton Margin="0,0,0,6" Padding="10,8" IsChecked="{Binding ToFolder, Converter={StaticResource Not}, Mode=TwoWay}" Style="{StaticResource UiChoiceCard}">
                                     <StackPanel Orientation="Horizontal">
                                         <ui:SymbolIcon Margin="0,0,8,0" FontSize="18" Foreground="{DynamicResource Ui.Accent}" Symbol="DocumentCopy24" />
                                         <TextBlock VerticalAlignment="Center" Text="{l:T 'Neben der Quelle', 'Next to source'}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </RadioButton>
-                                <RadioButton Margin="3,0,0,0" Padding="10,8" IsChecked="{Binding ToFolder, Mode=TwoWay}" Style="{StaticResource UiChoiceCard}">
+                                <RadioButton Margin="0" Padding="10,8" IsChecked="{Binding ToFolder, Mode=TwoWay}" Style="{StaticResource UiChoiceCard}">
                                     <StackPanel Orientation="Horizontal">
                                         <ui:SymbolIcon Margin="0,0,8,0" FontSize="18" Foreground="{DynamicResource Ui.Accent}" Symbol="Folder24" />
                                         <TextBlock VerticalAlignment="Center" Text="{l:T 'In einen Ordner', 'Into a folder'}" TextWrapping="Wrap" />
@@ -140,7 +141,7 @@
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <ui:Button Margin="0,0,0,4" Appearance="Primary" Command="{Binding StartCommand}" Content="{l:T 'Starten', 'Start'}" Icon="{ui:SymbolIcon Play24}" Visibility="{Binding IsIdle, Converter={StaticResource BoolVis}}" />
                             <ui:Button Margin="0,0,0,4" Command="{Binding TogglePauseCommand}" Content="{Binding IsPaused, Converter={StaticResource BoolText}, ConverterParameter={l:T 'Fortsetzen|Pause', 'Resume|Pause'}}" Icon="{ui:SymbolIcon Pause24}" Visibility="{Binding IsRunning, Converter={StaticResource BoolVis}}" />
-                            <ui:Button Margin="8,0,0,4" Command="{Binding StopCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Stop24}" Visibility="{Binding IsRunning, Converter={StaticResource BoolVis}}" />
+                            <ui:Button Margin="8,0,0,4" Command="{Binding StopCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Dismiss24}" Visibility="{Binding IsRunning, Converter={StaticResource BoolVis}}" />
                         </StackPanel>
                         <WrapPanel>
                             <ui:Button Margin="0,0,8,4" Command="{Binding AddFilesCommand}" Content="{l:T 'Dateien …', 'Files …'}" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'Dateien zur Liste hinzufügen', 'Add files to the list'}" />

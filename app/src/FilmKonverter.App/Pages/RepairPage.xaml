@@ -115,7 +115,7 @@
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <ui:Button Margin="0,0,0,4" Appearance="Primary" Command="{Binding StartCommand}" Content="{l:T 'Reparieren', 'Repair'}" Icon="{ui:SymbolIcon Wrench24}" Visibility="{Binding IsIdle, Converter={StaticResource BoolVis}}" />
                             <ui:Button Margin="0,0,0,4" Command="{Binding TogglePauseCommand}" Content="{Binding IsPaused, Converter={StaticResource BoolText}, ConverterParameter={l:T 'Fortsetzen|Pause', 'Resume|Pause'}}" Icon="{ui:SymbolIcon Pause24}" Visibility="{Binding IsRunning, Converter={StaticResource BoolVis}}" />
-                            <ui:Button Margin="8,0,0,4" Command="{Binding StopCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Stop24}" Visibility="{Binding IsRunning, Converter={StaticResource BoolVis}}" />
+                            <ui:Button Margin="8,0,0,4" Command="{Binding StopCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Dismiss24}" Visibility="{Binding IsRunning, Converter={StaticResource BoolVis}}" />
                         </StackPanel>
                         <WrapPanel>
                             <ui:Button Margin="0,0,8,4" Command="{Binding AddFilesCommand}" Content="{l:T 'Dateien …', 'Files …'}" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'MKV- und MP4-Dateien zur Liste hinzufügen', 'Add MKV and MP4 files to the list'}" />
