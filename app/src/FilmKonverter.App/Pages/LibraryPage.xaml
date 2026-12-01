@@ -69,7 +69,7 @@
             <TabItem Header="{l:T 'Übersicht', 'Overview'}">
                 <!-- Bei kleinen Fenstern scrollt der ganze Reiter, damit die Liste nicht auf null Höhe schrumpft -->
                 <ScrollViewer Margin="0,8,0,0" b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                <Grid MinHeight="540" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                <Grid MinHeight="580" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Style.Triggers>
