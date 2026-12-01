@@ -44,10 +44,14 @@ public class EinstellungenUpdateFixTests
         var s = AppSettings.CreateDefault();
         store.SaveSettings(s);
         var reader = new FileStream(store.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var release = Task.Run(async () => { await Task.Delay(150); reader.Dispose(); });
+        // Eigener Thread statt Task.Run: Unter Last (viele parallele Tests, langsamer CI-Rechner) kam der Pool-Task
+        // erst nach dem letzten Speicherversuch dran, und der Test schlug fehl, obwohl das Programm richtig arbeitet.
+        var released = new TaskCompletionSource();
+        var releaser = new Thread(() => { Thread.Sleep(150); reader.Dispose(); released.SetResult(); }) { IsBackground = true };
+        releaser.Start();
         s.RescanMinutes = 17;
         store.SaveSettings(s);
-        await release;
+        await released.Task;
         Assert.Equal(17, new SettingsStore(store.Folder).LoadSettings().RescanMinutes);
     }
 
