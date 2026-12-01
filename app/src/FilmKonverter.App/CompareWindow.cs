@@ -20,11 +20,12 @@ public sealed class CompareWindow : Window
     private readonly Image _under = new() { Stretch = Stretch.Uniform };
     private readonly Image _over = new() { Stretch = Stretch.Uniform };
     private readonly Grid _stage = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent };
-    private readonly Border _line = new() { Width = 2, Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, Opacity = 0.85 };
+    private readonly Border _line = new() { Width = 2, Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, Opacity = 0.9 };
     private readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
-    private readonly Slider _time = new() { Width = 260, Minimum = 0, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _status = new() { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 };
-    private readonly CheckBox _oneToOne = new() { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Content = L.T("Originalgröße 1:1", "Actual size 1:1") };
+    private readonly Slider _time = new() { Width = 260, Minimum = 0, VerticalAlignment = VerticalAlignment.Center, IsMoveToPointEnabled = true };
+    private readonly TextBlock _timeText = new() { Margin = new Thickness(10, 0, 0, 0), MinWidth = 64, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold, FontFamily = new FontFamily("Consolas") };
+    private readonly TextBlock _status = new() { Margin = new Thickness(16, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
+    private readonly Wpf.Ui.Controls.ToggleSwitch _oneToOne = new() { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Content = new TextBlock { Text = L.T("Originalgröße 1:1", "Actual size 1:1") } };
     private double _split = 0.5;
     private int _w, _h;
     private CancellationTokenSource? _cts;
@@ -50,23 +51,64 @@ public sealed class CompareWindow : Window
         _time.SmallChange = 1;
         _time.LargeChange = 5;
 
-        var bar = new DockPanel { Margin = new Thickness(16, 12, 16, 8), LastChildFill = false };
-        bar.Children.Add(new TextBlock { Text = L.T("Stelle im Ausschnitt", "Position in the clip"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
-        bar.Children.Add(_time);
-        var load = new Button { Content = L.T("Bild laden", "Load frame"), Margin = new Thickness(10, 0, 0, 0), Padding = new Thickness(12, 4, 12, 4) };
-        load.Click += async (_, _) => await LoadAsync();
-        bar.Children.Add(load);
-        bar.Children.Add(_oneToOne);
-        bar.Children.Add(_status);
+        Controls.UiTheme.Ensure();
+        _status.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        _timeText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
 
-        var hint = new TextBlock
+        // Kopf: Symbol, Titel, was links und rechts zu sehen ist
+        var head = new DockPanel { Margin = new Thickness(20, 16, 20, 12) };
+        var badge = new Controls.UiIconBadge { Size = 40, Square = true, Symbol = Wpf.Ui.Controls.SymbolRegular.ImageMultiple24, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(badge, Dock.Left);
+        head.Children.Add(badge);
+        var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = L.T("Bildvergleich", "Picture comparison"), FontSize = 18, FontWeight = FontWeights.SemiBold };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+        titles.Children.Add(title);
+        var sides = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+        sides.Children.Add(new Controls.UiChip { Text = L.T("links: Original", "left: original"), Tone = Controls.UiTone.Neutral });
+        var arrow = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.ArrowSwap24, FontSize = 14, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+        arrow.SetResourceReference(Control.ForegroundProperty, "TextFillColorTertiaryBrush");
+        sides.Children.Add(arrow);
+        sides.Children.Add(new Controls.UiChip { Text = L.T($"rechts: {_clipName}", $"right: {_clipName}"), Tone = Controls.UiTone.Accent });
+        titles.Children.Add(sides);
+        head.Children.Add(titles);
+
+        // Bedienleiste als Karte: Stelle im Ausschnitt, Bild laden, 1:1, Status
+        var bar = new WrapPanel();
+        var label = new TextBlock { Text = L.T("Stelle im Ausschnitt", "Position in the clip"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
+        label.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        var load = new Wpf.Ui.Controls.Button
         {
-            Margin = new Thickness(16, 0, 16, 8),
-            Opacity = 0.75,
-            TextWrapping = TextWrapping.Wrap,
-            Text = L.T($"Links Original, rechts {_clipName}. Die Trennlinie folgt der Maus. Am besten dunkle Flächen, Gesichter und feine Strukturen ansehen.",
-                       $"Left original, right {_clipName}. The dividing line follows the mouse. Best look at dark areas, faces and fine textures."),
+            Content = L.T("Bild laden", "Load frame"),
+            Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Image24 },
+            Appearance = Wpf.Ui.Controls.ControlAppearance.Primary,
+            Margin = new Thickness(14, 0, 0, 0),
+            ToolTip = L.T("Beide Bilder an dieser Stelle laden (auch mit den Pfeiltasten ← →)", "Load both frames at this position (also with the arrow keys ← →)"),
         };
+        load.Click += async (_, _) => await LoadAsync();
+        _oneToOne.ToolTip = L.T("Bildpunkte 1:1 statt eingepasst; zum Verschieben scrollen", "Pixels 1:1 instead of fitted; scroll to move");
+        foreach (var e in new FrameworkElement[] { label, _time, _timeText, load, _oneToOne }) { e.Margin = new Thickness(e.Margin.Left, 3, e.Margin.Right, 3); bar.Children.Add(e); }
+        bar.Children.Add(_status);
+        var barCard = new Border { Margin = new Thickness(16, 0, 16, 10), Padding = new Thickness(16, 10, 16, 10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = bar };
+        barCard.SetResourceReference(Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
+        barCard.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
+        _time.ValueChanged += (_, _) => _timeText.Text = Fmt.Time(_clipStart + _time.Value);
+        _timeText.Text = Fmt.Time(_clipStart + _time.Value);
+
+        var hintIcon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Info24, FontSize = 14, Margin = new Thickness(0, 1, 6, 0), VerticalAlignment = VerticalAlignment.Top };
+        hintIcon.SetResourceReference(Control.ForegroundProperty, Controls.UiTheme.Key(Controls.UiTone.Info));
+        var hintText = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            Text = L.T("Die Trennlinie folgt der Maus. Am besten dunkle Flächen, Gesichter und feine Strukturen ansehen. Pfeiltasten: eine Sekunde vor oder zurück.",
+                       "The dividing line follows the mouse. Best look at dark areas, faces and fine textures. Arrow keys: one second forward or back."),
+        };
+        hintText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        var hint = new DockPanel { Margin = new Thickness(20, 0, 20, 10) };
+        DockPanel.SetDock(hintIcon, Dock.Left);
+        hint.Children.Add(hintIcon);
+        hint.Children.Add(hintText);
 
         _stage.Children.Add(_under);
         _stage.Children.Add(_over);
@@ -80,11 +122,13 @@ public sealed class CompareWindow : Window
         _oneToOne.Unchecked += (_, _) => ApplyZoom();
 
         var root = new DockPanel();
-        DockPanel.SetDock(bar, Dock.Top);
+        DockPanel.SetDock(head, Dock.Top);
+        DockPanel.SetDock(barCard, Dock.Top);
         DockPanel.SetDock(hint, Dock.Top);
-        root.Children.Add(bar);
+        root.Children.Add(head);
+        root.Children.Add(barCard);
         root.Children.Add(hint);
-        root.Children.Add(new Border { Margin = new Thickness(16, 0, 16, 16), Background = Brushes.Black, CornerRadius = new CornerRadius(6), Child = _scroll });
+        root.Children.Add(new Border { Margin = new Thickness(16, 0, 16, 16), Background = Brushes.Black, CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = _scroll });
         Content = root;
 
         Loaded += async (_, _) => await LoadAsync();
@@ -106,10 +150,10 @@ public sealed class CompareWindow : Window
     {
         HorizontalAlignment = side,
         VerticalAlignment = VerticalAlignment.Top,
-        Margin = new Thickness(10),
-        Padding = new Thickness(8, 3, 8, 3),
-        CornerRadius = new CornerRadius(4),
-        Background = new SolidColorBrush(Color.FromArgb(0xB0, 0, 0, 0)),
+        Margin = new Thickness(12),
+        Padding = new Thickness(10, 4, 10, 5),
+        CornerRadius = new CornerRadius(12),
+        Background = new SolidColorBrush(Color.FromArgb(0xB8, 0, 0, 0)),
         IsHitTestVisible = false,
         Child = new TextBlock { Text = text, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold },
     };

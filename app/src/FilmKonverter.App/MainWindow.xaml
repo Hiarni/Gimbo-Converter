@@ -36,54 +36,54 @@
             OpenPaneLength="210"
             PaneDisplayMode="Left">
             <ui:NavigationView.MenuItems>
-                <ui:NavigationViewItem Content="Start" TargetPageType="{x:Type pages:DashboardPage}">
+                <ui:NavigationViewItem Content="Start" TargetPageType="{x:Type pages:DashboardPage}" ToolTip="{l:T 'Start: Bibliothek komprimieren', 'Start: compress the library'}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Home24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="{l:T 'Profile', 'Profiles'}" TargetPageType="{x:Type pages:ProfilesPage}">
+                <ui:NavigationViewItem Content="{l:T 'Profile', 'Profiles'}" TargetPageType="{x:Type pages:ProfilesPage}" ToolTip="{l:T 'Profile: Einstellungen zum Kodieren', 'Profiles: encoding settings'}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Options24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="{l:T 'Bibliothek', 'Library'}" TargetPageType="{x:Type pages:LibraryPage}">
+                <ui:NavigationViewItem Content="{l:T 'Bibliothek', 'Library'}" TargetPageType="{x:Type pages:LibraryPage}" ToolTip="{l:T 'Bibliothek: Übersicht, Doppelte, fehlende Folgen, Probleme', 'Library: overview, duplicates, missing episodes, problems'}">
                     <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="DataPie24" />
+                        <ui:SymbolIcon Symbol="Library24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="{l:T 'Statistik', 'Statistics'}" TargetPageType="{x:Type pages:StatsPage}">
+                <ui:NavigationViewItem Content="{l:T 'Statistik', 'Statistics'}" TargetPageType="{x:Type pages:StatsPage}" ToolTip="{l:T 'Statistik: Ersparnis und Verlauf', 'Statistics: savings and history'}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="DataHistogram24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="{l:T 'Werkzeuge', 'Tools'}" TargetPageType="{x:Type pages:ToolsPage}">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="Wrench24" />
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="{l:T 'Konvertieren', 'Convert'}" TargetPageType="{x:Type pages:ConvertPage}">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="ArrowSwap24" />
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="{l:T 'Reparieren', 'Repair'}" TargetPageType="{x:Type pages:RepairPage}">
+                <ui:NavigationViewItem Content="{l:T 'Werkzeuge', 'Tools'}" TargetPageType="{x:Type pages:ToolsPage}" ToolTip="{l:T 'Werkzeuge: Testmodus, Nachbessern, Prüflauf', 'Tools: test mode, touch-up, verification'}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Toolbox24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="{l:T 'Umbenennen', 'Rename'}" TargetPageType="{x:Type pages:RenamePage}">
+                <ui:NavigationViewItem Content="{l:T 'Konvertieren', 'Convert'}" TargetPageType="{x:Type pages:ConvertPage}" ToolTip="{l:T 'Konvertieren: einzelne Dateien umwandeln', 'Convert: convert individual files'}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="ArrowSwap24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{l:T 'Reparieren', 'Repair'}" TargetPageType="{x:Type pages:RepairPage}" ToolTip="{l:T 'Reparieren: fertige Dateien wieder abspielbar machen', 'Repair: make finished files play again'}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Wrench24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{l:T 'Umbenennen', 'Rename'}" TargetPageType="{x:Type pages:RenamePage}" ToolTip="{l:T 'Umbenennen: Folgen und Filme einheitlich benennen', 'Rename: give episodes and movies consistent names'}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Rename24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="ffmpeg" TargetPageType="{x:Type pages:FfmpegPage}">
+                <ui:NavigationViewItem Content="ffmpeg" TargetPageType="{x:Type pages:FfmpegPage}" ToolTip="{l:T 'ffmpeg: Version und Encoder', 'ffmpeg: version and encoders'}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Video24" />
                     </ui:NavigationViewItem.Icon>
                 </ui:NavigationViewItem>
             </ui:NavigationView.MenuItems>
             <ui:NavigationView.FooterMenuItems>
-                <ui:NavigationViewItem Content="{l:T 'Einstellungen', 'Settings'}" TargetPageType="{x:Type pages:SettingsPage}">
+                <ui:NavigationViewItem Content="{l:T 'Einstellungen', 'Settings'}" TargetPageType="{x:Type pages:SettingsPage}" ToolTip="{l:T 'Einstellungen dieses PCs', 'Settings of this PC'}">
                     <ui:NavigationViewItem.Icon>
                         <ui:SymbolIcon Symbol="Settings24" />
                     </ui:NavigationViewItem.Icon>

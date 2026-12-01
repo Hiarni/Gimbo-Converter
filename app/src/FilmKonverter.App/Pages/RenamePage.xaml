@@ -4,10 +4,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:l="clr-namespace:FilmKonverter.App"
     xmlns:b="clr-namespace:FilmKonverter.App.Behaviors"
+    xmlns:c="clr-namespace:FilmKonverter.App.Controls"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     x:Name="Root"
     Title="{l:T 'Umbenennen', 'Rename'}"
     ScrollViewer.CanContentScroll="False">
+    <Page.Resources>
+        <c:UiStyles />
+    </Page.Resources>
     <!--
         Die Seite füllt das Fenster (Höhe = sichtbarer Bereich), die Liste bekommt den Rest und scrollt selbst (virtualisiert).
         Reicht der Platz nicht für mindestens 220 px Liste (kleines Fenster, "Schema und Optionen" offen), wird die Seite
@@ -25,23 +29,40 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="0,0,0,10" SizeChanged="OnPageSizeChanged">
-            <DockPanel>
-                <ComboBox Width="150" Margin="16,0,0,0" VerticalAlignment="Center" DisplayMemberPath="Text" DockPanel.Dock="Right" IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" ItemsSource="{Binding Kinds}" SelectedValue="{Binding Kind}" SelectedValuePath="Kind" />
-                <TextBlock Style="{StaticResource PageTitle}" Text="{l:T 'Umbenennen', 'Rename'}" />
-            </DockPanel>
-            <TextBlock Margin="0,4,0,0" Style="{StaticResource Muted}" Text="{l:T 'Bringt Folgen und Filme auf ein einheitliches Schema. Ordner bleiben unverändert, .nfo, Untertitel und Vorschaubilder wandern mit. Jeder Lauf lässt sich rückgängig machen.', 'Brings episodes and movies to one consistent scheme. Folders stay unchanged, .nfo, subtitles and thumbnails move along. Every run can be undone.'}" TextWrapping="Wrap" />
-        </StackPanel>
+        <c:UiPageHeader
+            Grid.Row="0"
+            Margin="0,0,0,12"
+            SizeChanged="OnPageSizeChanged"
+            Subtitle="{l:T 'Bringt Folgen und Filme auf ein einheitliches Schema. Ordner bleiben unverändert, .nfo, Untertitel und Vorschaubilder wandern mit. Jeder Lauf lässt sich rückgängig machen.', 'Brings episodes and movies to one consistent scheme. Folders stay unchanged, .nfo, subtitles and thumbnails move along. Every run can be undone.'}"
+            Symbol="Rename24"
+            Title="{l:T 'Umbenennen', 'Rename'}"
+            Tone="Purple">
+            <ComboBox
+                Width="150"
+                AutomationProperties.Name="{l:T 'Art: Serien oder Filme', 'Kind: series or movies'}"
+                DisplayMemberPath="Text"
+                IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}"
+                ItemsSource="{Binding Kinds}"
+                SelectedValue="{Binding Kind}"
+                SelectedValuePath="Kind"
+                ToolTip="{l:T 'Serienfolgen oder Filme umbenennen', 'Rename series episodes or movies'}" />
+        </c:UiPageHeader>
 
         <ui:Card Grid.Row="1" Margin="0,0,0,8" Padding="16,12" SizeChanged="OnPageSizeChanged">
             <StackPanel>
                 <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <ui:Button Margin="8,0,0,0" Appearance="Primary" Command="{Binding AddFolderCommand}" Content="{l:T 'Ordner …', 'Folder …'}" Icon="{ui:SymbolIcon FolderOpen24}" />
-                        <ui:Button Margin="8,0,0,0" Command="{Binding AddFilesCommand}" Content="{l:T 'Dateien …', 'Files …'}" Icon="{ui:SymbolIcon DocumentAdd24}" />
-                        <ui:Button Margin="8,0,0,0" Click="OnRecentClick" Content="{l:T 'Zuletzt', 'Recent'}" Icon="{ui:SymbolIcon History24}" IsEnabled="{Binding HasRecent}" ToolTip="{l:T 'Zuletzt benutzte Ordner', 'Recently used folders'}" />
-                        <ui:Button Margin="8,0,0,0" Command="{Binding ClearSourcesCommand}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="{l:T 'Auswahl leeren', 'Clear selection'}" />
-                    </StackPanel>
+                    <WrapPanel Margin="8,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Right">
+                        <ui:Button Margin="0,2,8,2" Appearance="Primary" Command="{Binding AddFolderCommand}" Content="{l:T 'Ordner …', 'Folder …'}" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="{l:T 'Ordner wählen (mit Strg beim Hineinziehen kommen weitere dazu)', 'Choose a folder (hold Ctrl while dragging to add more)'}" />
+                        <ui:Button Margin="0,2,8,2" Command="{Binding AddFilesCommand}" Content="{l:T 'Dateien …', 'Files …'}" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'Einzelne Dateien wählen', 'Choose individual files'}" />
+                        <ui:Button Margin="0,2,8,2" Click="OnRecentClick" Content="{l:T 'Zuletzt', 'Recent'}" Icon="{ui:SymbolIcon History24}" IsEnabled="{Binding HasRecent}" ToolTip="{l:T 'Zuletzt benutzte Ordner', 'Recently used folders'}" />
+                        <ui:Button
+                            Margin="0,2,0,2"
+                            AutomationProperties.Name="{l:T 'Auswahl leeren', 'Clear selection'}"
+                            Command="{Binding ClearSourcesCommand}"
+                            Icon="{ui:SymbolIcon Eraser24}"
+                            ToolTip="{l:T 'Auswahl leeren (gewählte Ordner und Dateien wieder entfernen)', 'Clear selection (remove the chosen folders and files again)'}" />
+                    </WrapPanel>
+                    <c:UiIconBadge Margin="0,0,12,0" VerticalAlignment="Center" DockPanel.Dock="Left" Size="34" Symbol="Folder24" Tone="Accent" />
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding SourceHint}" />
                         <TextBlock Margin="0,2,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding SourcesText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding SourcesText}" />
@@ -67,7 +88,7 @@
                     <StackPanel>
                         <TextBlock Margin="0,0,0,4" Style="{StaticResource FieldLabel}" Text="{l:T 'Vorlage', 'Preset'}" />
                         <DockPanel>
-                            <ui:Button Margin="8,0,0,0" Command="{Binding DeletePresetCommand}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Eigene Vorlage löschen', 'Delete own preset'}" />
+                            <ui:Button Margin="8,0,0,0" AutomationProperties.Name="{l:T 'Eigene Vorlage löschen', 'Delete own preset'}" Command="{Binding DeletePresetCommand}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Eigene Vorlage löschen', 'Delete own preset'}" />
                             <ui:Button Margin="8,0,0,0" Command="{Binding SavePresetCommand}" Content="{l:T 'Speichern', 'Save'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Save24}" ToolTip="{l:T 'Aktuelles Schema unter diesem Namen speichern (gleicher Name = überschreiben)', 'Save the current scheme under this name (same name = overwrite)'}" />
                             <ui:TextBox Width="220" Margin="8,0,0,0" DockPanel.Dock="Right" PlaceholderText="{l:T 'Name für eigene Vorlage', 'Name for own preset'}" Text="{Binding PresetName, UpdateSourceTrigger=PropertyChanged}" />
                             <ComboBox DisplayMemberPath="Display" ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" />
@@ -89,7 +110,7 @@
                     </StackPanel>
                 </Grid>
                 <TextBlock Margin="0,6,0,0" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Example}" />
-                <TextBlock Foreground="{Binding Path=(l:ThemeColors.Warn)}" Text="{Binding TemplateWarning}" TextWrapping="Wrap" Visibility="{Binding TemplateWarning, Converter={StaticResource TextVis}}" />
+                <c:UiInfoBar Margin="0,6,0,4" Text="{Binding TemplateWarning}" Tone="Warn" />
                 <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding TokenHelp}" TextWrapping="Wrap" />
                 <WrapPanel Margin="0,8,0,0">
                     <DockPanel Margin="0,0,24,4">
@@ -109,35 +130,46 @@
         </ui:CardExpander>
 
         <StackPanel Grid.Row="3" Margin="0,0,0,8" SizeChanged="OnPageSizeChanged">
-            <Border
-                Margin="0,0,0,8"
-                Padding="12,8"
-                Background="#262F81F7"
-                BorderBrush="#2F81F7"
-                BorderThickness="1"
-                CornerRadius="6"
-                Visibility="{Binding Message, Converter={StaticResource TextVis}}">
-                <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Message}" TextWrapping="Wrap" />
-            </Border>
-            <Border
-                Margin="0,0,0,8"
-                Padding="12,8"
-                Background="#26D29922"
-                BorderBrush="#D29922"
-                BorderThickness="1"
-                CornerRadius="6"
-                Visibility="{Binding HasKindHint, Converter={StaticResource BoolVis}}">
-                <DockPanel>
-                    <ui:Button Margin="12,0,0,0" VerticalAlignment="Center" Appearance="Primary" Command="{Binding SwitchKindCommand}" Content="{Binding KindHintButton}" DockPanel.Dock="Right" IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" />
-                    <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding KindHint}" TextWrapping="Wrap" />
-                </DockPanel>
-            </Border>
+            <c:UiInfoBar Margin="0,0,0,8" Text="{Binding Message}" />
+            <c:UiInfoBar Margin="0,0,0,8" Text="{Binding KindHint}" Tone="Warn">
+                <ui:Button Appearance="Primary" Command="{Binding SwitchKindCommand}" Content="{Binding KindHintButton}" IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" />
+            </c:UiInfoBar>
             <ProgressBar Height="4" Margin="0,0,0,8" IsIndeterminate="{Binding ProgressIndeterminate}" Maximum="100" Value="{Binding Progress}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}" />
-            <TextBlock Margin="0,0,0,6" Style="{StaticResource Muted}" Text="{Binding Summary}" TextWrapping="Wrap" />
+            <!--  Filter als Chips mit Zähler  -->
+            <ListBox
+                Margin="0,0,0,2"
+                AutomationProperties.Name="{l:T 'Filter', 'Filter'}"
+                ItemsSource="{Binding Filters}"
+                SelectedValue="{Binding Filter}"
+                SelectedValuePath="Key"
+                Style="{StaticResource UiChipList}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <c:UiDot Margin="0,0,7,0" Tone="{Binding Key, Converter={x:Static c:UiConverters.Tone}}" />
+                            <TextBlock VerticalAlignment="Center" Text="{Binding Label}" />
+                            <Border
+                                Margin="7,0,0,0"
+                                Padding="6,0,6,1"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                CornerRadius="8"
+                                Visibility="{Binding CountText, Converter={StaticResource TextVis}}">
+                                <TextBlock FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding CountText}" />
+                            </Border>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
-                    <ui:Button Margin="8,0,0,4" Command="{Binding AnalyzeCommand}" Icon="{ui:SymbolIcon ArrowSync24}" ToolTip="{l:T 'Neu einlesen', 'Re-scan'}" />
-                    <ui:Button Margin="8,0,0,4" Appearance="Primary" Command="{Binding ExecuteCommand}" Icon="{ui:SymbolIcon Rename24}">
+                <StackPanel VerticalAlignment="Top" DockPanel.Dock="Right" Orientation="Horizontal">
+                    <ui:Button
+                        Margin="8,0,0,4"
+                        AutomationProperties.Name="{l:T 'Neu einlesen', 'Re-scan'}"
+                        Command="{Binding AnalyzeCommand}"
+                        Icon="{ui:SymbolIcon ArrowSync24}"
+                        ToolTip="{l:T 'Neu einlesen (die gewählten Ordner erneut durchsuchen)', 'Re-scan (search the chosen folders again)'}" />
+                    <ui:Button Margin="8,0,0,4" Appearance="Primary" Command="{Binding ExecuteCommand}" Icon="{ui:SymbolIcon Rename24}" ToolTip="{l:T 'Alle angehakten Einträge umbenennen', 'Rename all ticked entries'}">
                         <ui:Button.Content>
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{l:T 'Umbenennen', 'Rename'}" />
@@ -146,14 +178,14 @@
                         </ui:Button.Content>
                     </ui:Button>
                 </StackPanel>
-            <WrapPanel>
-                <ComboBox Width="190" Margin="0,0,8,4" DisplayMemberPath="Text" ItemsSource="{Binding Filters}" SelectedValue="{Binding Filter}" SelectedValuePath="Key" />
-                <ui:TextBox Width="180" Margin="0,0,8,4" Icon="{ui:SymbolIcon Search24}" PlaceholderText="{l:T 'Suchen …', 'Search …'}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
-                <ui:Button Margin="0,0,8,4" Command="{Binding SelectSafeCommand}" Content="{l:T 'Nur sichere', 'Safe only'}" Icon="{ui:SymbolIcon CheckmarkCircle24}" />
-                <ui:Button Margin="0,0,8,4" Command="{Binding SelectAllVisibleCommand}" Content="{l:T 'Angezeigte', 'Shown'}" Icon="{ui:SymbolIcon SelectAllOn24}" />
-                <ui:Button Margin="0,0,8,4" Command="{Binding SelectNoneCommand}" Content="{l:T 'Keine', 'None'}" Icon="{ui:SymbolIcon SelectAllOff24}" />
-            </WrapPanel>
+                <WrapPanel>
+                    <ui:TextBox Width="180" Margin="0,0,8,4" AutomationProperties.Name="{l:T 'Suchen', 'Search'}" Icon="{ui:SymbolIcon Search24}" PlaceholderText="{l:T 'Suchen …', 'Search …'}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
+                    <ui:Button Margin="0,0,8,4" Command="{Binding SelectSafeCommand}" Content="{l:T 'Nur sichere', 'Safe only'}" Icon="{ui:SymbolIcon CheckmarkCircle24}" ToolTip="{l:T 'Nur sichere Vorschläge anhaken', 'Tick only safe suggestions'}" />
+                    <ui:Button Margin="0,0,8,4" Command="{Binding SelectAllVisibleCommand}" Content="{l:T 'Angezeigte', 'Shown'}" Icon="{ui:SymbolIcon SelectAllOn24}" ToolTip="{l:T 'Alle angezeigten Einträge anhaken', 'Tick all shown entries'}" />
+                    <ui:Button Margin="0,0,8,4" Command="{Binding SelectNoneCommand}" Content="{l:T 'Keine', 'None'}" Icon="{ui:SymbolIcon SelectAllOff24}" ToolTip="{l:T 'Alle Haken entfernen', 'Untick everything'}" />
+                </WrapPanel>
             </DockPanel>
+            <TextBlock Margin="2,2,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Summary}" TextWrapping="Wrap" Visibility="{Binding Summary, Converter={StaticResource TextVis}}" />
         </StackPanel>
 
         <ui:Card Grid.Row="4" Padding="0" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" IsEnabled="{Binding IsExecuting, Converter={StaticResource Not}}">
@@ -165,12 +197,13 @@
                 <Grid Margin="12,10,24,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="34" />
-                        <ColumnDefinition Width="18" />
+                        <ColumnDefinition Width="126" />
                         <ColumnDefinition Width="5*" />
                         <ColumnDefinition Width="5*" />
                         <ColumnDefinition Width="64" />
                         <ColumnDefinition Width="3*" />
                     </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="1" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Status', 'Status'}" />
                     <TextBlock Grid.Column="2" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Bisher', 'Current'}" />
                     <TextBlock Grid.Column="3" Margin="8,0,0,0" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Neu (änderbar)', 'New (editable)'}" />
                     <TextBlock Grid.Column="5" Margin="8,0,0,0" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Hinweis', 'Note'}" />
@@ -199,14 +232,14 @@
                             <Grid Margin="0,2">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="34" />
-                                    <ColumnDefinition Width="18" />
+                                    <ColumnDefinition Width="126" />
                                     <ColumnDefinition Width="5*" />
                                     <ColumnDefinition Width="5*" />
                                     <ColumnDefinition Width="64" />
                                     <ColumnDefinition Width="3*" />
                                 </Grid.ColumnDefinitions>
-                                <CheckBox MinWidth="0" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center" IsChecked="{Binding Selected}" IsEnabled="{Binding CanSelect}" />
-                                <Ellipse Grid.Column="1" Width="10" Height="10" VerticalAlignment="Center" Fill="{Binding Status, Converter={StaticResource RenameStatusBrush}}" />
+                                <CheckBox MinWidth="0" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="{Binding OldPath}" IsChecked="{Binding Selected}" IsEnabled="{Binding CanSelect}" />
+                                <c:UiChip Grid.Column="1" Margin="0,0,8,0" Text="{Binding Status, Converter={x:Static c:UiConverters.Text}}" Tone="{Binding Status, Converter={x:Static c:UiConverters.Tone}}" />
                                 <TextBlock
                                     Grid.Column="2"
                                     VerticalAlignment="Center"
@@ -224,6 +257,7 @@
                                         Appearance="Transparent"
                                         Command="{Binding DataContext.OpenRowFolderCommand, ElementName=Root}"
                                         CommandParameter="{Binding}"
+                                        AutomationProperties.Name="{l:T 'Im Explorer zeigen', 'Show in Explorer'}"
                                         Icon="{ui:SymbolIcon FolderOpen24}"
                                         ToolTip="{l:T 'Im Explorer zeigen', 'Show in Explorer'}" />
                                     <ui:Button
@@ -231,8 +265,9 @@
                                         Appearance="Transparent"
                                         Command="{Binding DataContext.ResetRowCommand, ElementName=Root}"
                                         CommandParameter="{Binding}"
-                                        Icon="{ui:SymbolIcon ArrowReset24}"
-                                        ToolTip="{l:T 'Vorschlag wiederherstellen', 'Restore suggestion'}" />
+                                        AutomationProperties.Name="{l:T 'Vorschlag wiederherstellen', 'Restore suggestion'}"
+                                        Icon="{ui:SymbolIcon ArrowUndo24}"
+                                        ToolTip="{l:T 'Eigene Änderung verwerfen, Vorschlag wiederherstellen', 'Discard own edit, restore the suggestion'}" />
                                 </StackPanel>
                                 <TextBlock
                                     Grid.Column="5"
@@ -253,9 +288,10 @@
 
         <ui:Card Grid.Row="5" Margin="0,8,0,0" Padding="16,10" SizeChanged="OnPageSizeChanged">
             <DockPanel>
-                <ui:Button Margin="8,0,0,0" Command="{Binding DeleteAllJournalsCommand}" Content="{l:T 'Alle löschen', 'Delete all'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon DeleteDismiss24}" ToolTip="{l:T 'Alle früheren Läufe aus der Liste löschen (die Dateien bleiben, wie sie sind)', 'Delete all previous runs from the list (the files stay as they are)'}" />
-                <ui:Button Margin="8,0,0,0" Command="{Binding DeleteJournalCommand}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Gewählten Lauf aus der Liste löschen (die Dateien bleiben, wie sie sind)', 'Delete the selected run from the list (the files stay as they are)'}" />
-                <ui:Button Margin="8,0,0,0" Command="{Binding UndoCommand}" Content="{l:T 'Rückgängig machen', 'Undo'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon ArrowUndo24}" />
+                <ui:Button Margin="8,0,0,0" Command="{Binding DeleteAllJournalsCommand}" Content="{l:T 'Alle löschen', 'Delete all'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Alle früheren Läufe aus der Liste löschen (die Dateien bleiben, wie sie sind)', 'Delete all previous runs from the list (the files stay as they are)'}" />
+                <ui:Button Margin="8,0,0,0" AutomationProperties.Name="{l:T 'Gewählten Lauf löschen', 'Delete the selected run'}" Command="{Binding DeleteJournalCommand}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Gewählten Lauf aus der Liste löschen (die Dateien bleiben, wie sie sind)', 'Delete the selected run from the list (the files stay as they are)'}" />
+                <ui:Button Margin="8,0,0,0" Command="{Binding UndoCommand}" Content="{l:T 'Rückgängig machen', 'Undo'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="{l:T 'Den gewählten Lauf zurücknehmen: alle Dateien bekommen ihren alten Namen', 'Revert the selected run: all files get their old name back'}" />
+                <c:UiIconBadge Margin="0,0,10,0" VerticalAlignment="Center" DockPanel.Dock="Left" Size="28" Symbol="History24" Tone="Neutral" />
                 <TextBlock Margin="0,0,12,0" VerticalAlignment="Center" DockPanel.Dock="Left" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{l:T 'Frühere Läufe', 'Previous runs'}" />
                 <ComboBox DisplayMemberPath="Text" ItemsSource="{Binding Journals}" SelectedItem="{Binding SelectedJournal}" />
             </DockPanel>

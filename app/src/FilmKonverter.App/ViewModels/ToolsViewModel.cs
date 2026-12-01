@@ -11,6 +11,7 @@ namespace FilmKonverter.App.ViewModels;
 public sealed record TestRowItem(string Clip, string Size, string Ratio, string Full, bool IsReference)
 {
     public string Ssim { get; init; } = "";
+    public double? SsimValue { get; init; }
     public string File { get; init; } = "";
     public bool CanCompare => !IsReference && File.Length > 0;
 
@@ -155,7 +156,7 @@ public sealed partial class ToolsViewModel : ObservableObject
         Fmt.Size(r.SizeBytes),
         r.RatioToSource is double q ? (q * 100).ToString("N0", Fmt.De) + " %" : "?",
         r.ProjectedFullBytes is long f ? Fmt.Size(f) : "?",
-        r.IsReference) { Ssim = r.IsReference ? L.T("Original", "original") : TestRowItem.SsimText(r.Ssim), File = r.File };
+        r.IsReference) { Ssim = r.IsReference ? L.T("Original", "original") : TestRowItem.SsimText(r.Ssim), SsimValue = r.IsReference ? null : r.Ssim, File = r.File };
 
     [RelayCommand]
     private async Task StartTestAsync()

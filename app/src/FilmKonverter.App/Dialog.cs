@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using FilmKonverter.Core.Util;
@@ -61,38 +62,51 @@ internal sealed class DialogWindow : Window
         Icon = Application.Current?.MainWindow?.Icon;
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
-        MinWidth = 380;
+        MinWidth = 420;
+        Controls.UiTheme.Ensure();
         UseLayoutRounding = true;
         SetResourceReference(BackgroundProperty, "ApplicationBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
 
-        var symbol = new Wpf.Ui.Controls.SymbolIcon
+        var (heading, body) = Split(text, kind);
+        var badge = new Controls.UiIconBadge
         {
+            Size = 44,
+            Margin = new Thickness(0, 0, 16, 0),
+            VerticalAlignment = VerticalAlignment.Top,
+            Filled = true,
             Symbol = kind switch
             {
                 DialogKind.Warning => Wpf.Ui.Controls.SymbolRegular.Warning24,
                 DialogKind.Question => Wpf.Ui.Controls.SymbolRegular.QuestionCircle24,
                 _ => Wpf.Ui.Controls.SymbolRegular.Info24,
             },
-            Filled = true,
-            FontSize = 30,
-            Margin = new Thickness(0, 0, 16, 0),
-            VerticalAlignment = VerticalAlignment.Top,
-            Foreground = kind == DialogKind.Warning ? ThemeColors.Warn : ThemeColors.Info,
+            Tone = kind switch
+            {
+                DialogKind.Warning => Controls.UiTone.Warn,
+                DialogKind.Question => Controls.UiTone.Accent,
+                _ => Controls.UiTone.Info,
+            },
         };
-        var body = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, MaxWidth = 520, FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+        var title = new TextBlock { Text = heading, TextWrapping = TextWrapping.Wrap, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 0) };
+        title.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
+        var message = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap, FontSize = 14, LineHeight = 20, Margin = new Thickness(0, 8, 0, 0) };
+        message.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        var texts = new StackPanel { MaxWidth = 480 };
+        texts.Children.Add(title);
+        if (body.Length > 0) texts.Children.Add(message);
         // Lange Texte (z. B. die Ordnerliste beim Löschen) scrollen, statt über den Bildschirm hinauszuwachsen.
         var scroll = new ScrollViewer
         {
-            Content = body,
+            Content = texts,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             MaxHeight = Math.Max(200, SystemParameters.WorkArea.Height * 0.6),
             Focusable = false,
         };
-        var top = new DockPanel { Margin = new Thickness(24, 22, 24, 22) };
-        DockPanel.SetDock(symbol, Dock.Left);
-        top.Children.Add(symbol);
+        var top = new DockPanel { Margin = new Thickness(24, 24, 28, 24) };
+        DockPanel.SetDock(badge, Dock.Left);
+        top.Children.Add(badge);
         top.Children.Add(scroll);
 
         var yesButton = NewButton(yes, true);
@@ -114,7 +128,7 @@ internal sealed class DialogWindow : Window
         _default.IsDefault = true;
         if (_default is Wpf.Ui.Controls.Button primary) primary.Appearance = Wpf.Ui.Controls.ControlAppearance.Primary;
 
-        var footer = new Border { Padding = new Thickness(24, 14, 24, 14), BorderThickness = new Thickness(0, 1, 0, 0), Child = buttons };
+        var footer = new Border { Padding = new Thickness(24, 16, 24, 16), BorderThickness = new Thickness(0, 1, 0, 0), Child = buttons };
         footer.SetResourceReference(Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
         footer.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
         var root = new DockPanel();
@@ -132,9 +146,30 @@ internal sealed class DialogWindow : Window
         Loaded += (_, _) => _default.Focus();
     }
 
+    /// <summary>
+    /// Überschrift und Text: Ist der erste Absatz kurz (meist die eigentliche Frage) und folgt noch mehr, wird er zur Überschrift.
+    /// Sonst steht eine Überschrift passend zur Art darüber.
+    /// </summary>
+    internal static (string Heading, string Body) Split(string text, DialogKind kind)
+    {
+        text = text.Trim();
+        var cut = text.IndexOf("\n\n", StringComparison.Ordinal);
+        if (cut > 0 && cut <= 120 && text[..cut].IndexOf('\n') < 0)
+            return (text[..cut], text[(cut + 2)..].Trim());
+        var heading = kind switch
+        {
+            DialogKind.Warning => L.T("Achtung", "Attention"),
+            DialogKind.Question => L.T("Bitte bestätigen", "Please confirm"),
+            _ => L.T("Hinweis", "Note"),
+        };
+        return (heading, text);
+    }
+
     private System.Windows.Controls.Button NewButton(string text, bool result)
     {
-        var b = new Wpf.Ui.Controls.Button { Content = text, MinWidth = 100, Padding = new Thickness(16, 6, 16, 6) };
+        // Als TextBlock, damit ein Unterstrich im Text nicht als Zugriffstaste verschluckt wird.
+        var b = new Wpf.Ui.Controls.Button { Content = new TextBlock { Text = text }, MinWidth = 110, Padding = new Thickness(18, 7, 18, 7) };
+        AutomationProperties.SetName(b, text);
         b.Click += (_, _) => DialogResult = result;
         return b;
     }

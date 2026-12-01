@@ -8,19 +8,22 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Title="{l:T 'Einstellungen', 'Settings'}"
     ScrollViewer.CanContentScroll="False">
+    <Page.Resources>
+        <c:UiStyles />
+    </Page.Resources>
     <Grid Margin="24,8,24,12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel Margin="0,0,0,8">
-            <TextBlock Style="{StaticResource PageTitle}" Text="{l:T 'Einstellungen', 'Settings'}" />
-            <TextBlock Margin="0,4,0,0" Style="{StaticResource Muted}" Text="{l:T 'Gelten für diesen PC und werden sofort gespeichert. Einstellungen zum Kodieren stehen in den Profilen.', 'Apply to this PC and are saved immediately. Encoding settings are in the profiles.'}" />
-        </StackPanel>
-        <Border Grid.Row="1" Margin="0,4,0,4" Padding="12,8" Background="#262F81F7" BorderBrush="#2F81F7" BorderThickness="1" CornerRadius="6" Visibility="{Binding Message, Converter={StaticResource TextVis}}">
-            <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Message}" TextWrapping="Wrap" />
-        </Border>
+        <c:UiPageHeader
+            Margin="0,0,0,8"
+            Subtitle="{l:T 'Gelten für diesen PC und werden sofort gespeichert. Einstellungen zum Kodieren stehen in den Profilen.', 'Apply to this PC and are saved immediately. Encoding settings are in the profiles.'}"
+            Symbol="Settings24"
+            Title="{l:T 'Einstellungen', 'Settings'}"
+            Tone="Neutral" />
+        <c:UiInfoBar Grid.Row="1" Margin="0,4,0,4" Text="{Binding Message}" />
         <TabControl Grid.Row="2" Margin="0,8,0,0" Style="{StaticResource PageTabs}">
             <TabItem Header="{l:T 'Start und Fenster', 'Startup and window'}">
                 <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
@@ -29,7 +32,7 @@
                     <c:SettingCard Header="{l:T 'Symbol im Infobereich', 'Icon in the notification area'}" Description="{l:T 'Neben der Uhr: Fortschritt im Tooltip, Rechtsklick für Start, Pause, Stopp und Beenden.', 'Next to the clock: progress in the tooltip, right-click for start, pause, stop and exit.'}" Icon="WindowApps24">
                         <ui:ToggleSwitch IsChecked="{Binding ShowTrayIcon}" />
                     </c:SettingCard>
-                    <TextBlock Margin="2,0,0,8" FontSize="12" Foreground="{Binding Path=(l:ThemeColors.Warn)}" Text="{Binding TrayNote}" TextWrapping="Wrap" Visibility="{Binding TrayNote, Converter={StaticResource TextVis}}" />
+                    <c:UiInfoBar Margin="0,0,0,6" Text="{Binding TrayNote}" Tone="Warn" />
                     <c:SettingCard Header="{l:T 'Mit Windows starten', 'Start with Windows'}" Description="{l:T 'Beim Anmelden, ohne Adminrechte, nur für diesen Benutzer.', 'At sign-in, without admin rights, for this user only.'}" Icon="Power24">
                         <ui:ToggleSwitch IsChecked="{Binding StartWithWindows}" />
                     </c:SettingCard>
@@ -120,7 +123,7 @@
                     </c:SettingCard>
                     <c:SettingCard Header="{l:T 'Aufs Handy', 'To the phone'}" Description="{Binding PushText}" Icon="Phone24" Wide="True">
                         <DockPanel>
-                            <ui:Button Margin="8,0,0,0" Command="{Binding TestPushCommand}" Content="{l:T 'Testen', 'Test'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Send24}" />
+                            <ui:Button Margin="8,0,0,0" Command="{Binding TestPushCommand}" Content="{l:T 'Testen', 'Test'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Send24}" ToolTip="{l:T 'Eine Testnachricht ans Handy senden', 'Send a test message to the phone'}" />
                             <TextBox Text="{Binding PushUrl, UpdateSourceTrigger=LostFocus}" />
                         </DockPanel>
                     </c:SettingCard>
@@ -140,11 +143,10 @@
                     <c:SettingCard Header="{l:T 'Sprache / Language', 'Language / Sprache'}" Description="{l:T 'Automatisch: Deutsch bei deutschem Windows, sonst Englisch.', 'Automatic: German on a German Windows, English otherwise.'}" Icon="LocalLanguage24">
                         <ComboBox Width="260" DisplayMemberPath="Text" ItemsSource="{Binding Languages}" SelectedValue="{Binding Language}" SelectedValuePath="Value" />
                     </c:SettingCard>
-                    <Border Margin="0,0,0,4" Padding="12,8" Background="#262F81F7" BorderBrush="#2F81F7" BorderThickness="1" CornerRadius="6" Visibility="{Binding RestartNeeded, Converter={StaticResource BoolVis}}">
-                        <DockPanel>
-                            <ui:Button Margin="12,0,0,0" Appearance="Primary" Command="{Binding RestartNowCommand}" Content="{l:T 'Jetzt neu starten', 'Restart now'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon ArrowSync24}" />
-                            <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{l:T 'Die Sprache wechselt nach einem Neustart. / The language changes after a restart.', 'The language changes after a restart. / Die Sprache wechselt nach einem Neustart.'}" TextWrapping="Wrap" />
-                        </DockPanel>
+                    <Border Visibility="{Binding RestartNeeded, Converter={StaticResource BoolVis}}">
+                        <c:UiInfoBar Margin="0,0,0,4" Text="{l:T 'Die Sprache wechselt nach einem Neustart. / The language changes after a restart.', 'The language changes after a restart. / Die Sprache wechselt nach einem Neustart.'}">
+                            <ui:Button Appearance="Primary" Command="{Binding RestartNowCommand}" Content="{l:T 'Jetzt neu starten', 'Restart now'}" Icon="{ui:SymbolIcon ArrowClockwise24}" />
+                        </c:UiInfoBar>
                     </Border>
                 </StackPanel>
                 </ScrollViewer>
@@ -155,8 +157,8 @@
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Daten', 'Data'}" />
                     <c:SettingCard Header="{l:T 'Datenordner', 'Data folder'}" Description="{l:T 'Einstellungen und Tagesprotokolle dieses PCs', 'Settings and daily logs of this PC'}" Icon="Folder24" Wide="True">
                         <DockPanel>
-                            <ui:Button Margin="8,0,0,0" Command="{Binding OpenTodayLogCommand}" Content="{l:T 'Heutiges Protokoll', 'Today’s log'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon DocumentText24}" />
-                            <ui:Button Margin="8,0,0,0" Command="{Binding OpenDataFolderCommand}" Content="{l:T 'Öffnen', 'Open'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderOpen24}" />
+                            <ui:Button Margin="8,0,0,0" Command="{Binding OpenTodayLogCommand}" Content="{l:T 'Heutiges Protokoll', 'Today’s log'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon DocumentText24}" ToolTip="{l:T 'Das Protokoll von heute im Editor öffnen', 'Open today’s log in the editor'}" />
+                            <ui:Button Margin="8,0,0,0" Command="{Binding OpenDataFolderCommand}" Content="{l:T 'Öffnen', 'Open'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="{l:T 'Datenordner im Explorer öffnen', 'Open the data folder in Explorer'}" />
                             <TextBox IsReadOnly="True" Text="{Binding DataFolder, Mode=OneWay}" />
                         </DockPanel>
                     </c:SettingCard>
@@ -164,10 +166,10 @@
                         <TextBox Width="100" Text="{Binding LogRetentionDays, UpdateSourceTrigger=LostFocus}" />
                     </c:SettingCard>
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Programm-Update', 'Program update'}" />
-                    <c:SettingCard Header="{l:T 'Neue Version von Gimbo', 'New version of Gimbo'}" Description="{Binding AppUpdateText}" Icon="ArrowCircleDown24">
+                    <c:SettingCard Header="{l:T 'Neue Version von Gimbo', 'New version of Gimbo'}" Description="{Binding AppUpdateText}" Icon="ArrowDownload24">
                         <StackPanel Orientation="Horizontal">
-                            <ui:Button Command="{Binding CheckAppUpdateCommand}" Content="{l:T 'Suchen', 'Check'}" Icon="{ui:SymbolIcon ArrowSync24}" IsEnabled="{Binding AppUpdating, Converter={StaticResource Not}}" />
-                            <ui:Button Margin="8,0,0,0" Appearance="Primary" Command="{Binding InstallAppUpdateCommand}" Content="{l:T 'Jetzt aktualisieren', 'Update now'}" Icon="{ui:SymbolIcon ArrowCircleDown24}" IsEnabled="{Binding AppUpdating, Converter={StaticResource Not}}" Visibility="{Binding AppUpdateAvailable, Converter={StaticResource BoolVis}}" />
+                            <ui:Button Command="{Binding CheckAppUpdateCommand}" Content="{l:T 'Suchen', 'Check'}" Icon="{ui:SymbolIcon ArrowSync24}" IsEnabled="{Binding AppUpdating, Converter={StaticResource Not}}" ToolTip="{l:T 'Nach einer neuen Version von Gimbo suchen', 'Check for a new version of Gimbo'}" />
+                            <ui:Button Margin="8,0,0,0" Appearance="Primary" Command="{Binding InstallAppUpdateCommand}" Content="{l:T 'Jetzt aktualisieren', 'Update now'}" Icon="{ui:SymbolIcon ArrowDownload24}" IsEnabled="{Binding AppUpdating, Converter={StaticResource Not}}" Visibility="{Binding AppUpdateAvailable, Converter={StaticResource BoolVis}}" />
                             <ui:Button Margin="8,0,0,0" Command="{Binding CancelAppUpdateCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Dismiss24}" Visibility="{Binding AppUpdating, Converter={StaticResource BoolVis}}" />
                         </StackPanel>
                     </c:SettingCard>
@@ -177,22 +179,23 @@
                     </c:SettingCard>
                     <c:SettingCard Header="{l:T 'Update-Ordner', 'Update folder'}" Description="{l:T 'Zusätzlich zu GitHub, z.B. ein Netzwerkordner: Liegt dort eine neuere ZIP oder EXE von Gimbo, finden alle PCs sie.', 'In addition to GitHub, e.g. a network folder: if a newer ZIP or EXE of Gimbo is there, all PCs find it.'}" Icon="Folder24" Wide="True">
                         <DockPanel>
-                            <ui:Button Margin="8,0,0,0" Command="{Binding PickAppUpdateFolderCommand}" Content="{l:T 'Wählen …', 'Choose …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderOpen24}" />
+                            <ui:Button Margin="8,0,0,0" Command="{Binding PickAppUpdateFolderCommand}" Content="{l:T 'Wählen …', 'Choose …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Folder24}" ToolTip="{l:T 'Ordner wählen', 'Choose a folder'}" />
                             <TextBox Text="{Binding AppUpdateFolder, UpdateSourceTrigger=LostFocus}" />
                         </DockPanel>
                     </c:SettingCard>
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Über', 'About'}" />
-                    <Border Padding="20,16" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6">
+                    <Border Padding="20,18" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
                         <DockPanel>
-                            <Image Width="64" Height="64" Margin="0,0,16,0" DockPanel.Dock="Left" Source="pack://application:,,,/Assets/icon-256.png" />
+                            <Border Width="72" Height="72" Margin="0,0,18,0" Background="{DynamicResource Ui.Accent.Fill}" CornerRadius="18" DockPanel.Dock="Left">
+                                <Image Width="56" Height="56" Source="pack://application:,,,/Assets/icon-256.png" />
+                            </Border>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{l:T 'Gimbo Konverter', 'Gimbo Converter'}" />
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Style="{StaticResource Muted}" Text="Version " />
-                                    <TextBlock Style="{StaticResource Muted}" Text="{Binding AppVersion}" />
-                                    <TextBlock Style="{StaticResource Muted}" Text="{l:T '  ·  dieser PC: ', '  ·  this PC: '}" />
-                                    <TextBlock Style="{StaticResource Muted}" Text="{Binding ComputerName}" />
-                                </StackPanel>
+                                <TextBlock FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{l:T 'Gimbo Konverter', 'Gimbo Converter'}" />
+                                <TextBlock Margin="0,2,0,8" Style="{StaticResource Muted}" Text="{l:T 'Komprimiert Video-Bibliotheken mit ffmpeg, Schritt für Schritt geprüft.', 'Compresses video libraries with ffmpeg, checked step by step.'}" />
+                                <WrapPanel>
+                                    <c:UiChip Margin="0,0,8,4" Symbol="Tag24" Text="{Binding AppVersion, StringFormat='Version {0}'}" Tone="Accent" />
+                                    <c:UiChip Margin="0,0,8,4" Symbol="Desktop24" Text="{Binding ComputerName}" Tone="Neutral" ToolTip="{l:T 'Name dieses PCs', 'Name of this PC'}" />
+                                </WrapPanel>
                             </StackPanel>
                         </DockPanel>
                     </Border>

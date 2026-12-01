@@ -16,6 +16,9 @@ public sealed class SettingCard : ContentControl
     public static readonly DependencyProperty IconProperty =
         DependencyProperty.Register(nameof(Icon), typeof(SymbolRegular), typeof(SettingCard), new PropertyMetadata(SymbolRegular.Empty));
 
+    public static readonly DependencyProperty ToneProperty =
+        DependencyProperty.Register(nameof(Tone), typeof(UiTone), typeof(SettingCard), new PropertyMetadata(UiTone.Accent));
+
     public static readonly DependencyProperty WideProperty =
         DependencyProperty.Register(nameof(Wide), typeof(bool), typeof(SettingCard), new PropertyMetadata(false));
 
@@ -35,6 +38,13 @@ public sealed class SettingCard : ContentControl
     {
         get => (SymbolRegular)GetValue(IconProperty);
         set => SetValue(IconProperty, value);
+    }
+
+    /// <summary>Farbe des Symbol-Kreises (nur mit den Ui-Stilen, siehe UiStyles.xaml).</summary>
+    public UiTone Tone
+    {
+        get => (UiTone)GetValue(ToneProperty);
+        set => SetValue(ToneProperty, value);
     }
 
     public bool Wide

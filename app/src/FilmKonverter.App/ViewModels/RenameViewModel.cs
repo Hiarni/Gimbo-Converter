@@ -90,6 +90,9 @@ public sealed partial class RenameFilterOption(string key, string label) : Obser
     public string Key { get; } = key;
     public string Label { get; } = label;
     [ObservableProperty] private string _text = label;
+
+    // Zähler für die Filter-Chips; ohne Liste ausgeblendet.
+    [ObservableProperty] private string _countText = "";
 }
 
 public sealed record JournalItem(string File, string Text, bool Undone);
@@ -648,6 +651,7 @@ public sealed partial class RenameViewModel : ObservableObject
                 _ => Rows.Count,
             };
             f.Text = Rows.Count == 0 ? f.Label : $"{f.Label} ({n:N0})";
+            f.CountText = Rows.Count == 0 ? "" : n.ToString("N0");
         }
         Summary = Rows.Count == 0 ? "" : SummaryText(Rows.Count, Count(RenameStatus.Ready), Count(RenameStatus.Check), Count(RenameStatus.Conflict), Count(RenameStatus.Unknown), Count(RenameStatus.Unchanged));
         SuggestedKind = RenamePlanner.SuggestedKind(Rows.Select(r => r.Item).ToList(), Kind);

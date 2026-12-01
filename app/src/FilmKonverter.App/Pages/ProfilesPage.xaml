@@ -8,6 +8,9 @@
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Title="{l:T 'Profile', 'Profiles'}"
     ScrollViewer.CanContentScroll="False">
+    <Page.Resources>
+        <c:UiStyles />
+    </Page.Resources>
     <Grid Margin="24,8,24,12">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="240" />
@@ -18,15 +21,16 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.ColumnSpan="2" Margin="0,0,0,12">
-            <TextBlock Style="{StaticResource PageTitle}" Text="{l:T 'Profile', 'Profiles'}" />
-            <TextBlock Margin="0,4,0,0" Style="{StaticResource Muted}" Text="{l:T 'Ein Profil pro PC bzw. Bibliothek, gewählt wird es auf der Startseite.', 'One profile per PC or library, chosen on the start page.'}" />
-        </StackPanel>
+        <c:UiPageHeader
+            Grid.ColumnSpan="2"
+            Subtitle="{l:T 'Ein Profil pro PC bzw. Bibliothek, gewählt wird es auf der Startseite.', 'One profile per PC or library, chosen on the start page.'}"
+            Symbol="Options24"
+            Title="{l:T 'Profile', 'Profiles'}" />
 
         <DockPanel Grid.Row="1" Margin="0,0,20,0">
             <StackPanel Margin="0,12,0,0" DockPanel.Dock="Bottom">
                 <Menu Margin="0,0,0,8" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-                    <MenuItem Header="{l:T 'Neu aus Vorlage', 'New from template'}">
+                    <MenuItem Header="{l:T 'Neu aus Vorlage', 'New from template'}" ToolTip="{l:T 'Neues Profil mit den empfohlenen Werten für einen Encoder anlegen', 'Create a new profile with the recommended values for an encoder'}">
                         <MenuItem.Icon>
                             <ui:SymbolIcon Symbol="Add24" />
                         </MenuItem.Icon>
@@ -39,29 +43,38 @@
                     </MenuItem>
                 </Menu>
                 <UniformGrid Columns="2">
-                    <ui:Button Margin="0,0,4,8" HorizontalAlignment="Stretch" Command="{Binding DuplicateCommand}" Content="{l:T 'Kopieren', 'Copy'}" Icon="{ui:SymbolIcon Copy24}" />
-                    <ui:Button Margin="4,0,0,8" HorizontalAlignment="Stretch" Command="{Binding DeleteCommand}" Content="{l:T 'Löschen', 'Delete'}" Icon="{ui:SymbolIcon Delete24}" />
-                    <ui:Button Margin="0,0,4,0" HorizontalAlignment="Stretch" Command="{Binding ImportCommand}" Content="Import" Icon="{ui:SymbolIcon ArrowImport24}" />
-                    <ui:Button Margin="4,0,0,0" HorizontalAlignment="Stretch" Command="{Binding ExportCommand}" Content="Export" Icon="{ui:SymbolIcon ArrowExportLtr24}" />
+                    <ui:Button Margin="0,0,4,8" HorizontalAlignment="Stretch" Command="{Binding DuplicateCommand}" Content="{l:T 'Kopieren', 'Copy'}" Icon="{ui:SymbolIcon Copy24}" ToolTip="{l:T 'Gewähltes Profil als neues Profil kopieren', 'Copy the selected profile as a new profile'}" />
+                    <ui:Button Margin="4,0,0,8" HorizontalAlignment="Stretch" Command="{Binding DeleteCommand}" Content="{l:T 'Löschen', 'Delete'}" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Gewähltes Profil löschen', 'Delete the selected profile'}" />
+                    <ui:Button Margin="0,0,4,0" HorizontalAlignment="Stretch" Command="{Binding ImportCommand}" Content="Import" Icon="{ui:SymbolIcon ArrowImport24}" ToolTip="{l:T 'Profile aus einer Datei laden', 'Load profiles from a file'}" />
+                    <ui:Button Margin="4,0,0,0" HorizontalAlignment="Stretch" Command="{Binding ExportCommand}" Content="Export" Icon="{ui:SymbolIcon ArrowExportLtr24}" ToolTip="{l:T 'Alle Profile in eine Datei sichern', 'Save all profiles to a file'}" />
                 </UniformGrid>
             </StackPanel>
-            <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
-                <ListBox.ItemContainerStyle>
-                    <!-- Schrift erbt vom Eintrag; ausgewählt Schwarz oder Weiß, je nachdem, was auf der Akzentfarbe besser lesbar ist -->
-                    <Style BasedOn="{StaticResource {x:Type ListBoxItem}}" TargetType="ListBoxItem">
-                        <Style.Triggers>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="TextElement.Foreground" Value="{Binding Background, RelativeSource={RelativeSource Self}, Converter={StaticResource ContrastText}}" />
-                            </Trigger>
-                        </Style.Triggers>
-                    </Style>
-                </ListBox.ItemContainerStyle>
+            <ListBox
+                AutomationProperties.Name="{l:T 'Profile', 'Profiles'}"
+                Background="Transparent"
+                BorderThickness="0"
+                ItemContainerStyle="{StaticResource UiListItem}"
+                ItemsSource="{Binding Items}"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                SelectedItem="{Binding Selected}">
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <StackPanel Margin="0,4">
-                            <TextBlock FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock FontSize="12" Opacity="0.75" Text="{Binding QualityText}" />
-                        </StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Margin="0,0,8,0">
+                                <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding QualityText}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <c:UiChip
+                                Grid.Column="1"
+                                VerticalAlignment="Top"
+                                ShowDot="False"
+                                Text="{Binding Encoder, Converter={x:Static c:UiConverters.Text}}"
+                                Tone="{Binding Encoder, Converter={x:Static c:UiConverters.Tone}}" />
+                        </Grid>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
@@ -73,12 +86,7 @@
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Border Margin="0,0,0,8" Padding="14,10" Background="#26D29922" BorderBrush="#D29922" BorderThickness="1" CornerRadius="6" Visibility="{Binding Warnings, Converter={StaticResource TextVis}}">
-                <DockPanel>
-                    <ui:SymbolIcon Margin="0,0,10,0" VerticalAlignment="Top" Symbol="Warning24" />
-                    <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Warnings}" TextWrapping="Wrap" />
-                </DockPanel>
-            </Border>
+            <c:UiInfoBar Margin="0,0,0,8" Text="{Binding Warnings}" Tone="Warn" />
             <TabControl Grid.Row="1" Style="{StaticResource PageTabs}">
                 <TabItem Header="{l:T 'Allgemein', 'General'}">
                     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
@@ -90,15 +98,15 @@
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Ordner', 'Folders'}" />
                         <c:SettingCard Header="{l:T 'Quellordner', 'Source folder'}" Description="{l:T 'Hier liegen die Originale.', 'The originals are here.'}" Icon="Folder24" Wide="True">
                             <DockPanel>
-                                <ui:Button Margin="8,0,0,0" Command="{Binding OpenFolderCommand}" CommandParameter="in" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Open24}" ToolTip="{l:T 'Im Explorer öffnen', 'Open in Explorer'}" />
-                                <ui:Button Margin="8,0,0,0" Command="{Binding BrowseInputCommand}" Content="{l:T 'Wählen …', 'Choose …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderOpen24}" />
+                                <ui:Button Margin="8,0,0,0" AutomationProperties.Name="{l:T 'Im Explorer öffnen', 'Open in Explorer'}" Command="{Binding OpenFolderCommand}" CommandParameter="in" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="{l:T 'Im Explorer öffnen', 'Open in Explorer'}" />
+                                <ui:Button Margin="8,0,0,0" Command="{Binding BrowseInputCommand}" Content="{l:T 'Wählen …', 'Choose …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Folder24}" ToolTip="{l:T 'Ordner wählen', 'Choose a folder'}" />
                                 <TextBox Text="{Binding InputDir, UpdateSourceTrigger=LostFocus}" />
                             </DockPanel>
                         </c:SettingCard>
                         <c:SettingCard Header="{l:T 'Zielordner', 'Target folder'}" Description="{l:T 'Die Ordnerstruktur der Quelle wird nachgebaut. Mehrere PCs können mit denselben Ordnern gleichzeitig arbeiten.', 'The folder structure of the source is recreated. Multiple PCs can work on the same folders at the same time.'}" Icon="FolderZip24" Wide="True">
                             <DockPanel>
-                                <ui:Button Margin="8,0,0,0" Command="{Binding OpenFolderCommand}" CommandParameter="out" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Open24}" ToolTip="{l:T 'Im Explorer öffnen', 'Open in Explorer'}" />
-                                <ui:Button Margin="8,0,0,0" Command="{Binding BrowseOutputCommand}" Content="{l:T 'Wählen …', 'Choose …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderOpen24}" />
+                                <ui:Button Margin="8,0,0,0" AutomationProperties.Name="{l:T 'Im Explorer öffnen', 'Open in Explorer'}" Command="{Binding OpenFolderCommand}" CommandParameter="out" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="{l:T 'Im Explorer öffnen', 'Open in Explorer'}" />
+                                <ui:Button Margin="8,0,0,0" Command="{Binding BrowseOutputCommand}" Content="{l:T 'Wählen …', 'Choose …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Folder24}" ToolTip="{l:T 'Ordner wählen', 'Choose a folder'}" />
                                 <TextBox Text="{Binding OutputDir, UpdateSourceTrigger=LostFocus}" />
                             </DockPanel>
                         </c:SettingCard>
@@ -115,12 +123,7 @@
                         <c:SettingCard Header="{l:T 'Video-Codec', 'Video codec'}" Description="{Binding CodecHint}" Icon="VideoClip24">
                             <ComboBox Width="280" DisplayMemberPath="Text" ItemsSource="{Binding Codecs}" SelectedValue="{Binding TargetCodec}" SelectedValuePath="Codec" />
                         </c:SettingCard>
-                        <Border Margin="0,0,0,4" Padding="14,10" Background="#26D29922" BorderBrush="#D29922" BorderThickness="1" CornerRadius="6" Visibility="{Binding CodecWarning, Converter={StaticResource TextVis}}">
-                            <DockPanel>
-                                <ui:SymbolIcon Margin="0,0,10,0" VerticalAlignment="Top" Symbol="Warning24" />
-                                <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding CodecWarning}" TextWrapping="Wrap" />
-                            </DockPanel>
-                        </Border>
+                        <c:UiInfoBar Margin="0,0,0,4" Text="{Binding CodecWarning}" Tone="Warn" />
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Qualität', 'Quality'}" />
                         <c:SettingCard Header="{Binding QualityLabel}" Description="{Binding QualityHint}" Icon="TopSpeed24" Wide="True" Visibility="{Binding IsNotAmf, Converter={StaticResource BoolVis}}">
                             <StackPanel Orientation="Horizontal">
@@ -391,7 +394,7 @@
             </TabControl>
             <DockPanel Grid.Row="2" Margin="0,10,0,0">
                 <ui:Button Appearance="Primary" Command="{Binding SaveCommand}" Content="{l:T 'Speichern', 'Save'}" DockPanel.Dock="Left" Icon="{ui:SymbolIcon Save24}" />
-                <ui:Button Margin="8,0,0,0" Command="{Binding ResetToPresetCommand}" Content="{l:T 'Auf Vorlage zurücksetzen', 'Reset to template'}" DockPanel.Dock="Left" Icon="{ui:SymbolIcon ArrowReset24}" />
+                <ui:Button Margin="8,0,0,0" Command="{Binding ResetToPresetCommand}" Content="{l:T 'Auf Vorlage zurücksetzen', 'Reset to template'}" DockPanel.Dock="Left" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="{l:T 'Alle Werte dieses Profils auf die empfohlenen Werte seines Encoders zurücksetzen', 'Reset all values of this profile to the recommended values of its encoder'}" />
                 <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{Binding SavedText}" TextTrimming="CharacterEllipsis" />
             </DockPanel>
         </Grid>
