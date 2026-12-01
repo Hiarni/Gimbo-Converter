@@ -43,7 +43,7 @@
                 </StackPanel>
             </DockPanel>
 
-            <TextBlock Margin="0,0,0,8" Foreground="#F85149" Text="{Binding Message}" TextWrapping="Wrap" Visibility="{Binding Message, Converter={StaticResource TextVis}}" />
+            <TextBlock Margin="0,0,0,8" Foreground="{Binding Path=(l:ThemeColors.Err)}" Text="{Binding Message}" TextWrapping="Wrap" Visibility="{Binding Message, Converter={StaticResource TextVis}}" />
             <TextBlock Margin="0,0,0,8" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Text="{Binding InfoText}" TextWrapping="Wrap" Visibility="{Binding InfoText, Converter={StaticResource TextVis}}" />
 
             <Grid Margin="0,0,0,12">
@@ -55,13 +55,13 @@
                 </Grid.ColumnDefinitions>
                 <ui:Card Grid.Column="0" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                     <StackPanel>
-                        <TextBlock Foreground="#2F81F7" Style="{StaticResource BigNumber}" Text="{Binding GainText}" />
+                        <TextBlock Foreground="{Binding Path=(l:ThemeColors.Info)}" Style="{StaticResource BigNumber}" Text="{Binding GainText}" />
                         <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding GainDetail}" TextWrapping="Wrap" />
                     </StackPanel>
                 </ui:Card>
                 <ui:Card Grid.Column="1" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                     <StackPanel>
-                        <TextBlock Foreground="#3FB950" Style="{StaticResource BigNumber}" Text="{Binding FilesText}" />
+                        <TextBlock Foreground="{Binding Path=(l:ThemeColors.Ok)}" Style="{StaticResource BigNumber}" Text="{Binding FilesText}" />
                         <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding FilesDetail}" TextWrapping="Wrap" />
                     </StackPanel>
                 </ui:Card>
@@ -73,7 +73,7 @@
                 </ui:Card>
                 <ui:Card Grid.Column="3" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                     <StackPanel>
-                        <TextBlock Foreground="#E3B341" Style="{StaticResource BigNumber}" Text="{Binding TimeText}" />
+                        <TextBlock Foreground="{Binding Path=(l:ThemeColors.Warn)}" Style="{StaticResource BigNumber}" Text="{Binding TimeText}" />
                         <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding TimeDetail}" TextWrapping="Wrap" />
                     </StackPanel>
                 </ui:Card>
@@ -106,7 +106,7 @@
                                         <RowDefinition Height="22" />
                                     </Grid.RowDefinitions>
                                     <Border Height="{Binding Height}" VerticalAlignment="Bottom" Background="#2F81F7" CornerRadius="3,3,0,0" />
-                                    <TextBlock Grid.Row="1" Margin="0,4,0,0" HorizontalAlignment="Center" FontSize="11" Style="{StaticResource Muted}" Text="{Binding Label}" Visibility="{Binding ShowLabel, Converter={StaticResource BoolVis}}" />
+                                    <TextBlock Grid.Row="1" Margin="-24,4,-24,0" FontSize="11" Style="{StaticResource Muted}" Text="{Binding Label}" TextAlignment="Center" TextWrapping="NoWrap" Visibility="{Binding ShowLabel, Converter={StaticResource BoolVis}}" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -155,7 +155,7 @@
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Machine}" />
                                     <TextBlock Grid.Column="1" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Files}" TextAlignment="Right" />
-                                    <TextBlock Grid.Column="2" Foreground="#2F81F7" Text="{Binding Gain}" TextAlignment="Right" />
+                                    <TextBlock Grid.Column="2" Foreground="{Binding Path=(l:ThemeColors.Info)}" Text="{Binding Gain}" TextAlignment="Right" />
                                     <TextBlock Grid.Column="3" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Ratio}" TextAlignment="Right" />
                                     <TextBlock Grid.Column="4" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Speed}" TextAlignment="Right" />
                                     <TextBlock Grid.Column="5" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Time}" TextAlignment="Right" />

@@ -67,11 +67,23 @@
 
         <TabControl Grid.Row="2" Style="{StaticResource PageTabs}">
             <TabItem Header="{l:T 'Übersicht', 'Overview'}">
-                <Grid Margin="0,8,0,0">
+                <!-- Bei kleinen Fenstern scrollt der ganze Reiter, damit die Liste nicht auf null Höhe schrumpft -->
+                <ScrollViewer Margin="0,8,0,0" b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
+                <Grid MinHeight="540" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                    <Grid.Style>
+                        <Style TargetType="Grid">
+                            <Style.Triggers>
+                                <!-- Platz für die Scrollleiste, damit sie nicht auf den Karten liegt -->
+                                <DataTrigger Binding="{Binding ComputedVerticalScrollBarVisibility, RelativeSource={RelativeSource AncestorType=ScrollViewer}}" Value="Visible">
+                                    <Setter Property="Margin" Value="0,0,12,0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Grid.Style>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
+                        <RowDefinition Height="*" MinHeight="240" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                 <Grid Grid.Row="0" Margin="0,0,0,10">
@@ -81,27 +93,27 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <ui:Card Grid.Column="0" Margin="0,0,8,0" Padding="16,12">
+                    <ui:Card Grid.Column="0" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                         <StackPanel>
                             <TextBlock Style="{StaticResource BigNumber}" Text="{Binding TotalText}" />
                             <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding TotalDetail}" TextWrapping="Wrap" />
                         </StackPanel>
                     </ui:Card>
-                    <ui:Card Grid.Column="1" Margin="0,0,8,0" Padding="16,12">
+                    <ui:Card Grid.Column="1" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                         <StackPanel>
-                            <TextBlock Foreground="#3FB950" Style="{StaticResource BigNumber}" Text="{Binding DoneText}" />
+                            <TextBlock Foreground="{Binding Path=(l:ThemeColors.Ok)}" Style="{StaticResource BigNumber}" Text="{Binding DoneText}" />
                             <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding DoneDetail}" TextWrapping="Wrap" />
                         </StackPanel>
                     </ui:Card>
-                    <ui:Card Grid.Column="2" Margin="0,0,8,0" Padding="16,12">
+                    <ui:Card Grid.Column="2" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                         <StackPanel>
-                            <TextBlock Foreground="#E3B341" Style="{StaticResource BigNumber}" Text="{Binding OpenText}" />
+                            <TextBlock Foreground="{Binding Path=(l:ThemeColors.Warn)}" Style="{StaticResource BigNumber}" Text="{Binding OpenText}" />
                             <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding OpenDetail}" TextWrapping="Wrap" />
                         </StackPanel>
                     </ui:Card>
-                    <ui:Card Grid.Column="3" Padding="16,12">
+                    <ui:Card Grid.Column="3" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                         <StackPanel>
-                            <TextBlock Foreground="#2F81F7" Style="{StaticResource BigNumber}" Text="{Binding SavingText}" />
+                            <TextBlock Foreground="{Binding Path=(l:ThemeColors.Info)}" Style="{StaticResource BigNumber}" Text="{Binding SavingText}" />
                             <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding SavingDetail}" TextWrapping="Wrap" />
                         </StackPanel>
                     </ui:Card>
@@ -135,7 +147,7 @@
                         </Grid.RowDefinitions>
                         <DockPanel Margin="16,10,16,4">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <CheckBox Margin="0,0,12,0" VerticalAlignment="Center" Content="{l:T 'Nur mit offenen Dateien', 'Only with open files'}" IsChecked="{Binding OnlyOpen}" />
+                                <CheckBox Margin="0,0,12,0" Padding="0,5,0,6" VerticalAlignment="Center" Content="{l:T 'Nur mit offenen Dateien', 'Only with open files'}" IsChecked="{Binding OnlyOpen}" />
                                 <ui:TextBox Width="170" Margin="0,0,8,0" Icon="{ui:SymbolIcon Search24}" PlaceholderText="{l:T 'Suchen …', 'Search …'}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
                                 <ComboBox Width="210" DisplayMemberPath="Text" ItemsSource="{Binding Sorts}" SelectedValue="{Binding Sort}" SelectedValuePath="Key" />
                             </StackPanel>
@@ -211,7 +223,7 @@
                                                 <RowDefinition Height="Auto" />
                                             </Grid.RowDefinitions>
                                             <DockPanel>
-                                                <TextBlock Margin="8,0,0,0" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="#2F81F7" Text="{Binding SavingText}" />
+                                                <TextBlock Margin="8,0,0,0" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{Binding Path=(l:ThemeColors.Info)}" Text="{Binding SavingText}" />
                                                 <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding OpenText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                                             </DockPanel>
                                             <Border Grid.Row="1" Height="3" Margin="0,3,0,0" HorizontalAlignment="Left" Background="#2F81F7" CornerRadius="1.5">
@@ -249,6 +261,7 @@
 
                 <TextBlock Grid.Row="3" Margin="2,8,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Footer}" TextWrapping="Wrap" />
                 </Grid>
+                </ScrollViewer>
             </TabItem>
 
             <TabItem Header="{Binding DuplicatesHeader}">
@@ -265,14 +278,14 @@
                         <TextBlock Style="{StaticResource Muted}" Text="{Binding DuplicatesSummary}" TextWrapping="Wrap" />
                     </DockPanel>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl ItemsSource="{Binding Duplicates}">
+                        <ItemsControl Margin="0,0,12,0" ItemsSource="{Binding Duplicates}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <ui:Card Margin="0,0,0,8" Padding="16,10">
                                         <StackPanel>
                                             <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Title}" />
                                             <TextBlock Margin="0,2,0,6" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Subtitle}" />
-                                            <TextBlock Margin="0,0,0,6" FontSize="12" Foreground="#E3B341" Text="{Binding Note}" TextWrapping="Wrap" Visibility="{Binding Note, Converter={StaticResource TextVis}}" />
+                                            <TextBlock Margin="0,0,0,6" FontSize="12" Foreground="{Binding Path=(l:ThemeColors.Warn)}" Text="{Binding Note}" TextWrapping="Wrap" Visibility="{Binding Note, Converter={StaticResource TextVis}}" />
                                             <ItemsControl ItemsSource="{Binding Files}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
@@ -293,7 +306,7 @@
                                                             <TextBlock Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Details}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Details}" />
                                                             <ui:Button Grid.Column="3" Padding="6" HorizontalAlignment="Right" Appearance="Transparent" Command="{Binding DataContext.OpenDuplicateCommand, ElementName=Root}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon FolderOpen24}" ToolTip="{l:T 'Im Explorer zeigen', 'Show in Explorer'}" />
                                                             <TextBlock Grid.Row="1" Grid.ColumnSpan="3" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Folder}" TextWrapping="Wrap" />
-                                                            <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Margin="0,1,0,0" FontSize="12" FontWeight="SemiBold" Foreground="{Binding DecisionColor}" Text="{Binding Decision}" TextWrapping="Wrap" Visibility="{Binding Decision, Converter={StaticResource TextVis}}" />
+                                                            <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Margin="0,1,0,0" FontSize="12" FontWeight="SemiBold" Foreground="{Binding DecisionColor, Converter={StaticResource ThemeTextBrush}}" Text="{Binding Decision}" TextWrapping="Wrap" Visibility="{Binding Decision, Converter={StaticResource TextVis}}" />
                                                         </Grid>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
@@ -329,7 +342,7 @@
                                             <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Group}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Grid.Column="1" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Season}" />
                                             <TextBlock Grid.Column="2" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Have}" />
-                                            <TextBlock Grid.Column="3" FontWeight="SemiBold" Foreground="#E3B341" Text="{Binding Missing}" TextWrapping="Wrap" />
+                                            <TextBlock Grid.Column="3" FontWeight="SemiBold" Foreground="{Binding Path=(l:ThemeColors.Warn)}" Text="{Binding Missing}" TextWrapping="Wrap" />
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

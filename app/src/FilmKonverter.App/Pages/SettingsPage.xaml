@@ -29,7 +29,7 @@
                     <c:SettingCard Header="{l:T 'Symbol im Infobereich', 'Icon in the notification area'}" Description="{l:T 'Neben der Uhr: Fortschritt im Tooltip, Rechtsklick für Start, Pause, Stopp und Beenden.', 'Next to the clock: progress in the tooltip, right-click for start, pause, stop and exit.'}" Icon="WindowApps24">
                         <ui:ToggleSwitch IsChecked="{Binding ShowTrayIcon}" />
                     </c:SettingCard>
-                    <TextBlock Margin="2,0,0,8" FontSize="12" Foreground="#E3B341" Text="{Binding TrayNote}" TextWrapping="Wrap" Visibility="{Binding TrayNote, Converter={StaticResource TextVis}}" />
+                    <TextBlock Margin="2,0,0,8" FontSize="12" Foreground="{Binding Path=(l:ThemeColors.Warn)}" Text="{Binding TrayNote}" TextWrapping="Wrap" Visibility="{Binding TrayNote, Converter={StaticResource TextVis}}" />
                     <c:SettingCard Header="{l:T 'Mit Windows starten', 'Start with Windows'}" Description="{l:T 'Beim Anmelden, ohne Adminrechte, nur für diesen Benutzer.', 'At sign-in, without admin rights, for this user only.'}" Icon="Power24">
                         <ui:ToggleSwitch IsChecked="{Binding StartWithWindows}" />
                     </c:SettingCard>

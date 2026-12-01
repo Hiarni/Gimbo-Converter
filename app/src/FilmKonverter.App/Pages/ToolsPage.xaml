@@ -109,7 +109,10 @@
                     <StackPanel Orientation="Horizontal">
                         <TextBox Width="90" Text="{Binding VerifyDays, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
-                    <ui:ToggleSwitch Margin="0,14,0,0" Content="{l:T 'Beschädigte Dateien nach _Defekt verschieben (der nächste normale Lauf kodiert sie neu aus der Quelle)', 'Move damaged files to _Defekt (the next normal run re-encodes them from the source)'}" IsChecked="{Binding VerifyDelete}" />
+                    <ui:ToggleSwitch Margin="0,14,0,0" IsChecked="{Binding VerifyDelete}">
+                        <!-- als TextBlock, sonst wird der Unterstrich in „_Defekt“ als Zugriffstaste verschluckt -->
+                        <TextBlock Text="{l:T 'Beschädigte Dateien nach _Defekt verschieben (der nächste normale Lauf kodiert sie neu aus der Quelle)', 'Move damaged files to _Defekt (the next normal run re-encodes them from the source)'}" TextWrapping="Wrap" />
+                    </ui:ToggleSwitch>
                     <ui:Button Margin="0,14,0,0" Appearance="Primary" Command="{Binding StartVerifyCommand}" Content="{l:T 'Prüflauf starten', 'Start verification'}" Icon="{ui:SymbolIcon ShieldCheckmark24}" />
                 </StackPanel>
             </ui:Card>

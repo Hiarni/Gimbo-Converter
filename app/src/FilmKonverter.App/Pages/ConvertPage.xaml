@@ -9,13 +9,92 @@
     Title="{l:T 'Konvertieren', 'Convert'}"
     ScrollViewer.CanContentScroll="False">
     <Page.Resources>
+        <!--
+            Auswahlknopf mit Titel und Beschreibung: der Kreis steht auf Höhe der Titelzeile statt vertikal mittig.
+            Vorlage wie WPF-UI 4.3 (gleiche Farben und Zustände), nur der Kreis oben ausgerichtet und ohne Animation.
+            Die Beschreibung bleibt Teil des Knopfs, ein Klick darauf wählt weiterhin aus.
+        -->
+        <Style x:Key="TopRadio" BasedOn="{StaticResource {x:Type RadioButton}}" TargetType="RadioButton">
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid Margin="{TemplateBinding Padding}" Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="20" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="20" Height="20" VerticalAlignment="Top">
+                                <Ellipse x:Name="OuterEllipse" Fill="{DynamicResource RadioButtonOuterEllipseFill}" SnapsToDevicePixels="False" Stroke="{DynamicResource RadioButtonOuterEllipseStroke}" StrokeThickness="1" UseLayoutRounding="False" />
+                                <Ellipse x:Name="CheckOuterEllipse" Fill="{TemplateBinding Background}" Opacity="0" SnapsToDevicePixels="False" Stroke="{TemplateBinding Background}" StrokeThickness="1" UseLayoutRounding="False" />
+                                <Ellipse x:Name="CheckGlyph" Width="11" Height="11" Fill="{DynamicResource RadioButtonCheckGlyphFill}" Opacity="0" SnapsToDevicePixels="False" UseLayoutRounding="False" />
+                            </Grid>
+                            <ContentPresenter
+                                Grid.Column="1"
+                                Margin="8,0,0,0"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="Top"
+                                RecognizesAccessKey="False"
+                                TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="OuterEllipse" Property="Opacity" Value="0" />
+                                <Setter TargetName="CheckOuterEllipse" Property="Opacity" Value="1" />
+                                <Setter TargetName="CheckGlyph" Property="Opacity" Value="1" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                    <Condition Property="IsEnabled" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="OuterEllipse" Property="Fill" Value="{DynamicResource RadioButtonOuterEllipseFillPointerOver}" />
+                            </MultiTrigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsMouseOver" Value="True" />
+                                    <Condition Property="IsChecked" Value="True" />
+                                    <Condition Property="IsEnabled" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <Setter Property="Background" Value="{DynamicResource RadioButtonOuterEllipseCheckedStrokePointerOver}" />
+                                <Setter TargetName="CheckGlyph" Property="Width" Value="13" />
+                                <Setter TargetName="CheckGlyph" Property="Height" Value="13" />
+                            </MultiTrigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsPressed" Value="True" />
+                                    <Condition Property="IsChecked" Value="False" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="OuterEllipse" Property="Fill" Value="{DynamicResource RadioButtonOuterEllipseFillPressed}" />
+                                <Setter TargetName="OuterEllipse" Property="Stroke" Value="{DynamicResource RadioButtonOuterEllipseStrokePressed}" />
+                                <Setter TargetName="CheckGlyph" Property="Opacity" Value="1" />
+                            </MultiTrigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource RadioButtonForegroundDisabled}" />
+                                <Setter TargetName="OuterEllipse" Property="Fill" Value="{DynamicResource RadioButtonOuterEllipseFillDisabled}" />
+                                <Setter TargetName="OuterEllipse" Property="Stroke" Value="{DynamicResource RadioButtonOuterEllipseStrokeDisabled}" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="IsChecked" Value="True" />
+                                    <Condition Property="IsEnabled" Value="False" />
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="CheckOuterEllipse" Property="Opacity" Value="0.7" />
+                                <Setter TargetName="CheckGlyph" Property="Opacity" Value="0.7" />
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <DataTemplate x:Key="TargetItem">
             <RadioButton
                 Margin="0,0,0,8"
-                VerticalContentAlignment="Top"
                 GroupName="ConvertTarget"
                 IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                IsEnabled="{Binding IsAvailable}">
+                IsEnabled="{Binding IsAvailable}"
+                Style="{StaticResource TopRadio}">
                 <StackPanel>
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
@@ -50,8 +129,8 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <ScrollViewer Margin="0,0,16,0" b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
+            <ScrollViewer Margin="0,0,4,0" b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,12,0">
                     <ui:Card Margin="0,0,0,8" Padding="16,12" IsEnabled="{Binding IsIdle}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="{l:T 'Verpackung wechseln (verlustfrei)', 'Change container (lossless)'}" />
@@ -161,7 +240,7 @@
                                                 <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Source}" />
                                                 <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding SourceText}" TextWrapping="Wrap" ToolTip="{Binding Folder}" />
                                                 <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Text="{Binding PlanText}" TextWrapping="Wrap" ToolTip="{Binding OutputPath}" Visibility="{Binding PlanText, Converter={StaticResource TextVis}}" />
-                                                <TextBlock FontSize="12" Foreground="#E3B341" Text="{Binding WarnText}" TextWrapping="Wrap" Visibility="{Binding WarnText, Converter={StaticResource TextVis}}" />
+                                                <TextBlock FontSize="12" Foreground="{Binding Path=(l:ThemeColors.Warn)}" Text="{Binding WarnText}" TextWrapping="Wrap" Visibility="{Binding WarnText, Converter={StaticResource TextVis}}" />
                                                 <ProgressBar Height="4" Margin="0,6,0,0" Maximum="100" Value="{Binding Percent}" Visibility="{Binding IsActive, Converter={StaticResource BoolVis}}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" MaxWidth="260" Margin="0,0,8,0" VerticalAlignment="Center">

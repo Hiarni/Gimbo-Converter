@@ -55,7 +55,7 @@
                                     CommandParameter="{Binding}"
                                     Content="{l:T 'Verwenden', 'Use'}"
                                     DockPanel.Dock="Right" />
-                                <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="#3FB950" Text="{Binding State}" />
+                                <TextBlock Margin="12,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Right" FontWeight="SemiBold" Foreground="{Binding Path=(l:ThemeColors.Ok)}" Text="{Binding State}" />
                                 <StackPanel>
                                     <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Title}" />
                                     <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Folder}" TextTrimming="CharacterEllipsis" />

@@ -55,6 +55,9 @@ public static class SpaceForecast
         catch { }
     }
 
+    // Zahl und Einheit nie trennen: geschütztes Leerzeichen statt des normalen in „1,50 GB“.
+    private static string Size(long bytes) => Fmt.Size(bytes).Replace(' ', '\u00A0');
+
     public static SpaceVerdict Evaluate(AnalysisSnapshot snap, long freeBytes, long reserveBytes, IEnumerable<StatsRecord> stats)
     {
         var written = stats.Where(r => r.TimeUtc > snap.CreatedUtc && r.IsSuccess).Sum(r => r.OutputBytes);
@@ -64,13 +67,13 @@ public static class SpaceForecast
         var fraction = Math.Min(1, usable / (double)needed);
         if (usable >= needed)
             return new SpaceVerdict(false, freeBytes, needed, 1,
-                L.T($"Platz reicht: {Fmt.Size(freeBytes)} frei, für den Rest werden etwa {Fmt.Size(needed)} gebraucht.",
-                    $"Space is sufficient: {Fmt.Size(freeBytes)} free, about {Fmt.Size(needed)} needed for the rest."));
+                L.T($"Platz reicht: {Size(freeBytes)} frei, für den Rest werden etwa {Size(needed)} gebraucht.",
+                    $"Space is sufficient: {Size(freeBytes)} free, about {Size(needed)} needed for the rest."));
         var date = snap.CreatedUtc.ToLocalTime().ToString(L.German ? "dd.MM." : "d MMM", L.Culture);
         return new SpaceVerdict(true, freeBytes, needed, fraction,
-            L.T($"Speicherplatz wird knapp: Im Ziel sind {Fmt.Size(freeBytes)} frei" + (reserveBytes > 0 ? $" (davon {Fmt.Size(reserveBytes)} Reserve)" : "")
-                + $", für den Rest der Bibliothek werden laut Analyse vom {date} etwa {Fmt.Size(needed)} gebraucht. Das reicht für etwa {fraction * 100:N0} %.",
-                $"Disk space is getting tight: {Fmt.Size(freeBytes)} free in the target" + (reserveBytes > 0 ? $" ({Fmt.Size(reserveBytes)} of it reserve)" : "")
-                + $", the rest of the library needs about {Fmt.Size(needed)} according to the analysis of {date}. That is enough for about {fraction * 100:N0} %."));
+            L.T($"Speicherplatz wird knapp: Im Ziel sind {Size(freeBytes)} frei" + (reserveBytes > 0 ? $" (davon {Size(reserveBytes)} Reserve)" : "")
+                + $", für den Rest der Bibliothek werden laut Analyse vom {date} etwa {Size(needed)} gebraucht. Das reicht für etwa {fraction * 100:N0}\u00A0%.",
+                $"Disk space is getting tight: {Size(freeBytes)} free in the target" + (reserveBytes > 0 ? $" ({Size(reserveBytes)} of it reserve)" : "")
+                + $", the rest of the library needs about {Size(needed)} according to the analysis of {date}. That is enough for about {fraction * 100:N0}\u00A0%."));
     }
 }

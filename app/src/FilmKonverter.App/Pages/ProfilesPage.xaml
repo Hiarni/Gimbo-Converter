@@ -25,7 +25,7 @@
 
         <DockPanel Grid.Row="1" Margin="0,0,20,0">
             <StackPanel Margin="0,12,0,0" DockPanel.Dock="Bottom">
-                <Menu Margin="0,0,0,8">
+                <Menu Margin="0,0,0,8" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
                     <MenuItem Header="{l:T 'Neu aus Vorlage', 'New from template'}">
                         <MenuItem.Icon>
                             <ui:SymbolIcon Symbol="Add24" />
@@ -46,11 +46,21 @@
                 </UniformGrid>
             </StackPanel>
             <ListBox ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}">
+                <ListBox.ItemContainerStyle>
+                    <!-- Schrift erbt vom Eintrag; ausgewählt Schwarz oder Weiß, je nachdem, was auf der Akzentfarbe besser lesbar ist -->
+                    <Style BasedOn="{StaticResource {x:Type ListBoxItem}}" TargetType="ListBoxItem">
+                        <Style.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="TextElement.Foreground" Value="{Binding Background, RelativeSource={RelativeSource Self}, Converter={StaticResource ContrastText}}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
                         <StackPanel Margin="0,4">
-                            <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                            <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding QualityText}" />
+                            <TextBlock FontWeight="SemiBold" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock FontSize="12" Opacity="0.75" Text="{Binding QualityText}" />
                         </StackPanel>
                     </DataTemplate>
                 </ListBox.ItemTemplate>

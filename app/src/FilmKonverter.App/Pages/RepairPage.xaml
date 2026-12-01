@@ -26,8 +26,8 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <ScrollViewer Margin="0,0,16,0" b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
+            <ScrollViewer Margin="0,0,4,0" b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,12,0">
                     <ui:Card Margin="0,0,0,8" Padding="16,12">
                         <StackPanel>
                             <TextBlock Style="{StaticResource SectionTitle}" Text="{l:T 'Video', 'Video'}" />
@@ -42,7 +42,7 @@
                             <ItemsControl ItemsSource="{Binding AllowedAudio}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <CheckBox Margin="0,0,0,2" Content="{Binding Text}" IsChecked="{Binding IsChecked, Mode=TwoWay}" />
+                                        <CheckBox Margin="0,0,0,2" Padding="0,5,0,6" Content="{Binding Text}" IsChecked="{Binding IsChecked, Mode=TwoWay}" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -141,7 +141,7 @@
                                                 <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Source}" />
                                                 <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding SourceText}" TextWrapping="Wrap" ToolTip="{Binding Folder}" />
                                                 <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Text="{Binding PlanText}" TextWrapping="Wrap" Visibility="{Binding PlanText, Converter={StaticResource TextVis}}" />
-                                                <TextBlock FontSize="12" Foreground="#E3B341" Text="{Binding NoteText}" TextWrapping="Wrap" Visibility="{Binding NoteText, Converter={StaticResource TextVis}}" />
+                                                <TextBlock FontSize="12" Foreground="{Binding Path=(l:ThemeColors.Warn)}" Text="{Binding NoteText}" TextWrapping="Wrap" Visibility="{Binding NoteText, Converter={StaticResource TextVis}}" />
                                                 <ProgressBar Height="4" Margin="0,6,0,0" Maximum="100" Value="{Binding Percent}" Visibility="{Binding IsActive, Converter={StaticResource BoolVis}}" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" MaxWidth="260" Margin="0,0,8,0" VerticalAlignment="Center">

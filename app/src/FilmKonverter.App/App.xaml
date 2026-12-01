@@ -22,6 +22,8 @@
             <local:RenameStatusBrushConverter x:Key="RenameStatusBrush" />
             <local:InverseBoolConverter x:Key="Not" />
             <local:PercentWidthConverter x:Key="PercentWidth" />
+            <local:ThemeTextBrushConverter x:Key="ThemeTextBrush" />
+            <local:ContrastTextConverter x:Key="ContrastText" />
 
             <Style TargetType="controls:SettingCard">
                 <Setter Property="Focusable" Value="False" />
@@ -54,7 +56,11 @@
                                         Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                                         Symbol="{TemplateBinding Icon}" />
                                     <StackPanel Grid.Column="1" Margin="0,0,16,0" VerticalAlignment="Center">
-                                        <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{TemplateBinding Header}" TextWrapping="Wrap" />
+                                        <TextBlock
+                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                            Text="{TemplateBinding Header}"
+                                            TextWrapping="Wrap"
+                                            Visibility="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TextVis}}" />
                                         <TextBlock
                                             Margin="0,2,0,0"
                                             FontSize="12"

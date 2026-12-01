@@ -169,39 +169,39 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="1.3*" />
             </Grid.ColumnDefinitions>
-            <ui:Card Grid.Column="0" Margin="0,0,8,0" Padding="16,12">
+            <ui:Card Grid.Column="0" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel>
-                    <TextBlock Foreground="#3FB950" Style="{StaticResource BigNumber}" Text="{Binding CountNew}" />
+                    <TextBlock Foreground="{Binding Path=(l:ThemeColors.Ok)}" Style="{StaticResource BigNumber}" Text="{Binding CountNew}" />
                     <TextBlock FontSize="13" Style="{StaticResource Muted}" Text="{l:T 'komprimiert', 'compressed'}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </StackPanel>
             </ui:Card>
-            <ui:Card Grid.Column="1" Margin="0,0,8,0" Padding="16,12">
+            <ui:Card Grid.Column="1" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel>
                     <TextBlock Style="{StaticResource BigNumber}" Text="{Binding CountOk}" />
-                    <TextBlock FontSize="13" Style="{StaticResource Muted}" Text="{l:T 'bereits vorhanden', 'already done'}" ToolTip="{l:T 'Zieldatei existiert schon und erfüllt die Vorgaben', 'Target file already exists and meets the requirements'}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock FontSize="13" Style="{StaticResource Muted}" Text="{l:T 'bereits vorhanden', 'already done'}" ToolTip="{l:T 'Zieldatei existiert schon und erfüllt die Vorgaben', 'Target file already exists and meets the requirements'}" TextWrapping="Wrap" />
                 </StackPanel>
             </ui:Card>
-            <ui:Card Grid.Column="2" Margin="0,0,8,0" Padding="16,12">
+            <ui:Card Grid.Column="2" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel>
-                    <TextBlock Foreground="#E3B341" Style="{StaticResource BigNumber}" Text="{Binding CountSkipped}" />
+                    <TextBlock Foreground="{Binding Path=(l:ThemeColors.Warn)}" Style="{StaticResource BigNumber}" Text="{Binding CountSkipped}" />
                     <TextBlock FontSize="13" Style="{StaticResource Muted}" Text="{l:T 'übersprungen', 'skipped'}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </StackPanel>
             </ui:Card>
-            <ui:Card Grid.Column="3" Margin="0,0,8,0" Padding="16,12">
+            <ui:Card Grid.Column="3" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel>
                     <TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}" Style="{StaticResource BigNumber}" Text="{Binding CountOther}" />
                     <TextBlock FontSize="13" Style="{StaticResource Muted}" Text="{l:T 'auf anderen PCs', 'on other PCs'}" ToolTip="{l:T 'Gerade von einem anderen PC bearbeitet', 'Currently being processed by another PC'}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </StackPanel>
             </ui:Card>
-            <ui:Card Grid.Column="4" Margin="0,0,8,0" Padding="16,12">
+            <ui:Card Grid.Column="4" Margin="0,0,8,0" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel>
-                    <TextBlock Foreground="#F85149" Style="{StaticResource BigNumber}" Text="{Binding CountErrors}" />
+                    <TextBlock Foreground="{Binding Path=(l:ThemeColors.Err)}" Style="{StaticResource BigNumber}" Text="{Binding CountErrors}" />
                     <TextBlock FontSize="13" Style="{StaticResource Muted}" Text="{l:T 'Fehler', 'errors'}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </StackPanel>
             </ui:Card>
-            <ui:Card Grid.Column="5" Padding="16,12">
+            <ui:Card Grid.Column="5" Padding="16,12" VerticalAlignment="Stretch" VerticalContentAlignment="Top">
                 <StackPanel>
-                    <TextBlock Foreground="#2F81F7" Style="{StaticResource BigNumber}" Text="{Binding GainText}" />
+                    <TextBlock Foreground="{Binding Path=(l:ThemeColors.Info)}" Style="{StaticResource BigNumber}" Text="{Binding GainText}" />
                     <TextBlock FontSize="13" Style="{StaticResource Muted}" Text="{l:T 'gewonnen', 'saved'}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                 </StackPanel>
             </ui:Card>
