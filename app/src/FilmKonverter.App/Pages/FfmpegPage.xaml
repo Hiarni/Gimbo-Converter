@@ -28,7 +28,7 @@
                 </StackPanel>
             </c:SettingCard>
             <ProgressBar Margin="2,0,2,8" Height="4" Maximum="100" Value="{Binding UpdateProgress}" Visibility="{Binding Updating, Converter={StaticResource BoolVis}}" />
-            <TextBlock Margin="2,0,0,4" FontSize="12" Style="{StaticResource Muted}" Text="{l:T 'Geladen wird nur auf Knopfdruck die stabile Windows-Fassung von gyan.dev, dieselbe Variante wie die eingebaute. Jeder PC aktualisiert für sich.', 'Only on request, the stable Windows build from gyan.dev is downloaded, the same variant as the built-in one. Each PC updates on its own.'}" TextWrapping="Wrap" />
+            <TextBlock Margin="2,0,0,4" FontSize="12" Style="{StaticResource Muted}" Text="{l:T 'Geladen wird nur auf Knopfdruck der volle Windows-Build von Gyan Doshi (über GitHub, mit Prüfsumme), dieselbe Variante wie die eingebaute. Jeder PC aktualisiert für sich.', 'Only on request, the full Windows build by Gyan Doshi is downloaded (via GitHub, with checksum), the same variant as the built-in one. Each PC updates on its own.'}" TextWrapping="Wrap" />
 
             <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Auswahl', 'Selection'}" />
             <c:SettingCard Header="{l:T 'Welche Version verwenden', 'Which version to use'}" Description="{Binding ModeHint}" Icon="Options24">
