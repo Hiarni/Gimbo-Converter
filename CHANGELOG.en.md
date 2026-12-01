@@ -12,6 +12,41 @@
 
 </div>
 
+## 2.5.1
+
+- The built-in ffmpeg is now the full build: AV1 on the CPU and HDR conversion on the graphics card now work everywhere, without your own ffmpeg. The ffmpeg update in the program now also downloads the full build
+- Subtitles stay off if they were off in the source: with several tracks and none marked as default, ffmpeg used to switch the first one on by itself
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-20.svg" alt="20 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | After HDR → SDR the file no longer carries HDR brightness metadata, TVs no longer wrongly switch to HDR |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | AAC-LATM from DVB-T2 recordings is converted to AAC for MKV instead of being copied in a form many devices cannot play |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | A subtitle running past the end of the video no longer makes the duration check fail |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Progress with variable frame rate is even and ends at 100 % |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Explicit “Encode” during continuous mode is no longer silently dropped |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If the old target file is open in a player, Gimbo retries and does not note a failed attempt |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | With a full target the run stops instead of filling the target again and again |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Pause also stops quality measurements, which run with the set priority; resuming by hand is no longer paused again right away |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Missing episodes and duplicates are determined per series, even if the source folder is one level higher |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Notes created during a network dropout are no longer lost |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Locks of older program versions on PCs with the same name are no longer taken over at once |
+| <picture><img src="https://img.shields.io/badge/Rename-F59E0B?style=flat-square" alt="Rename"></picture> | “Part 5” and higher, “S01E01-E02a” and “S01E01 - E10 title” are read correctly, a single “Part 1” stays the title |
+| <picture><img src="https://img.shields.io/badge/Rename-F59E0B?style=flat-square" alt="Rename"></picture> | Undo respects locks in the target folder, logs no longer overwrite each other |
+| <picture><img src="https://img.shields.io/badge/Rename-F59E0B?style=flat-square" alt="Rename"></picture> | The preview no longer overwrites your input, exactly the confirmed selection is renamed |
+| <picture><img src="https://img.shields.io/badge/Repair-14B8A6?style=flat-square" alt="Repair"></picture> | Repair keeps the subtitle flags, repaired rows no longer show up as ready again |
+| <picture><img src="https://img.shields.io/badge/Tools-EF4444?style=flat-square" alt="Tools"></picture> | Test mode reports failed samples as an error; check run and touch-up can be paused at any time |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Exiting via the notification area icon while the confirmation is open no longer crashes |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Taskbar shows errors in red, notifications for each finished file also come without run notifications, warnings also without a visible icon |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | “Always start minimised” only hides the window in the notification area if minimising there is switched on |
+| <picture><img src="https://img.shields.io/badge/Minor-64748B?style=flat-square" alt="Minor"></picture> | Large folders are added quickly, two missing icons in the profile and a cut-off text on the ffmpeg page fixed |
+
+</details>
+
 ## 2.5.0
 
 - Faster with NVIDIA: decoding, deinterlacing and downscaling run on the graphics card, 4K → 1080p about four times as fast. If it does not work for a file, it is encoded the normal way automatically

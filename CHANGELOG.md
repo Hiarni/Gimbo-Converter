@@ -12,6 +12,41 @@
 
 </div>
 
+## 2.5.1
+
+- Das eingebaute ffmpeg ist jetzt der volle Build: AV1 über den Prozessor und die HDR-Umrechnung auf der Grafikkarte funktionieren damit überall, ohne eigenes ffmpeg. Auch das ffmpeg-Update im Programm lädt ab jetzt den vollen Build
+- Untertitel bleiben aus, wenn sie in der Quelle aus waren: ffmpeg hatte bei mehreren Spuren ohne Standard von sich aus die erste eingeschaltet
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-20.svg" alt="20 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Nach HDR → SDR stehen keine HDR-Helligkeitsangaben mehr in der Datei, Fernseher schalten nicht mehr fälschlich auf HDR |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | AAC-LATM aus DVB-T2-Aufnahmen wird für MKV nach AAC umgewandelt statt in einer Form kopiert, die viele Geräte nicht abspielen |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Ein Untertitel, der über das Videoende läuft, lässt die Laufzeitprüfung nicht mehr scheitern |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Fortschritt bei variabler Bildrate gleichmäßig und am Ende bei 100 % |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Gezieltes „Kodieren“ während des Dauerbetriebs wird nicht mehr still verworfen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ist die alte Zieldatei gerade in einem Player geöffnet, wird mehrmals versucht und kein Fehlversuch vermerkt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Bei vollem Ziel hält der Lauf an, statt das Ziel immer wieder vollzuschreiben |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Pause hält auch Qualitätsmessungen an, diese laufen mit der eingestellten Priorität; „Fortsetzen“ von Hand wird nicht sofort wieder automatisch pausiert |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Fehlende Folgen und Doppelte werden je Serie ermittelt, auch wenn der Quellordner eine Ebene höher liegt |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Vermerke, die während eines Netzaussetzers entstehen, gehen nicht mehr verloren |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Sperren älterer Programmversionen auf gleichnamigen PCs werden nicht mehr sofort übernommen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | „Teil 5“ und höher, „S01E01-E02a“ und „S01E01 - E10 Titel“ werden richtig gelesen, ein einzelnes „Teil 1“ bleibt Titel |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig beachtet Sperren im Zielordner, Protokolle überschreiben sich nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Die Vorschau überschreibt keine Eingaben mehr, umbenannt wird genau die bestätigte Auswahl |
+| <picture><img src="https://img.shields.io/badge/Reparieren-14B8A6?style=flat-square" alt="Reparieren"></picture> | Reparieren behält die Untertitel-Kennzeichen, reparierte Zeilen erscheinen nicht wieder als bereit |
+| <picture><img src="https://img.shields.io/badge/Werkzeuge-EF4444?style=flat-square" alt="Werkzeuge"></picture> | Testmodus meldet gescheiterte Proben als Fehler; Prüflauf und Nachbessern lassen sich jederzeit pausieren |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Beenden über das Infobereich-Symbol während der Rückfrage stürzt nicht mehr ab |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Taskleiste zeigt Fehler rot, Hinweise für jede fertige Datei kommen auch ohne Lauf-Hinweis, Warnungen auch ohne sichtbares Symbol |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | „Immer minimiert starten“ versteckt das Fenster nur dann im Infobereich, wenn Minimieren dorthin eingeschaltet ist |
+| <picture><img src="https://img.shields.io/badge/Kleinigkeiten-64748B?style=flat-square" alt="Kleinigkeiten"></picture> | Große Ordner werden schnell hinzugefügt, zwei fehlende Symbole im Profil und ein abgeschnittener Text auf der ffmpeg-Seite behoben |
+
+</details>
+
 ## 2.5.0
 
 - Schneller mit NVIDIA: Dekodieren, Deinterlacing und Verkleinern laufen auf der Grafikkarte, 4K → 1080p etwa viermal so schnell. Klappt es bei einer Datei nicht, wird sie automatisch auf dem normalen Weg kodiert
@@ -69,7 +104,7 @@
 
 ## 2.4.1
 
-- Fenstergröße, Position und Vollbild bleiben beim nächsten Start erhalten
+- Fenstergröße, Position und maximierter Zustand bleiben beim nächsten Start erhalten
 - Der Programmname folgt der Sprache: „Gimbo Konverter“ auf Deutsch, „Gimbo Converter“ auf Englisch. Die Programmdatei heißt jetzt `Gimbo Converter.exe`
 - Beim Update aus dem Programm behält die Datei ihren bisherigen Namen, Verknüpfungen und Autostart funktionieren weiter
 

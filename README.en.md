@@ -12,7 +12,7 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 
 [Download](../../releases/latest) · [Quick start](#quick-start) · [Features](#features) · [Changelog](CHANGELOG.en.md)
 
-<sub>Windows 10/11 · no installation · ffmpeg built in · German and English</sub>
+<sub>Windows 10/11 (64-bit) · no installation · ffmpeg built in · German and English</sub>
 
 </div>
 
@@ -32,20 +32,20 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 
 | Area | What it does |
 |---|---|
-| **Encoding** | With NVIDIA the whole pipeline runs on the graphics card (4K → 1080p about four times as fast), HEVC or AV1, optional target quality per file: the most economical value that keeps the desired picture quality |
-| **Home** | Files in progress with progress, speed and savings, shared queue for all PCs |
+| **Encoding** | With NVIDIA the whole pipeline runs on the graphics card (4K → 1080p about four times as fast), HEVC or AV1, AMD encodes 10 bit and keeps HDR if the card can, optional target quality per file: the most economical value that keeps the desired picture quality |
+| **Start** | Files in progress with progress, speed and savings, shared queue for all PCs |
 | **Library** | Size, codec and savings per series and movie, duplicate files, missing episodes, problems |
 | **Statistics** | Space saved per day, PC comparison, codecs, resolutions and a forecast until completion |
-| **Convert** | Single files for devices (*Most compatible*, *Phone*, *Apple*, *AV1*), container change or audio only |
+| **Convert** | Single files for devices (*Maximum compatibility*, *Phone and tablet*, *Apple*, *AV1, smallest*), container change or audio only |
 | **Rename** | Consistent scheme such as `S01E02 - Title.mkv`, companion files move along, with preview and undo |
 | **Repair** | Makes finished files play directly again: correct a too high HEVC level losslessly, convert DTS, TrueHD, FLAC and the like to AC3 or E-AC3, in place and checked |
 | **Tools** | Test mode with picture comparison, touch up finished files, check run for damaged files |
-| **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen, waits when the network drive is briefly gone, notifications to the phone (ntfy or Discord) |
+| **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen or while someone is using the PC, waits when the network drive is briefly gone, notifications to the phone (ntfy or Discord) |
 
 ## What you can rely on
 
-- **Originals stay untouched.** Encoding goes into a separate target folder.
-- **Every new file is checked:** all tracks present, same duration, decodes without errors.
+- **Compressing leaves the originals untouched.** Encoding goes into a separate target folder. Repair, touch-up, rename and deleting duplicates only change files when you tell them to, with preview and checks.
+- **Every new file is checked:** all tracks present, same duration, decodes without errors (by default from start to end, can be changed in the profile).
 - **No duplicate work:** each file is handled by one PC only. If one fails, the others take over.
 - **TV friendly, and HDR stays HDR:** the media server does not have to transcode.
 
@@ -65,8 +65,16 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 <td><img src="docs/screenshots/en/umbenennen-serien.png" alt="Rename"><br><sub><b>Rename</b></sub></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/en/profil-qualitaet.png" alt="Profile"><br><sub><b>Profile</b></sub></td>
+<td><img src="docs/screenshots/en/profil-qualitaet.png" alt="Profile, quality"><br><sub><b>Profile · Quality and video codec</b></sub></td>
+<td><img src="docs/screenshots/en/profil-video.png" alt="Profile, video"><br><sub><b>Profile · GPU pipeline and 10 bit</b></sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/en/profil-erweitert.png" alt="Profile, advanced"><br><sub><b>Profile · Target quality per file</b></sub></td>
 <td><img src="docs/screenshots/en/werkzeuge.png" alt="Tools"><br><sub><b>Tools</b></sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/en/einstellungen-arbeitsweise.png" alt="Settings, operation"><br><sub><b>Settings · Full-screen pause, continuous mode, time window</b></sub></td>
+<td><img src="docs/screenshots/en/einstellungen-hinweise.png" alt="Settings, notifications"><br><sub><b>Notifications to the phone</b></sub></td>
 </tr>
 <tr>
 <td colspan="2"><img src="docs/screenshots/en/start-hell.png" alt="Light theme"><br><sub><b>Light theme</b></sub></td>
@@ -77,17 +85,17 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 
 - **License:** Gimbo Converter is licensed under the [MIT License](LICENSE). You may use, modify and share it as long as the copyright notice is kept. The software is provided without warranty.
 - **FFmpeg:** The download contains unmodified FFmpeg executables under the GPL-3.0. License texts, source code information and all other components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-- **Privacy:** No telemetry, no account. The program only connects to GitHub (update check and downloads), gyan.dev (ffmpeg updates) and, if you set it up, your address for phone notifications (ntfy or Discord).
+- **Privacy:** No telemetry, no account. The program only connects to GitHub (update check and downloads of Gimbo and ffmpeg) and, if you set it up, your address for phone notifications (ntfy or Discord).
 - **Use:** Gimbo Converter does not circumvent copy protection. Only use it for media you legally own.
 - **Trademarks:** NVIDIA, AMD, Intel, Apple and Windows are trademarks of their respective owners.
 
 ## Building
 
 ```powershell
-dotnet publish app/src/FilmKonverter.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+dotnet publish app/src/FilmKonverter.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish
 ```
 
-Requires the .NET 8 SDK. Settings and logs are stored in `%APPDATA%\GimboKonverter`.
+Requires the .NET 10 SDK. Result: `publish\GimboKonverter.exe` (the release renames it to `Gimbo Converter.exe`). ffmpeg is only embedded in the release; your own build uses an installed ffmpeg or the “ffmpeg” page. Settings and logs are stored in `%APPDATA%\GimboKonverter`.
 
 ---
 
