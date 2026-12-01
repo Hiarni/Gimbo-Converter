@@ -11,7 +11,9 @@ namespace FilmKonverter.Core.Tests;
 
 public sealed class RunControlTests
 {
-    private static void WaitUntil(Func<bool> done, int ms = 5000)
+    // 30 s: Auf dem Build-Rechner von GitHub (zwei Kerne, viele Tests parallel) kam ein Pool-Task schon nach über 5 s dran.
+    // Die Grenze kostet nur Zeit, wenn ein Test wirklich scheitert.
+    private static void WaitUntil(Func<bool> done, int ms = 30000)
     {
         var until = DateTime.UtcNow.AddMilliseconds(ms);
         while (!done() && DateTime.UtcNow < until) Thread.Sleep(5);
@@ -27,8 +29,8 @@ public sealed class RunControlTests
         var log = new ConcurrentQueue<string>();
         using var started = new ManualResetEventSlim();
         using var gate = new ManualResetEventSlim();
-        flag.Run(() => { log.Enqueue("A"); started.Set(); gate.Wait(5000); });
-        Assert.True(started.Wait(5000));
+        flag.Run(() => { log.Enqueue("A"); started.Set(); gate.Wait(30000); });
+        Assert.True(started.Wait(30000));
         flag.Run(() => log.Enqueue("B"));
         flag.Run(() => log.Enqueue("C"));
         gate.Set();
