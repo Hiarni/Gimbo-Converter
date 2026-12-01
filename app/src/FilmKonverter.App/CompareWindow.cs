@@ -88,7 +88,7 @@ public sealed class CompareWindow : Window
         Content = root;
 
         Loaded += async (_, _) => await LoadAsync();
-        Closed += (_, _) => _cts?.Cancel();
+        Closed += (_, _) => { try { _cts?.Cancel(); } catch (ObjectDisposedException) { } };
         PreviewKeyDown += async (_, e) =>
         {
             if (e.Key is not (Key.Right or Key.Left)) return;
@@ -138,14 +138,28 @@ public sealed class CompareWindow : Window
         _line.VerticalAlignment = VerticalAlignment.Top;
     }
 
+    private Task _loading = Task.CompletedTask;
+    private int _loadNo;
+
+    /// <summary>
+    /// Lädt die Bilder zur gewählten Zeit. Ein noch laufender Ladevorgang (schnelle Pfeiltasten) wird abgebrochen und
+    /// abgewartet, bevor der neue beginnt; jeder schreibt in eigene Dateien, damit sich zwei ffmpeg nie dieselbe teilen.
+    /// </summary>
     private async Task LoadAsync()
     {
         _cts?.Cancel();
-        _cts = new CancellationTokenSource();
-        var ct = _cts.Token;
+        var cts = new CancellationTokenSource();
+        _cts = cts;
+        var ct = cts.Token;
+        var previous = _loading;
+        var done = new TaskCompletionSource();
+        _loading = done.Task;
         _status.Text = L.T("Lade Bilder …", "Loading frames …");
+        string? a = null, b = null;
         try
         {
+            await previous;
+            ct.ThrowIfCancellationRequested();
             if (_w == 0)
             {
                 var info = await _tools.ProbeAsync(_clip, ct);
@@ -156,10 +170,12 @@ public sealed class CompareWindow : Window
             var dir = Path.Combine(Path.GetTempPath(), "GimboKonverter", "Vergleich", _id);
             Directory.CreateDirectory(dir);
             var t = _time.Value;
-            var a = Path.Combine(dir, "original.png");
-            var b = Path.Combine(dir, "clip.png");
+            var no = ++_loadNo;
+            a = Path.Combine(dir, $"original-{no}.png");
+            b = Path.Combine(dir, $"clip-{no}.png");
             var okA = await QualityCheck.ExtractFrameAsync(_tools, _source, _clipStart + t, _w, _h, a, ct);
             var okB = await QualityCheck.ExtractFrameAsync(_tools, _clip, t, _w, _h, b, ct);
+            ct.ThrowIfCancellationRequested();
             if (!okA || !okB) { _status.Text = L.T("Bild konnte nicht gelesen werden.", "Frame could not be read."); return; }
             _under.Source = Load(a);
             _over.Source = Load(b);
@@ -172,7 +188,16 @@ public sealed class CompareWindow : Window
         }
         catch (Exception ex)
         {
-            _status.Text = ex.Message;
+            if (!ct.IsCancellationRequested) _status.Text = ex.Message;
+        }
+        finally
+        {
+            // Bilder sind mit OnLoad vollständig im Speicher: die Dateien werden nicht mehr gebraucht.
+            foreach (var f in new[] { a, b })
+                if (f is not null) try { File.Delete(f); } catch { }
+            if (_cts == cts) _cts = null;
+            cts.Dispose();
+            done.TrySetResult();
         }
     }
 

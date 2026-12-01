@@ -146,6 +146,14 @@ public sealed class AppSettings
         RenameRecent = (RenameRecent ?? []).Where(p => p is not null).ToList();
     }
 
+    /// <summary>Ergänzt ein einzeln eingelesenes Profil (Import): fehlende Texte und Listen bekommen ihre Vorgabewerte, ein leerer Name den Standardnamen.</summary>
+    public static void NormalizeProfile(Profile p)
+    {
+        var template = new Profile();
+        FillNulls(p, template);
+        if (string.IsNullOrWhiteSpace(p.Name)) p.Name = template.Name;
+    }
+
     private static void FillNulls(object target, object defaults)
     {
         foreach (var prop in target.GetType().GetProperties())
@@ -299,11 +307,17 @@ public sealed class SettingsStore
 
     public bool ReadOnlyFallback { get; private set; }
 
+    /// <summary>Meldung des letzten gescheiterten Speicherns der Einstellungen (z. B. settings.json gesperrt oder Ordner
+    /// schreibgeschützt), null nach einem gelungenen. Die Oberfläche zeigt sie an, statt einer Fehlerbox.</summary>
+    public string? LastSaveError { get; private set; }
+
     public AppSettings LoadSettings()
     {
         var file = ReadPath(SettingsFile);
         if (!File.Exists(file)) return AppSettings.CreateDefault();
-        for (var attempt = 0; attempt < 5; attempt++)
+        AppSettings? loaded = null;
+        var migrated = false;
+        for (var attempt = 0; attempt < 5 && loaded is null; attempt++)
         {
             try
             {
@@ -311,8 +325,9 @@ public sealed class SettingsStore
                 s?.Normalize();
                 if (s is not null && s.Profiles.Count > 0)
                 {
-                    if (s.Migrate()) SaveSettings(s);
-                    return s;
+                    migrated = s.Migrate();
+                    loaded = s;
+                    continue;
                 }
                 // Lesbar, aber ohne Profile (leer, "null", von Hand gekürzt): wie eine kaputte Datei behandeln,
                 // sonst bliebe das Speichern dauerhaft gesperrt.
@@ -342,8 +357,29 @@ public sealed class SettingsStore
                 Thread.Sleep(300);
             }
         }
+        if (loaded is not null)
+        {
+            // Das Speichern nach der Umstellung gehört nicht zum Lesen: scheitert es (Datei schreibgeschützt, Ordner gesperrt),
+            // sind die Einstellungen trotzdem gelesen. Sonst landete es in der Lese-Wiederholung und am Ende im Nur-Lesen-Modus.
+            if (migrated) TrySaveSettings(loaded);
+            return loaded;
+        }
         ReadOnlyFallback = true;
         return TryLoadBackup() ?? AppSettings.CreateDefault();
+    }
+
+    /// <summary>Wie <see cref="SaveSettings"/>, wirft aber bei Schreibfehlern nicht: false und <see cref="LastSaveError"/> gesetzt.</summary>
+    public bool TrySaveSettings(AppSettings settings)
+    {
+        try
+        {
+            SaveSettings(settings);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private AppSettings? TryLoadBackup()
@@ -367,7 +403,16 @@ public sealed class SettingsStore
     public void SaveSettings(AppSettings settings)
     {
         if (ReadOnlyFallback) return;
-        WriteAtomic(SettingsFile, JsonSerializer.Serialize(settings, JsonOptions.Default), keepBackup: true);
+        try
+        {
+            WriteAtomic(SettingsFile, JsonSerializer.Serialize(settings, JsonOptions.Default), keepBackup: true);
+            LastSaveError = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LastSaveError = ex.Message;
+            throw;
+        }
     }
 
     public TotalStats LoadStats()
@@ -408,12 +453,46 @@ public sealed class SettingsStore
     public static void ExportProfiles(string file, IEnumerable<Profile> profiles) =>
         File.WriteAllText(file, JsonSerializer.Serialize(profiles.ToList(), JsonOptions.Default));
 
+    /// <summary>
+    /// Liest Profile aus einer Exportdatei (Liste oder einzelnes Profil) oder aus einer settings.json (deren Profile).
+    /// Alles andere ({}, [null], fremde JSON-Dateien) wird mit verständlicher Meldung abgelehnt (InvalidDataException),
+    /// statt als „1 Profil importiert“ mit lauter Standardwerten zu enden. Fehlende Felder bekommen ihre Vorgabewerte.
+    /// </summary>
     public static List<Profile> ImportProfiles(string file)
     {
-        var text = File.ReadAllText(file).TrimStart();
-        if (text.StartsWith('{'))
-            return [JsonSerializer.Deserialize<Profile>(text, JsonOptions.Default) ?? throw new InvalidDataException("Leere Datei.")];
-        return JsonSerializer.Deserialize<List<Profile>>(text, JsonOptions.Default) ?? [];
+        static InvalidDataException NoProfiles() => new(Util.L.T("Die Datei enthält keine Profile von Gimbo.", "The file contains no Gimbo profiles."));
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(File.ReadAllText(file), new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        }
+        catch (JsonException)
+        {
+            throw new InvalidDataException(Util.L.T("Die Datei ist keine gültige Profil-Datei (kein JSON).", "The file is not a valid profile file (no JSON)."));
+        }
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty(nameof(AppSettings.Profiles), out var inner) && inner.ValueKind == JsonValueKind.Array)
+                root = inner;
+            List<JsonElement> items = root.ValueKind switch
+            {
+                JsonValueKind.Object => [root],
+                JsonValueKind.Array => root.EnumerateArray().ToList(),
+                _ => throw NoProfiles(),
+            };
+            if (items.Count == 0) throw NoProfiles();
+            var known = JsonOptions.Default.GetTypeInfo(typeof(Profile)).Properties.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+            var result = new List<Profile>();
+            foreach (var e in items)
+            {
+                if (e.ValueKind != JsonValueKind.Object || !e.EnumerateObject().Any(p => known.Contains(p.Name))) throw NoProfiles();
+                var p = e.Deserialize<Profile>(JsonOptions.Default) ?? throw NoProfiles();
+                AppSettings.NormalizeProfile(p);
+                result.Add(p);
+            }
+            return result;
+        }
     }
 
     private static readonly object WriteLock = new();
@@ -424,18 +503,59 @@ public sealed class SettingsStore
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var tmp = path + "." + Environment.ProcessId + ".tmp";
-            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
-            using (var w = new StreamWriter(fs, new System.Text.UTF8Encoding(false)))
+            try
             {
-                w.Write(content);
-                w.Flush();
-                fs.Flush(flushToDisk: true);
+                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+                using (var w = new StreamWriter(fs, new System.Text.UTF8Encoding(false)))
+                {
+                    w.Write(content);
+                    w.Flush();
+                    fs.Flush(flushToDisk: true);
+                }
+                if (keepBackup && File.Exists(path))
+                {
+                    try
+                    {
+                        ClearReadOnly(path + ".bak");
+                        File.Copy(path, path + ".bak", overwrite: true);
+                    }
+                    catch { }
+                }
+                for (var attempt = 1; ; attempt++)
+                {
+                    try
+                    {
+                        // Schreibgeschützt (von Hand, Sicherung, Kopie von CD): File.Move könnte sie nie ersetzen.
+                        ClearReadOnly(path);
+                        File.Move(tmp, path, overwrite: true);
+                        return;
+                    }
+                    catch (Exception ex) when (attempt < MoveAttempts && ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Liest gerade ein anderer Prozess (zweite Kopie, Virenscanner, Sicherung), ist die Datei nur kurz belegt.
+                        Thread.Sleep(40 * attempt);
+                    }
+                }
             }
-            if (keepBackup && File.Exists(path))
+            finally
             {
-                try { File.Copy(path, path + ".bak", overwrite: true); } catch { }
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
             }
-            File.Move(tmp, path, overwrite: true);
+        }
+    }
+
+    private const int MoveAttempts = 8;
+
+    private static void ClearReadOnly(string file)
+    {
+        try
+        {
+            if (!File.Exists(file)) return;
+            var a = File.GetAttributes(file);
+            if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(file, a & ~FileAttributes.ReadOnly);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 

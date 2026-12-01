@@ -275,19 +275,23 @@ public class AppUpdateTests
 {
     private static string Dir() { var d = Path.Combine(Path.GetTempPath(), "gimbo-app-" + Guid.NewGuid().ToString("N")[..8]); Directory.CreateDirectory(d); return d; }
 
-    private static byte[] FakeExe(byte fill)
+    /// <summary>Ein echtes Windows-Programm mit Versionsangabe (eine Bibliothek der Laufzeit, Version 10 oder neuer, also
+    /// neuer als jede angebotene Testversion), auf mindestens 1,2 MB aufgefüllt; Byte 5 (im DOS-Kopf ohne Bedeutung) kennzeichnet die Fassung.</summary>
+    internal static byte[] FakeExe(byte fill)
     {
-        var b = new byte[1_200_000];
+        var pe = File.ReadAllBytes(typeof(System.Text.Json.JsonSerializer).Assembly.Location);
+        var b = new byte[Math.Max(pe.Length, 1_200_000)];
         Array.Fill(b, fill);
-        b[0] = (byte)'M'; b[1] = (byte)'Z';
+        pe.CopyTo(b, 0);
+        b[5] = fill;
         return b;
     }
 
-    private static byte[] Zip(byte[] exe)
+    internal static byte[] Zip(byte[] exe, string name = AppUpdate.ExeName)
     {
         using var ms = new MemoryStream();
         using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
-        using (var s = zip.CreateEntry(AppUpdate.ExeName).Open()) s.Write(exe);
+        using (var s = zip.CreateEntry(name).Open()) s.Write(exe);
         return ms.ToArray();
     }
 

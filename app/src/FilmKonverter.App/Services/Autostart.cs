@@ -41,18 +41,77 @@ public static class Autostart
         }
     }
 
+    /// <summary>
+    /// Beim Programmstart: Eintrag an die Einstellung angleichen. Ist eine andere, noch vorhandene Kopie eingetragen
+    /// (z. B. ein zweiter Programmordner oder ein entpacktes Archiv zum Ausprobieren), bleibt ihr Eintrag stehen:
+    /// sonst bögen Starts verschiedener Kopien den Autostart jedes Mal um. Umgeschrieben wird nur, wenn der eingetragene
+    /// Pfad fehlt oder nicht mehr existiert oder im eigenen Programmordner liegt; das bewusste Einschalten in den
+    /// Einstellungen (<see cref="Set"/>) trägt immer die laufende Kopie ein.
+    /// </summary>
     public static void Sync(bool enabled)
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            var current = key?.GetValue(ValueName) as string;
-            if (OldValueNames.Any(old => key?.GetValue(old) is not null)) { Set(enabled); return; }
-            if (enabled && current != Command) Set(true);
-            if (!enabled && current is not null) Set(false);
+            string? current;
+            bool hasOld;
+            using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
+            {
+                current = key?.GetValue(ValueName) as string;
+                hasOld = OldValueNames.Any(old => key?.GetValue(old) is not null);
+            }
+            if (!enabled)
+            {
+                if (current is not null || hasOld) Set(false);
+                return;
+            }
+            if (current == Command && !hasOld) return;
+            if (current is not null && current != Command && IsOtherCopy(current))
+            {
+                if (hasOld) RemoveOldNames();
+                return;
+            }
+            Set(true);
         }
         catch
         {
         }
+    }
+
+    private static void RemoveOldNames()
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(RunKey, writable: true);
+        foreach (var old in OldValueNames)
+            if (key.GetValue(old) is not null) key.DeleteValue(old);
+    }
+
+    /// <summary>Zeigt der Befehl auf eine vorhandene EXE in einem anderen Ordner als die laufende?</summary>
+    private static bool IsOtherCopy(string command)
+    {
+        var exe = ExeOf(command);
+        if (exe is null || Environment.ProcessPath is not { } own) return false;
+        try
+        {
+            if (!File.Exists(exe)) return false;
+            var a = Path.GetDirectoryName(Path.GetFullPath(exe));
+            var b = Path.GetDirectoryName(Path.GetFullPath(own));
+            return !string.Equals(a?.TrimEnd('\\'), b?.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string? ExeOf(string command)
+    {
+        var c = command.Trim();
+        if (c.StartsWith('"'))
+        {
+            var end = c.IndexOf('"', 1);
+            return end > 1 ? c[1..end] : null;
+        }
+        var arg = c.IndexOf(" --", StringComparison.Ordinal);
+        var path = (arg >= 0 ? c[..arg] : c).Trim();
+        return path.Length > 0 ? path : null;
     }
 }

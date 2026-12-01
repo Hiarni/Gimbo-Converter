@@ -84,9 +84,34 @@ public sealed class AppState
 
     public void Save()
     {
-        Store.SaveSettings(Settings);
-        _lastSavedJson = SettingsJson();
+        if (TrySave()) _lastSavedJson = SettingsJson();
         ApplyDataStore();
+    }
+
+    private string _saveWarning = "";
+
+    /// <summary>Speichert die Einstellungen. Scheitert es auch nach den Wiederholungen (settings.json schreibgeschützt,
+    /// Ordner gesperrt), erscheint ein Hinweis auf der Übersicht statt einer Fehlerbox; der nächste gelungene Speichervorgang nimmt ihn weg.</summary>
+    private bool TrySave()
+    {
+        var ok = Store.TrySaveSettings(Settings);
+        ShowSaveResult();
+        if (!ok) WriteLog("Einstellungen speichern fehlgeschlagen: " + Store.LastSaveError);
+        return ok;
+    }
+
+    public void ShowSaveResult()
+    {
+        var warning = Store.LastSaveError is { } err
+            ? Core.Util.L.T($"Die Einstellungen konnten nicht gespeichert werden ({err}). Änderungen gelten nur bis zum Beenden. Bitte prüfen, ob settings.json im Datenordner schreibgeschützt oder von einem anderen Programm gesperrt ist.",
+                            $"The settings could not be saved ({err}). Changes only last until exit. Please check whether settings.json in the data folder is read-only or locked by another program.")
+            : "";
+        // Während des Aufbaus (Run noch nicht da) nur merken; MainWindow zeigt den Stand beim Laden.
+        if (warning == _saveWarning || Run is not { } run) return;
+        // Nur den eigenen Hinweis ersetzen oder entfernen, nicht z. B. den des Nur-Lesen-Modus.
+        if (warning.Length > 0 ? run.SettingsWarning.Length == 0 || run.SettingsWarning == _saveWarning : run.SettingsWarning == _saveWarning)
+            run.SettingsWarning = warning;
+        _saveWarning = warning;
     }
 
     private string SettingsJson()
@@ -100,8 +125,8 @@ public sealed class AppState
         var json = SettingsJson();
         if (json.Length == 0 || json == _lastSavedJson) return;
         if (_lastSavedJson.Length == 0) { _lastSavedJson = json; return; }
-        Store.SaveSettings(Settings);
-        _lastSavedJson = json;
+        // Gescheitert: _lastSavedJson bleibt, der nächste Durchlauf versucht es wieder.
+        if (TrySave()) _lastSavedJson = json;
         ApplyDataStore();
     }
 
@@ -123,6 +148,8 @@ public sealed class AppState
         if (BundledFolder is not null) return BundledFolder;
         if (EmbeddedFolder is null)
         {
+            // Reste abgebrochener ffmpeg-Updates (Download-ZIP, halb entpackte Ordner) vom letzten Mal wegräumen.
+            if (App.ScreenshotFolder is null) _ = Task.Run(() => FfmpegUpdate.CleanupDownloads(FfmpegUpdateRoot, TimeSpan.FromHours(1)));
             var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboKonverter", "ffmpeg");
             try
             {
@@ -163,6 +190,10 @@ public sealed class AppState
     }
 
     public bool WorkInProgress => Run.IsBusy || Convert.IsRunning || Repair.IsRunning || Rename.IsExecuting || Library.IsBusy;
+
+    /// <summary>Ein ffmpeg- oder Programm-Update wird gerade geladen oder eingerichtet (nicht in <see cref="WorkInProgress"/>:
+    /// das sperrt Updates während der Arbeit, ein Update sich aber nicht selbst).</summary>
+    public bool UpdateInProgress => Ffmpeg.Updating || SettingsPage.AppUpdateLoading;
 
     public async Task SwitchBundledAsync(string updateDir, string previousDir)
     {
@@ -228,16 +259,33 @@ public sealed class AppState
     public Core.Util.TimeWindow? Window =>
         Settings.ScheduleEnabled ? Core.Util.TimeWindow.Parse(Settings.ScheduleFrom, Settings.ScheduleTo) : null;
 
+    private readonly object _logLock = new();
+
+    /// <summary>Hängt eine Zeile ans Tagesprotokoll. Mehrere Threads schreiben nacheinander (sonst scheitert einer an der
+    /// gesperrten Datei und seine Zeile fehlt); hält ein anderes Programm die Datei kurz fest, wird kurz gewartet.</summary>
     public void WriteLog(string line)
     {
-        try
+        var now = DateTime.Now;
+        var text = $"{now:HH:mm:ss}  {line}{Environment.NewLine}";
+        lock (_logLock)
         {
-            Directory.CreateDirectory(Store.LogFolder);
-            File.AppendAllText(Path.Combine(Store.LogFolder, $"{DateTime.Now:yyyy-MM-dd}.log"),
-                $"{DateTime.Now:HH:mm:ss}  {line}{Environment.NewLine}");
-        }
-        catch
-        {
+            for (var attempt = 1; attempt <= 4; attempt++)
+            {
+                try
+                {
+                    Directory.CreateDirectory(Store.LogFolder);
+                    File.AppendAllText(Path.Combine(Store.LogFolder, $"{now:yyyy-MM-dd}.log"), text);
+                    return;
+                }
+                catch (IOException) when (attempt < 4)
+                {
+                    Thread.Sleep(20 * attempt);
+                }
+                catch
+                {
+                    return;
+                }
+            }
         }
     }
 }

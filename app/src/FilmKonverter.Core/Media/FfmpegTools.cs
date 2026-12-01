@@ -66,7 +66,7 @@ public sealed partial class FfmpegTools
             catch (Exception ex) when (ex is not OperationCanceledException) { }
             return t;
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             return null;
         }

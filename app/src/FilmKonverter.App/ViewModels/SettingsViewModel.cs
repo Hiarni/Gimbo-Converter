@@ -403,6 +403,13 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     private CancellationTokenSource? _appUpdateCts;
 
+    /// <summary>Das Programm-Update wird geladen und geprüft (noch nicht eingesetzt). Beim Beenden in dieser Zeit fragt das Fenster nach;
+    /// beim Neustart nach dem Tausch nicht mehr.</summary>
+    public bool AppUpdateLoading { get; private set; }
+
+    /// <summary>Bricht ein laufendes Laden des Programm-Updates ab (beim Beenden).</summary>
+    public void CancelAppUpdateLoading() => _appUpdateCts?.Cancel();
+
     [RelayCommand]
     private void CancelAppUpdate() => _appUpdateCts?.Cancel();
 
@@ -424,6 +431,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             return;
         }
         AppUpdating = true;
+        AppUpdateLoading = true;
         AppUpdateProgress = 0;
         AppUpdateText = L.T($"Lade Version {offer.VersionText} …", $"Downloading version {offer.VersionText} …");
         string? newExe = null;
@@ -439,12 +447,13 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             var ok = System.Windows.MessageBox.Show(
                 L.T($"Version {offer.VersionText} ist geladen und geprüft. Gimbo wird jetzt beendet und neu gestartet.", $"Version {offer.VersionText} is downloaded and checked. Gimbo now closes and restarts."),
                 App.Title, System.Windows.MessageBoxButton.OKCancel, System.Windows.MessageBoxImage.Information, System.Windows.MessageBoxResult.OK);
-            if (ok != System.Windows.MessageBoxResult.OK || app.WorkInProgress)
+            if (ok != System.Windows.MessageBoxResult.OK || app.WorkInProgress || cts.IsCancellationRequested)
             {
                 AppUpdateText = L.T("Update abgebrochen, es wurde nichts geändert.", "Update cancelled, nothing was changed.");
                 AppUpdate.CleanupOld(exe);
                 return;
             }
+            AppUpdateLoading = false;
             AppUpdate.Swap(exe, newExe);
             swapped = true;
             app.WriteLog($"Programm-Update: {CurrentVersion.ToString(3)} -> {offer.VersionText} ({SourceText(offer)})");
@@ -485,6 +494,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         finally
         {
             _appUpdateCts = null;
+            AppUpdateLoading = false;
             AppUpdating = false;
         }
     }

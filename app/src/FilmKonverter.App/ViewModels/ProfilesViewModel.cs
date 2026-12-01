@@ -487,7 +487,9 @@ public sealed partial class ProfilesViewModel : ObservableObject
         }
         Persist();
         RefreshList();
-        SavedText = L.T($"Gespeichert um {DateTime.Now:HH:mm:ss}", $"Saved at {DateTime.Now:HH:mm:ss}");
+        SavedText = _app.Store.LastSaveError is { } err
+            ? L.T($"Nicht gespeichert ({err}). Die Änderungen gelten nur bis zum Beenden.", $"Not saved ({err}). The changes only last until exit.")
+            : L.T($"Gespeichert um {DateTime.Now:HH:mm:ss}", $"Saved at {DateTime.Now:HH:mm:ss}");
         _ = CheckAsync();
     }
 
@@ -547,8 +549,16 @@ public sealed partial class ProfilesViewModel : ObservableObject
         };
         if (dlg.ShowDialog() != true) return;
         Persist();
-        SettingsStore.ExportProfiles(dlg.FileName, Items);
-        SavedText = L.T($"{Items.Count} Profile exportiert.", $"{Items.Count} profiles exported.");
+        try
+        {
+            SettingsStore.ExportProfiles(dlg.FileName, Items);
+            SavedText = L.T($"{Items.Count} Profile exportiert.", $"{Items.Count} profiles exported.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException or ArgumentException)
+        {
+            // z. B. schreibgeschützte Datei, gesperrter Ordner, Netzlaufwerk weg: Meldung statt Fehlerbox.
+            SavedText = L.T("Export fehlgeschlagen: ", "Export failed: ") + ex.Message;
+        }
     }
 
     [RelayCommand]
@@ -568,7 +578,9 @@ public sealed partial class ProfilesViewModel : ObservableObject
             }
             if (last is not null) Selected = last;
             Save();
-            SavedText = L.T($"{list.Count} Profile importiert.", $"{list.Count} profiles imported.");
+            SavedText = list.Count == 1
+                ? L.T($"Profil \"{list[0].Name}\" importiert.", $"Profile \"{list[0].Name}\" imported.")
+                : L.T($"{list.Count} Profile importiert.", $"{list.Count} profiles imported.");
         }
         catch (Exception ex)
         {

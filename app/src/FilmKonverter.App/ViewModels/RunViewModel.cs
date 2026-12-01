@@ -151,42 +151,54 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             _library = new LibraryRun(p, tools, this) { Priority = _app.FfmpegPriority, Window = _passWindow, Parallel = Parallel, UseQueue = true, StopAfterCurrent = StopRequested };
             if (IsPaused) _library.Pause();
             string? failed = null;
+            Exception? error = null;
             try
             {
                 await _library.RunAsync(ct);
                 everRan = true;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException && _app.Settings.ContinuousMode && !ct.IsCancellationRequested && !StopRequested
-                                       && (everRan || ex is IOException or UnauthorizedAccessException))
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                failed = ex.Message;
+                error = ex;
+            }
+            // Einstellungen nur auf dem UI-Thread lesen: dort werden sie geändert (Profilseite, Speichern), hier liefe sonst
+            // z. B. das Klonen des Profils in „Collection was modified“ und beendete den Dauerbetrieb.
+            var (continuous, rescanSetting) = await OnUiAsync(() => (_app.Settings.ContinuousMode, _app.Settings.RescanMinutes));
+            if (error is not null)
+            {
+                if (continuous && !ct.IsCancellationRequested && !StopRequested && (everRan || error is IOException or UnauthorizedAccessException))
+                    failed = error.Message;
+                else
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
             }
             var counters = _library.Counters;
-            if (!_app.Settings.ContinuousMode || ct.IsCancellationRequested || StopRequested || counters.DiskFull) break;
+            if (!continuous || ct.IsCancellationRequested || StopRequested || counters.DiskFull) break;
 
             failures = failed is null ? 0 : failures + 1;
-            var rescan = Math.Max(1, _app.Settings.RescanMinutes);
-            var next = DateTime.Now.AddMinutes(failed is null ? rescan : RunPolicy.RetryMinutes(failures, rescan));
+            var rescan = Math.Max(1, rescanSetting);
+            // Wartezeit in UTC: eine Zeitumstellung verschiebt die nächste Suche sonst um eine Stunde. Angezeigt wird Ortszeit.
+            var nextUtc = DateTime.UtcNow.AddMinutes(failed is null ? rescan : RunPolicy.RetryMinutes(failures, rescan));
+            var next = nextUtc.ToLocalTime();
             var (donePass, firstFailure) = (pass, failures == 1);
             Ui(() => PassFinished(donePass, counters, failed, next, firstFailure));
-            var lastQueueCheck = DateTime.Now;
+            var lastQueueCheck = DateTime.UtcNow;
             var outDir = p.OutputDir;
             var known = (await Task.Run(() => WorkQueue.Read(outDir))).Select(e => e.Id).ToHashSet();
-            while (DateTime.Now < next && !StopRequested && _app.Settings.ContinuousMode)
+            while (DateTime.UtcNow < nextUtc && !StopRequested && await OnUiAsync(() => _app.Settings.ContinuousMode))
             {
                 try { await Task.Delay(1000, ct); }
                 catch (OperationCanceledException) { break; }
-                if ((DateTime.Now - lastQueueCheck).TotalSeconds >= 10)
+                if ((DateTime.UtcNow - lastQueueCheck).TotalSeconds >= 10)
                 {
-                    lastQueueCheck = DateTime.Now;
+                    lastQueueCheck = DateTime.UtcNow;
                     var now = await Task.Run(() => WorkQueue.Read(outDir));
                     if (now.Any(e => !known.Contains(e.Id))) break;
                 }
             }
-            if (ct.IsCancellationRequested || StopRequested || !_app.Settings.ContinuousMode) break;
+            if (ct.IsCancellationRequested || StopRequested || !await OnUiAsync(() => _app.Settings.ContinuousMode)) break;
             pass++;
             var name = p.Name;
-            var changed = _app.Settings.FindProfile(name)?.Clone();
+            var changed = await OnUiAsync(() => _app.Settings.FindProfile(name)?.Clone());
             string? notice = null;
             if (changed is not null && changed.Encoder != p.Encoder && !(tools.HasEncoder(changed.Encoder) && (await TestEncoderAsync(changed, tools)).Ok))
             {
@@ -354,6 +366,14 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         {
             StatusText = L.T("Start abgebrochen.", "Start cancelled.");
         }
+        catch (Exception ex)
+        {
+            // Fehler in der Startphase (ffmpeg laden, Abgleich, Encoder-Test): melden, statt sie unbeobachtet
+            // in der Task verschwinden zu lassen und „Prüfe den Encoder …“ stehen zu lassen.
+            ErrorText = L.T("Der Lauf konnte nicht starten: ", "The run could not start: ") + ex.Message;
+            StatusText = L.T("Bereit", "Ready");
+            _app.WriteLog("FEHLER beim Start: " + ex);
+        }
         finally
         {
             Starting = false;
@@ -420,12 +440,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         IsPaused = false;
         StopRequested = false;
         var started = DateTime.Now;
-        UpdateKeepAwake();
-        RefreshTargetViews();
-        _app.WriteLog($"=== {RunTitle} gestartet ({tools.FfmpegPath}, {profile.QualityText})");
         string? error = null;
         try
         {
+            // Im try: scheitert schon das, setzt finally IsRunning zurück (sonst bliebe der Lauf scheinbar aktiv).
+            UpdateKeepAwake();
+            RefreshTargetViews();
+            _app.WriteLog($"=== {RunTitle} gestartet ({tools.FfmpegPath}, {profile.QualityText})");
             _work = Task.Run(() => work(profile, tools, cts.Token));
             await _work;
         }
@@ -545,6 +566,22 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private async void StartAfterRunAction()
     {
+        // async void: eine Ausnahme hier beendete sonst das Programm (oder bliebe als Fehlerbox ohne Zusammenhang).
+        try
+        {
+            await AfterRunActionAsync();
+        }
+        catch (Exception ex)
+        {
+            BannerText = "";
+            BannerCancelable = false;
+            ErrorText = L.T("Die Aktion nach dem Lauf ist fehlgeschlagen: ", "The action after the run failed: ") + ex.Message;
+            _app.WriteLog("FEHLER bei der Aktion nach dem Lauf: " + ex.Message);
+        }
+    }
+
+    private async Task AfterRunActionAsync()
+    {
         var action = _app.Settings.AfterRun;
         if (action == AfterRunAction.Nothing || App.ScreenshotFolder is not null) return;
         var what = action switch
@@ -554,8 +591,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             AfterRunAction.Shutdown => L.T("Herunterfahren", "Shut down"),
             _ => L.T("Programm beenden", "Exit program"),
         };
-        _pendingCts = new CancellationTokenSource();
-        var ct = _pendingCts.Token;
+        var cts = new CancellationTokenSource();
+        _pendingCts = cts;
+        var ct = cts.Token;
         BannerCancelable = true;
         Notify?.Invoke(App.Title, L.T($"Fertig. {what} in 60 Sekunden, im Programm abbrechbar.", $"Done. {what} in 60 seconds, can be cancelled in the program."), false);
         try
@@ -583,6 +621,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         {
             BannerText = "";
             BannerCancelable = false;
+            if (_pendingCts == cts) _pendingCts = null;
+            cts.Dispose();
         }
         _app.WriteLog("Nach dem Lauf: " + what);
         switch (action)
@@ -1060,6 +1100,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             return Task.CompletedTask;
         }
         return d.InvokeAsync(a).Task;
+    }
+
+    private static Task<T> OnUiAsync<T>(Func<T> f)
+    {
+        var d = Application.Current?.Dispatcher;
+        if (d is null || d.CheckAccess()) return Task.FromResult(f());
+        return d.InvokeAsync(f).Task;
     }
 
     public void Status(string text) => Ui(() =>

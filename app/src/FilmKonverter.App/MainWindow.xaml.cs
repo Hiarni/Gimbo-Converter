@@ -77,6 +77,8 @@ public partial class MainWindow
         if (AppState.Instance.Store.ReadOnlyFallback)
             AppState.Instance.Run.SettingsWarning = L.T("Die Einstellungen konnten nicht gelesen werden (Datei gesperrt, z.B. durch einen Virenscanner). Damit nichts überschrieben wird, speichert das Programm in dieser Sitzung keine Änderungen. Bitte neu starten.",
                 "The settings could not be read (file locked, e.g. by a virus scanner). To avoid overwriting them, the program saves no changes in this session. Please restart.");
+        else
+            AppState.Instance.ShowSaveResult();
         await AppState.Instance.EnsureToolsAsync();
         await AppState.Instance.LoadProbeCacheAsync();
         _ = AppState.Instance.SettingsPage.CheckUpdatesDailyAsync(atStart: true);
@@ -124,10 +126,37 @@ public partial class MainWindow
         });
     }
 
+    /// <summary>
+    /// Begrenzt die Normallage auf den Arbeitsbereich des Bildschirms, auf dem sie am meisten liegt: gespeichert auf einem
+    /// größeren oder inzwischen anders eingestellten Bildschirm (z. B. 3840x2160, heute 2560x1440), ragte das Fenster sonst hinaus.
+    /// Gleiche Koordinaten wie <see cref="IsOnScreen"/> (Arbeitsbereich-Koordinaten je Bildschirm).
+    /// </summary>
+    internal static WindowPlace FitToScreen(WindowPlace place)
+    {
+        Forms.Screen? best = null;
+        long bestArea = -1;
+        foreach (var s in Forms.Screen.AllScreens)
+        {
+            var (dx, dy) = (s.WorkingArea.Left - s.Bounds.Left, s.WorkingArea.Top - s.Bounds.Top);
+            var rect = new System.Drawing.Rectangle(place.Left + dx, place.Top + dy, place.Right - place.Left, place.Bottom - place.Top);
+            var hit = System.Drawing.Rectangle.Intersect(s.WorkingArea, rect);
+            var area = hit.Width > 0 && hit.Height > 0 ? (long)hit.Width * hit.Height : 0;
+            if (area > bestArea) (best, bestArea) = (s, area);
+        }
+        if (best is null) return place;
+        var wa = best.WorkingArea;
+        var (ox, oy) = (wa.Left - best.Bounds.Left, wa.Top - best.Bounds.Top);
+        var width = Math.Min(place.Right - place.Left, wa.Width);
+        var height = Math.Min(place.Bottom - place.Top, wa.Height);
+        var left = Math.Clamp(place.Left + ox, wa.Left, wa.Right - width) - ox;
+        var top = Math.Clamp(place.Top + oy, wa.Top, wa.Bottom - height) - oy;
+        return place with { Left = left, Top = top, Right = left + width, Bottom = top + height };
+    }
+
     private void RestorePlace()
     {
         if (App.ScreenshotFolder is not null) return;
-        if (_savedPlace is { } place && WindowPlacement.Apply(new WindowInteropHelper(this).Handle, place) && place.Maximized)
+        if (_savedPlace is { } saved && FitToScreen(saved) is var place && WindowPlacement.Apply(new WindowInteropHelper(this).Handle, place) && place.Maximized)
         {
             // Minimiert gestartet (Autostart): minimiert lassen, beim Hervorholen aber maximiert zeigen.
             if (WindowState == WindowState.Minimized) _lastShownState = WindowState.Maximized;
@@ -201,7 +230,7 @@ public partial class MainWindow
     private static bool NeedsExitPrompt()
     {
         var app = AppState.Instance;
-        return app.Rename.IsExecuting || ((app.Run.IsRunning || app.Convert.IsRunning || app.Repair.IsRunning) && app.Settings.ConfirmExit);
+        return app.Rename.IsExecuting || app.UpdateInProgress || ((app.Run.IsRunning || app.Convert.IsRunning || app.Repair.IsRunning) && app.Settings.ConfirmExit);
     }
 
     /// <summary>Schließt das Fenster zum Beenden. Gibt zurück, ob es wirklich geschlossen wurde.</summary>
@@ -267,7 +296,24 @@ public partial class MainWindow
             e.Cancel = true;
             return;
         }
-        if ((run.IsRunning || converting || repairing) && s.ConfirmExit)
+        if (app.UpdateInProgress)
+        {
+            // Unabhängig von „Beim Beenden nachfragen“: ein halb geladenes Update ist sonst verloren, und es bleibt unklar, ob es eingesetzt ist.
+            var working = run.IsRunning || converting || repairing;
+            var answer = MessageBox.Show(
+                L.T("Gerade wird ein Update geladen. Beim Beenden wird es abgebrochen (es wird nichts geändert, es kann später erneut geladen werden)."
+                    + (working ? " Die laufende Arbeit wird ebenfalls abgebrochen." : "") + "\n\nTrotzdem beenden?",
+                    "An update is being downloaded. Exiting cancels it (nothing is changed, it can be downloaded again later)."
+                    + (working ? " The running work is cancelled as well." : "") + "\n\nExit anyway?"),
+                App.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.Yes)
+            {
+                e.Cancel = true;
+                return;
+            }
+            app.SettingsPage.CancelAppUpdateLoading();
+        }
+        else if ((run.IsRunning || converting || repairing) && s.ConfirmExit)
         {
             var answer = MessageBox.Show(
                 L.T("Es wird gerade gearbeitet. Beim Beenden wird die laufende Arbeit abgebrochen (Temp-Dateien werden gelöscht, nichts geht verloren).\n\nTrotzdem beenden?", "Work is in progress. Exiting cancels the running work (temp files are deleted, nothing is lost).\n\nExit anyway?"),

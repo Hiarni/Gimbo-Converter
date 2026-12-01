@@ -99,16 +99,22 @@ public static class Download
     {
         using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
-        if (resp.Content.Headers.ContentLength is long len) meter.SetTotal(len);
+        var expected = resp.Content.Headers.ContentLength;
+        if (expected is long len) meter.SetTotal(len);
         await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         await using var dst = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
         var buf = new byte[1 << 20];
+        long written = 0;
         int read;
         while ((read = await ReadAsync(src, buf, ct).ConfigureAwait(false)) > 0)
         {
             await dst.WriteAsync(buf.AsMemory(0, read), ct).ConfigureAwait(false);
+            written += read;
             meter.Add(read);
         }
+        // Bricht die Verbindung ohne Fehler ab, endet der Strom einfach früher: ohne diese Prüfung gälte der Rest als fertig.
+        if (expected is long want && written != want)
+            throw new IOException(L.T("Der Download ist unvollständig.", "The download is incomplete."));
     }
 
     private static async Task<int> ReadAsync(Stream src, Memory<byte> buf, CancellationToken ct)

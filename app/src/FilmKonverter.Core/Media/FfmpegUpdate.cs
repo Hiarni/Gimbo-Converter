@@ -178,8 +178,7 @@ public static class FfmpegUpdate
                                                         $"The new version lacks what Gimbo needs: {string.Join(", ", missing)}. The current one stays."));
 
             var target = Path.Combine(root, Safe(release.Build));
-            if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
-            Directory.Move(temp, target);
+            target = Place(temp, target, stamp);
             progress?.Report(1);
             return target;
         }
@@ -188,6 +187,43 @@ public static class FfmpegUpdate
             try { if (File.Exists(zipFile)) File.Delete(zipFile); } catch { }
             try { if (Directory.Exists(temp)) Directory.Delete(temp, recursive: true); } catch { }
         }
+    }
+
+    /// <summary>
+    /// Legt den fertig geprüften Ordner <paramref name="temp"/> unter <paramref name="target"/> ab. Gibt es den Ordner schon
+    /// (dieselbe Version noch einmal geladen), wird er erst beiseitegelegt statt gelöscht: ist er belegt (ffmpeg läuft daraus),
+    /// bliebe er sonst halb gelöscht und unbrauchbar. Lässt er sich nicht beiseitelegen, kommt die neue Fassung unter
+    /// einen eigenen Namen. Gibt den tatsächlichen Ordner zurück.
+    /// </summary>
+    public static string Place(string temp, string target, string stamp)
+    {
+        if (!Directory.Exists(target))
+        {
+            Directory.Move(temp, target);
+            return target;
+        }
+        var aside = $"{target}.alt-{stamp}";
+        try
+        {
+            Directory.Move(target, aside);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var other = $"{target}-{stamp}";
+            Directory.Move(temp, other);
+            return other;
+        }
+        try
+        {
+            Directory.Move(temp, target);
+        }
+        catch
+        {
+            try { Directory.Move(aside, target); } catch { }
+            throw;
+        }
+        try { Directory.Delete(aside, recursive: true); } catch { }
+        return target;
     }
 
     public static async Task<List<string>> MissingAsync(FfmpegTools candidate, FfmpegTools? reference, CancellationToken ct = default)
@@ -215,7 +251,7 @@ public static class FfmpegUpdate
                 if (parts.Length >= 3 && parts[0].Length is >= 2 and <= 4) set.Add(parts[1]);
             }
         }
-        catch { }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) { }
         return set;
     }
 
@@ -229,6 +265,30 @@ public static class FfmpegUpdate
             {
                 if (keepSet.Contains(Path.GetFullPath(d).TrimEnd('\\', '/'))) continue;
                 try { Directory.Delete(d, recursive: true); } catch { }
+            }
+            CleanupDownloads(root, TimeSpan.Zero);
+        }
+        catch { }
+    }
+
+    /// <summary>
+    /// Entfernt liegen gebliebene Downloads („download-*.zip“) und halb entpackte Ordner („*.tmp-*“, „*.alt-*“) abgebrochener
+    /// Updates (Absturz, Beenden während des Ladens), die älter als <paramref name="olderThan"/> sind. Eine gerade
+    /// geschriebene Datei ist gesperrt und bleibt.
+    /// </summary>
+    public static void CleanupDownloads(string root, TimeSpan olderThan)
+    {
+        try
+        {
+            if (!Directory.Exists(root)) return;
+            var cut = DateTime.UtcNow - olderThan;
+            foreach (var f in Directory.GetFiles(root, "download-*.zip"))
+            {
+                try { if (File.GetLastWriteTimeUtc(f) <= cut) File.Delete(f); } catch { }
+            }
+            foreach (var d in Directory.GetDirectories(root, "*.tmp-*").Concat(Directory.GetDirectories(root, "*.alt-*")))
+            {
+                try { if (Directory.GetLastWriteTimeUtc(d) <= cut) Directory.Delete(d, recursive: true); } catch { }
             }
         }
         catch { }

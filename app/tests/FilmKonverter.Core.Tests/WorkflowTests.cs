@@ -580,7 +580,8 @@ public sealed class DeepReviewTests(TestMedia m)
         File.WriteAllText(store.SettingsFile, json);
         var back = new SettingsStore(d).LoadSettings();
         Assert.Equal("MeinProfil", back.Profiles[0].Name);
-        Assert.Equal(ThemeMode.System, back.Theme);
+        // Der Vorgabewert der Eigenschaft (Dunkel), nicht der erste Wert der Aufzählung (System).
+        Assert.Equal(ThemeMode.Dark, back.Theme);
     }
 
     [Fact]

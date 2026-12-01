@@ -1,0 +1,360 @@
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using FilmKonverter.Core.Media;
+using FilmKonverter.Core.Settings;
+using FilmKonverter.Core.Util;
+
+namespace FilmKonverter.Core.Tests;
+
+/// <summary>Einstellungen speichern und lesen, Profil-Import, Programm- und ffmpeg-Update (Bugsuche Runde 4).</summary>
+public class EinstellungenUpdateFixTests
+{
+    private static string Dir()
+    {
+        var d = Path.Combine(DataFolderSetup.Base, "fix4-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(d);
+        return d;
+    }
+
+    private static bool IsReadOnly(string f) => (File.GetAttributes(f) & FileAttributes.ReadOnly) != 0;
+
+    // ---------------- 1: Speichern der Einstellungen ----------------
+
+    [Fact]
+    public void Schreibgeschuetzte_settings_json_wird_trotzdem_gespeichert()
+    {
+        var store = new SettingsStore(Dir());
+        var s = AppSettings.CreateDefault();
+        store.SaveSettings(s);
+        File.SetAttributes(store.SettingsFile, FileAttributes.ReadOnly);
+        s.RescanMinutes = 42;
+        store.SaveSettings(s);
+        Assert.Null(store.LastSaveError);
+        Assert.False(IsReadOnly(store.SettingsFile));
+        Assert.Equal(42, new SettingsStore(store.Folder).LoadSettings().RescanMinutes);
+        Assert.Empty(Directory.GetFiles(store.Folder, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task Kurz_gelesene_Datei_wird_nach_Wiederholung_ersetzt()
+    {
+        var store = new SettingsStore(Dir());
+        var s = AppSettings.CreateDefault();
+        store.SaveSettings(s);
+        var reader = new FileStream(store.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var release = Task.Run(async () => { await Task.Delay(150); reader.Dispose(); });
+        s.RescanMinutes = 17;
+        store.SaveSettings(s);
+        await release;
+        Assert.Equal(17, new SettingsStore(store.Folder).LoadSettings().RescanMinutes);
+    }
+
+    [Fact]
+    public void Dauerhaft_gesperrt_meldet_den_Fehler_und_raeumt_auf()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var store = new SettingsStore(Dir());
+        var s = AppSettings.CreateDefault();
+        store.SaveSettings(s);
+        using (new FileStream(store.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var ex = Assert.ThrowsAny<Exception>(() => store.SaveSettings(s));
+            Assert.True(ex is IOException or UnauthorizedAccessException, ex.GetType().Name);
+            Assert.NotNull(store.LastSaveError);
+            Assert.False(store.TrySaveSettings(s));
+        }
+        Assert.Empty(Directory.GetFiles(store.Folder, "*.tmp"));
+        Assert.True(store.TrySaveSettings(s));
+        Assert.Null(store.LastSaveError);
+    }
+
+    [Fact]
+    public void Altes_Schema_gesperrt_wird_gelesen_nicht_Nur_Lesen()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var store = new SettingsStore(Dir());
+        var old = AppSettings.CreateDefault();
+        old.SchemaVersion = 6;
+        old.RescanMinutes = 33;
+        File.WriteAllText(store.SettingsFile, JsonSerializer.Serialize(old, JsonOptions.Default));
+        AppSettings loaded;
+        var fresh = new SettingsStore(store.Folder);
+        using (new FileStream(store.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+            loaded = fresh.LoadSettings();
+        Assert.False(fresh.ReadOnlyFallback);
+        Assert.Equal(33, loaded.RescanMinutes);
+        Assert.Equal(AppSettings.CurrentSchema, loaded.SchemaVersion);
+        Assert.NotNull(fresh.LastSaveError);
+        Assert.Empty(Directory.GetFiles(store.Folder, "*.tmp"));
+    }
+
+    // ---------------- 8: von Hand bearbeitete settings.json ----------------
+
+    [Fact]
+    public void Kommentar_Komma_und_falsche_Typen_kosten_nur_das_Feld()
+    {
+        var store = new SettingsStore(Dir());
+        var json = JsonSerializer.Serialize(AppSettings.CreateDefault(), JsonOptions.Default);
+        json = json.Replace("\"RescanMinutes\": 60,", "// von Hand geändert\n  \"RescanMinutes\": \"90\",")
+                   .Replace("\"ParallelFiles\": 1,", "\"ParallelFiles\": \"viele\",")
+                   .Replace("\"Theme\": \"Dark\",", "\"Theme\": \"Kunterbunt\",")
+                   .Replace("\"Priority\": \"BelowNormal\",", "\"Priority\": { \"x\": [1, 2] },")
+                   .Replace("\"PreventSleep\": true,", "\"PreventSleep\": [true],")
+                   .Replace("\"FullscreenIgnore\": \"\",", "\"FullscreenIgnore\": 5,")
+                   .Replace("\"Window\": null,", "\"Window\": \"links oben\",");
+        json = json.TrimEnd().TrimEnd('}').TrimEnd() + ",\n}";
+        foreach (var part in new[] { "\"90\"", "\"viele\"", "Kunterbunt", "{ \"x\"", "[true]", "\"FullscreenIgnore\": 5", "links oben", "// von Hand" })
+            Assert.Contains(part, json);
+        File.WriteAllText(store.SettingsFile, json);
+        var s = new SettingsStore(store.Folder).LoadSettings();
+        Assert.False(File.Exists(store.SettingsFile + ".defekt"));
+        Assert.Equal(90, s.RescanMinutes);
+        Assert.Equal(1, s.ParallelFiles);
+        Assert.Equal(ThemeMode.Dark, s.Theme);
+        Assert.Equal(WorkPriority.BelowNormal, s.Priority);
+        Assert.True(s.PreventSleep);
+        Assert.Equal("", s.FullscreenIgnore);
+        Assert.Null(s.Window);
+        Assert.Equal(4, s.Profiles.Count);
+    }
+
+    [Fact]
+    public void Unbekannter_Wert_im_Profil_behaelt_den_Vorgabewert()
+    {
+        var p = JsonSerializer.Deserialize<Profile>("""{"Name":"X","Deinterlace":"Irgendwie","Order":{"a":1},"Quality":"31","Extensions":7,"MaxWidth":"breit"}""", JsonOptions.Default)!;
+        Assert.Equal("X", p.Name);
+        Assert.Equal(DeinterlaceMode.Auto, p.Deinterlace);
+        Assert.Equal(FileOrder.Name, p.Order);
+        Assert.Equal(31, p.Quality);
+        Assert.Equal(Profile.DefaultExtensions, p.Extensions);
+        Assert.Equal(1920, p.MaxWidth);
+        // Die Vorgabeliste wird nicht geteilt.
+        p.Extensions.Add(".x");
+        Assert.DoesNotContain(".x", new Profile().Extensions);
+        Assert.Equal(p.Quality, p.Clone().Quality);
+    }
+
+    // ---------------- 5: Profil-Import ----------------
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("[null]")]
+    [InlineData("[1, 2]")]
+    [InlineData("{\"Foo\": 1}")]
+    [InlineData("kein json")]
+    public void Import_lehnt_Dateien_ohne_Profile_ab(string text)
+    {
+        var f = Path.Combine(Dir(), "x.json");
+        File.WriteAllText(f, text);
+        Assert.Throws<InvalidDataException>(() => SettingsStore.ImportProfiles(f));
+    }
+
+    [Fact]
+    public void Import_ergaenzt_fehlende_Felder_und_liest_settings_json()
+    {
+        var dir = Dir();
+        var f = Path.Combine(dir, "p.json");
+        File.WriteAllText(f, """[{"Name":null,"Extensions":null,"Quality":30}]""");
+        var p = Assert.Single(SettingsStore.ImportProfiles(f));
+        Assert.Equal(new Profile().Name, p.Name);
+        Assert.Equal(Profile.DefaultExtensions, p.Extensions);
+        Assert.Equal(30, p.Quality);
+        Assert.Equal("", p.InputDir);
+
+        var store = new SettingsStore(dir);
+        store.SaveSettings(AppSettings.CreateDefault());
+        Assert.Equal(["NVIDIA", "AMD", "Intel", "Prozessor"], SettingsStore.ImportProfiles(store.SettingsFile).Select(x => x.Name).ToArray());
+    }
+
+    [Fact]
+    public void Export_in_schreibgeschuetzte_Datei_wirft_verstaendlich()
+    {
+        var f = Path.Combine(Dir(), "e.json");
+        File.WriteAllText(f, "alt");
+        File.SetAttributes(f, FileAttributes.ReadOnly);
+        try
+        {
+            Assert.ThrowsAny<Exception>(() => SettingsStore.ExportProfiles(f, [Profile.Nvidia()]));
+        }
+        finally
+        {
+            File.SetAttributes(f, FileAttributes.Normal);
+        }
+    }
+
+    // ---------------- 2, 3, 6: Programm-Update ----------------
+
+    private static string AppDir(out string exe)
+    {
+        var app = Dir();
+        exe = Path.Combine(app, AppUpdate.ExeName);
+        File.WriteAllBytes(exe, AppUpdateTests.FakeExe(1));
+        return app;
+    }
+
+    [Fact]
+    public async Task Schreibgeschuetzte_EXE_blockiert_spaetere_Updates_nicht()
+    {
+        var app = AppDir(out var exe);
+        File.SetAttributes(exe, FileAttributes.ReadOnly);
+        var share = Dir();
+        var local = Path.Combine(share, AppUpdate.ExeName);
+        File.WriteAllBytes(local, AppUpdateTests.FakeExe(2));
+        File.SetAttributes(local, FileAttributes.ReadOnly);
+
+        var release = AppUpdate.CheckFolder(share)!;
+        var newExe = await AppUpdate.PrepareAsync(null, release, exe);
+        Assert.False(IsReadOnly(newExe));
+        AppUpdate.Swap(exe, newExe);
+        Assert.True(IsReadOnly(exe + ".old"));
+        AppUpdate.CleanupOld(exe);
+        Assert.Equal([AppUpdate.ExeName], Directory.GetFiles(app).Select(Path.GetFileName).ToArray());
+
+        // Ein liegen gebliebenes schreibgeschütztes .old verhindert auch den nächsten Tausch nicht.
+        File.WriteAllBytes(exe + ".old", [1]);
+        File.SetAttributes(exe + ".old", FileAttributes.ReadOnly);
+        File.WriteAllBytes(exe + ".new", AppUpdateTests.FakeExe(3));
+        AppUpdate.Swap(exe, exe + ".new");
+        Assert.Equal(3, File.ReadAllBytes(exe)[5]);
+        File.SetAttributes(local, FileAttributes.Normal);
+    }
+
+    [Fact]
+    public void Aufraeumen_entfernt_alte_Update_Downloads()
+    {
+        var app = AppDir(out var exe);
+        File.WriteAllText(Path.Combine(app, ".gimbo-update-abc123.zip"), "x");
+        File.WriteAllText(Path.Combine(app, ".gimbo-update-def456.exe"), "x");
+        File.WriteAllText(Path.Combine(app, "andere.zip"), "x");
+        AppUpdate.CleanupOld(exe);
+        Assert.Equal([AppUpdate.ExeName, "andere.zip"],Directory.GetFiles(app).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+    }
+
+    [Fact]
+    public async Task Version_der_geladenen_EXE_muss_passen()
+    {
+        var app = AppDir(out var exe);
+        var share = Dir();
+        // Angeboten 99.0.0 (Dateiname), die EXE darin ist aber älter.
+        var zip = Path.Combine(share, "Gimbo-Converter-v99.0.0.zip");
+        File.WriteAllBytes(zip, AppUpdateTests.Zip(AppUpdateTests.FakeExe(2)));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, AppUpdate.CheckFolder(share)!, exe));
+        Assert.Contains("99.0.0", ex.Message);
+        Assert.Equal([AppUpdate.ExeName], Directory.GetFiles(app).Select(Path.GetFileName).ToArray());
+    }
+
+    [Fact]
+    public async Task Nur_das_Programm_selbst_wird_aus_der_ZIP_genommen()
+    {
+        AppDir(out var exe);
+        var zip = Path.Combine(Dir(), "Gimbo-Converter-v2.2.0.zip");
+        File.WriteAllBytes(zip, AppUpdateTests.Zip(AppUpdateTests.FakeExe(2), "vc_redist.exe"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, new AppRelease(new Version(2, 2, 0), "x", LocalFile: zip), exe));
+    }
+
+    [Fact]
+    public async Task Pruefsumme_neben_der_ZIP_wird_geprueft()
+    {
+        AppDir(out var exe);
+        var share = Dir();
+        var zip = Path.Combine(share, "Gimbo-Converter-v2.2.0.zip");
+        var bytes = AppUpdateTests.Zip(AppUpdateTests.FakeExe(2));
+        File.WriteAllBytes(zip, bytes);
+        File.WriteAllText(zip + ".sha256", new string('0', 64) + "  Gimbo-Converter-v2.2.0.zip");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, AppUpdate.CheckFolder(share)!, exe));
+        File.WriteAllText(zip + ".sha256", "kaputt");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AppUpdate.PrepareAsync(null, AppUpdate.CheckFolder(share)!, exe));
+        File.WriteAllText(zip + ".sha256", Convert.ToHexString(SHA256.HashData(bytes)) + " *Gimbo-Converter-v2.2.0.zip\n");
+        var newExe = await AppUpdate.PrepareAsync(null, AppUpdate.CheckFolder(share)!, exe);
+        Assert.Equal(2, File.ReadAllBytes(newExe)[5]);
+    }
+
+    // ---------------- 3, 9: ffmpeg-Update ----------------
+
+    [Fact]
+    public void Aufraeumen_entfernt_liegen_gebliebene_ffmpeg_Downloads()
+    {
+        var root = Dir();
+        Directory.CreateDirectory(Path.Combine(root, "9.1-full_build-shared"));
+        File.WriteAllText(Path.Combine(root, "download-abc123.zip"), "x");
+        File.WriteAllText(Path.Combine(root, "nicht-meins.txt"), "x");
+        FfmpegUpdate.CleanupDownloads(root, TimeSpan.FromHours(1));
+        Assert.True(File.Exists(Path.Combine(root, "download-abc123.zip")));
+        File.SetLastWriteTimeUtc(Path.Combine(root, "download-abc123.zip"), DateTime.UtcNow.AddHours(-2));
+        Directory.CreateDirectory(Path.Combine(root, "9.2-full_build-shared.tmp-abc123"));
+        Directory.SetLastWriteTimeUtc(Path.Combine(root, "9.2-full_build-shared.tmp-abc123"), DateTime.UtcNow.AddHours(-2));
+        FfmpegUpdate.CleanupDownloads(root, TimeSpan.FromHours(1));
+        Assert.Equal(["nicht-meins.txt"], Directory.GetFiles(root).Select(Path.GetFileName).ToArray());
+        Assert.Equal(["9.1-full_build-shared"], Directory.GetDirectories(root).Select(Path.GetFileName).ToArray());
+
+        File.WriteAllText(Path.Combine(root, "download-def456.zip"), "x");
+        FfmpegUpdate.Prune(root, Path.Combine(root, "9.1-full_build-shared"));
+        Assert.Equal(["nicht-meins.txt"], Directory.GetFiles(root).Select(Path.GetFileName).ToArray());
+    }
+
+    [Fact]
+    public void Gleichnamiger_Ordner_wird_ersetzt_ohne_Reste()
+    {
+        var root = Dir();
+        var target = Path.Combine(root, "9.1-full_build-shared");
+        Directory.CreateDirectory(target);
+        File.WriteAllText(Path.Combine(target, "ffmpeg.exe"), "alt");
+        var temp = Path.Combine(root, "neu.tmp-abc123");
+        Directory.CreateDirectory(temp);
+        File.WriteAllText(Path.Combine(temp, "ffmpeg.exe"), "neu");
+        Assert.Equal(target, FfmpegUpdate.Place(temp, target, "abc123"));
+        Assert.Equal("neu", File.ReadAllText(Path.Combine(target, "ffmpeg.exe")));
+        Assert.Equal([target], Directory.GetDirectories(root));
+    }
+
+    [Fact]
+    public void Belegter_gleichnamiger_Ordner_bleibt_heil()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = Dir();
+        var target = Path.Combine(root, "9.1-full_build-shared");
+        Directory.CreateDirectory(target);
+        File.WriteAllText(Path.Combine(target, "ffmpeg.exe"), "alt");
+        File.WriteAllText(Path.Combine(target, "avcodec.dll"), "alt");
+        var temp = Path.Combine(root, "neu.tmp-abc123");
+        Directory.CreateDirectory(temp);
+        File.WriteAllText(Path.Combine(temp, "ffmpeg.exe"), "neu");
+        string placed;
+        using (new FileStream(Path.Combine(target, "avcodec.dll"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            placed = FfmpegUpdate.Place(temp, target, "abc123");
+        Assert.NotEqual(target, placed);
+        Assert.Equal("neu", File.ReadAllText(Path.Combine(placed, "ffmpeg.exe")));
+        Assert.Equal("alt", File.ReadAllText(Path.Combine(target, "ffmpeg.exe")));
+        Assert.True(File.Exists(Path.Combine(target, "avcodec.dll")));
+        Assert.True(FfmpegUpdate.IsFullBuild(Path.GetFileName(placed)));
+        Assert.Equal(new Version(9, 1, 0), FfmpegLocator.ParseVersion(Path.GetFileName(placed)));
+    }
+
+    // ---------------- 13: Download ohne Teilbereiche ----------------
+
+    private sealed class ShortHandler(byte[] body, long announced) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var content = new ByteArrayContent(body);
+            content.Headers.ContentLength = announced;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content, RequestMessage = request });
+        }
+    }
+
+    [Fact]
+    public async Task Vorzeitig_endende_Verbindung_gilt_nicht_als_fertig()
+    {
+        var body = new byte[100_000];
+        using var http = new HttpClient(new ShortHandler(body, body.Length + 5000));
+        var file = Path.Combine(Dir(), "a.zip");
+        await Assert.ThrowsAsync<IOException>(() => Download.DownloadAsync(http, new Uri("https://example.invalid/a.zip"), file));
+
+        using var ok = new HttpClient(new ShortHandler(body, body.Length));
+        await Download.DownloadAsync(ok, new Uri("https://example.invalid/a.zip"), file);
+        Assert.Equal(body.Length, new FileInfo(file).Length);
+    }
+}

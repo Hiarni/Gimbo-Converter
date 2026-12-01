@@ -359,11 +359,75 @@ public sealed class Profile : IJsonOnDeserialized
 
 public static class JsonOptions
 {
+    /// <summary>
+    /// Für Einstellungen, Profile und Statistik. Von Hand bearbeitete Dateien sollen nicht gleich ganz als „defekt“ gelten:
+    /// Kommentare, ein abschließendes Komma und Zahlen in Anführungszeichen werden angenommen; ein einzelnes Feld mit
+    /// falschem Typ oder unbekanntem Wert behält seinen Vorgabewert (<see cref="TolerantProperties"/>), der Rest wird gelesen.
+    /// </summary>
     public static readonly JsonSerializerOptions Default = new()
     {
         WriteIndented = true,
+        AllowTrailingCommas = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        NumberHandling = JsonNumberHandling.AllowReadingFromString,
         Converters = { new TolerantEnumConverterFactory() },
+        TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver { Modifiers = { TolerantProperties.Apply } },
     };
+}
+
+/// <summary>
+/// Liest jedes Feld für sich: passt der Wert nicht (falscher Typ, unbekannter Aufzählungswert, Objekt statt Zahl,
+/// Text statt Fensterlage), wird er übersprungen und das Feld bekommt den Vorgabewert der Eigenschaft (aus einem frisch
+/// erzeugten Objekt), statt die ganze Datei unlesbar zu machen. Eine unbrauchbare Profilliste wird so leer und die
+/// Datei wie bisher als defekt behandelt (Sicherung).
+/// </summary>
+public static class TolerantProperties
+{
+    public static void Apply(System.Text.Json.Serialization.Metadata.JsonTypeInfo info)
+    {
+        if (info.Kind != System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object) return;
+        var create = info.CreateObject;
+        foreach (var p in info.Properties)
+        {
+            if (p.CustomConverter is not null) continue;
+            var get = p.Get;
+            var type = p.PropertyType;
+            // Vorgabewert aus einem frischen Objekt: Listen und Unterobjekte werden so nie zwischen zwei Dateien geteilt.
+            Func<object?> fallback = () =>
+            {
+                try
+                {
+                    if (create is not null && get is not null && create() is { } fresh) return get(fresh);
+                }
+                catch
+                {
+                }
+                return type.IsValueType ? Activator.CreateInstance(type) : null;
+            };
+            p.CustomConverter = (JsonConverter)Activator.CreateInstance(typeof(TolerantValueConverter<>).MakeGenericType(type), fallback)!;
+        }
+    }
+
+    private sealed class TolerantValueConverter<T>(Func<object?> fallback) : JsonConverter<T>
+    {
+        public override T? Read(ref Utf8JsonReader r, Type t, JsonSerializerOptions o)
+        {
+            var start = r;
+            try
+            {
+                return JsonSerializer.Deserialize<T>(ref r, o);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or OverflowException)
+            {
+                // Zurück an den Anfang des Werts und ihn ganz überspringen (auch ein Objekt oder eine Liste), dann weiterlesen.
+                r = start;
+                r.Skip();
+                return (T?)fallback();
+            }
+        }
+
+        public override void Write(Utf8JsonWriter w, T value, JsonSerializerOptions o) => JsonSerializer.Serialize(w, value, o);
+    }
 }
 
 public sealed class TolerantEnumConverterFactory : JsonConverterFactory
@@ -373,13 +437,16 @@ public sealed class TolerantEnumConverterFactory : JsonConverterFactory
     public override JsonConverter CreateConverter(Type t, JsonSerializerOptions o) =>
         (JsonConverter)Activator.CreateInstance(typeof(TolerantEnumConverter<>).MakeGenericType(t))!;
 
+    /// <summary>Liest Namen (ohne Groß/Klein) und Zahlen. Ein unbekannter Wert wirft JsonException, nachdem er übersprungen wurde:
+    /// <see cref="TolerantProperties"/> setzt dann den Vorgabewert der Eigenschaft (nicht default(T), das z. B. aus „Dunkel“ „System“ machte).</summary>
     private sealed class TolerantEnumConverter<T> : JsonConverter<T> where T : struct, Enum
     {
         public override T Read(ref Utf8JsonReader r, Type t, JsonSerializerOptions o)
         {
             if (r.TokenType == JsonTokenType.String && Enum.TryParse<T>(r.GetString(), true, out var v) && Enum.IsDefined(v)) return v;
             if (r.TokenType == JsonTokenType.Number && r.TryGetInt32(out var n) && Enum.IsDefined(typeof(T), n)) return (T)Enum.ToObject(typeof(T), n);
-            return default;
+            if (r.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray) r.Skip();
+            throw new JsonException($"Unbekannter Wert für {typeof(T).Name}.");
         }
 
         public override void Write(Utf8JsonWriter w, T value, JsonSerializerOptions o) => w.WriteStringValue(value.ToString());

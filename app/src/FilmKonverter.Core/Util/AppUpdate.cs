@@ -132,7 +132,8 @@ public static partial class AppUpdate
                 throw new InvalidOperationException(L.T("Keine Quelle für das Update.", "No source for the update."));
             }
 
-            if (release.Sha256 is { Length: 64 } expected)
+            // Update-Ordner: liegt neben der ZIP eine Prüfsumme (.sha256), muss sie passen. Fehlt sie, entscheidet die Versionsprüfung unten.
+            if ((release.Sha256 ?? (release.LocalFile is { } lf ? SidecarSha256(lf) : null)) is { Length: 64 } expected)
             {
                 string actual;
                 await using (var fs = File.OpenRead(source)) actual = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct).ConfigureAwait(false)).ToLowerInvariant();
@@ -141,13 +142,13 @@ public static partial class AppUpdate
                                                             "The downloaded update is damaged (checksum mismatch). Nothing was changed."));
             }
 
-            if (File.Exists(newExe)) File.Delete(newExe);
+            DeleteFile(newExe);
             if (source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
                 using var zip = ZipFile.OpenRead(source);
+                // Nur das Programm selbst; eine beliebige andere .exe im Paket (z. B. tools/vc_redist.exe) wäre das falsche.
                 var entry = zip.Entries.FirstOrDefault(e => e.Name.Equals(ExeName, StringComparison.OrdinalIgnoreCase))
                             ?? zip.Entries.FirstOrDefault(e => e.Name.Equals(OldExeName, StringComparison.OrdinalIgnoreCase))
-                            ?? zip.Entries.FirstOrDefault(e => e.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                             ?? throw new InvalidOperationException(L.T("Im Update fehlt das Programm.", "The update does not contain the program."));
                 entry.ExtractToFile(newExe);
             }
@@ -155,20 +156,62 @@ public static partial class AppUpdate
             {
                 File.Copy(source, newExe);
             }
+            // Eine schreibgeschützte Quelle vererbt das Attribut; als EXE ließe sie sich beim nächsten Update nicht mehr löschen.
+            ClearReadOnly(newExe);
 
             CheckExe(newExe);
+            var got = ExeVersion(newExe);
+            if (got is null || got < Norm(release.Version))
+                throw new InvalidOperationException(L.T($"Das Update hat nicht die erwartete Version {release.VersionText} (gefunden: {got?.ToString(3) ?? "keine"}). Es wurde nichts geändert.",
+                                                        $"The update does not have the expected version {release.VersionText} (found: {got?.ToString(3) ?? "none"}). Nothing was changed."));
             progress?.Report(1);
             return newExe;
         }
         catch
         {
-            try { if (File.Exists(newExe)) File.Delete(newExe); } catch { }
+            try { DeleteFile(newExe); } catch { }
             throw;
         }
         finally
         {
-            try { if (File.Exists(download)) File.Delete(download); } catch { }
+            try { DeleteFile(download); } catch { }
         }
+    }
+
+    /// <summary>Prüfsumme aus „&lt;Datei&gt;.sha256“ oder „&lt;Name&gt;.sha256“ neben der Datei (erstes Wort aus 64 Hex-Zeichen).
+    /// null, wenn keine solche Datei daneben liegt; liegt eine da, die keine Prüfsumme enthält, gilt das Update als beschädigt.</summary>
+    public static string? SidecarSha256(string file)
+    {
+        foreach (var side in new[] { file + ".sha256", Path.ChangeExtension(file, ".sha256") })
+        {
+            if (!File.Exists(side)) continue;
+            var hash = File.ReadAllText(side).Split([' ', '\t', '\r', '\n', '*'], StringSplitOptions.RemoveEmptyEntries)
+                           .FirstOrDefault(w => w.Length == 64 && w.All(char.IsAsciiHexDigit));
+            return hash?.ToLowerInvariant()
+                   ?? throw new InvalidOperationException(L.T($"Die Prüfsummendatei {Path.GetFileName(side)} enthält keine Prüfsumme. Es wurde nichts geändert.",
+                                                             $"The checksum file {Path.GetFileName(side)} contains no checksum. Nothing was changed."));
+        }
+        return null;
+    }
+
+    private static void ClearReadOnly(string file)
+    {
+        try
+        {
+            var a = File.GetAttributes(file);
+            if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(file, a & ~FileAttributes.ReadOnly);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>Löscht auch schreibgeschützte Dateien (sonst bliebe z. B. eine .exe.old liegen, und jedes weitere Update scheiterte).</summary>
+    private static void DeleteFile(string file)
+    {
+        if (!File.Exists(file)) return;
+        ClearReadOnly(file);
+        File.Delete(file);
     }
 
     public static void CheckExe(string file)
@@ -184,7 +227,7 @@ public static partial class AppUpdate
     public static void Swap(string exePath, string newExe)
     {
         var old = exePath + ".old";
-        if (File.Exists(old)) File.Delete(old);
+        DeleteFile(old);
         File.Move(exePath, old);
         try
         {
@@ -205,7 +248,7 @@ public static partial class AppUpdate
         var old = exePath + ".old";
         if (!File.Exists(old)) return;
         var newExe = exePath + ".new";
-        if (File.Exists(newExe)) File.Delete(newExe);
+        DeleteFile(newExe);
         File.Move(exePath, newExe);
         try
         {
@@ -217,7 +260,7 @@ public static partial class AppUpdate
             try { MoveWithRetry(newExe, exePath); } catch { }
             throw;
         }
-        try { File.Delete(newExe); } catch { }
+        try { DeleteFile(newExe); } catch { }
     }
 
     private static void MoveWithRetry(string from, string to, int attempts = 4)
@@ -241,7 +284,19 @@ public static partial class AppUpdate
     {
         foreach (var f in new[] { exePath + ".old", exePath + ".new" })
         {
-            try { if (File.Exists(f)) File.Delete(f); } catch { }
+            try { DeleteFile(f); } catch { }
+        }
+        // Reste abgebrochener Downloads (Absturz, Beenden während des Ladens). Eine gerade geschriebene Datei ist gesperrt und bleibt.
+        try
+        {
+            if (Path.GetDirectoryName(exePath) is { Length: > 0 } dir && Directory.Exists(dir))
+                foreach (var f in Directory.GetFiles(dir, ".gimbo-update-*").Concat(Directory.GetFiles(dir, ".gimbo-schreibtest-*")))
+                {
+                    try { DeleteFile(f); } catch { }
+                }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 
