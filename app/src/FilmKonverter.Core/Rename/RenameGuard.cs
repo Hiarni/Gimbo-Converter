@@ -18,7 +18,11 @@ public static class RenameGuard
             var files = new List<string>();
             foreach (var line in File.ReadAllLines(journalFile).Skip(1))
             {
-                if (JsonSerializer.Deserialize<FileMove>(line) is not { } m) continue;
+                // Eine kaputte Zeile führt Rückgängig nicht aus (siehe RenamePlanner.Undo), hier nur überspringen.
+                FileMove? m;
+                try { m = JsonSerializer.Deserialize<FileMove>(line); }
+                catch (JsonException) { continue; }
+                if (m is null) continue;
                 if (!string.IsNullOrEmpty(m.To)) files.Add(m.To);
                 if (!string.IsNullOrEmpty(m.From)) files.Add(m.From);
             }

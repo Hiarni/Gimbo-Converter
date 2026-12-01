@@ -650,6 +650,31 @@ public sealed partial class RenameViewModel : ObservableObject
             f.Text = Rows.Count == 0 ? f.Label : $"{f.Label} ({n:N0})";
         }
         Summary = Rows.Count == 0 ? "" : SummaryText(Rows.Count, Count(RenameStatus.Ready), Count(RenameStatus.Check), Count(RenameStatus.Conflict), Count(RenameStatus.Unknown), Count(RenameStatus.Unchanged));
+        SuggestedKind = RenamePlanner.SuggestedKind(Rows.Select(r => r.Item).ToList(), Kind);
+    }
+
+    // ---------------- Hinweis: falscher Modus ----------------
+
+    // Sieht die Mehrheit nach der anderen Art aus (Serienfolgen im Modus Filme, Filme mit Jahr im Modus Serien)?
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(KindHint), nameof(KindHintButton), nameof(HasKindHint))] private RenameKind? _suggestedKind;
+
+    public bool HasKindHint => SuggestedKind is not null;
+
+    public string KindHint => SuggestedKind switch
+    {
+        RenameKind.Series => L.T("Die meisten Dateien sehen nach Serienfolgen aus (S01E01, Staffelordner oder Folgen-.nfo). Im Modus Filme werden sie nicht umbenannt.",
+                                 "Most files look like TV episodes (S01E01, season folders or episode .nfo). They are not renamed in the Movies mode."),
+        RenameKind.Movies => L.T("Die meisten Dateien sehen nach Filmen aus (Titel mit Jahr, keine Staffel und Folge). Im Modus Serien werden sie nicht erkannt.",
+                                 "Most files look like movies (title with year, no season and episode). They are not recognised in the Series mode."),
+        _ => "",
+    };
+
+    public string KindHintButton => SuggestedKind == RenameKind.Movies ? L.T("Zu Filmen wechseln", "Switch to Movies") : L.T("Zu Serien wechseln", "Switch to Series");
+
+    [RelayCommand]
+    private void SwitchKind()
+    {
+        if (SuggestedKind is { } k && !IsBusy) Kind = k;
     }
 
     private string SummaryText(int all, int ready, int check, int conflicts, int unknown, int unchanged) => L.T(

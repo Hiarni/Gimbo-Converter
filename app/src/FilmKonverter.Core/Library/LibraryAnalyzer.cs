@@ -407,15 +407,26 @@ public static class LibraryAnalyzer
     public static List<MissingSet> FindMissing(IEnumerable<AnalyzedFile> files)
     {
         var result = new List<MissingSet>();
-        foreach (var g in files.Where(f => f.Season is > 0).Select(f => (File: f, Series: SeriesOf(f))).GroupBy(x => (x.Series.Key, x.File.Season!.Value), x => x.File))
+        foreach (var folder in files.Where(f => f.Season is > 0).Select(f => (File: f, Series: SeriesOf(f))).GroupBy(x => (x.Series.Key, x.File.Season!.Value), x => x.File))
         {
-            var have = g.SelectMany(f => f.Episodes).ToHashSet();
-            if (have.Count < 2) continue;
-            var max = have.Max();
-            if (max > 300) continue;
-            var missing = Enumerable.Range(1, max).Where(e => !have.Contains(e)).ToList();
-            if (missing.Count == 0 || missing.Count > max / 2) continue;
-            result.Add(new MissingSet(SeriesOf(g.First()).Name, g.Key.Item2, have.Count, max, missing));
+            // Liegen mehrere Serien flach in einem Ordner ("Show.B.S01E01", "Show.C.S01E04"), je Serienname getrennt zählen.
+            // Dateien ohne Namen vor der Kennung ("S01E02 - Titel") gehören dann zu keiner, sonst zur einzigen Serie.
+            var bySeries = folder.GroupBy(f => DuplicateNames.Episode(Path.GetFileNameWithoutExtension(f.Path)).SeriesKey, StringComparer.Ordinal).ToList();
+            var split = bySeries.Count(s => s.Key.Length > 0) > 1;
+            IEnumerable<IEnumerable<AnalyzedFile>> parts = split ? bySeries.Where(s => s.Key.Length > 0) : [folder];
+            foreach (var g in parts)
+            {
+                var have = g.SelectMany(f => f.Episodes).ToHashSet();
+                if (have.Count < 2) continue;
+                var max = have.Max();
+                if (max > 300) continue;
+                var missing = Enumerable.Range(1, max).Where(e => !have.Contains(e)).ToList();
+                if (missing.Count == 0 || missing.Count > max / 2) continue;
+                var label = SeriesOf(g.First()).Name;
+                if (split && Rename.EpisodeParser.SeriesFromName(Path.GetFileNameWithoutExtension(g.First().Path)).Series is { Length: > 0 } series)
+                    label += " · " + series;
+                result.Add(new MissingSet(label, folder.Key.Item2, have.Count, max, missing));
+            }
         }
         return result.OrderBy(m => m.Group, StringComparer.CurrentCultureIgnoreCase).ThenBy(m => m.Season).ToList();
     }

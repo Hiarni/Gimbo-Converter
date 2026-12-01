@@ -17,7 +17,7 @@ public static partial class DuplicateNames
     [GeneratedRegex(@"(?<![a-z0-9])sample(?![a-z])", RegexOptions.IgnoreCase)]
     private static partial Regex SampleWord();
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9])S[0-9]{1,2}[ ._-]?E[0-9]{1,3}(?:(?:[ ._-]?-?[ ._-]?E|-)[0-9]{1,3}(?=[a-i](?![A-Za-z0-9])|(?![0-9A-DF-Za-df-z])))*(?:(?<part>[a-i])(?![A-Za-z0-9]))?(?![0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])S[0-9]{1,2}[ ._-]?E[0-9]{1,3}(?:(?:[ ._-]?[-&+]?[ ._-]?E|-)[0-9]{1,3}(?=[a-i](?![A-Za-z0-9])|(?![0-9A-DF-Za-df-z])))*(?:(?<part>[a-i])(?![A-Za-z0-9]))?(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SxE();
     // Danach darf alles folgen ("1x01Pilot", "1x01–Titel"), nur keine weitere Ziffer und kein "m"/"min" als Einheit ("4x100m", "2x45min").
     [GeneratedRegex(@"(?<![A-Za-z0-9])[0-9]{1,2}x[0-9]{2,3}(?:(?:x|-(?:[0-9]{1,2}x|E)?)[0-9]{2,3}(?![0-9]))*(?:(?<part>[a-i])(?![A-Za-z0-9]))?(?![0-9])(?!m(?:in)?\b)", RegexOptions.IgnoreCase)]
@@ -100,6 +100,9 @@ public static partial class DuplicateNames
             if (words[i] == year) at = i;
         return year.Length > 0 && at >= 1 ? Key(words, at + 1, stopAtTags: true) : Key(words, 0, stopAtTags: true);
     }
+
+    /// <summary>Vergleichswert eines Seriennamens (Ordner oder Text vor der Folgenkennung), wie <see cref="EpisodeName.SeriesKey"/>.</summary>
+    public static string SeriesKey(string text) => SeriesKeyOf(text);
 
     private static string SeriesKeyOf(string before)
     {

@@ -3,21 +3,29 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:l="clr-namespace:FilmKonverter.App"
+    xmlns:b="clr-namespace:FilmKonverter.App.Behaviors"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     x:Name="Root"
     Title="{l:T 'Umbenennen', 'Rename'}"
     ScrollViewer.CanContentScroll="False">
-    <Grid Margin="24,8,24,20" AllowDrop="True" Background="Transparent" Drop="OnDrop" DragOver="OnDragOver">
+    <!--
+        Die Seite füllt das Fenster (Höhe = sichtbarer Bereich), die Liste bekommt den Rest und scrollt selbst (virtualisiert).
+        Reicht der Platz nicht für mindestens 220 px Liste (kleines Fenster, "Schema und Optionen" offen), wird die Seite
+        höher und scrollt als Ganzes (Höhe setzt FitPage im Code, die Bindung gilt nur bis zur ersten Messung).
+    -->
+    <ScrollViewer x:Name="PageScroll" b:Wheel.ScrollPage="True" ScrollChanged="OnPageScrollChanged" SizeChanged="OnPageSizeChanged" VerticalScrollBarVisibility="Auto">
+    <Border x:Name="PageBody" VerticalAlignment="Top" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+    <Grid x:Name="PageGrid" Margin="24,8,24,20" AllowDrop="True" Background="Transparent" Drop="OnDrop" DragOver="OnDragOver">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
+            <RowDefinition Height="*" MinHeight="220" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+        <StackPanel Grid.Row="0" Margin="0,0,0,10" SizeChanged="OnPageSizeChanged">
             <DockPanel>
                 <ComboBox Width="150" Margin="16,0,0,0" VerticalAlignment="Center" DisplayMemberPath="Text" DockPanel.Dock="Right" IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" ItemsSource="{Binding Kinds}" SelectedValue="{Binding Kind}" SelectedValuePath="Kind" />
                 <TextBlock Style="{StaticResource PageTitle}" Text="{l:T 'Umbenennen', 'Rename'}" />
@@ -25,7 +33,7 @@
             <TextBlock Margin="0,4,0,0" Style="{StaticResource Muted}" Text="{l:T 'Bringt Folgen und Filme auf ein einheitliches Schema. Ordner bleiben unverändert, .nfo, Untertitel und Vorschaubilder wandern mit. Jeder Lauf lässt sich rückgängig machen.', 'Brings episodes and movies to one consistent scheme. Folders stay unchanged, .nfo, subtitles and thumbnails move along. Every run can be undone.'}" TextWrapping="Wrap" />
         </StackPanel>
 
-        <ui:Card Grid.Row="1" Margin="0,0,0,8" Padding="16,12">
+        <ui:Card Grid.Row="1" Margin="0,0,0,8" Padding="16,12" SizeChanged="OnPageSizeChanged">
             <StackPanel>
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -43,7 +51,7 @@
             </StackPanel>
         </ui:Card>
 
-        <ui:CardExpander Grid.Row="2" Margin="0,0,0,8" Icon="{ui:SymbolIcon TextEditStyle24}" IsExpanded="{Binding SchemaExpanded, Mode=TwoWay}">
+        <ui:CardExpander Grid.Row="2" Margin="0,0,0,8" Icon="{ui:SymbolIcon TextEditStyle24}" IsExpanded="{Binding SchemaExpanded, Mode=TwoWay}" SizeChanged="OnPageSizeChanged">
             <ui:CardExpander.Header>
                 <StackPanel>
                     <TextBlock FontWeight="SemiBold" Text="{l:T 'Schema und Optionen', 'Scheme and options'}" />
@@ -100,7 +108,7 @@
             </StackPanel>
         </ui:CardExpander>
 
-        <StackPanel Grid.Row="3" Margin="0,0,0,8">
+        <StackPanel Grid.Row="3" Margin="0,0,0,8" SizeChanged="OnPageSizeChanged">
             <Border
                 Margin="0,0,0,8"
                 Padding="12,8"
@@ -110,6 +118,19 @@
                 CornerRadius="6"
                 Visibility="{Binding Message, Converter={StaticResource TextVis}}">
                 <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Message}" TextWrapping="Wrap" />
+            </Border>
+            <Border
+                Margin="0,0,0,8"
+                Padding="12,8"
+                Background="#26E3B341"
+                BorderBrush="#E3B341"
+                BorderThickness="1"
+                CornerRadius="6"
+                Visibility="{Binding HasKindHint, Converter={StaticResource BoolVis}}">
+                <DockPanel>
+                    <ui:Button Margin="12,0,0,0" VerticalAlignment="Center" Appearance="Primary" Command="{Binding SwitchKindCommand}" Content="{Binding KindHintButton}" DockPanel.Dock="Right" IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" />
+                    <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding KindHint}" TextWrapping="Wrap" />
+                </DockPanel>
             </Border>
             <ProgressBar Height="4" Margin="0,0,0,8" IsIndeterminate="{Binding ProgressIndeterminate}" Maximum="100" Value="{Binding Progress}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}" />
             <TextBlock Margin="0,0,0,6" Style="{StaticResource Muted}" Text="{Binding Summary}" TextWrapping="Wrap" />
@@ -230,7 +251,7 @@
             </Grid>
         </ui:Card>
 
-        <ui:Card Grid.Row="5" Margin="0,8,0,0" Padding="16,10">
+        <ui:Card Grid.Row="5" Margin="0,8,0,0" Padding="16,10" SizeChanged="OnPageSizeChanged">
             <DockPanel>
                 <ui:Button Margin="8,0,0,0" Command="{Binding DeleteAllJournalsCommand}" Content="{l:T 'Alle löschen', 'Delete all'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon DeleteDismiss24}" ToolTip="{l:T 'Alle früheren Läufe aus der Liste löschen (die Dateien bleiben, wie sie sind)', 'Delete all previous runs from the list (the files stay as they are)'}" />
                 <ui:Button Margin="8,0,0,0" Command="{Binding DeleteJournalCommand}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Gewählten Lauf aus der Liste löschen (die Dateien bleiben, wie sie sind)', 'Delete the selected run from the list (the files stay as they are)'}" />
@@ -240,4 +261,6 @@
             </DockPanel>
         </ui:Card>
     </Grid>
+    </Border>
+    </ScrollViewer>
 </Page>

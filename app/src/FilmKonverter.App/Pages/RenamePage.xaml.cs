@@ -14,6 +14,35 @@ public partial class RenamePage
         if (AppState.Instance.Rename.Rows.Count == 0) AppState.Instance.Rename.LoadJournals();
     }
 
+    // Mindesthoehe der Liste, darunter scrollt die Seite statt die Liste zu zerdruecken.
+    private const double MinListHeight = 220;
+
+    // Seite so hoch wie der sichtbare Bereich, aber nie so niedrig, dass fuer die Liste weniger als MinListHeight bleibt.
+    // Die Liste behaelt eine feste Hoehe und damit ihre Virtualisierung (in einem ScrollViewer mit freier Hoehe wuerde sie
+    // alle Zeilen auf einmal erzeugen).
+    private void OnPageSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.HeightChanged || sender == PageScroll) FitPage();
+    }
+
+    // Der sichtbare Bereich kann sich aendern, ohne dass der ScrollViewer selbst seine Groesse aendert (Navigation, Leisten).
+    // ScrollChanged steigt auch aus der Liste auf: nur den eigenen beachten.
+    private void OnPageScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, PageScroll) && e.ViewportHeightChange != 0) FitPage();
+    }
+
+    private void FitPage()
+    {
+        var rows = PageGrid.RowDefinitions;
+        var fixedParts = 0.0;
+        for (var i = 0; i < rows.Count; i++)
+            if (i != 4) fixedParts += rows[i].ActualHeight;
+        var need = fixedParts + MinListHeight + PageGrid.Margin.Top + PageGrid.Margin.Bottom;
+        var height = Math.Max(PageScroll.ViewportHeight, need);
+        if (height > 0 && Math.Abs(PageBody.ActualHeight - height) > 0.5) PageBody.Height = height;
+    }
+
     private void OnDragOver(object sender, DragEventArgs e)
     {
         e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None;

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Rename;
 
@@ -36,7 +37,8 @@ public static partial class EpisodeParser
 {
     // e2: weitere Folge mit E davor (E02, -E02). d2: nur "-02" ohne E, zählt nur bei Trenner danach und kleinem Abstand (siehe MultiEnd).
     // Teil-Buchstaben a–i (wie "Teil 1" bis "Teil 9", siehe PartAfter) direkt an der ersten oder letzten Folge (S01E01-E02a).
-    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,3})(?<p>[a-i](?![A-Za-z]))?(?:(?:[ ._-]?-?[ ._-]?E(?<e2>[0-9]{1,3})(?<p2>[a-i](?![A-Za-z]))?|-(?<d2>[0-9]{1,3})(?=$|[\s._\-\[\](),]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
+    // Als Verbinder vor dem E zählen auch "&" und "+" ("S01E02 & E03", "S01E01+E02").
+    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,3})(?<p>[a-i](?![A-Za-z]))?(?:(?:[ ._-]?[-&+]?[ ._-]?E(?<e2>[0-9]{1,3})(?<p2>[a-i](?![A-Za-z]))?|-(?<d2>[0-9]{1,3})(?=$|[\s._\-\[\](),]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SxE();
 
     // 1x01, 1x01-02, 1x01x02, 1x01-1x02; danach darf alles folgen ("1x01Pilot", "1x01–Titel", "1x01+…"), nur keine weitere
@@ -92,6 +94,20 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex EpOnly();
 
+    // Ausgeschrieben: "Staffel 1 Folge 3", "Show.Season.2.Episode.5". Abkürzungen ("St.1 Fo.3") bleiben unerkannt.
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Staffel|Season)[ ._-]?(?<s>[0-9]{1,2})[ ._-]*(?:Folge|Episode)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])", RegexOptions.IgnoreCase)]
+    private static partial Regex SeasonEpisodeWords();
+
+    [GeneratedRegex(@"\((?:19|20)[0-9]{2}\)")]
+    private static partial Regex ParenYear();
+
+    // Folgen täglicher Sendungen: "Show.2024.05.12", "Show 2024-05-12". Ohne Staffel und Folge nicht umbenennbar, aber kein Film.
+    [GeneratedRegex(@"(?<![0-9])(?:19|20)[0-9]{2}[. _-](?:0[1-9]|1[0-2])[. _-](?:0[1-9]|[12][0-9]|3[01])(?![0-9])")]
+    private static partial Regex DateEpisode();
+
+    [GeneratedRegex(@"^\(?(?:19|20)[0-9]{2}\)?$")]
+    private static partial Regex OnlyYear();
+
     [GeneratedRegex(@"^(?:Staffel|Season|Serie|S)[ ._-]?(?<s>[0-9]{1,2})$", RegexOptions.IgnoreCase)]
     private static partial Regex SeasonFolder();
 
@@ -134,6 +150,7 @@ public static partial class EpisodeParser
         var titleStart = -1;
         var partTextStart = -1;
         var fromFolder = false;
+        var notes = new List<string>();
 
         var m = SxE().Match(name);
         if (m.Success)
@@ -156,6 +173,16 @@ public static partial class EpisodeParser
             ep = int.Parse(m.Groups["e"].Value);
             if (m.Groups["p"].Success) part = m.Groups["p"].Value.ToLowerInvariant();
             (titleStart, ep2, part) = MultiEnd(m, ep.Value, part);
+            // "10x10 (2018)" ohne Staffelordner: eher ein Filmtitel mit Jahr als Staffel 10, Folge 10.
+            if (folderSeason is null && NxNLooksLikeTitle(name, m))
+                notes.Add(L.T($"„{m.Value}“ könnte zum Titel gehören (Film?)", $"“{m.Value}” could be part of the title (movie?)"));
+        }
+        else if ((m = SeasonEpisodeWords().Match(name)).Success)
+        {
+            season = int.Parse(m.Groups["s"].Value);
+            ep = int.Parse(m.Groups["e"].Value);
+            titleStart = m.Index + m.Length;
+            notes.Add(L.T("Staffel und Folge ausgeschrieben erkannt", "Season and episode recognised from words"));
         }
         else if (folderSeason is not null && (m = LeadingNumber().Match(name)).Success && !LeadingIsNotEpisode(m.Groups["t"].Value))
         {
@@ -177,11 +204,15 @@ public static partial class EpisodeParser
             if (start < 0) return "";
             var rest = name[start..];
             var pm = Parens().Match(rest);
-            return (pm.Success && rest[..pm.Index].Trim(' ', '-', '.', '_').Length == 0 ? pm.Groups["t"].Value : CleanTitle(rest)).Trim();
+            if (!pm.Success || rest[..pm.Index].Trim(TitleTrim).Length > 0) return CleanTitle(rest).Trim();
+            // Eine reine Jahreszahl in Klammern ("10x10 (2018)") ist kein Folgentitel.
+            var inner = pm.Groups["t"].Value.Trim();
+            return OnlyYear().IsMatch(inner) ? "" : inner;
         }
         var title = TitleFrom(titleStart);
         return new EpisodeInfo
         {
+            Notes = notes,
             Season = season,
             Episode = ep,
             EpisodeEnd = ep2 is not null && ep2 > ep ? ep2 : null,
@@ -203,9 +234,12 @@ public static partial class EpisodeParser
         return after < name.Length && char.IsAsciiDigit(name[after]) || m.Groups["s"].Value.Length > 2;
     }
 
+    // Trenner vor und nach einem Titel, auch Gedankenstriche ("S01E04 – Titel").
+    private static readonly char[] TitleTrim = [' ', '-', '.', '_', '–', '—'];
+
     public static string CleanTitle(string rest)
     {
-        var s = rest.Trim(' ', '-', '.', '_');
+        var s = rest.Trim(TitleTrim);
         var tokens = s.Split(new[] { '.', ' ', '_' }, StringSplitOptions.RemoveEmptyEntries);
         var kept = new List<string>();
         foreach (var t in tokens)
@@ -221,8 +255,62 @@ public static partial class EpisodeParser
             }
             kept.Add(t);
         }
-        var title = string.Join(" ", kept).Trim(' ', '-');
+        var title = string.Join(" ", kept).Trim(' ', '-', '–', '—');
         return title.StartsWith("- ", StringComparison.Ordinal) ? title[2..].Trim() : title;
+    }
+
+    /// <summary>
+    /// Kennung einer Serienfolge im Namen ("S01E01", "1x03"), sonst "". "1x03" zählt nicht mit Jahr in Klammern
+    /// ("10x10 (2018)" ist eher ein Film) und nicht als Auflösung ("1920x1080").
+    /// </summary>
+    public static string EpisodeMarker(string name)
+    {
+        if (SxE().Match(name) is { Success: true } m) return m.Value.Trim(' ', '.', '_', '-');
+        if (NxN().Match(name) is { Success: true } n && !LooksLikeResolution(name, n) && !NxNLooksLikeTitle(name, n)) return n.Value.Trim(' ', '.', '_', '-');
+        if (SeasonEpisodeWords().Match(name) is { Success: true } w) return w.Value.Trim(' ', '.', '_', '-');
+        if (DateEpisode().Match(name) is { Success: true } d) return d.Value;
+        return "";
+    }
+
+    public static bool HasParenYear(string name) => ParenYear().IsMatch(name);
+
+    // "10x10 (2018)": die Kennung steht vorn, danach ein Jahr in Klammern. "Show (2005) - 1x02" bleibt eine Folge.
+    private static bool NxNLooksLikeTitle(string name, Match m) =>
+        name[..m.Index].Trim(TitleTrim).Length == 0 && ParenYear().IsMatch(name[(m.Index + m.Length)..]);
+
+    /// <summary>
+    /// Serienname vor der Folgenkennung ("Breaking.Bad.S01E01" → "Breaking Bad"), samt Jahr dahinter
+    /// ("Doctor.Who.2005.S01E01" → "Doctor Who", "2005"). Leer, wenn vor der Kennung nichts steht.
+    /// </summary>
+    public static (string Series, string Year) SeriesFromName(string name)
+    {
+        var m = SxE().Match(name);
+        if (!m.Success && (!(m = NxN().Match(name)).Success || LooksLikeResolution(name, m))) return ("", "");
+        var before = Regex.Replace(name[..m.Index], @"^\s*\[[^\]]*\]\s*", "");
+        var s = CleanTitle(before);
+        var y = "";
+        if (Regex.Match(s, @"^(?<t>.+?)[\s(]+(?<y>(?:19|20)[0-9]{2})\)?$") is { Success: true } ym)
+        {
+            s = ym.Groups["t"].Value;
+            y = ym.Groups["y"].Value;
+        }
+        return (s.Trim(TitleTrim), y);
+    }
+
+    [GeneratedRegex(@"<episodedetails[\s>]", RegexOptions.IgnoreCase)]
+    private static partial Regex NfoEpisodeRoot();
+
+    /// <summary>.nfo einer Serienfolge (Kodi: &lt;episodedetails&gt;)?</summary>
+    public static bool IsEpisodeNfo(string? file)
+    {
+        try
+        {
+            return file is not null && File.Exists(file) && NfoEpisodeRoot().IsMatch(File.ReadAllText(file));
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static bool IsYearOrResolution(string t) => Regex.IsMatch(t, @"^[0-9]{3,4}[pi]$", RegexOptions.IgnoreCase);
@@ -232,16 +320,25 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"^\(?(?<y>(?:19|20)[0-9]{2})\)?$")]
     private static partial Regex YearToken();
 
-    [GeneratedRegex(@"^(?:cd|disc|disk|part|pt)[-]?(?<n>[0-9]{1,2})$", RegexOptions.IgnoreCase)]
+    // Nur CD/Disc zählt als Teil einer aufgeteilten Datei ("- CD1"). "Part 1"/"Teil 1" ist Teil des Filmtitels
+    // ("Harry Potter … Part 1") und bleibt im Namen.
+    [GeneratedRegex(@"^(?:cd|disc|disk)[-]?(?<n>[0-9]{1,2})$", RegexOptions.IgnoreCase)]
     private static partial Regex PartToken();
+
+    [GeneratedRegex(@"^(?<w>part|pt|teil)\.?(?<n>[0-9]{1,2})$", RegexOptions.IgnoreCase)]
+    private static partial Regex PartWord();
+
+    // "Jahr zuerst" (Vorlage "{Jahr} - {Titel} - {Edition}"): "2020 - Wonder Woman 1984".
+    [GeneratedRegex(@"^(?<y>(?:19|20)[0-9]{2})\s+-\s+(?<rest>\S.*)$")]
+    private static partial Regex YearFirst();
 
     private static readonly (Regex Rx, string Name)[] Editions =
     [
-        (new(@"(?<![a-z])director'?s[ ._-]*cut(?![a-z])", RegexOptions.IgnoreCase), "Director's Cut"),
+        (new(@"(?<![a-z])director(?:'|’)?s[ ._-]*cut(?![a-z])", RegexOptions.IgnoreCase), "Director's Cut"),
         (new(@"(?<![a-z])final[ ._-]*cut(?![a-z])", RegexOptions.IgnoreCase), "Final Cut"),
         (new(@"(?<![a-z])ultimate[ ._-]*(?:edition|cut)(?![a-z])", RegexOptions.IgnoreCase), "Ultimate Edition"),
         (new(@"(?<![a-z])special[ ._-]*edition(?![a-z])", RegexOptions.IgnoreCase), "Special Edition"),
-        (new(@"(?<![a-z])collector'?s[ ._-]*edition(?![a-z])", RegexOptions.IgnoreCase), "Collector's Edition"),
+        (new(@"(?<![a-z])collector(?:'|’)?s[ ._-]*edition(?![a-z])", RegexOptions.IgnoreCase), "Collector's Edition"),
         (new(@"(?<![a-z])anniversary[ ._-]*edition(?![a-z])", RegexOptions.IgnoreCase), "Anniversary Edition"),
         (new(@"(?<![a-z])extended(?:[ ._-]*(?:edition|cut|version|fassung))?(?![a-z])", RegexOptions.IgnoreCase), "Extended"),
         (new(@"(?<![a-z])(?:kinofassung|theatrical(?:[ ._-]*cut)?)(?![a-z])", RegexOptions.IgnoreCase), "Kinofassung"),
@@ -257,12 +354,24 @@ public static partial class EpisodeParser
         "hd", "sd", "web", "dd", "nf", "rtl", "ard", "zdf", "joyn", "hulu", "dl", "ml",
     };
 
+    // Weitere Release-Angaben, die nach dem Jahr keine Fassung sind (Sprachen, Szene-Kennzeichen, bekannte Gruppen).
+    private static readonly HashSet<string> SceneNoise = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "limited", "docu", "ws", "fs", "festival", "retail", "readnfo", "read", "nfo", "custom", "ac3d", "dts-hd", "ma", "dtsma", "dtsx",
+        "french", "fre", "fra", "vff", "truefrench", "italian", "ita", "spanish", "spa", "esp", "japanese", "jap", "jpn", "korean", "kor",
+        "russian", "rus", "polish", "pol", "nordic", "swedish", "danish", "dutch", "englisch", "deu", "multisubs", "multisub", "synced",
+        "yify", "yts", "rarbg", "ettv", "eztv",
+    };
+
     private static readonly HashSet<string> ClearMarkers = new(StringComparer.OrdinalIgnoreCase) { "dl", "ml", "dubbed", "subbed", "multi", "dual" };
 
     private static readonly HashSet<string> EditionWords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "director's", "directors", "extended", "kinofassung", "theatrical", "uncut", "unrated", "remastered", "imax",
+        "director's", "director’s", "directors", "extended", "kinofassung", "theatrical", "uncut", "unrated", "remastered", "imax",
     };
+
+    // Release-Angaben, die vor einem Wort zur Fassung gehören können ("4K Remaster").
+    private static readonly HashSet<string> EditionTags = new(StringComparer.OrdinalIgnoreCase) { "4k", "uhd", "hdr" };
 
     public static string FindEdition(string text)
     {
@@ -271,11 +380,109 @@ public static partial class EpisodeParser
         return "";
     }
 
+    private static string Bare(string t) => t.Trim('-', '[', ']', '(', ')', '{', '}', ',', '–', '—');
+
+    // "Part1" → "Part 1", "pt2" → "Part 2", "Teil1" → "Teil 1".
+    private static string PartWordText(string t)
+    {
+        var m = PartWord().Match(Bare(t));
+        if (!m.Success) return t;
+        var w = m.Groups["w"].Value;
+        return (w.Equals("teil", StringComparison.OrdinalIgnoreCase) ? "Teil" : "Part") + " " + m.Groups["n"].Value;
+    }
+
+    private enum TailKind { Sep, Weak, Strong, Edition, Word }
+
+    /// <summary>
+    /// Fassung aus dem Rest nach dem Jahr: bekannte Fassungen einheitlich ("Directors.Cut" → "Director's Cut", mehrere
+    /// verbunden: "Unrated Extended"), sonst der Text selbst ("3D", "Langfassung", "Vol. 1", "Open Matte"). Release-Angaben
+    /// (Auflösung, Codec, Sprache, Gruppe), Kennungen ({imdb-…}), CD-Nummern und das Jahr gehören nicht dazu. Bei
+    /// Szene-Namen mit Punkten zählen unbekannte Wörter nur direkt nach dem Jahr (danach folgen Technik und Gruppe).
+    /// </summary>
+    private static string EditionFrom(IEnumerable<string> tail, bool dotted, string year)
+    {
+        var toks = tail.Where(t =>
+        {
+            var b = Bare(t);
+            if (t.StartsWith('{') || Regex.IsMatch(b, @"^(?:imdb|tmdb|tvdb)", RegexOptions.IgnoreCase)) return false;
+            if (PartToken().IsMatch(b)) return false;
+            return !(year.Length > 0 && YearToken().Match(b) is { Success: true } ym && ym.Groups["y"].Value == year);
+        }).ToList();
+        if (toks.Count == 0) return "";
+
+        var starts = new int[toks.Count];
+        var sb = new System.Text.StringBuilder();
+        for (var i = 0; i < toks.Count; i++)
+        {
+            starts[i] = sb.Length;
+            sb.Append(toks[i]).Append(' ');
+        }
+        var joined = sb.ToString();
+        var found = new List<(int Index, int Length, string Name)>();
+        foreach (var (rx, n) in Editions)
+            foreach (Match m in rx.Matches(joined))
+                if (!found.Any(f => m.Index < f.Index + f.Length && f.Index < m.Index + m.Length)) found.Add((m.Index, m.Length, n));
+        bool Covered(int i) => found.Any(f => starts[i] < f.Index + f.Length && f.Index < starts[i] + toks[i].Length);
+
+        var kinds = new TailKind[toks.Count];
+        for (var i = 0; i < toks.Count; i++)
+        {
+            var b = Bare(toks[i]);
+            var core = b.Split('-', '.')[0];
+            if (Covered(i)) kinds[i] = TailKind.Edition;
+            else if (b.Length == 0) kinds[i] = TailKind.Sep;
+            else if (WeakTags.Contains(b) || WeakTags.Contains(core) || SceneNoise.Contains(b) || SceneNoise.Contains(core)) kinds[i] = TailKind.Weak;
+            else if (ReleaseTags.Contains(b) || ReleaseTags.Contains(core) || IsYearOrResolution(b) || SxE().IsMatch(b)) kinds[i] = TailKind.Strong;
+            else kinds[i] = TailKind.Word;
+        }
+        for (var i = 0; i + 1 < toks.Count; i++)
+            if (kinds[i] == TailKind.Strong && kinds[i + 1] == TailKind.Word && EditionTags.Contains(Bare(toks[i]))) kinds[i] = TailKind.Word;
+
+        var kept = new List<int>();
+        if (dotted)
+        {
+            var run = true;
+            for (var i = 0; i < toks.Count; i++)
+            {
+                // Eine Zahl zählt nur hinter einem Wort ("Vol.1"), nicht allein ("Show.2024.05.12", "AC3.5.1").
+                if (kinds[i] == TailKind.Word && run && Bare(toks[i]).All(char.IsAsciiDigit) && (kept.Count == 0 || kept[^1] != i - 1 || kinds[i - 1] != TailKind.Word))
+                    run = false;
+                else if (kinds[i] == TailKind.Edition || kinds[i] == TailKind.Word && run) kept.Add(i);
+                else if (kinds[i] is TailKind.Weak or TailKind.Strong) run = false;
+            }
+        }
+        else
+        {
+            var first = Array.FindIndex(kinds, k => k is TailKind.Edition or TailKind.Word);
+            var last = Array.FindLastIndex(kinds, k => k is TailKind.Edition or TailKind.Word);
+            if (first >= 0)
+                for (var i = first; i <= last; i++)
+                    if (kinds[i] is TailKind.Edition or TailKind.Word or TailKind.Sep) kept.Add(i);
+        }
+        if (kept.All(i => kinds[i] == TailKind.Sep)) return "";
+        if (kept.All(i => kinds[i] is TailKind.Edition or TailKind.Sep))
+            return string.Join(" ", found.Where(f => kept.Any(i => starts[i] < f.Index + f.Length && f.Index < starts[i] + toks[i].Length))
+                .OrderBy(f => f.Index).Select(f => f.Name).Distinct());
+        var text = string.Join(" ", kept.Select(i => kinds[i] == TailKind.Word ? PartWordText(toks[i]) : toks[i]));
+        text = Regex.Replace(text, @"(\s*[-–—]\s*){2,}", " - ");
+        return text.Trim(' ', '-', '–', '—', '.', '_', '[', ']', '(', ')', ',');
+    }
+
+    // Text nur aus bekannten Fassungen ("Extended", "Unrated Extended")? Dann deren einheitlicher Name, sonst "".
+    private static string EditionOnly(string text)
+    {
+        var e = EditionFrom(text.Split(' ', StringSplitOptions.RemoveEmptyEntries), dotted: false, "");
+        var rest = e;
+        foreach (var (_, n) in Editions) rest = rest.Replace(n, "", StringComparison.Ordinal);
+        return e.Length > 0 && rest.Trim().Length == 0 ? e : "";
+    }
+
     public static EpisodeInfo ParseMovie(string fileNameWithoutExt)
     {
         var name = fileNameWithoutExt.Trim();
         name = Regex.Replace(name, @"^\[[^\]]*\]\s*", "");
-        var seps = name.Contains(' ') ? new[] { ' ', '_' } : new[] { '.', ' ', '_' };
+        var dotted = !name.Contains(' ');
+        var seps = dotted ? new[] { '.', ' ', '_' } : new[] { ' ', '_' };
         var tokens = name.Split(seps, StringSplitOptions.RemoveEmptyEntries).ToList();
         int strong = tokens.Count, weak = tokens.Count;
         int? part = null;
@@ -319,11 +526,29 @@ public static partial class EpisodeParser
             for (var i = titleEnd; i < Math.Min(tokens.Count, titleEnd + 4); i++)
                 if (IsYear(tokens[i], out var y)) { year = y; break; }
         }
-
-        var title = string.Join(" ", tokens.Take(titleEnd)).Trim(' ', '-');
-        title = Regex.Replace(title, @"[\s\-(\[]+$", "").Trim();
-        var edition = FindEdition(string.Join(" ", tokens.Skip(titleEnd)));
         var lastIsYear = year.Length > 0 && titleEnd == tokens.Count - 1 && !tokens[^1].StartsWith('(');
+
+        // "Jahr zuerst": "2020 - Wonder Woman 1984", "1981 - Das Boot - Director's Cut", "1972 - Film E - CD1". Nur wenn
+        // hinten kein sicheres Jahr steht ("2001 - Odyssee im Weltraum (1968)" bleibt beim Jahr 1968).
+        if (!dotted && (year.Length == 0 || lastIsYear) && YearFirst().Match(name) is { Success: true } yf
+            && int.Parse(yf.Groups["y"].Value) <= maxYear)
+        {
+            var segs = Regex.Split(yf.Groups["rest"].Value.Trim(), @"\s+-\s+").ToList();
+            if (segs.Count > 1 && PartToken().IsMatch(segs[^1].Trim())) segs.RemoveAt(segs.Count - 1);
+            var ed = segs.Count > 1 ? EditionOnly(segs[^1]) : "";
+            if (ed.Length > 0) segs.RemoveAt(segs.Count - 1);
+            var t = string.Join(" - ", segs).Trim(TitleTrim);
+            if (t.Length > 0)
+                return new EpisodeInfo
+                {
+                    Movie = true, Title = t, TitleSource = "name", Year = yf.Groups["y"].Value,
+                    YearUncertain = true, Edition = ed, Part = part,
+                };
+        }
+
+        var title = string.Join(" ", tokens.Take(titleEnd).Select(PartWordText)).Trim(' ', '-');
+        title = Regex.Replace(title, @"[\s\-–—(\[]+$", "").Trim();
+        var edition = EditionFrom(tokens.Skip(titleEnd), dotted, year);
         return new EpisodeInfo
         {
             Movie = true,

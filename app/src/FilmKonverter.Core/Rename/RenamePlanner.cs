@@ -44,6 +44,15 @@ public sealed class RenameItem
 
     public List<OrphanFile> Orphans { get; } = [];
 
+    // Sieht nach der anderen Art aus (im Modus Filme eine Serienfolge, im Modus Serien ein Film mit Jahr).
+    public bool OtherKind { get; set; }
+
+    // Serie aus dem Dateinamen statt aus dem Ordner (der Ordner heißt anders, z. B. "Downloads").
+    public bool SeriesFromName { get; set; }
+
+    // Im selben Ordner liegen Folgen verschiedener Serien.
+    public bool MixedSeries { get; set; }
+
     public bool NameChanges => !string.Equals(OldName, NewName, StringComparison.Ordinal) && NewName.Length > 0;
     public bool Changes => NewName.Length > 0 && (NameChanges || Orphans.Count > 0);
     public bool CanRename => Status is RenameStatus.Ready or RenameStatus.Check && Changes;
@@ -56,6 +65,7 @@ public sealed class RenameItem
         {
             Source = Source, RelativeSource = RelativeSource, Info = Info, Library = Library,
             NewName = NewName, Edited = Edited, Status = Status, Selected = Selected,
+            OtherKind = OtherKind, SeriesFromName = SeriesFromName, MixedSeries = MixedSeries,
         };
         c.AnalysisNotes.AddRange(AnalysisNotes);
         c.Notes.AddRange(Notes);
@@ -123,11 +133,11 @@ public sealed class RenameOptions
     public string? LocalJournalDir { get; init; }
 }
 
-public static class RenamePlanner
+public static partial class RenamePlanner
 {
     public const string JournalFolder = "_Umbenennung";
 
-    private static readonly string[] CompanionExtensions = [".nfo", ".srt", ".ass", ".ssa", ".sub", ".idx", ".sup", ".vtt", ".smi", ".ttml", ".jpg", ".jpeg", ".png", ".webp", ".tbn", ".xml"];
+    private static readonly string[] CompanionExtensions = [".nfo", ".srt", ".ass", ".ssa", ".sub", ".idx", ".sup", ".vtt", ".smi", ".ttml", ".jpg", ".jpeg", ".png", ".webp", ".tbn", ".xml", ".mka", ".mks", ".edl"];
 
     private static readonly Regex YearRx = new(@"<year>\s*(?<y>[0-9]{4})\s*</year>|<premiered>\s*(?<y>[0-9]{4})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
@@ -174,7 +184,7 @@ public static class RenamePlanner
     {
         var files = CollectFiles(sources, opt.Extensions);
         if (opt.Kind == RenameKind.Movies) return AnalyzeMovies(files, opt, ct);
-        var shows = new Dictionary<string, (string Title, string Year)>(StringComparer.OrdinalIgnoreCase);
+        var shows = new Dictionary<string, (string Title, string Year, bool FromFolder)>(StringComparer.OrdinalIgnoreCase);
         var items = new List<RenameItem>();
         foreach (var f in files)
         {
@@ -183,8 +193,23 @@ public static class RenamePlanner
             var seriesFolder = Path.GetFileName(seriesDir);
             if (opt.SeriesFilter.Length > 0 && !seriesFolder.Contains(opt.SeriesFilter, StringComparison.OrdinalIgnoreCase)) continue;
 
-            var info = EpisodeParser.Parse(Path.GetFileNameWithoutExtension(f), seasonFolder);
-            var notes = new List<string>();
+            var stem = Path.GetFileNameWithoutExtension(f);
+            var info = EpisodeParser.Parse(stem, seasonFolder);
+            var notes = new List<string>(info.Notes);
+
+            // Samples und Trailer (auch im Ordner "Sample") nicht als Folge umbenennen: sonst Konflikt mit der echten Folge
+            // oder ein Sample unter dem Namen der Folge.
+            if (IsSeriesSample(f))
+            {
+                var sampleItem = new RenameItem
+                {
+                    Source = f, Info = info with { Season = null, Episode = null },
+                    RelativeSource = Path.GetRelativePath(Path.GetDirectoryName(seriesDir) is { Length: > 0 } sp ? sp : seriesDir, f),
+                };
+                sampleItem.AnalysisNotes.Add(SampleText);
+                items.Add(sampleItem);
+                continue;
+            }
 
             if (!shows.TryGetValue(seriesDir, out var show))
             {
@@ -196,9 +221,27 @@ public static class RenamePlanner
                     title = tv.Title;
                     try { if (YearRx.Match(File.ReadAllText(nfoFile)) is { Success: true } ym) year = ym.Groups["y"].Value; } catch { }
                 }
-                if (title.Length == 0) title = seriesFolder;
+                var fromFolder = title.Length == 0;
+                if (fromFolder) title = seriesFolder;
                 if (year.Length == 0 && Regex.Match(seriesFolder, @"\((?<y>[0-9]{4})\)") is { Success: true } fy) year = fy.Groups["y"].Value;
-                shows[seriesDir] = show = (title, year);
+                shows[seriesDir] = show = (title, year, fromFolder);
+            }
+
+            // Ohne Staffelordner kann der Ordner auch eine Ablage sein ("Downloads"): steht vor der Kennung ein Serienname,
+            // der nicht zum Ordner passt, gilt der aus dem Dateinamen.
+            var seriesTitle = show.Title;
+            var seriesYear = show.Year;
+            var seriesFromName = false;
+            if (seasonFolder is null && show.FromFolder && EpisodeParser.SeriesFromName(stem) is { Series.Length: > 0 } byName)
+            {
+                var fileKey = DuplicateNames.Episode(stem).SeriesKey;
+                var folderKey = DuplicateNames.SeriesKey(seriesFolder);
+                if (fileKey.Length > 0 && folderKey.Length > 0 && !fileKey.Contains(folderKey, StringComparison.Ordinal) && !folderKey.Contains(fileKey, StringComparison.Ordinal))
+                {
+                    seriesTitle = byName.Series;
+                    seriesYear = byName.Year;
+                    seriesFromName = true;
+                }
             }
 
             if (opt.UseNfo && Sibling(f, ".nfo") is { } nfoPath && EpisodeParser.ReadNfo(nfoPath) is { } nfo)
@@ -211,19 +254,29 @@ public static class RenamePlanner
                     || nfo.Episode is not null && info.Episode is not null && nfo.Episode != info.Episode && info.EpisodeEnd is null)
                     notes.Add(L.T($".nfo sagt S{nfo.Season:00}E{nfo.Episode:00}, der Dateiname etwas anderes", $".nfo says S{nfo.Season:00}E{nfo.Episode:00}, the file name says otherwise"));
             }
-            info = info with { Series = show.Title, Year = show.Year };
+            info = info with { Series = seriesTitle, Year = seriesYear };
 
             var library = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
             var display = Path.GetRelativePath(Path.GetDirectoryName(seriesDir) is { Length: > 0 } p ? p : seriesDir, f);
-            var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library };
+            var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library, SeriesFromName = seriesFromName };
             item.AnalysisNotes.AddRange(notes);
             items.Add(item);
         }
         SinglePartsAsTitle(items);
+        MarkMixedSeries(items);
         foreach (var item in items)
         {
             var info = item.Info;
-            if (info.Season is null || info.Episode is null) item.AnalysisNotes.Add(L.T("Staffel/Folge nicht erkennbar", "Season/episode not recognised"));
+            if (item.AnalysisNotes.Contains(SampleText)) continue;
+            if (info.Season is null || info.Episode is null)
+            {
+                item.AnalysisNotes.Add(L.T("Staffel/Folge nicht erkennbar", "Season/episode not recognised"));
+                if (EpisodeParser.EpisodeMarker(item.OldName).Length == 0 && EpisodeParser.ParseMovie(item.OldName) is { Year.Length: > 0, Title.Length: > 0 })
+                {
+                    item.OtherKind = true;
+                    item.AnalysisNotes.Add(L.T("sieht nach Film aus: Modus Filme verwenden", "looks like a movie: use the Movies mode"));
+                }
+            }
             else
             {
                 if (info.SeasonFromFolder) item.AnalysisNotes.Add(L.T("Staffel aus dem Ordnernamen", "Season taken from the folder name"));
@@ -235,6 +288,34 @@ public static class RenamePlanner
         Render(items, opt.Template, initial: true);
         Validate(items);
         return items;
+    }
+
+    private static string SampleText => L.T("Sample oder Trailer: wird nicht umbenannt", "Sample or trailer: not renamed");
+
+    [GeneratedRegex(@"(?<![a-z0-9])sample(?![a-z])", RegexOptions.IgnoreCase)]
+    private static partial Regex SampleWord();
+
+    // Serien: "sample" irgendwo im Namen, "trailer" nur am Ende ("…-trailer") oder ein Ordner "Sample"/"Samples"/"Trailer".
+    // Ein Folgentitel wie "Trailer Park" bleibt eine Folge.
+    private static bool IsSeriesSample(string file)
+    {
+        var stem = Path.GetFileNameWithoutExtension(file);
+        var folder = Path.GetFileName(Path.GetDirectoryName(file) ?? "");
+        return SampleWord().IsMatch(stem) || Regex.IsMatch(stem, @"[ ._-]trailer$", RegexOptions.IgnoreCase)
+               || Regex.IsMatch(folder, @"^(samples?|trailers?)$", RegexOptions.IgnoreCase);
+    }
+
+    // Liegen in einem Ordner ohne Staffelordner Folgen verschiedener Serien (Name vor der Kennung)? Dann geht mit einer
+    // Vorlage ohne {Serie} der Serienname verloren (siehe Render).
+    private static void MarkMixedSeries(List<RenameItem> items)
+    {
+        foreach (var g in items.Where(i => i.Info.Recognized && !i.Info.Movie && ResolveFolders(i.Source).SeasonFolder is null)
+                     .GroupBy(i => Path.GetDirectoryName(i.Source) ?? "", StringComparer.OrdinalIgnoreCase))
+        {
+            var keys = g.Select(i => DuplicateNames.Episode(i.OldName).SeriesKey).Where(k => k.Length > 0).Distinct(StringComparer.Ordinal).Count();
+            if (keys < 2) continue;
+            foreach (var it in g) it.MixedSeries = true;
+        }
     }
 
     private static bool LooksLikeFileName(string title, string fileName)
@@ -284,7 +365,8 @@ public static class RenamePlanner
         }
     }
 
-    private static readonly Regex FolderYear = new(@"\((?<y>(?:19|20)[0-9]{2})\)\s*$", RegexOptions.Compiled);
+    // Jahr in Klammern am Ende des Ordnernamens, auch vor Fassung oder Kennung: "Avatar (2009) [Extended]", "Inception (2010) {imdb-tt1375666}".
+    private static readonly Regex FolderYear = new(@"\((?<y>(?:19|20)[0-9]{2})\)(?:\s*(?:\[[^\]]*\]|\{[^}]*\}))*\s*$", RegexOptions.Compiled);
 
     private static List<RenameItem> AnalyzeMovies(List<string> files, RenameOptions opt, CancellationToken ct)
     {
@@ -317,10 +399,26 @@ public static class RenamePlanner
 
             var notes = new List<string>();
             var info = EpisodeParser.ParseMovie(stem);
+            var library = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
+            var display = Path.GetRelativePath(Path.GetDirectoryName(dir) is { Length: > 0 } p ? p : dir, f);
+
+            // Serienfolgen gehören in den Modus Serien: nie als Film umbenennen (sonst wird aus "Serie (2019)\S01E01 - Pilot"
+            // der Ordnername "Serie (2019)" und die Folgenangabe ist weg).
+            var nfoPath = opt.UseNfo ? Sibling(f, ".nfo") : null;
+            if (EpisodeHint(f, stem, nfoPath) is { Length: > 0 } why)
+            {
+                var ep = new RenameItem { Source = f, RelativeSource = display, Info = info with { Title = "" }, Library = library, OtherKind = true };
+                ep.AnalysisNotes.Add(L.T($"sieht nach Serienfolge aus ({why}): Modus Serien verwenden", $"looks like a TV episode ({why}): use the Series mode"));
+                items.Add(ep);
+                continue;
+            }
+
             var fromFolder = EpisodeParser.ParseMovie(folder);
             var ownFolder = VideosIn(dir) == 1 || info.Part is not null;
             if (ownFolder && fromFolder.Year.Length > 0 && FolderYear.IsMatch(folder))
             {
+                if (info.Year.Length > 0 && info.Year != fromFolder.Year)
+                    notes.Add(L.T($"Ordner sagt {fromFolder.Year}, der Dateiname {info.Year}", $"folder says {fromFolder.Year}, the file name says {info.Year}"));
                 info = info with { Title = fromFolder.Title, Year = fromFolder.Year, TitleSource = "folder",
                                    Edition = info.Edition.Length > 0 ? info.Edition : fromFolder.Edition };
             }
@@ -331,7 +429,7 @@ public static class RenamePlanner
 
             if (opt.UseNfo)
             {
-                var nfo = EpisodeParser.ReadMovieNfo(Sibling(f, ".nfo") ?? Path.ChangeExtension(f, ".nfo"))
+                var nfo = EpisodeParser.ReadMovieNfo(nfoPath ?? Path.ChangeExtension(f, ".nfo"))
                           ?? (ownFolder ? EpisodeParser.ReadMovieNfo(Path.Combine(dir, "movie.nfo")) : null);
                 if (nfo is not null)
                 {
@@ -346,15 +444,14 @@ public static class RenamePlanner
                 }
             }
 
-            var sample = Regex.IsMatch(stem, @"(?<![a-z])(sample|trailer)(?![a-z])", RegexOptions.IgnoreCase);
+            var sample = Regex.IsMatch(stem, @"(?<![a-z])(sample|trailer)(?![a-z])", RegexOptions.IgnoreCase)
+                         || Regex.IsMatch(folder, @"^(samples?|trailers?)$", RegexOptions.IgnoreCase);
             if (sample)
             {
                 info = info with { Title = "" };
-                notes.Add(L.T("Sample oder Trailer: wird nicht umbenannt", "Sample or trailer: not renamed"));
+                notes.Add(SampleText);
             }
 
-            var library = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
-            var display = Path.GetRelativePath(Path.GetDirectoryName(dir) is { Length: > 0 } p ? p : dir, f);
             var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library };
             item.AnalysisNotes.AddRange(notes);
             if (sample) { items.Add(item); continue; }
@@ -369,8 +466,33 @@ public static class RenamePlanner
         return items;
     }
 
+    // Warum eine Datei im Modus Filme nach Serienfolge aussieht ("S01E01", Ordner "Staffel 1", .nfo mit <episodedetails>),
+    // sonst "". Ein Staffelordner zählt nur ohne Jahr in Klammern im Namen ("Staffel 1\24 Stunden (2005)" bleibt ein Film).
+    private static string EpisodeHint(string file, string stem, string? nfoPath)
+    {
+        if (EpisodeParser.EpisodeMarker(stem) is { Length: > 0 } marker) return marker;
+        var season = ResolveFolders(file).SeasonFolder;
+        if (season is not null && EpisodeParser.SeasonFromFolderName(season) > 0 && !EpisodeParser.HasParenYear(stem))
+            return L.T($"Ordner „{season}“", $"folder “{season}”");
+        if (nfoPath is not null && EpisodeParser.IsEpisodeNfo(nfoPath)) return L.T(".nfo einer Folge", "episode .nfo");
+        return "";
+    }
+
+    /// <summary>
+    /// Passt die Art nicht? Sieht mehr als die Hälfte nach der anderen Art aus (im Modus Filme Serienfolgen, im Modus
+    /// Serien nicht erkannte Namen mit Jahr), die vorgeschlagene Art, sonst null.
+    /// </summary>
+    public static RenameKind? SuggestedKind(IReadOnlyCollection<RenameItem> items, RenameKind kind)
+    {
+        if (items.Count == 0 || items.Count(i => i.OtherKind) * 2 <= items.Count) return null;
+        return kind == RenameKind.Movies ? RenameKind.Series : RenameKind.Movies;
+    }
+
+    private static bool UsesSeries(string template) => Regex.IsMatch(template ?? "", @"\{(Serie|Series)\}", RegexOptions.IgnoreCase);
+
     public static void Render(IEnumerable<RenameItem> items, string template, bool initial = false)
     {
+        var usesSeries = UsesSeries(template);
         foreach (var it in items)
         {
             it.Notes.Clear();
@@ -387,9 +509,16 @@ public static class RenamePlanner
                     it.Notes.Add(it.Orphans.Count == 1
                         ? L.T($"1 Begleitdatei mit altem Namen wird mit umbenannt ({Path.GetFileName(it.Orphans[0].File)})", $"1 companion file with an old name is renamed as well ({Path.GetFileName(it.Orphans[0].File)})")
                         : L.T($"{it.Orphans.Count} Begleitdateien mit altem Namen werden mit umbenannt", $"{it.Orphans.Count} companion files with an old name are renamed as well"));
+                // Hängt von der Vorlage ab: ohne {Serie} gehen bei gemischten Ordnern die Seriennamen verloren, mit {Serie}
+                // stammt der Name aus dem Dateinamen statt aus dem Ordner.
+                var seriesNote = it.Info.Movie ? null
+                    : it.MixedSeries && !usesSeries ? L.T("mehrere Serien im selben Ordner: ohne {Serie} in der Vorlage geht der Serienname verloren", "several series in the same folder: without {Serie} in the scheme the series name is lost")
+                    : it.SeriesFromName && usesSeries ? L.T($"Serie „{it.Info.Series}“ aus dem Dateinamen, der Ordner heißt anders", $"series “{it.Info.Series}” taken from the file name, the folder is named differently")
+                    : null;
+                if (seriesNote is not null) it.Notes.Add(seriesNote);
                 it.Status = !it.Changes ? RenameStatus.Unchanged
                     : it.Edited ? RenameStatus.Ready
-                    : it.AnalysisNotes.Count > 0 ? RenameStatus.Check
+                    : it.AnalysisNotes.Count > 0 || seriesNote is not null ? RenameStatus.Check
                     : RenameStatus.Ready;
             }
             if (initial) it.Selected = it.Status == RenameStatus.Ready;
@@ -429,6 +558,11 @@ public static class RenamePlanner
     {
         if (info.Movie) return BuildMovieName(template, info);
         var t = string.IsNullOrWhiteSpace(template) ? RenameOptions.DefaultTemplate : template;
+        // Steht das Jahr schon im Seriennamen ("Doctor Who (2005)", aus dem Ordner) und die Vorlage hat {Jahr}, nicht doppelt.
+        var series = info.Series;
+        if (info.Year.Length > 0 && Regex.IsMatch(t, @"\{(Jahr|Year)\}", RegexOptions.IgnoreCase)
+            && Regex.Replace(series, $@"\s*[(\[]{Regex.Escape(info.Year)}[)\]]\s*$", "").Trim() is { Length: > 0 } plain)
+            series = plain;
         var digits = info.Episode >= 100 || info.EpisodeEnd >= 100 ? "000" : "00";
         var e = info.Episode!.Value.ToString(digits);
         if (info.EpisodeEnd is int e2) e += "-E" + e2.ToString(digits);
@@ -440,7 +574,7 @@ public static class RenamePlanner
             ["Staffel"] = info.Season!.Value.ToString(), ["Season"] = info.Season!.Value.ToString(),
             ["Folge"] = info.Episode!.Value + (info.EpisodeEnd is int x ? "-" + x : "") + info.PartLetter,
             ["Episode"] = info.Episode!.Value + (info.EpisodeEnd is int y ? "-" + y : "") + info.PartLetter,
-            ["Serie"] = info.Series, ["Series"] = info.Series,
+            ["Serie"] = series, ["Series"] = series,
             ["Titel"] = info.Title, ["Title"] = info.Title,
             ["Jahr"] = info.Year, ["Year"] = info.Year,
         };
@@ -465,10 +599,12 @@ public static class RenamePlanner
 
     private static string Finish(string name)
     {
+        // Erst ungültige Zeichen entfernen, dann die Trenner aufräumen: ein .nfo-Titel "?" darf kein "S01E07 -" hinterlassen.
+        name = Sanitize(name);
         name = Regex.Replace(name, @"\(\s*\)|\[\s*\]", "");
-        name = Regex.Replace(name, @"(\s*-\s*){2,}", " - ");
-        name = Regex.Replace(name, @"\s{2,}", " ").Trim(' ', '-', '.', '_');
-        name = Regex.Replace(name, @"\s+-$", "");
+        name = Regex.Replace(name, @"(\s*[-–—]\s*){2,}", " - ");
+        name = Regex.Replace(name, @"\s{2,}", " ").Trim(' ', '-', '.', '_', '–', '—');
+        name = Regex.Replace(name, @"\s+[-–—]$", "");
         return Sanitize(name);
     }
 
@@ -509,11 +645,17 @@ public static class RenamePlanner
     public static List<string> Companions(string videoFile)
     {
         var dir = Path.GetDirectoryName(videoFile)!;
-        var name = Nfc(Path.GetFileNameWithoutExtension(videoFile));
-        var result = new List<string>();
         List<string> all;
         try { all = Directory.Exists(dir) ? Directory.EnumerateFiles(dir).ToList() : []; }
-        catch { return result; }
+        catch { return []; }
+        return Companions(videoFile, all);
+    }
+
+    // Wie oben, mit schon gelesenem Ordnerinhalt (Validate liest jeden Ordner nur einmal).
+    private static List<string> Companions(string videoFile, IReadOnlyList<string> all)
+    {
+        var name = Nfc(Path.GetFileNameWithoutExtension(videoFile));
+        var result = new List<string>();
         var candidates = all.Where(f => Nfc(Path.GetFileName(f)).StartsWith(name, StringComparison.OrdinalIgnoreCase)).ToList();
         var longer = candidates.Where(f => !string.Equals(f, videoFile, StringComparison.OrdinalIgnoreCase)
                                            && VideoExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
@@ -528,10 +670,7 @@ public static class RenamePlanner
             if (next != '.' && next != '-' && next != '_') continue;
             if (!CompanionExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) continue;
             var rest = own[(name.Length + 1)..];
-            if (next == '-' && !rest.StartsWith("thumb", StringComparison.OrdinalIgnoreCase)
-                            && !rest.StartsWith("poster", StringComparison.OrdinalIgnoreCase)
-                            && !rest.StartsWith("fanart", StringComparison.OrdinalIgnoreCase)
-                            && !rest.StartsWith("chapters", StringComparison.OrdinalIgnoreCase)) continue;
+            if (next == '-' && !ArtworkMarks.Any(a => rest.StartsWith(a, StringComparison.OrdinalIgnoreCase))) continue;
             if (next == '_' && !rest.StartsWith("chapters", StringComparison.OrdinalIgnoreCase)) continue;
             result.Add(f);
         }
@@ -566,7 +705,10 @@ public static class RenamePlanner
         }
     }
 
-    private static readonly string[] SuffixMarks = ["_chapters", ".chapters", "-chapters", "-thumb", "-poster", "-fanart"];
+    // Kodi-Bilder und Kapitel hinter "-": "Film-poster.jpg", "Film-clearlogo.png", "Film-chapters.xml".
+    private static readonly string[] ArtworkMarks = ["thumb", "poster", "fanart", "chapters", "banner", "clearlogo", "clearart", "discart", "landscape", "keyart", "logo", "characterart"];
+
+    private static readonly string[] SuffixMarks = ["_chapters", ".chapters", .. ArtworkMarks.Select(a => "-" + a)];
     private static readonly HashSet<string> SubtitleFlags = new(StringComparer.OrdinalIgnoreCase) { "forced", "sdh", "hi", "cc", "default", "full" };
 
     public static string OrphanSuffix(string file)
@@ -713,6 +855,15 @@ public static class RenamePlanner
                 Conflict(it, L.T($"{list.Count} Folgen ergeben denselben Namen", $"{list.Count} episodes end up with the same name"));
 
         var reachable = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var filesIn = new Dictionary<string, (List<string> Files, HashSet<string> Names)>(StringComparer.OrdinalIgnoreCase);
+        (List<string> Files, HashSet<string> Names) FilesIn(string dir)
+        {
+            if (filesIn.TryGetValue(dir, out var v)) return v;
+            List<string> list;
+            try { list = Directory.EnumerateFiles(dir).ToList(); }
+            catch { list = []; }
+            return filesIn[dir] = (list, list.Select(f => Path.GetFileName(f)).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        }
         var videosIn = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         List<string> VideosIn(string dir)
         {
@@ -758,6 +909,15 @@ public static class RenamePlanner
             {
                 Conflict(it, L.T($"Ein anderes Video heißt schon so ({Path.GetFileName(same)}): Ausgabe und Sperre hängen am Namen ohne Endung",
                     $"another video already has this name ({Path.GetFileName(same)}): output and lock depend on the name without extension"));
+                continue;
+            }
+            // Wie Execute: ist der neue Name einer Begleitdatei (.nfo, Untertitel, Bilder) schon belegt, bricht das Umbenennen
+            // dort ab. Schon hier als Konflikt zeigen.
+            var (files, names) = FilesIn(dir);
+            if (Companions(it.Source, files).Select(c => (Old: Path.GetFileName(c), New: it.NewName + SuffixAfter(Path.GetFileName(c), it.OldName)))
+                    .FirstOrDefault(c => !string.Equals(c.Old, c.New, StringComparison.OrdinalIgnoreCase) && names.Contains(c.New)) is { New: not null } busy)
+            {
+                Conflict(it, L.T($"Eine Begleitdatei mit dem neuen Namen gibt es schon ({busy.New})", $"a companion file with the new name already exists ({busy.New})"));
                 continue;
             }
             if (it.Library is { } target && !(reachable.TryGetValue(target.OutputRoot, out var up) ? up : reachable[target.OutputRoot] = TargetReachable(target)))
@@ -834,7 +994,10 @@ public static class RenamePlanner
         var journal = Path.Combine(journalDir, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss}_{FileLock.ComputerName}_{Guid.NewGuid().ToString("N")[..6]}.jsonl");
         using var w = new StreamWriter(new FileStream(journal, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(false)) { AutoFlush = true };
         var lib0 = list.Select(i => i.Library).FirstOrDefault(l => l is not null);
-        w.WriteLine(JsonSerializer.Serialize(new JournalHeader(lib0?.InputRoot ?? ResolveFolders(list[0].Source).SeriesDir, lib0?.OutputRoot ?? "", FileLock.ComputerName, DateTime.Now, list.Count)));
+        w.WriteLine(JsonSerializer.Serialize(new JournalHeader(lib0?.InputRoot ?? ResolveFolders(list[0].Source).SeriesDir, lib0?.OutputRoot ?? "", FileLock.ComputerName, DateTime.Now, list.Count)
+        {
+            Roots = JournalRoots(list),
+        }));
 
         int renamed = 0, files = 0, failed = 0, done = 0;
         var errors = new List<string>();
@@ -890,8 +1053,12 @@ public static class RenamePlanner
                     var stuck = new List<string>();
                     for (var i = doneMoves.Count - 1; i >= 0; i--)
                     {
-                        try { File.Move(doneMoves[i].To, doneMoves[i].From); w.WriteLine(JsonSerializer.Serialize(new FileMove(doneMoves[i].To, doneMoves[i].From))); }
-                        catch (Exception ex) { stuck.Add($"{Path.GetFileName(doneMoves[i].To)} ({ex.Message})"); }
+                        try { File.Move(doneMoves[i].To, doneMoves[i].From); }
+                        catch (Exception ex) { stuck.Add($"{Path.GetFileName(doneMoves[i].To)} ({ex.Message})"); continue; }
+                        // Zurückbenannt ist zurückbenannt, auch wenn das Protokoll gerade nicht schreibbar ist: Rückgängig
+                        // überspringt den Hin-Eintrag dann (alter Name da, neuer weg).
+                        try { w.WriteLine(JsonSerializer.Serialize(new FileMove(doneMoves[i].To, doneMoves[i].From))); }
+                        catch { }
                     }
                     if (stuck.Count == 0) throw;
                     throw new IOException(L.T($"{moveError.Message}; teilweise umbenannt, bitte Rückgängig: nicht zurückbenannt {string.Join(", ", stuck)}",
@@ -936,6 +1103,58 @@ public static class RenamePlanner
     public sealed record JournalHeader(string InputRoot, string OutputRoot, string Computer, DateTime Time, int Count)
     {
         public string Type { get; init; } = "header";
+
+        // Ordner, unter denen der Lauf umbenannt hat (Quell- und Zielordner, Ablage der Vermerke). Rückgängig verschiebt nur
+        // dort. Fehlt bei Protokollen älterer Versionen.
+        public List<string>? Roots { get; init; }
+    }
+
+    private static List<string> JournalRoots(IEnumerable<RenameItem> items)
+    {
+        var roots = new List<string>();
+        void Add(string? dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            try { dir = Path.GetFullPath(dir).TrimEnd('\\', '/'); }
+            catch { return; }
+            if (!roots.Contains(dir, StringComparer.OrdinalIgnoreCase)) roots.Add(dir);
+        }
+        foreach (var it in items)
+        {
+            Add(Path.GetDirectoryName(it.Source));
+            if (it.Library is not { } lib) continue;
+            Add(lib.InputRoot);
+            Add(lib.OutputRoot);
+            try
+            {
+                Add(DataStore.Root(lib.OutputRoot));
+                Add(DataStore.LocalRoot(lib.OutputRoot));
+            }
+            catch { }
+        }
+        return roots;
+    }
+
+    // Darf Rückgängig diesen Protokolleintrag ausführen? Umbenennen bleibt immer im selben Ordner, und bei neueren Protokollen
+    // nur unter den Ordnern aus dem Kopf. Ein beschädigtes oder fremd bearbeitetes Protokoll verschiebt so nichts anderswohin.
+    private static string? UndoRefused(FileMove m, JournalHeader? h)
+    {
+        string from, to;
+        try
+        {
+            if (!Path.IsPathFullyQualified(m.From) || !Path.IsPathFullyQualified(m.To)) return L.T("kein vollständiger Pfad", "not a full path");
+            from = Path.GetFullPath(m.From);
+            to = Path.GetFullPath(m.To);
+        }
+        catch
+        {
+            return L.T("ungültiger Pfad", "invalid path");
+        }
+        if (!string.Equals(Path.GetDirectoryName(from), Path.GetDirectoryName(to), StringComparison.OrdinalIgnoreCase))
+            return L.T("Quelle und Ziel liegen in verschiedenen Ordnern", "source and target are in different folders");
+        if (h?.Roots is { Count: > 0 } roots && !roots.Any(r => Scanner.IsInside(to, r)))
+            return L.T("liegt außerhalb der Ordner dieses Laufs", "lies outside the folders of this run");
+        return null;
     }
 
     public sealed record JournalEntry(string File, DateTime Time, string Computer, int Moves, bool Undone, string Root);
@@ -985,7 +1204,30 @@ public static class RenamePlanner
     public static RenameResult Undo(string journalFile, CancellationToken ct = default)
     {
         var lines = File.ReadAllLines(journalFile);
-        var moves = WithoutRolledBack(lines.Skip(1).Select(l => JsonSerializer.Deserialize<FileMove>(l)).Where(m => m is not null).Select(m => m!));
+        var header = ReadHeader(lines);
+        // Jede Zeile einzeln: eine kaputte oder abgeschnittene Zeile (Absturz, Netz weg) blockiert nicht das ganze Rückgängig.
+        // Unlesbare und nicht erlaubte Zeilen bleiben im Protokoll stehen und werden gemeldet.
+        var read = new List<FileMove>();
+        var kept = new List<(string Line, string Error)>();
+        for (var i = 1; i < lines.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(lines[i])) continue;
+            FileMove? m;
+            try { m = JsonSerializer.Deserialize<FileMove>(lines[i]); }
+            catch (JsonException) { m = null; }
+            if (m is null || string.IsNullOrWhiteSpace(m.From) || string.IsNullOrWhiteSpace(m.To))
+            {
+                kept.Add((lines[i], L.T($"Protokollzeile {i + 1} unlesbar", $"journal line {i + 1} unreadable")));
+                continue;
+            }
+            if (UndoRefused(m, header) is { } why)
+            {
+                kept.Add((lines[i], L.T($"nicht ausgeführt ({Path.GetFileName(m.To)}): {why}", $"not done ({Path.GetFileName(m.To)}): {why}")));
+                continue;
+            }
+            read.Add(m);
+        }
+        var moves = WithoutRolledBack(read);
         foreach (var m in moves)
         {
             var dir = Path.GetDirectoryName(m.To) ?? "";
@@ -993,12 +1235,11 @@ public static class RenamePlanner
             if (Directory.Exists(Path.Combine(dir, stem + ".lock")) || File.Exists(Path.Combine(dir, stem + ".part.mkv")))
                 return new RenameResult(0, 0, moves.Count, [Busy(m.To)], journalFile);
         }
-        var header = ReadHeader(lines);
         var locks = new List<FileLock>();
         try
         {
             if (LockTargets(header, moves, locks) is { } busy) return new RenameResult(0, 0, moves.Count, [busy], journalFile);
-            return UndoMoves(journalFile, lines, moves, header, ct);
+            return UndoMoves(journalFile, lines, moves, header, kept, ct);
         }
         finally
         {
@@ -1054,11 +1295,12 @@ public static class RenamePlanner
         return null;
     }
 
-    private static RenameResult UndoMoves(string journalFile, string[] lines, List<FileMove> moves, JournalHeader? header, CancellationToken ct)
+    private static RenameResult UndoMoves(string journalFile, string[] lines, List<FileMove> moves, JournalHeader? header,
+        List<(string Line, string Error)> kept, CancellationToken ct)
     {
         var ok = 0;
         var open = new List<FileMove>();
-        var errors = new List<string>();
+        var errors = kept.Select(k => k.Error).ToList();
         for (var i = moves.Count - 1; i >= 0; i--)
         {
             ct.ThrowIfCancellationRequested();
@@ -1089,7 +1331,7 @@ public static class RenamePlanner
             }
             catch (Exception ex) { open.Insert(0, m); errors.Add($"{Path.GetFileName(m.To)}: {ex.Message}"); }
         }
-        if (open.Count == 0)
+        if (open.Count == 0 && kept.Count == 0)
         {
             try { File.Move(journalFile, journalFile.Replace(".jsonl", ".rueckgaengig.jsonl")); }
             catch (Exception ex) { errors.Add(L.T($"Protokoll nicht als erledigt markiert: {ex.Message}", $"journal not marked as done: {ex.Message}")); }
@@ -1099,12 +1341,12 @@ public static class RenamePlanner
             try
             {
                 var temp = journalFile + ".tmp";
-                File.WriteAllLines(temp, [lines.Length > 0 ? lines[0] : "{}", .. open.Select(m => JsonSerializer.Serialize(m))], new UTF8Encoding(false));
+                File.WriteAllLines(temp, [lines.Length > 0 ? lines[0] : "{}", .. kept.Select(k => k.Line), .. open.Select(m => JsonSerializer.Serialize(m))], new UTF8Encoding(false));
                 File.Move(temp, journalFile, overwrite: true);
             }
             catch (Exception ex) { errors.Add(L.T($"Protokoll nicht aktualisiert: {ex.Message}", $"journal not updated: {ex.Message}")); }
         }
-        return new RenameResult(ok, ok, open.Count, errors, journalFile);
+        return new RenameResult(ok, ok, open.Count + kept.Count, errors, journalFile);
     }
 
     /// <summary>
