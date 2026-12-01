@@ -12,6 +12,29 @@
 
 </div>
 
+## 2.6.0
+
+- New look: Start, Statistics and Library with charts, a progress ring and coloured key figures, all pages with consistent headers, cards and coloured chips
+- Notification area: hovering shows a card with progress, time left and running files, the right-click menu now offers pause while the PC is in use, “afterwards”, profile switching and opening folders
+- Notices arrive as Windows notifications, after a run with a coloured result bar and the buttons “Open” and “Target folder”
+- Clear icons: same action, same icon, every icon button explains itself with a tooltip
+- Without a running job the start page greets you with the total savings, Convert and Repair have option cards and a drop area
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-5.svg" alt="5 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Convert and Repair no longer crash after switching pages several times (linked option buttons toggled each other endlessly) |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | The ffmpeg page no longer shows a green check mark when ffmpeg is not loaded at all |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Underscores in prompt button texts are no longer swallowed |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Tools and Repair have distinct icons in the navigation, Cancel and Refresh use the same icon everywhere |
+| <picture><img src="https://img.shields.io/badge/Notification_area-0EA5E9?style=flat-square" alt="Notification area"></picture> | Long file names in the notification area are no longer cut mid-word but shortened readably |
+
+</details>
+
 ## 2.5.2
 
 - Rename detects episodes in Movies mode (and movies in Series mode) and offers to switch. Editions such as Extended or Director's Cut stay in the name

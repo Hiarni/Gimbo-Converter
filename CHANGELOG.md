@@ -12,6 +12,29 @@
 
 </div>
 
+## 2.6.0
+
+- Neue Optik: Start, Statistik und Bibliothek mit Diagrammen, Fortschrittsring und farbigen Kennzahlen, alle Seiten mit einheitlichen Köpfen, Karten und farbigen Chips
+- Infobereich: Beim Darüberfahren zeigt eine Karte Fortschritt, Restzeit und laufende Dateien, das Rechtsklick-Menü kann jetzt Pause bei PC-Nutzung, „Danach“, Profilwechsel und Ordner öffnen
+- Hinweise kommen als Windows-Benachrichtigung, nach dem Lauf mit farbigem Ergebnisbalken und den Knöpfen „Öffnen“ und „Zielordner“
+- Eindeutige Symbole: gleiche Aktion, gleiches Symbol, jeder Symbol-Knopf erklärt sich per Tooltip
+- Ohne laufenden Lauf begrüßt die Startseite mit der Gesamtersparnis, Konvertieren und Reparieren haben Auswahlkarten und eine Fläche zum Hineinziehen
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-5.svg" alt="5 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Konvertieren und Reparieren stürzen nach mehrmaligem Seitenwechsel nicht mehr ab (gekoppelte Auswahlknöpfe schalteten sich endlos um) |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Die ffmpeg-Seite zeigt kein grünes Häkchen mehr, wenn ffmpeg gar nicht geladen ist |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Unterstriche in Knopftexten von Rückfragen werden nicht mehr verschluckt |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Werkzeuge und Reparieren haben in der Navigation eindeutige Symbole, Abbrechen und Aktualisieren überall dasselbe |
+| <picture><img src="https://img.shields.io/badge/Infobereich-0EA5E9?style=flat-square" alt="Infobereich"></picture> | Lange Dateinamen im Infobereich werden nicht mehr mitten im Wort abgeschnitten, sondern lesbar gekürzt |
+
+</details>
+
 ## 2.5.2
 
 - Umbenennen erkennt Serienfolgen im Modus Filme (und Filme im Modus Serien) und bietet den Wechsel an. Fassungen wie Extended oder Director's Cut bleiben im Namen erhalten

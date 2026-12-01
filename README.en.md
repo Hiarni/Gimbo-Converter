@@ -33,13 +33,14 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 | Area | What it does |
 |---|---|
 | **Encoding** | With NVIDIA the whole pipeline runs on the graphics card (4K → 1080p about four times as fast), HEVC or AV1, AMD encodes 10 bit and keeps HDR if the card can, optional target quality per file: the most economical value that keeps the desired picture quality |
-| **Start** | Files in progress with progress, speed and savings, shared queue for all PCs |
+| **Start** | Progress ring with time left and finish time, files in progress with progress, speed and savings, coloured key figures, shared queue for all PCs |
 | **Library** | Size, codec and savings per series and movie, duplicate files, missing episodes, problems |
-| **Statistics** | Space saved per day, PC comparison, codecs, resolutions and a forecast until completion |
+| **Statistics** | Charts for space saved per day, week or month and savings over time, results and codecs as rings, PC comparison, rankings and a forecast until completion |
 | **Convert** | Single files for devices (*Maximum compatibility*, *Phone and tablet*, *Apple*, *AV1, smallest*), container change or audio only |
 | **Rename** | Consistent scheme such as `S01E02 - Title.mkv`, companion files move along, with preview and undo |
 | **Repair** | Makes finished files play directly again: correct a too high HEVC level losslessly, convert DTS, TrueHD, FLAC and the like to AC3 or E-AC3, in place and checked |
 | **Tools** | Test mode with picture comparison, touch up finished files, check run for damaged files |
+| **Notification area** | Card with progress on hover, menu with pause, stop, “afterwards” (sleep, hibernate, shut down), profile switch and folders, Windows notifications with result and buttons |
 | **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen or while someone is using the PC, waits when the network drive is briefly gone, notifications to the phone (ntfy or Discord) |
 
 ## What you can rely on
@@ -52,6 +53,10 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 ## Screenshots
 
 <table>
+<tr>
+<td width="50%"><img src="docs/screenshots/en/tray-karte.png" alt="Notification area, card"><br><sub><b>Notification area · Card on hover</b></sub></td>
+<td width="50%"><img src="docs/screenshots/en/tray-menue.png" alt="Notification area, menu"><br><sub><b>Notification area · Right-click menu</b></sub></td>
+</tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/en/bibliothek.png" alt="Library"><br><sub><b>Library</b></sub></td>
 <td width="50%"><img src="docs/screenshots/en/bibliothek-doppelte.png" alt="Duplicates"><br><sub><b>Duplicate files</b></sub></td>
@@ -75,6 +80,10 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 <tr>
 <td><img src="docs/screenshots/en/einstellungen-arbeitsweise.png" alt="Settings, operation"><br><sub><b>Settings · Full-screen pause, continuous mode, time window</b></sub></td>
 <td><img src="docs/screenshots/en/einstellungen-hinweise.png" alt="Settings, notifications"><br><sub><b>Notifications to the phone</b></sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/en/start-leer.png" alt="Start without a run"><br><sub><b>Start · ready, with total savings</b></sub></td>
+<td><img src="docs/screenshots/en/hinweis-fertig.png" alt="Notice after the run"><br><sub><b>Notice after the run</b></sub></td>
 </tr>
 <tr>
 <td colspan="2"><img src="docs/screenshots/en/start-hell.png" alt="Light theme"><br><sub><b>Light theme</b></sub></td>

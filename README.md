@@ -33,13 +33,14 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 | Bereich | Was es tut |
 |---|---|
 | **Kodierung** | Bei NVIDIA läuft die ganze Kette auf der Grafikkarte (4K → 1080p etwa viermal so schnell), HEVC oder AV1, AMD kodiert 10 Bit und behält HDR, wenn die Karte es kann, auf Wunsch Zielqualität je Datei: der sparsamste Wert, der die gewünschte Bildqualität hält |
-| **Start** | Laufende Dateien mit Fortschritt, Tempo und Ersparnis, gemeinsame Warteschlange aller PCs |
+| **Start** | Fortschrittsring mit Restzeit und Endzeit, laufende Dateien mit Fortschritt, Tempo und Ersparnis, farbige Kennzahlen, gemeinsame Warteschlange aller PCs |
 | **Bibliothek** | Größe, Codec und Ersparnis je Serie und Film, doppelte Dateien, fehlende Folgen, Probleme |
-| **Statistik** | Platzgewinn pro Tag, PC-Vergleich, Codecs, Auflösungen und Prognose bis zum Abschluss |
+| **Statistik** | Diagramme für Platzgewinn pro Tag, Woche oder Monat und Ersparnis über die Zeit, Ergebnisse und Codecs als Ring, PC-Vergleich, Ranglisten und Prognose bis zum Abschluss |
 | **Konvertieren** | Einzelne Dateien für Geräte (*Maximal kompatibel*, *Handy und Tablet*, *Apple*, *AV1, maximal klein*), Containerwechsel oder nur Ton |
 | **Umbenennen** | Einheitliches Schema wie `S01E02 - Titel.mkv`, Begleitdateien wandern mit, mit Vorschau und Rückgängig |
 | **Reparieren** | Macht fertige Dateien wieder direkt abspielbar: zu hohen HEVC-Level verlustfrei korrigieren, DTS, TrueHD, FLAC und Co. nach AC3 oder E-AC3 umwandeln, am Ort und geprüft |
 | **Werkzeuge** | Testmodus mit Bildvergleich, fertige Dateien nachbessern, Prüflauf auf beschädigte Dateien |
+| **Infobereich** | Karte mit Fortschritt beim Darüberfahren, Menü mit Pause, Stopp, „Danach“ (Standby, Ruhezustand, Herunterfahren), Profilwechsel und Ordnern, Windows-Benachrichtigungen mit Ergebnis und Knöpfen |
 | **Hintergrund** | Start mit Windows, Dauerbetrieb, Zeitfenster, Pause bei Spielen und Filmen im Vollbild oder solange jemand am PC arbeitet, wartet bei kurz fehlendem Netzlaufwerk, Benachrichtigung aufs Handy (ntfy oder Discord) |
 
 ## Darauf ist Verlass
@@ -52,6 +53,10 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 ## Screenshots
 
 <table>
+<tr>
+<td width="50%"><img src="docs/screenshots/tray-karte.png" alt="Infobereich, Karte"><br><sub><b>Infobereich · Karte beim Darüberfahren</b></sub></td>
+<td width="50%"><img src="docs/screenshots/tray-menue.png" alt="Infobereich, Menü"><br><sub><b>Infobereich · Rechtsklick-Menü</b></sub></td>
+</tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/bibliothek.png" alt="Bibliothek"><br><sub><b>Bibliothek</b></sub></td>
 <td width="50%"><img src="docs/screenshots/bibliothek-doppelte.png" alt="Doppelte"><br><sub><b>Doppelte Dateien</b></sub></td>
@@ -75,6 +80,10 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 <tr>
 <td><img src="docs/screenshots/einstellungen-arbeitsweise.png" alt="Einstellungen, Arbeitsweise"><br><sub><b>Einstellungen · Vollbild-Pause, Dauerbetrieb, Zeitfenster</b></sub></td>
 <td><img src="docs/screenshots/einstellungen-hinweise.png" alt="Einstellungen, Hinweise"><br><sub><b>Benachrichtigung aufs Handy</b></sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/start-leer.png" alt="Start ohne Lauf"><br><sub><b>Start · bereit, mit Gesamtersparnis</b></sub></td>
+<td><img src="docs/screenshots/hinweis-fertig.png" alt="Hinweis nach dem Lauf"><br><sub><b>Hinweis nach dem Lauf</b></sub></td>
 </tr>
 <tr>
 <td colspan="2"><img src="docs/screenshots/start-hell.png" alt="Helles Design"><br><sub><b>Helles Design</b></sub></td>
