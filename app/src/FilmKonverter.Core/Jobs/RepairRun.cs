@@ -125,6 +125,12 @@ public static class RepairPlanner
             foreach (var tag in ArgsBuilder.StatsTags.Take(4)) a.AddRange(["-metadata:s:a:" + o, tag + "="]);
             if (t.NewTitle is not null) a.AddRange(["-metadata:s:a:" + o, "title=" + t.NewTitle]);
         }
+        // Kennzeichen ausdrücklich übernehmen: ohne ein einziges -disposition macht ffmpeg bei mehreren Spuren ohne Standard
+        // die erste Spur eines Typs selbst zum Standard (Untertitel würden plötzlich eingeblendet).
+        var ai = 0;
+        foreach (var s in media.Audio) a.AddRange(["-disposition:a:" + I(ai++), AudioPlanner.CurrentDisposition(s)]);
+        var si = 0;
+        foreach (var s in media.Subtitles) a.AddRange(["-disposition:s:" + I(si++), AudioPlanner.CurrentDisposition(s)]);
         var n = coverAttachStart;
         foreach (var c in covers)
         {
@@ -334,7 +340,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         if (o.Subtitles.Count() != media.Subtitles.Count()) return L.T($"Untertitel fehlen ({o.Subtitles.Count()} statt {media.Subtitles.Count()})", $"subtitles missing ({o.Subtitles.Count()} instead of {media.Subtitles.Count()})");
         if (o.Attachments.Count() != media.Attachments.Count()) return L.T("Anhänge fehlen", "attachments missing");
         var tolerance = plan.Audio.Count > 0 ? 1.0 : DurationCheck.CopyTolerance;
-        if (media.DurationSeconds > 0 && !DurationCheck.Matches(media, o.DurationSeconds, tolerance))
+        if (media.DurationSeconds > 0 && !DurationCheck.Matches(media, o, tolerance))
             return L.T($"Laufzeit weicht ab ({Seconds(o.DurationSeconds)} statt {Seconds(media.DurationSeconds)})", $"duration differs ({Seconds(o.DurationSeconds)} instead of {Seconds(media.DurationSeconds)})");
         if (plan.FixLevel is not null && ov.Level > plan.FixLevel.Idc) return L.T("Level nicht korrigiert", "level not corrected");
         foreach (var t in plan.Audio)

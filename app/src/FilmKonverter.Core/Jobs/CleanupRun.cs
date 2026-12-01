@@ -482,7 +482,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 : o.Audio.Count() != audio.Tracks.Count ? L.T($"Tonspuren fehlen ({o.Audio.Count()} statt {audio.Tracks.Count})", $"audio tracks missing ({o.Audio.Count()} instead of {audio.Tracks.Count})")
                 : o.Subtitles.Count() != subs.Tracks.Count ? L.T($"Untertitel fehlen ({o.Subtitles.Count()} statt {subs.Tracks.Count})", $"subtitles missing ({o.Subtitles.Count()} instead of {subs.Tracks.Count})")
                 : o.Attachments.Count() != plan.Attachments.Count ? L.T($"Anhänge fehlen ({o.Attachments.Count()} statt {plan.Attachments.Count})", $"attachments missing ({o.Attachments.Count()} instead of {plan.Attachments.Count})")
-                : media.DurationSeconds > 0 && !DurationCheck.Matches(media, o.DurationSeconds, DurationCheck.CopyTolerance)
+                : media.DurationSeconds > 0 && !DurationCheck.Matches(media, o, DurationCheck.CopyTolerance)
                     ? L.T($"Laufzeit weicht ab ({Seconds(o.DurationSeconds)} statt {Seconds(media.DurationSeconds)})", $"duration differs ({Seconds(o.DurationSeconds)} instead of {Seconds(media.DurationSeconds)})")
                 : plan.FixLevel is not null && ov.Level > plan.FixLevel.Idc ? L.T("Level nicht korrigiert", "level not corrected")
                 : null;

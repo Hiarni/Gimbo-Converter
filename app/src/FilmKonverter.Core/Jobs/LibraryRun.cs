@@ -1430,7 +1430,7 @@ public sealed class LibraryRun
     public static string? DurationMismatch(MediaInfo source, MediaInfo output, double? tolerance = null)
     {
         if (source.DurationSeconds <= 0 || output.DurationSeconds <= 0) return null;
-        return DurationCheck.Matches(source, output.DurationSeconds, tolerance ?? DurationCheck.EncodeTolerance(source)) ? null : MismatchText(source.DurationSeconds, output.DurationSeconds);
+        return DurationCheck.Matches(source, output, tolerance ?? DurationCheck.EncodeTolerance(source)) ? null : MismatchText(source.DurationSeconds, output.DurationSeconds);
     }
 
     // Bei "nur Ton" bleibt das Video unverändert, nur der Ton wird neu kodiert (wie RepairRun).
