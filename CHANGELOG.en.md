@@ -12,6 +12,37 @@
 
 </div>
 
+## 2.7.0
+
+- Choose single files: “Prioritise” takes folders or files, touch-up and check run also work with chosen files, ffmpeg can be chosen directly via ffmpeg.exe
+- Light and dark theme reworked: all texts easy to read (contrast per WCAG), notice bars match the theme, switching takes effect everywhere at once
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-16.svg" alt="16 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Notification_area-0EA5E9?style=flat-square" alt="Notification area"></picture> | If creating the icon fails at Windows start or Explorer restarts, the icon comes back; without an icon the window no longer hides |
+| <picture><img src="https://img.shields.io/badge/Notification_area-0EA5E9?style=flat-square" alt="Notification area"></picture> | “Open” in a notification shows the window even when the program was closed, instead of hiding it again |
+| <picture><img src="https://img.shields.io/badge/Notification_area-0EA5E9?style=flat-square" alt="Notification area"></picture> | Card and notice window no longer cover the taskbar and icon when the taskbar auto-hides |
+| <picture><img src="https://img.shields.io/badge/Notification_area-0EA5E9?style=flat-square" alt="Notification area"></picture> | The time left on the card no longer counts pauses and earlier passes in continuous mode |
+| <picture><img src="https://img.shields.io/badge/Notification_area-0EA5E9?style=flat-square" alt="Notification area"></picture> | Notifications no longer stop until restart after a single error, and older notices are no longer replaced in the notification centre |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A prioritised file that has only just finished downloading is processed once it is fully written instead of silently staying behind |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Prioritised entries follow a rename, entries that disappear are reported |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Folder names ending with a dot no longer cause a different file to be processed |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A drive as source (e.g. M:\) is handled correctly when prioritising and in target paths |
+| <picture><img src="https://img.shields.io/badge/Tools-EF4444?style=flat-square" alt="Tools"></picture> | Check run and touch-up no longer process or move files from work folders such as _Test or .gimbo |
+| <picture><img src="https://img.shields.io/badge/Tools-EF4444?style=flat-square" alt="Tools"></picture> | Files chosen explicitly are always checked again in the check run |
+| <picture><img src="https://img.shields.io/badge/Tools-EF4444?style=flat-square" alt="Tools"></picture> | The check run no longer reports files that are still being copied as damaged |
+| <picture><img src="https://img.shields.io/badge/Tools-EF4444?style=flat-square" alt="Tools"></picture> | Check run and touch-up no longer stay stuck forever when ffmpeg hangs |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | After switching between light and dark some texts were invisible or kept their old colours |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Charts kept old pages in memory, memory use grew over long runs |
+| <picture><img src="https://img.shields.io/badge/Interface-EC4899?style=flat-square" alt="Interface"></picture> | Key figure cards could shrink to zero height in rare cases |
+
+</details>
+
 ## 2.6.0
 
 - New look: Start, Statistics and Library with charts, a progress ring and coloured key figures, all pages with consistent headers, cards and coloured chips

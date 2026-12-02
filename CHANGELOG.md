@@ -12,6 +12,37 @@
 
 </div>
 
+## 2.7.0
+
+- Einzelne Dateien wählen: „Vorziehen“ nimmt Ordner oder Dateien, Nachbessern und Prüflauf arbeiten auch mit ausgewählten Dateien, ffmpeg lässt sich direkt über die ffmpeg.exe wählen
+- Helles und dunkles Design überarbeitet: alle Texte gut lesbar (Kontrast nach WCAG), Hinweisbänder passend zum Design, ein Wechsel greift sofort überall
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-16.svg" alt="16 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Infobereich-0EA5E9?style=flat-square" alt="Infobereich"></picture> | Scheitert das Anlegen des Symbols beim Windows-Start oder startet der Explorer neu, kommt das Symbol wieder; ohne Symbol versteckt sich das Fenster nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Infobereich-0EA5E9?style=flat-square" alt="Infobereich"></picture> | „Öffnen“ in einer Benachrichtigung zeigt das Fenster auch bei beendetem Programm, statt es gleich wieder zu verstecken |
+| <picture><img src="https://img.shields.io/badge/Infobereich-0EA5E9?style=flat-square" alt="Infobereich"></picture> | Karte und Hinweisfenster überdecken bei automatisch ausgeblendeter Taskleiste nicht mehr Taskleiste und Symbol |
+| <picture><img src="https://img.shields.io/badge/Infobereich-0EA5E9?style=flat-square" alt="Infobereich"></picture> | Die Restzeit auf der Karte zählt Pausen und frühere Durchläufe im Dauerbetrieb nicht mehr mit |
+| <picture><img src="https://img.shields.io/badge/Infobereich-0EA5E9?style=flat-square" alt="Infobereich"></picture> | Benachrichtigungen fallen nach einem einzelnen Fehler nicht mehr bis zum Neustart weg, und ältere Hinweise werden im Infocenter nicht mehr ersetzt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine vorgezogene, gerade erst fertige Datei kommt dran, sobald sie fertig geschrieben ist, statt still liegen zu bleiben |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Vorgezogene Einträge ziehen beim Umbenennen mit, verschwundene Einträge werden gemeldet |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ordnernamen mit Punkt am Ende führen nicht mehr dazu, dass eine andere Datei bearbeitet wird |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein Laufwerk als Quelle (z. B. M:\) wird beim Vorziehen und in den Zielpfaden richtig behandelt |
+| <picture><img src="https://img.shields.io/badge/Werkzeuge-EF4444?style=flat-square" alt="Werkzeuge"></picture> | Prüflauf und Nachbessern bearbeiten keine Dateien aus Arbeitsordnern wie _Test oder .gimbo und verschieben sie nicht |
+| <picture><img src="https://img.shields.io/badge/Werkzeuge-EF4444?style=flat-square" alt="Werkzeuge"></picture> | Gezielt gewählte Dateien werden im Prüflauf immer neu geprüft |
+| <picture><img src="https://img.shields.io/badge/Werkzeuge-EF4444?style=flat-square" alt="Werkzeuge"></picture> | Der Prüflauf meldet Dateien, die gerade noch kopiert werden, nicht mehr als defekt |
+| <picture><img src="https://img.shields.io/badge/Werkzeuge-EF4444?style=flat-square" alt="Werkzeuge"></picture> | Prüflauf und Nachbessern bleiben bei hängendem ffmpeg nicht mehr ewig stehen |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Nach einem Wechsel zwischen hell und dunkel waren manche Texte unsichtbar oder behielten alte Farben |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Diagramme hielten alte Seiten im Speicher fest, bei langem Betrieb wuchs der Speicherbedarf |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-EC4899?style=flat-square" alt="Oberfläche"></picture> | Kennzahlkarten konnten in seltenen Fällen auf Höhe 0 schrumpfen |
+
+</details>
+
 ## 2.6.0
 
 - Neue Optik: Start, Statistik und Bibliothek mit Diagrammen, Fortschrittsring und farbigen Kennzahlen, alle Seiten mit einheitlichen Köpfen, Karten und farbigen Chips

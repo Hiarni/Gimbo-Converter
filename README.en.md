@@ -33,13 +33,13 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 | Area | What it does |
 |---|---|
 | **Encoding** | With NVIDIA the whole pipeline runs on the graphics card (4K → 1080p about four times as fast), HEVC or AV1, AMD encodes 10 bit and keeps HDR if the card can, optional target quality per file: the most economical value that keeps the desired picture quality |
-| **Start** | Progress ring with time left and finish time, files in progress with progress, speed and savings, coloured key figures, shared queue for all PCs |
+| **Start** | Progress ring with time left and finish time, files in progress with progress, speed and savings, coloured key figures, shared queue for all PCs, prioritise folders or single files |
 | **Library** | Size, codec and savings per series and movie, duplicate files, missing episodes, problems |
 | **Statistics** | Charts for space saved per day, week or month and savings over time, results and codecs as rings, PC comparison, rankings and a forecast until completion |
 | **Convert** | Single files for devices (*Maximum compatibility*, *Phone and tablet*, *Apple*, *AV1, smallest*), container change or audio only |
 | **Rename** | Consistent scheme such as `S01E02 - Title.mkv`, companion files move along, with preview and undo |
 | **Repair** | Makes finished files play directly again: correct a too high HEVC level losslessly, convert DTS, TrueHD, FLAC and the like to AC3 or E-AC3, in place and checked |
-| **Tools** | Test mode with picture comparison, touch up finished files, check run for damaged files |
+| **Tools** | Test mode with picture comparison, touch up finished files, check run for damaged files, each for a folder or chosen files |
 | **Notification area** | Card with progress on hover, menu with pause, stop, “afterwards” (sleep, hibernate, shut down), profile switch and folders, Windows notifications with result and buttons |
 | **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen or while someone is using the PC, waits when the network drive is briefly gone, notifications to the phone (ntfy or Discord) |
 

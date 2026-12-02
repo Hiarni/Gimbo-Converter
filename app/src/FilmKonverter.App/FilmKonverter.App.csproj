@@ -12,7 +12,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>GimboKonverter</AssemblyName>
     <RootNamespace>FilmKonverter.App</RootNamespace>
-    <Version>2.6.0</Version>
+    <Version>2.7.0</Version>
     <Product>Gimbo Converter</Product>
     <AssemblyTitle>Gimbo Converter</AssemblyTitle>
     <Company>Hiarni</Company>
