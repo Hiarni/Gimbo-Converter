@@ -12,6 +12,11 @@
 
 </div>
 
+## 2.8.0
+
+- Über winget installierbar: `winget install Hiarni.GimboConverter` (sobald Microsoft das Paket freigegeben hat), danach `gimbo-converter` starten; beim ersten Start legt Gimbo einen Eintrag im Startmenü an
+- Über winget installiert, aktualisiert sich Gimbo auch über winget: „Jetzt aktualisieren“ beendet Gimbo, ruft `winget upgrade` auf und startet danach neu. Eine neue Version, die Microsoft noch prüft, wird nur angekündigt
+
 ## 2.7.0
 
 - Einzelne Dateien wählen: „Vorziehen“ nimmt Ordner oder Dateien, Nachbessern und Prüflauf arbeiten auch mit ausgewählten Dateien, ffmpeg lässt sich direkt über die ffmpeg.exe wählen

@@ -15,6 +15,12 @@ public partial class App : Application
 
     public static bool StartedByAutostart { get; private set; }
 
+    /// <summary>Echter Pfad der laufenden EXE (auch beim Start über die winget-Verknüpfung „gimbo-converter“).</summary>
+    public static string? ExePath { get; } = Environment.ProcessPath is { } p ? WingetPackage.RealPath(p) : null;
+
+    /// <summary>Über winget installiert: Updates laufen dann über winget statt über den eigenen Austausch der EXE.</summary>
+    public static bool InstalledByWinget { get; } = WingetPackage.IsWingetInstall(ExePath);
+
     private SingleInstance? _instance;
     public TrayIcon? Tray { get; private set; }
 
@@ -111,6 +117,21 @@ public partial class App : Application
         if (ScreenshotFolder is null && Environment.ProcessPath is { } exe) Core.Util.AppUpdate.CleanupOld(exe);
         if (e.Args.Contains("--nach-update"))
             app.Run.UpdateNotice = L.T($"Gimbo wurde auf Version {SettingsViewModel_Version()} aktualisiert.", $"Gimbo was updated to version {SettingsViewModel_Version()}.");
+        var wi = Array.IndexOf(e.Args, "--nach-winget-update");
+        if (wi >= 0)
+        {
+            var code = wi + 1 < e.Args.Length && int.TryParse(e.Args[wi + 1], out var c) ? c : -1;
+            app.WriteLog($"Programm-Update über winget: Exit-Code {code} (0x{code:X8}), Version jetzt {SettingsViewModel_Version()}");
+            app.Run.UpdateNotice = WingetPackage.ResultText(code, SettingsViewModel_Version());
+        }
+        if (ScreenshotFolder is null && InstalledByWinget && !s.WingetShortcutCreated && ExePath is { } real)
+        {
+            // winget legt für portable Pakete keinen Startmenü-Eintrag an; einmal selbst anlegen, ein gelöschter kommt nicht wieder.
+            if (StartMenuShortcut.Create("Gimbo Converter", real, L.T("Video-Bibliotheken verkleinern", "Shrink video libraries"), app.WriteLog))
+                app.WriteLog("Startmenü-Eintrag für die winget-Installation angelegt");
+            s.WingetShortcutCreated = true;
+            app.Save();
+        }
         app.Store.CleanLogs(s.LogRetentionDays);
         if (ScreenshotFolder is null) Autostart.Sync(s.StartWithWindows);
 
@@ -313,12 +334,16 @@ public partial class App : Application
     public void Restart() => Restart(null);
 
     /// <summary>Schließt das Fenster und startet neu. Gibt false zurück, wenn das Schließen abgebrochen wurde.</summary>
-    public bool Restart(string? extra)
+    public bool Restart(string? extra) =>
+        ExitAndStart(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart" + (extra is null ? "" : " " + extra)) { UseShellExecute = false });
+
+    /// <summary>Schließt das Fenster, startet <paramref name="next"/> und beendet. false, wenn das Schließen abgebrochen wurde.</summary>
+    public bool ExitAndStart(System.Diagnostics.ProcessStartInfo next)
     {
         if (!CloseMainWindowForExit()) return false;
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart" + (extra is null ? "" : " " + extra)) { UseShellExecute = false });
+            System.Diagnostics.Process.Start(next);
         }
         catch (Exception ex)
         {

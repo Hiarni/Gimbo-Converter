@@ -12,7 +12,7 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 
 [Download](../../releases/latest) · [Quick start](#quick-start) · [Features](#features) · [Changelog](CHANGELOG.en.md)
 
-<sub>Windows 10/11 (64-bit) · no installation · ffmpeg built in · German and English</sub>
+<sub>Windows 10/11 (64-bit) · ZIP or winget · ffmpeg built in · German and English</sub>
 
 </div>
 
@@ -21,6 +21,7 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 ## Quick start
 
 1. Unzip the archive from [Releases](../../releases/latest) and run `Gimbo Converter.exe`.
+   Or with winget: `winget install Hiarni.GimboConverter`, then run `gimbo-converter` (Win+R); the first start adds a Start menu entry. Updates then come through winget. The package is under review at Microsoft.
 2. Choose a **profile** (*NVIDIA*, *AMD*, *Intel* or *Prozessor* for the CPU) and enter the source and target folders.
 3. Optionally find the right quality value under **Tools → Test mode**.
 4. Press **Start**. Everything else runs on its own, overnight and in the background too.

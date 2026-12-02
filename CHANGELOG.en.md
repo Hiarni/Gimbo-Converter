@@ -12,6 +12,11 @@
 
 </div>
 
+## 2.8.0
+
+- Installable with winget: `winget install Hiarni.GimboConverter` (once Microsoft has approved the package), then run `gimbo-converter`; on the first start Gimbo adds a Start menu entry
+- Installed with winget, Gimbo also updates with winget: “Update now” closes Gimbo, runs `winget upgrade` and restarts it. A new version that Microsoft is still reviewing is only announced
+
 ## 2.7.0
 
 - Choose single files: “Prioritise” takes folders or files, touch-up and check run also work with chosen files, ffmpeg can be chosen directly via ffmpeg.exe

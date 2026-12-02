@@ -322,7 +322,54 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     private static Version CurrentVersion => AppUpdate.Norm(typeof(App).Assembly.GetName().Version ?? new Version(0, 0, 0));
 
-    private async Task<(AppRelease? Offer, string Text)> FindAppUpdateAsync()
+    /// <summary>Über winget installiert: Update über winget, der Update-Ordner wird nicht genutzt und ausgeblendet.</summary>
+    public bool ShowAppUpdateFolder => !App.InstalledByWinget;
+
+    private async Task<(AppRelease? Offer, string Text)> FindAppUpdateAsync() =>
+        App.InstalledByWinget ? await FindWingetUpdateAsync() : await FindOwnUpdateAsync();
+
+    /// <summary>winget-Installation: angeboten wird, was winget schon kennt. Ein neueres GitHub-Release, das Microsoft noch prüft,
+    /// wird nur genannt; scheitert die winget-Abfrage, zählt GitHub (das Hilfsskript meldet dann, falls winget noch nichts hat).</summary>
+    private async Task<(AppRelease? Offer, string Text)> FindWingetUpdateAsync()
+    {
+        AppRelease? fromGitHub = null;
+        Version? inWinget = null;
+        var wingetOk = false;
+        using var http = AppUpdate.CreateClient();
+        try
+        {
+            inWinget = await WingetPackage.CheckAsync(http);
+            wingetOk = true;
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+        {
+        }
+        try
+        {
+            fromGitHub = await AppUpdate.CheckGitHubAsync(http);
+        }
+        catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+        }
+        var current = CurrentVersion;
+        if (inWinget is { } w && w > current)
+        {
+            var offer = new AppRelease(w, "winget");
+            return (offer, L.T($"Neue Version {offer.VersionText} verfügbar (winget).", $"New version {offer.VersionText} available (winget)."));
+        }
+        if (fromGitHub is { } g && g.Version > current)
+        {
+            if (!wingetOk)
+                return (new AppRelease(g.Version, "winget"), L.T($"Neue Version {g.VersionText} verfügbar (winget).", $"New version {g.VersionText} available (winget)."));
+            return (null, L.T($"Version {g.VersionText} ist erschienen und kommt in den nächsten Tagen über winget (Microsoft prüft neue Versionen vor der Freigabe). Installiert ist {current.ToString(3)}.",
+                              $"Version {g.VersionText} has been released and arrives via winget in the next days (Microsoft reviews new versions first). Installed: {current.ToString(3)}."));
+        }
+        if (!wingetOk && fromGitHub is null)
+            return (null, L.T("GitHub nicht erreichbar.", "GitHub not reachable."));
+        return (null, L.T($"Aktuell (Version {current.ToString(3)}, installiert über winget).", $"Up to date (version {current.ToString(3)}, installed via winget)."));
+    }
+
+    private async Task<(AppRelease? Offer, string Text)> FindOwnUpdateAsync()
     {
         AppRelease? fromGitHub = null, fromFolder = null;
         string? githubError = null;
@@ -346,7 +393,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         return (null, folder.Length > 0 ? L.T($"{githubError} Im Update-Ordner liegt keine neuere Version.", $"{githubError} The update folder holds no newer version.") : githubError);
     }
 
-    private static string SourceText(AppRelease r) => r.LocalFile is null ? "GitHub" : L.T("Update-Ordner", "update folder");
+    private static string SourceText(AppRelease r) => r.Source == "winget" ? "winget" : r.LocalFile is null ? "GitHub" : L.T("Update-Ordner", "update folder");
 
     [RelayCommand]
     private async Task CheckAppUpdateAsync()
@@ -424,6 +471,11 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             AppUpdateText = L.T("Gerade wird gearbeitet. Bitte nach dem laufenden Vorgang aktualisieren.", "Work is in progress. Please update after the current task.");
             return;
         }
+        if (App.InstalledByWinget)
+        {
+            UpdateWithWinget(offer);
+            return;
+        }
         if (!AppUpdate.CanWrite(exe))
         {
             AppUpdateText = L.T($"In den Programmordner darf nicht geschrieben werden ({Path.GetDirectoryName(exe)}). Bitte die neue Version von Hand entpacken.",
@@ -494,6 +546,37 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             _appUpdateCts = null;
             AppUpdateLoading = false;
             AppUpdating = false;
+        }
+    }
+
+    /// <summary>winget tauscht die EXE nur, wenn Gimbo beendet ist: Ein Hilfsskript wartet darauf, ruft „winget upgrade“ auf
+    /// und startet Gimbo danach mit dem Ergebnis neu. Das Konsolenfenster zeigt den Fortschritt.</summary>
+    private void UpdateWithWinget(AppRelease offer)
+    {
+        if (App.ExePath is not { } exe) return;
+        if (!Dialog.OkCancel(L.T($"Gimbo wird jetzt beendet und mit winget auf Version {offer.VersionText} aktualisiert. Ein Konsolenfenster zeigt den Fortschritt, danach startet Gimbo neu.",
+                                 $"Gimbo now closes and is updated to version {offer.VersionText} with winget. A console window shows the progress, then Gimbo restarts.")))
+            return;
+        if (app.WorkInProgress) return;
+        string script;
+        try
+        {
+            script = Path.Combine(Path.GetTempPath(), $"gimbo-winget-update-{Guid.NewGuid().ToString("N")[..6]}.cmd");
+            File.WriteAllText(script, WingetPackage.UpgradeScript(), new System.Text.UTF8Encoding(false));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppUpdateText = L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
+            return;
+        }
+        var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c \"\"{script}\"\"") { UseShellExecute = false };
+        psi.Environment["GIMBO_EXE"] = exe;
+        psi.Environment["GIMBO_PID"] = Environment.ProcessId.ToString();
+        app.WriteLog($"Programm-Update über winget: {CurrentVersion.ToString(3)} -> {offer.VersionText}");
+        if ((System.Windows.Application.Current as App)?.ExitAndStart(psi) == false)
+        {
+            try { File.Delete(script); } catch { }
+            AppUpdateText = L.T("Update abgebrochen, es wurde nichts geändert.", "Update cancelled, nothing was changed.");
         }
     }
 
