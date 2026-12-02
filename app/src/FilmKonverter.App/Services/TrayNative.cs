@@ -6,26 +6,8 @@ namespace FilmKonverter.App.Services;
 
 /// <summary>Bildschirm-Helfer für die Fenster am Infobereich (Karte, Hinweis): alles in echten Pixeln, damit es bei
 /// mehreren Bildschirmen mit unterschiedlicher Skalierung passt.</summary>
-public static class TrayNative
+public static partial class TrayNative
 {
-    [StructLayout(LayoutKind.Sequential)]
-    public struct Rect
-    {
-        public int Left, Top, Right, Bottom;
-
-        public readonly int Width => Right - Left;
-        public readonly int Height => Bottom - Top;
-
-        public readonly bool Contains(Point p, int grow = 0) =>
-            p.X >= Left - grow && p.X < Right + grow && p.Y >= Top - grow && p.Y < Bottom + grow;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct Point
-    {
-        public int X, Y;
-    }
-
     [StructLayout(LayoutKind.Sequential)]
     private struct MonitorInfo
     {
@@ -34,8 +16,6 @@ public static class TrayNative
         public Rect rcWork;
         public int dwFlags;
     }
-
-    public enum Edge { Bottom, Top, Left, Right }
 
     public static Point Cursor()
     {
@@ -54,18 +34,28 @@ public static class TrayNative
         return (r, r);
     }
 
-    /// <summary>Auf welcher Seite die Taskleiste liegt: dort, wo der Arbeitsbereich kleiner ist als der Bildschirm.</summary>
-    public static Edge TaskbarEdge(Rect monitor, Rect work, Point near)
+    /// <summary>Lage und Seite der Taskleiste (Hauptbildschirm) und ob sie automatisch ausgeblendet wird; null, wenn Windows nichts meldet.</summary>
+    public static Taskbar? TaskbarInfo()
     {
-        if (work.Bottom < monitor.Bottom) return Edge.Bottom;
-        if (work.Top > monitor.Top) return Edge.Top;
-        if (work.Left > monitor.Left) return Edge.Left;
-        if (work.Right < monitor.Right) return Edge.Right;
-        // Automatisch ausgeblendete Taskleiste: nach der Lage des Symbols raten.
-        var dx = Math.Min(near.X - monitor.Left, monitor.Right - near.X);
-        var dy = Math.Min(near.Y - monitor.Top, monitor.Bottom - near.Y);
-        if (dy <= dx) return near.Y - monitor.Top < monitor.Bottom - near.Y ? Edge.Top : Edge.Bottom;
-        return near.X - monitor.Left < monitor.Right - near.X ? Edge.Left : Edge.Right;
+        try
+        {
+            var data = new AppBarData { cbSize = Marshal.SizeOf<AppBarData>() };
+            if (SHAppBarMessage(5 /* ABM_GETTASKBARPOS */, ref data) == IntPtr.Zero || data.rc.Width <= 0 || data.rc.Height <= 0) return null;
+            var edge = data.uEdge switch
+            {
+                0 /* ABE_LEFT */ => Edge.Left,
+                1 /* ABE_TOP */ => Edge.Top,
+                2 /* ABE_RIGHT */ => Edge.Right,
+                _ => Edge.Bottom,
+            };
+            var state = new AppBarData { cbSize = Marshal.SizeOf<AppBarData>() };
+            var autoHide = (SHAppBarMessage(4 /* ABM_GETSTATE */, ref state).ToInt64() & 1 /* ABS_AUTOHIDE */) != 0;
+            return new Taskbar(data.rc, edge, autoHide);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public static Rect WindowRect(Window w)
@@ -117,6 +107,20 @@ public static class TrayNative
             return false;
         }
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AppBarData
+    {
+        public int cbSize;
+        public IntPtr hWnd;
+        public uint uCallbackMessage;
+        public uint uEdge;
+        public Rect rc;
+        public IntPtr lParam;
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern IntPtr SHAppBarMessage(uint message, ref AppBarData data);
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out Point p);

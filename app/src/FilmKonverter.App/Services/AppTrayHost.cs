@@ -11,7 +11,8 @@ internal sealed class AppTrayHost : ITrayHost
 {
     private readonly App _app;
     private readonly AppState _state;
-    private DateTime? _runStart;
+    // Laufzeit des aktuellen Durchlaufs ohne Pausen (im Dauerbetrieb je Durchlauf neu), für die Restzeit.
+    private readonly RunClock _clock = new();
 
     public AppTrayHost(App app, AppState state)
     {
@@ -20,16 +21,32 @@ internal sealed class AppTrayHost : ITrayHost
         state.Run.PropertyChanged += OnRunChanged;
     }
 
+    private static TimeSpan Now => TimeSpan.FromMilliseconds(Environment.TickCount64);
+
     private void OnRunChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(RunViewModel.IsRunning)) return;
-        _runStart = _state.Run.IsRunning ? DateTime.Now : null;
+        var run = _state.Run;
+        switch (e.PropertyName)
+        {
+            case nameof(RunViewModel.IsRunning):
+                if (run.IsRunning) _clock.Restart(Now, run.IsPaused);
+                else _clock.Stop();
+                break;
+            case nameof(RunViewModel.RunTitle):
+                // Neuer Durchlauf (Dauerbetrieb): Zähler beginnen bei null, also auch die Uhr.
+                if (run.IsRunning) _clock.Restart(Now, run.IsPaused);
+                break;
+            case nameof(RunViewModel.IsPaused):
+                _clock.SetPaused(Now, run.IsPaused);
+                break;
+        }
     }
 
-    public TrayState State() => Snapshot(_state, _runStart, DateTime.Now);
+    public TrayState State() => Snapshot(_state, _clock.Elapsed(Now));
 
     /// <summary>Momentaufnahme aus dem Programmzustand (auch für den Screenshot-Modus mit Beispieldaten).</summary>
-    public static TrayState Snapshot(AppState app, DateTime? runStart, DateTime now)
+    /// <param name="elapsed">Laufzeit des Durchlaufs ohne Pausen (für die Restzeit), null wenn unbekannt</param>
+    public static TrayState Snapshot(AppState app, TimeSpan? elapsed)
     {
         var run = app.Run;
         var s = app.Settings;
@@ -55,7 +72,7 @@ internal sealed class AppTrayHost : ITrayHost
             ListPercent = run.ListPercent,
             Done = run.Done,
             Total = run.Total,
-            RemainingSeconds = phase == TrayPhase.Running ? Estimate(run, busy, runStart, now) : null,
+            RemainingSeconds = phase == TrayPhase.Running ? TrayEstimate.Remaining(run.Total, run.Done, busy.Select(x => (x.Fraction, x.EtaSeconds)).ToList(), elapsed) : null,
             Slots = busy.Select(x => new TraySlot(x.CurrentName, x.StagePercent, x.StageIndeterminate || !x.HasStage, x.Speed, x.FpsText, x.EtaSeconds)).ToList(),
             Counts = new RunCounts(run.CountNew, run.CountOk, run.CountSkipped, run.CountErrors, run.GainText, compress),
             Status = run.IsBusy && busy.Count > 0 ? "" : run.StatusText,
@@ -72,20 +89,6 @@ internal sealed class AppTrayHost : ITrayHost
             CanSwitchProfile = !run.IsBusy,
             HasTarget = !string.IsNullOrWhiteSpace(target?.OutputDir),
         };
-    }
-
-    /// <summary>Restzeit des ganzen Laufs: Sind nur noch die laufenden Dateien übrig, deren längste Restzeit; sonst grob aus dem
-    /// bisherigen Tempo (erst nach ein paar Minuten und Dateien, sonst wäre die Zahl Unsinn).</summary>
-    private static double? Estimate(RunViewModel run, List<SlotViewModel> busy, DateTime? start, DateTime now)
-    {
-        if (busy.Count == 0) return null;
-        var left = run.Total - run.Done - busy.Count;
-        if (left <= 0) return busy.All(x => x.EtaSeconds > 0) ? busy.Max(x => x.EtaSeconds) : null;
-        if (start is not { } st) return null;
-        var elapsed = (now - st).TotalSeconds;
-        var progress = run.Done + busy.Sum(x => x.Fraction);
-        if (elapsed < 300 || run.Done < 3 || progress <= 0) return null;
-        return Math.Max(0, run.Total - progress) * elapsed / progress;
     }
 
     private static string[] Parts(string title) => title.Split(" · ", StringSplitOptions.TrimEntries);

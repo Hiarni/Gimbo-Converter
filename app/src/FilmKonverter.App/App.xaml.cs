@@ -126,10 +126,13 @@ public partial class App : Application
             _trayHost = host;
             Tray = new TrayIcon(host, Notices)
             {
-                Visible = s.ShowTrayIcon,
                 LogSink = app.WriteLog,
                 Enrich = n => n.Kind == NoticeKind.Update ? n with { CanInstallUpdate = app.SettingsPage.AppUpdateAvailable } : n,
             };
+            // Erst anmelden, dann zeigen: Kommt das Symbol erst später (Explorer antwortet beim Windows-Start nicht), erfährt
+            // es das Fenster und versteckt sich erst dann in den Infobereich.
+            Tray.AvailableChanged += window.OnTrayAvailableChanged;
+            Tray.Visible = s.ShowTrayIcon;
             // Anmelden (Klicks auf Benachrichtigungen kommen an) erst, wenn das Fenster steht; nach Start per Benachrichtigung gleich.
             if (toastStart) Notices.Register();
             else Dispatcher.BeginInvoke(() => Notices?.Register(), DispatcherPriority.ApplicationIdle);
@@ -151,7 +154,7 @@ public partial class App : Application
                 Deliver(RunNotice(app, title, text, warn), title, text, warn);
             };
             // Meldungen je Datei hängen nur an "Für jede fertige Datei" (prüft der Lauf selbst), nicht an "Wenn ein Lauf fertig ist".
-            app.Run.NotifyFile += (title, text) => Deliver(new Notice(NoticeKind.Done, title, text), title, text, false);
+            app.Run.NotifyFile += (title, text) => Deliver(new Notice(NoticeKind.Done, title, text) { ReplaceKey = Notice.ReplaceFile }, title, text, false);
             app.Convert.Notify += Notify;
             app.Repair.Notify += Notify;
         }
@@ -162,9 +165,12 @@ public partial class App : Application
             // Ganz in den Infobereich nur beim Windows-Start mit "nur im Infobereich" oder wenn Minimieren ohnehin dorthin führt;
             // sonst minimiert in der Taskleiste. Startet Windows das Programm für einen Klick auf eine Benachrichtigung,
             // entscheidet die Aktion (Öffnen holt das Fenster, „Zielordner“ öffnet nur den Ordner).
+            // Versteckt wird erst, wenn das Symbol wirklich da ist (MainWindow.OnLoaded), sonst bleibt es in der Taskleiste.
             window.StartHidden = s.ShowTrayIcon && ((StartedByAutostart && s.AutostartMinimized) || s.MinimizeToTray || toastStart);
             window.WindowState = WindowState.Minimized;
         }
+        if (toastStart) BeginToastLaunch(s);
+        else _toastSettled.TrySetResult();
         window.Show();
     }
 
@@ -174,6 +180,42 @@ public partial class App : Application
         w.ShowFromTray();
     }
 
+    // ---------------- Start durch Klick auf eine Benachrichtigung ----------------
+
+    private readonly TaskCompletionSource _toastSettled = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _toastLaunchPending;
+    private bool _exitAfterToastFolder;
+    private DispatcherTimer? _toastLaunchTimer;
+
+    /// <summary>Fertig, sobald klar ist, wofür Windows das Programm über eine Benachrichtigung gestartet hat (sonst sofort).
+    /// Bis dahin wartet der Programmstart mit Arbeit (Werkzeuge, Update-Suche, automatischer Laufstart), damit ein Start nur
+    /// für „Zielordner“ nichts anstößt, bevor sich das Programm wieder beendet.</summary>
+    public Task ToastSettled => _toastSettled.Task;
+
+    private void BeginToastLaunch(Core.Settings.AppSettings s)
+    {
+        _toastLaunchPending = true;
+        _exitAfterToastFolder = NoticeRules.ExitAfterToastFolder(s.StartWithWindows, s.ShowTrayIcon);
+        // Kommt die Aktion nicht an, nicht unsichtbar weiterlaufen, wenn das Programm sonst nicht im Hintergrund liefe.
+        _toastLaunchTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        _toastLaunchTimer.Tick += (_, _) =>
+        {
+            if (!_toastLaunchPending) return;
+            EndToastLaunch();
+            try { AppState.Instance.WriteLog("Start über Benachrichtigung: keine Aktion angekommen."); } catch { }
+            if (_exitAfterToastFolder) ShowMainWindow();
+        };
+        _toastLaunchTimer.Start();
+    }
+
+    private void EndToastLaunch()
+    {
+        _toastLaunchPending = false;
+        _toastLaunchTimer?.Stop();
+        _toastLaunchTimer = null;
+        _toastSettled.TrySetResult();
+    }
+
     public Notifier? Notices { get; private set; }
 
     private AppTrayHost? _trayHost;
@@ -181,10 +223,31 @@ public partial class App : Application
     /// <summary>Klick auf einen Hinweis oder einen seiner Knöpfe (Windows-Benachrichtigung oder eigenes Hinweisfenster).</summary>
     private void OnNoticeAction(string action, string path)
     {
+        if (MainWindow is not MainWindow w)
+        {
+            HandleNoticeAction(action, path);
+            return;
+        }
+        // Alles außer „Zielordner“ zeigt das Fenster: dann nicht erst noch verstecken. Ausgeführt wird erst, wenn das Fenster
+        // geladen ist (beim Start über eine Benachrichtigung meldet Windows den Klick schon vorher).
+        if (action != Notifier.ActionFolder) w.StartHidden = false;
+        w.WhenReady(() => HandleNoticeAction(action, path));
+    }
+
+    private void HandleNoticeAction(string action, string path)
+    {
+        var launch = _toastLaunchPending;
+        if (launch) EndToastLaunch();
         switch (action)
         {
             case Notifier.ActionFolder:
                 AppTrayHost.OpenFolder(path.Length > 0 ? path : _trayHost?.TargetFolder() ?? "");
+                // Nur für den Ordner gestartet und das Fenster nie gezeigt: wieder beenden (siehe NoticeRules.ExitAfterToastFolder).
+                if (launch && _exitAfterToastFolder && MainWindow is MainWindow mw && !mw.IsShownToUser)
+                {
+                    try { AppState.Instance.WriteLog("Start über Benachrichtigung nur für den Zielordner: beende wieder."); } catch { }
+                    ExitApp();
+                }
                 break;
             case Notifier.ActionUpdate:
             case Notifier.ActionInstall:

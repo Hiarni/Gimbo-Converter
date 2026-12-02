@@ -98,6 +98,8 @@ public sealed record TrayState
     public string RemainingText(DateTime now)
     {
         if (RemainingSeconds is not { } left || left <= 0 || double.IsNaN(left) || Phase == TrayPhase.Paused) return "";
+        // Riesige Werte (Schätzung ganz am Anfang) ließen AddSeconds werfen: auf 99 Tage begrenzen.
+        left = Math.Min(left, TrayEstimate.MaxSeconds);
         var end = now.AddSeconds(left);
         var at = end.Date == now.Date ? end.ToString("HH:mm", L.Culture) : end.ToString("ddd HH:mm", L.Culture);
         return L.T($"noch ca. {Fmt.Time(left)} · fertig gegen {at}", $"about {Fmt.Time(left)} left · done around {at}");

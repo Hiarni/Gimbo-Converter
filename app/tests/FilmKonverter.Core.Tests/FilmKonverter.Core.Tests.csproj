@@ -30,4 +30,10 @@
     <ProjectReference Include="..\FakeFfmpeg\FakeFfmpeg.csproj" />
   </ItemGroup>
 
+  <!-- Reine Logik des Programms rund um den Infobereich (ohne WPF): direkt eingebunden, damit sie ohne Fenster prüfbar ist. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\FilmKonverter.App\Services\TrayLogic.cs" Link="App\TrayLogic.cs" />
+    <Compile Include="..\..\src\FilmKonverter.App\Services\TrayModel.cs" Link="App\TrayModel.cs" />
+  </ItemGroup>
+
 </Project>

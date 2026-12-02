@@ -76,32 +76,10 @@ internal class FlyoutWindow : Window
         }
         else center = TrayNative.Cursor();
         var (mon, work) = TrayNative.MonitorAt(center);
-        var edge = TrayNative.TaskbarEdge(mon, work, center);
-        int x, y;
-        int ClampX(int v) => Math.Clamp(v, work.Left - m + gap, Math.Max(work.Left - m + gap, work.Right - w + m - gap));
-        int ClampY(int v) => Math.Clamp(v, work.Top - m + gap, Math.Max(work.Top - m + gap, work.Bottom - h + m - gap));
-        var right = work.Right - w + m - gap;
-        var bottom = work.Bottom - h + m - gap;
-        switch (edge)
-        {
-            case TrayNative.Edge.Top:
-                y = work.Top - m + gap;
-                x = _corner ? right : ClampX(center.X - w / 2);
-                break;
-            case TrayNative.Edge.Left:
-                x = work.Left - m + gap;
-                y = _corner ? bottom : ClampY(center.Y - h / 2);
-                break;
-            case TrayNative.Edge.Right:
-                x = right;
-                y = _corner ? bottom : ClampY(center.Y - h / 2);
-                break;
-            default:
-                y = bottom;
-                x = _corner ? right : ClampX(center.X - w / 2);
-                break;
-        }
-        TrayNative.MoveTo(this, x, y);
+        // Bei automatisch ausgeblendeter Taskleiste ist der Arbeitsbereich der ganze Bildschirm: Streifen der Taskleiste und
+        // Kante des Symbols freihalten (TrayPlacement), sonst lägen Karte und Hinweis über Symbol und Taskleiste.
+        var p = TrayPlacement.Place(mon, work, TrayNative.TaskbarInfo(), _anchor, center, _corner, w, h, m, gap);
+        TrayNative.MoveTo(this, p.X, p.Y);
     }
 }
 

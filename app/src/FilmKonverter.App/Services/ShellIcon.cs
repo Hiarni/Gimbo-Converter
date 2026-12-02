@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Windows.Interop;
+using System.Windows.Threading;
 
 namespace FilmKonverter.App.Services;
 
@@ -9,7 +10,7 @@ namespace FilmKonverter.App.Services;
 /// NIN_POPUPOPEN. Ein unsichtbares Fenster (kein reines Nachrichtenfenster) empfängt die Meldungen, auch „TaskbarCreated“
 /// nach einem Neustart des Explorers, und dient vor dem Menü als Vordergrundfenster (sonst schließt es beim Klick daneben nicht).
 /// </summary>
-internal sealed class ShellIcon : IDisposable
+internal sealed class ShellIcon : IDisposable, IShellIconCalls
 {
     private const int CallbackMessage = 0x8000 + 0x4B1; // WM_APP + x
     private const uint IconId = 1;
@@ -23,34 +24,46 @@ internal sealed class ShellIcon : IDisposable
 
     private readonly HwndSource _window;
     private readonly int _taskbarCreated;
+    private readonly TrayIconKeeper _keeper;
+    private readonly DispatcherTimer _retry;
     private IntPtr _icon;
     private string _tip;
-    private bool _added;
 
     /// <summary>Meldung (WM_MOUSEMOVE, WM_CONTEXTMENU, NIN_…) und Bildschirmpunkt in Pixeln.</summary>
     public event Action<int, int, int>? Message;
 
-    public ShellIcon(IntPtr icon, string tip)
+    /// <summary>Ob das Symbol wirklich im Infobereich ist, hat sich geändert (z. B. erst nach einem neuen Versuch angelegt).</summary>
+    public event Action<bool>? AddedChanged;
+
+    public ShellIcon(IntPtr icon, string tip, Action<string>? log = null)
     {
         _icon = icon;
         _tip = tip;
         _window = new HwndSource(new HwndSourceParameters("GimboTrayHost") { Width = 0, Height = 0, WindowStyle = 0, ExtendedWindowStyle = 0x80 /* WS_EX_TOOLWINDOW */ });
         _window.AddHook(Hook);
         _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+        // Läuft das Programm mit Adminrechten, käme „TaskbarCreated“ vom Explorer sonst nicht an (UIPI).
+        if (_taskbarCreated != 0)
+        {
+            try { ChangeWindowMessageFilterEx(_window.Handle, _taskbarCreated, 1 /* MSGFLT_ALLOW */, IntPtr.Zero); } catch { }
+        }
+        _keeper = new TrayIconKeeper(this, () => TimeSpan.FromMilliseconds(Environment.TickCount64), Schedule) { Log = log };
+        _retry = new DispatcherTimer(DispatcherPriority.Background);
+        _retry.Tick += (_, _) => { _retry.Stop(); _keeper.Retry(); };
+        _keeper.AddedChanged += a => AddedChanged?.Invoke(a);
     }
 
     public IntPtr Handle => _window.Handle;
 
+    /// <summary>Ob das Symbol gezeigt werden soll (Wunsch). Ob es wirklich da ist: <see cref="Added"/>.</summary>
     public bool Visible
     {
-        get => _added;
-        set
-        {
-            if (value == _added) return;
-            if (value) Add();
-            else Remove();
-        }
+        get => _keeper.Wanted;
+        set => _keeper.SetWanted(value);
     }
+
+    /// <summary>Ob das Symbol wirklich im Infobereich ist.</summary>
+    public bool Added => _keeper.Added;
 
     public string Tip
     {
@@ -59,24 +72,33 @@ internal sealed class ShellIcon : IDisposable
         {
             if (_tip == value) return;
             _tip = value;
-            if (_added) Update(NimModify);
+            _keeper.Refresh();
         }
     }
 
-    private void Add()
+    private void Schedule(TimeSpan? next)
     {
-        _added = Update(NimAdd);
-        if (!_added) return;
+        _retry.Stop();
+        if (next is not { } d) return;
+        _retry.Interval = d;
+        _retry.Start();
+    }
+
+    bool IShellIconCalls.Add() => Update(NimAdd);
+
+    bool IShellIconCalls.Modify() => Update(NimModify);
+
+    bool IShellIconCalls.Delete()
+    {
+        var data = Data(0);
+        return Shell_NotifyIcon(NimDelete, ref data);
+    }
+
+    void IShellIconCalls.SetVersion()
+    {
         var data = Data(0);
         data.uVersionOrTimeout = NotifyIconVersion4;
         Shell_NotifyIcon(NimSetVersion, ref data);
-    }
-
-    private void Remove()
-    {
-        var data = Data(0);
-        Shell_NotifyIcon(NimDelete, ref data);
-        _added = false;
     }
 
     private bool Update(int what)
@@ -101,13 +123,18 @@ internal sealed class ShellIcon : IDisposable
     /// <summary>Lage des Symbols in Bildschirmpixeln (auch im Überlaufbereich), null wenn unbekannt.</summary>
     public TrayNative.Rect? Bounds()
     {
-        if (!_added) return null;
+        if (!Added) return null;
         var id = new NotifyIconIdentifier { cbSize = Marshal.SizeOf<NotifyIconIdentifier>(), hWnd = _window.Handle, uID = IconId };
         return Shell_NotifyIconGetRect(ref id, out var r) == 0 && r.Right > r.Left ? r : null;
     }
 
-    /// <summary>Macht das unsichtbare Fenster zum Vordergrundfenster, damit ein Menü beim Klick daneben schließt.</summary>
-    public void TakeForeground() => SetForegroundWindow(_window.Handle);
+    /// <summary>Macht das Fenster (z. B. das Popup des Menüs) zum Vordergrundfenster, damit es Tastatur bekommt und beim Klick
+    /// daneben schließt. Ohne Fenster: das unsichtbare Fenster des Symbols.</summary>
+    public void TakeForeground(IntPtr window = default) => SetForegroundWindow(window == IntPtr.Zero ? _window.Handle : window);
+
+    /// <summary>Nach dem Schließen des Menüs: WM_NULL an das eigene Fenster, damit der Wechsel des Vordergrunds sauber abgeschlossen
+    /// wird (sonst öffnet das Menü beim nächsten Mal teils nicht oder schließt sofort).</summary>
+    public void AfterMenu() => PostMessage(_window.Handle, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero);
 
     private IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -120,18 +147,18 @@ internal sealed class ShellIcon : IDisposable
             Message?.Invoke(what, x, y);
             handled = true;
         }
-        else if (msg == _taskbarCreated && _taskbarCreated != 0 && _added)
+        else if (msg == _taskbarCreated && _taskbarCreated != 0)
         {
-            // Explorer neu gestartet: Symbol neu anlegen.
-            _added = false;
-            Add();
+            // Explorer neu gestartet: Symbol neu anlegen, wenn es gewünscht ist (auch wenn das erste Anlegen gescheitert war).
+            _keeper.TaskbarCreated();
         }
         return IntPtr.Zero;
     }
 
     public void Dispose()
     {
-        if (_added) Remove();
+        _retry.Stop();
+        _keeper.Dispose();
         _window.RemoveHook(Hook);
         _window.Dispose();
     }
@@ -176,4 +203,10 @@ internal sealed class ShellIcon : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ChangeWindowMessageFilterEx(IntPtr hwnd, int msg, int action, IntPtr changeFilterStruct);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 }

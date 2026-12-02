@@ -67,7 +67,14 @@ public partial class MainWindow
         RootNavigation.Navigate(typeof(DashboardPage));
         HideContentFocusFrame();
         RootNavigation.Navigated += (_, _) => HideContentFocusFrame();
-        if (StartHidden) Hide();
+        // In den Infobereich nur, wenn das Symbol wirklich da ist; sonst bleibt das Fenster minimiert in der Taskleiste und
+        // versteckt sich, sobald das Symbol doch noch erscheint (OnTrayAvailableChanged).
+        if (StartHidden)
+        {
+            if (TrayAvailable) Hide();
+            else _hideWhenTray = true;
+        }
+        Ready();
 
         AppState.Instance.SaveIfChanged();
         var autosave = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
@@ -79,6 +86,12 @@ public partial class MainWindow
                 "The settings could not be read (file locked, e.g. by a virus scanner). To avoid overwriting them, the program saves no changes in this session. Please restart.");
         else
             AppState.Instance.ShowSaveResult();
+        // Start über eine Benachrichtigung: erst wissen, wofür (nur „Zielordner“ beendet das Programm gleich wieder).
+        if (CurrentApp is { } started)
+        {
+            await started.ToastSettled;
+            if (started.ExitRequested || ClosedForReal) return;
+        }
         await AppState.Instance.EnsureToolsAsync();
         await AppState.Instance.LoadProbeCacheAsync();
         _ = AppState.Instance.SettingsPage.CheckUpdatesDailyAsync(atStart: true);
@@ -180,16 +193,81 @@ public partial class MainWindow
 
     // ---------------- Tray ----------------
 
-    private bool TrayAvailable => CurrentApp?.Tray?.Visible == true;
+    /// <summary>Symbol gewünscht und wirklich im Infobereich. Nur dann darf sich das Fenster dorthin verstecken.</summary>
+    private bool TrayAvailable => CurrentApp?.Tray?.Available == true;
+
+    // Sollte versteckt sein (Start „nur im Infobereich“ oder vorher schon im Infobereich), aber das Symbol fehlte:
+    // versteckt sich, sobald das Symbol da ist, solange das Fenster minimiert ist.
+    private bool _hideWhenTray;
+
+    private bool _ready;
+    private readonly List<Action> _whenReady = [];
+
+    /// <summary>Führt die Aktion aus, sobald das Fenster geladen ist und über das Verstecken beim Start entschieden hat
+    /// (Klicks auf Benachrichtigungen und Signale eines zweiten Starts kommen teils früher an).</summary>
+    public void WhenReady(Action action)
+    {
+        if (_ready) action();
+        else _whenReady.Add(action);
+    }
+
+    private void Ready()
+    {
+        _ready = true;
+        var pending = _whenReady.ToList();
+        _whenReady.Clear();
+        foreach (var a in pending)
+        {
+            try { a(); }
+            catch (Exception ex) { try { AppState.Instance.WriteLog("Aufgeschobene Aktion fehlgeschlagen: " + ex.Message); } catch { } }
+        }
+    }
+
+    /// <summary>Ob der Nutzer das Fenster sieht (sichtbar und nicht minimiert).</summary>
+    public bool IsShownToUser => IsVisible && WindowState != WindowState.Minimized;
 
     private void OnStateChanged(object? sender, EventArgs e)
     {
-        if (WindowState != WindowState.Minimized) _lastShownState = WindowState;
+        if (WindowState != WindowState.Minimized)
+        {
+            _lastShownState = WindowState;
+            _hideWhenTray = false;
+        }
         if (WindowState == WindowState.Minimized && AppState.Instance.Settings.MinimizeToTray && TrayAvailable) Hide();
+    }
+
+    /// <summary>Das Symbol im Infobereich ist erschienen oder verschwunden (Explorer neu gestartet, Anlegen erst nach
+    /// einem neuen Versuch gelungen, Einstellung geändert).</summary>
+    public void OnTrayAvailableChanged(bool available)
+    {
+        if (!_ready || ClosedForReal || IsClosing || App.ScreenshotFolder is not null) return;
+        if (available)
+        {
+            if (IsVisible && WindowState == WindowState.Minimized && (_hideWhenTray || AppState.Instance.Settings.MinimizeToTray)) Hide();
+            _hideWhenTray = false;
+        }
+        else if (!IsVisible && CurrentApp?.Tray?.Visible == true)
+        {
+            // Symbol weg, Fenster versteckt: sonst wäre das Programm nicht mehr erreichbar. Minimiert in die Taskleiste,
+            // ohne den Nutzer zu stören; kommt das Symbol zurück, versteckt es sich wieder.
+            _hideWhenTray = true;
+            if (WindowState != WindowState.Minimized) WindowState = WindowState.Minimized;
+            var activate = ShowActivated;
+            ShowActivated = false;
+            try { Show(); }
+            finally { ShowActivated = activate; }
+        }
     }
 
     public void ShowFromTray()
     {
+        StartHidden = false;
+        _hideWhenTray = false;
+        if (!_ready)
+        {
+            WhenReady(ShowFromTray);
+            return;
+        }
         if (!IsVisible)
         {
             if (IsClosing) return;

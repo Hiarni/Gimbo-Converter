@@ -23,6 +23,12 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
     public bool CanInstallUpdate { get; init; }
     public DateTime Time { get; init; } = DateTime.Now;
 
+    /// <summary>Gleicher Schlüssel ersetzt den älteren Hinweis im Infocenter (z. B. je fertiger Datei, neue Version).
+    /// Leer: eigener Eintrag, ältere Hinweise derselben Art bleiben stehen.</summary>
+    public string ReplaceKey { get; init; } = "";
+
+    public const string ReplaceFile = "file", ReplaceUpdate = "update";
+
     /// <summary>Aus den bisherigen Meldungen (Titel „Gimbo Konverter – fertig“, Text, Warnung) einen Hinweis machen.</summary>
     public static Notice From(string title, string text, bool warning)
     {
@@ -31,7 +37,7 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
         if (t.Length > 0) t = char.ToUpper(t[0], L.Culture) + t[1..];
         var update = L.T("Neue Version verfügbar: ", "New version available: ");
         if (text.StartsWith(update, StringComparison.Ordinal))
-            return new Notice(NoticeKind.Update, update.TrimEnd(' ', ':'), text[update.Length..]);
+            return new Notice(NoticeKind.Update, update.TrimEnd(' ', ':'), text[update.Length..]) { ReplaceKey = ReplaceUpdate };
         if (!warning) return new Notice(NoticeKind.Info, t, text);
         var error = title.Contains(L.T("Fehler", "error"), StringComparison.OrdinalIgnoreCase);
         return new Notice(error ? NoticeKind.Error : NoticeKind.Warning, t, text);
@@ -151,37 +157,45 @@ public sealed class Notifier : IDisposable
     {
         userDisabled = false;
         if (_toastBroken) return false;
+        ToastNotifierCompat notifier;
         try
         {
             Register();
-            var notifier = ToastNotificationManagerCompat.CreateToastNotifier();
+            if (_toastBroken) return false;
+            notifier = ToastNotificationManagerCompat.CreateToastNotifier();
             var setting = notifier.Setting;
             if (setting != Windows.UI.Notifications.NotificationSetting.Enabled)
             {
                 userDisabled = setting is Windows.UI.Notifications.NotificationSetting.DisabledForApplication or Windows.UI.Notifications.NotificationSetting.DisabledForUser;
                 return false;
             }
-            var folder = ImageFolder();
-            var b = new ToastContentBuilder().AddArgument("action", ActionOpen);
-            if (n.Kind == NoticeKind.Info) b.AddAppLogoOverride(new Uri(AppLogo(folder)));
-            else b.AddAppLogoOverride(new Uri(StatusLogo(folder, n.Kind)), ToastGenericAppLogoCrop.Circle);
-            b.AddText(n.Title, hintMaxLines: 1);
-            var lines = n.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (lines.Length > 0) b.AddText(lines[0]);
-            if (lines.Length > 1) b.AddText(string.Join(" · ", lines[1..]));
-            if (n.Counts is { Any: true } c) b.AddInlineImage(new Uri(SummaryImage(folder, c)));
-            b.AddAttributionText(App.Title);
-            foreach (var (label, action) in Buttons(n))
+        }
+        catch (Exception ex)
+        {
+            // Anmeldung oder Benachrichtiger gehen nicht (ältere Windows-Version, Richtlinie, kaputte Registrierung):
+            // ab jetzt das eigene Fenster.
+            _toastBroken = true;
+            Log("Windows-Benachrichtigungen nicht verfügbar, nutze eigenes Hinweisfenster: " + ex.Message);
+            return false;
+        }
+        try
+        {
+            Windows.Data.Xml.Dom.XmlDocument xml;
+            try
             {
-                var button = new ToastButton().SetContent(label).AddArgument("action", action);
-                if (action == ActionFolder) button.AddArgument("path", n.Folder);
-                b.AddButton(button);
+                xml = Content(n, withImages: true);
             }
-            var xml = b.GetXml();
+            catch (Exception ex)
+            {
+                // Bild ließ sich nicht anlegen (Ordner gesperrt, Platte voll …): dieselbe Benachrichtigung ohne Bilder.
+                Log("Bild für die Windows-Benachrichtigung fehlgeschlagen, sende ohne Bild: " + ex.Message);
+                xml = Content(n, withImages: false);
+            }
             var toast = new Windows.UI.Notifications.ToastNotification(xml)
             {
                 Group = "gimbo",
-                Tag = n.Kind.ToString(),
+                // Gleiches Tag ersetzt den älteren Eintrag im Infocenter: nur bei bewusst ersetzbaren Hinweisen.
+                Tag = NoticeRules.ToastTag(n.ReplaceKey, Guid.NewGuid()),
                 ExpirationTime = DateTimeOffset.Now.AddDays(n.Kind == NoticeKind.Info ? 1 : 3),
             };
             notifier.Show(toast);
@@ -189,11 +203,34 @@ public sealed class Notifier : IDisposable
         }
         catch (Exception ex)
         {
-            // Ältere Windows-Version, Richtlinie oder kaputte Registrierung: ab jetzt das eigene Fenster.
-            _toastBroken = true;
-            Log("Windows-Benachrichtigung fehlgeschlagen, nutze eigenes Hinweisfenster: " + ex.Message);
+            // Nur dieser Hinweis scheitert: diesmal das eigene Fenster, beim nächsten Mal wieder Windows versuchen.
+            Log("Windows-Benachrichtigung fehlgeschlagen, zeige eigenes Hinweisfenster: " + ex.Message);
             return false;
         }
+    }
+
+    private static Windows.Data.Xml.Dom.XmlDocument Content(Notice n, bool withImages)
+    {
+        var b = new ToastContentBuilder().AddArgument("action", ActionOpen);
+        if (withImages)
+        {
+            var folder = ImageFolder();
+            if (n.Kind == NoticeKind.Info) b.AddAppLogoOverride(new Uri(AppLogo(folder)));
+            else b.AddAppLogoOverride(new Uri(StatusLogo(folder, n.Kind)), ToastGenericAppLogoCrop.Circle);
+            if (n.Counts is { Any: true } c) b.AddInlineImage(new Uri(SummaryImage(folder, c)));
+        }
+        b.AddText(n.Title, hintMaxLines: 1);
+        var lines = n.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (lines.Length > 0) b.AddText(lines[0]);
+        if (lines.Length > 1) b.AddText(string.Join(" · ", lines[1..]));
+        b.AddAttributionText(App.Title);
+        foreach (var (label, action) in Buttons(n))
+        {
+            var button = new ToastButton().SetContent(label).AddArgument("action", action);
+            if (action == ActionFolder) button.AddArgument("path", n.Folder);
+            b.AddButton(button);
+        }
+        return b.GetXml();
     }
 
     /// <summary>%LOCALAPPDATA%\GimboKonverter\toast: Bilder der Benachrichtigungen. Alte Bilder werden beim Anlegen neuer gelöscht

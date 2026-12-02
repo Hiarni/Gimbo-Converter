@@ -16,8 +16,13 @@ public partial class MainWindow
     /// <summary>Fenster zeigen und eine Seite öffnen (aus Menü oder Hinweis am Infobereich).</summary>
     public void ShowPageFromTray(Type page)
     {
-        ShowFromTray();
-        ShowPage(page);
+        // Vor dem Laden (Klick kurz nach dem Start) erst danach: sonst versteckte OnLoaded das Fenster wieder bzw. öffnete die Übersicht.
+        StartHidden = false;
+        WhenReady(() =>
+        {
+            ShowFromTray();
+            ShowPage(page);
+        });
     }
 
     // ---------------- Screenshot-Modus: Karte, Menü und Hinweise am Infobereich ----------------
@@ -48,7 +53,7 @@ public partial class MainWindow
         const long gb = 1024L * 1024 * 1024;
         var app = AppState.Instance;
         var now = DateTime.Now;
-        var running = AppTrayHost.Snapshot(app, now.AddHours(-1).AddMinutes(-52), now) with { PauseOnUse = true };
+        var running = AppTrayHost.Snapshot(app, TimeSpan.FromHours(1) + TimeSpan.FromMinutes(52)) with { PauseOnUse = true };
         var idle = running with
         {
             Phase = TrayPhase.Ready,

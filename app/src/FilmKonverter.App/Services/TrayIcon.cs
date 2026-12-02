@@ -1,4 +1,6 @@
+using System.Windows;
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using FilmKonverter.App.Controls;
 using Forms = System.Windows.Forms;
@@ -32,8 +34,9 @@ public sealed class TrayIcon : IDisposable
         _host = host;
         _notices = notices;
         _iconImage = LoadIcon();
-        _shell = new ShellIcon(_iconImage.Handle, App.Title);
+        _shell = new ShellIcon(_iconImage.Handle, App.Title, text => LogSink?.Invoke(text));
         _shell.Message += OnMessage;
+        _shell.AddedChanged += _ => RaiseAvailable();
         _hover = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
         _hover.Tick += (_, _) => { _hover.Stop(); if (OverIcon(2) || MovedRecently(500)) ShowCard(); };
         _watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
@@ -43,7 +46,7 @@ public sealed class TrayIcon : IDisposable
         _notices.Anchor = () => _visible ? _shell.Bounds() : null;
     }
 
-    /// <summary>Ob das Symbol nach Wunsch des Nutzers sichtbar ist.</summary>
+    /// <summary>Ob das Symbol nach Wunsch des Nutzers sichtbar ist. Ob es wirklich da ist: <see cref="Available"/>.</summary>
     public bool Visible
     {
         get => _visible;
@@ -53,7 +56,26 @@ public sealed class TrayIcon : IDisposable
             _shell.Visible = value;
             if (value) { UpdateTip(); _tip.Start(); }
             else { _tip.Stop(); HideCard(); }
+            RaiseAvailable();
         }
+    }
+
+    /// <summary>Ob das Symbol gewünscht und wirklich im Infobereich ist. Nur dann darf sich das Fenster dorthin verstecken,
+    /// sonst wäre das Programm nicht mehr erreichbar (z. B. wenn der Explorer beim Windows-Start nicht antwortet).</summary>
+    public bool Available => !_disposed && _visible && _shell.Added;
+
+    /// <summary><see cref="Available"/> hat sich geändert (neuer Wert).</summary>
+    public event Action<bool>? AvailableChanged;
+
+    private bool _lastAvailable;
+
+    private void RaiseAvailable()
+    {
+        var now = Available;
+        if (now == _lastAvailable) return;
+        _lastAvailable = now;
+        if (!now) HideCard();
+        AvailableChanged?.Invoke(now);
     }
 
     /// <summary>Lage des Symbols in Bildschirmpixeln (für Hinweisfenster), null wenn nicht sichtbar.</summary>
@@ -158,11 +180,17 @@ public sealed class TrayIcon : IDisposable
         if (_menu?.IsOpen == true) _menu.IsOpen = false;
         var menu = TrayMenu.Build(_host.State(), _host);
         menu.Placement = PlacementMode.MousePoint;
-        menu.Closed += (_, _) => { if (_menu == menu) _menu = null; };
+        menu.Closed += (_, _) =>
+        {
+            if (_menu == menu) _menu = null;
+            _shell.AfterMenu();
+        };
         _menu = menu;
-        // Ohne Vordergrundfenster schließt das Menü nicht, wenn man daneben klickt.
-        _shell.TakeForeground();
         menu.IsOpen = true;
+        // Ohne Vordergrundfenster schließt das Menü nicht, wenn man daneben klickt, und Tastatur (Pfeile, Esc) geht nicht.
+        // Vordergrund bekommt das Popup des Menüs selbst (erst nach IsOpen vorhanden), wie bei Hardcodet.NotifyIcon.
+        var popup = PresentationSource.FromVisual(menu) is HwndSource source ? source.Handle : IntPtr.Zero;
+        _shell.TakeForeground(popup);
     }
 
     // ---------------- Tooltip-Text (für Sprachausgabe) und Hinweise ----------------
@@ -197,6 +225,7 @@ public sealed class TrayIcon : IDisposable
     public void Dispose()
     {
         _disposed = true;
+        AvailableChanged = null;
         _hover.Stop();
         _watch.Stop();
         _tip.Stop();
