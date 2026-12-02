@@ -5,9 +5,9 @@ using System.Windows.Threading;
 namespace FilmKonverter.App.Services;
 
 /// <summary>
-/// Symbol im Infobereich über Shell_NotifyIcon (Version 4). Ohne NIF_SHOWTIP zeigt Windows keinen eigenen Tooltip,
-/// das Programm zeigt stattdessen seine Karte. Rechtsklick kommt als WM_CONTEXTMENU, Darüberfahren als WM_MOUSEMOVE bzw.
-/// NIN_POPUPOPEN. Ein unsichtbares Fenster (kein reines Nachrichtenfenster) empfängt die Meldungen, auch „TaskbarCreated“
+/// Symbol im Infobereich über Shell_NotifyIcon (Version 4). Mit NIF_SHOWTIP zeigt Windows beim Darüberfahren den Tooltip
+/// (Name und Stand), die Karte kommt erst beim Linksklick. Rechtsklick kommt als WM_CONTEXTMENU, Doppelklick als
+/// WM_LBUTTONDBLCLK. Ein unsichtbares Fenster (kein reines Nachrichtenfenster) empfängt die Meldungen, auch „TaskbarCreated“
 /// nach einem Neustart des Explorers, und dient vor dem Menü als Vordergrundfenster (sonst schließt es beim Klick daneben nicht).
 /// </summary>
 internal sealed class ShellIcon : IDisposable, IShellIconCalls
@@ -16,7 +16,7 @@ internal sealed class ShellIcon : IDisposable, IShellIconCalls
     private const uint IconId = 1;
 
     private const int NimAdd = 0, NimModify = 1, NimDelete = 2, NimSetVersion = 4;
-    private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4;
+    private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifShowTip = 0x80;
     private const int NotifyIconVersion4 = 4;
 
     public const int WmMouseMove = 0x0200, WmLButtonUp = 0x0202, WmLButtonDblClk = 0x0203, WmRButtonUp = 0x0205, WmContextMenu = 0x007B;
@@ -103,7 +103,7 @@ internal sealed class ShellIcon : IDisposable, IShellIconCalls
 
     private bool Update(int what)
     {
-        var data = Data(NifMessage | NifIcon | NifTip);
+        var data = Data(NifMessage | NifIcon | NifTip | NifShowTip);
         return Shell_NotifyIcon(what, ref data);
     }
 

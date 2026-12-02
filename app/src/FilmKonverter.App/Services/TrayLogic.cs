@@ -256,6 +256,29 @@ internal sealed class TrayIconKeeper
 }
 
 /// <summary>Laufzeit eines Durchlaufs ohne Pausen: startet je Durchlauf neu und steht, solange pausiert ist.</summary>
+/// <summary>Was ein Klick aufs Symbol bewirkt: Linksklick zeigt bzw. schließt die Karte (sofort, nicht erst nach der
+/// Doppelklickzeit), Doppelklick öffnet das Fenster. Windows meldet einen Doppelklick als Loslassen, Doppelklick,
+/// Loslassen; das zweite Loslassen gehört zum Doppelklick und darf die Karte nicht wieder öffnen.</summary>
+internal sealed class TrayClicks
+{
+    public enum Action { None, ShowCard, HideCard, Open }
+
+    private bool _skipUp;
+
+    public Action LeftUp(bool cardOpen, bool menuOpen)
+    {
+        if (_skipUp) { _skipUp = false; return Action.None; }
+        if (cardOpen) return Action.HideCard;
+        return menuOpen ? Action.None : Action.ShowCard;
+    }
+
+    public Action DoubleClick()
+    {
+        _skipUp = true;
+        return Action.Open;
+    }
+}
+
 internal sealed class RunClock
 {
     private TimeSpan _sum;

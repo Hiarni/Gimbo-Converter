@@ -218,7 +218,7 @@ internal sealed class Ring : FrameworkElement
     }
 }
 
-/// <summary>Karte beim Darüberfahren über das Symbol im Infobereich.</summary>
+/// <summary>Karte beim Linksklick auf das Symbol im Infobereich.</summary>
 internal static class TrayCard
 {
     public static Border Build(TrayState s, DateTime now)

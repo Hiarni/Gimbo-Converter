@@ -8,8 +8,8 @@ using Forms = System.Windows.Forms;
 namespace FilmKonverter.App.Services;
 
 /// <summary>
-/// Symbol im Infobereich: beim Darüberfahren eine Karte mit dem Fortschritt (statt des Text-Tooltips), beim Rechtsklick
-/// ein Menü im Stil des Programms, Linksklick öffnet das Fenster. Hinweise laufen über <see cref="Notifier"/>.
+/// Symbol im Infobereich: Linksklick zeigt eine Karte mit dem Fortschritt (Darüberfahren nur den Tooltip von Windows),
+/// Doppelklick öffnet das Fenster, Rechtsklick ein Menü im Stil des Programms. Hinweise laufen über <see cref="Notifier"/>.
 /// </summary>
 public sealed class TrayIcon : IDisposable
 {
@@ -17,15 +17,13 @@ public sealed class TrayIcon : IDisposable
     private readonly Notifier _notices;
     private readonly System.Drawing.Icon _iconImage;
     private readonly ShellIcon _shell;
-    private readonly DispatcherTimer _hover;
     private readonly DispatcherTimer _watch;
     private readonly DispatcherTimer _tip;
     private FlyoutWindow? _card;
     private System.Windows.Controls.ContextMenu? _menu;
     private TrayNative.Point _lastPoint;
-    private long _lastMove;
-    private int _misses;
     private int _ticks;
+    private readonly TrayClicks _clicks = new();
     private bool _visible;
     private bool _disposed;
 
@@ -37,9 +35,7 @@ public sealed class TrayIcon : IDisposable
         _shell = new ShellIcon(_iconImage.Handle, App.Title, text => LogSink?.Invoke(text));
         _shell.Message += OnMessage;
         _shell.AddedChanged += _ => RaiseAvailable();
-        _hover = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
-        _hover.Tick += (_, _) => { _hover.Stop(); if (OverIcon(2) || MovedRecently(500)) ShowCard(); };
-        _watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+        _watch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         _watch.Tick += (_, _) => Watch();
         _tip = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _tip.Tick += (_, _) => UpdateTip();
@@ -97,13 +93,14 @@ public sealed class TrayIcon : IDisposable
         {
             case ShellIcon.WmMouseMove:
                 _lastPoint = new TrayNative.Point { X = x, Y = y };
-                _lastMove = Environment.TickCount64;
-                if (_card?.IsVisible != true && _menu?.IsOpen != true && !_hover.IsEnabled) _hover.Start();
-                break;
-            case ShellIcon.NinPopupOpen:
-                if (_menu?.IsOpen != true) ShowCard();
                 break;
             case ShellIcon.WmLButtonUp:
+                _lastPoint = new TrayNative.Point { X = x, Y = y };
+                Do(_clicks.LeftUp(_card?.IsVisible == true, _menu?.IsOpen == true));
+                break;
+            case ShellIcon.WmLButtonDblClk:
+                Do(_clicks.DoubleClick());
+                break;
             case ShellIcon.NinKeySelect:
                 HideCard();
                 _host.Open();
@@ -115,6 +112,16 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
+    private void Do(TrayClicks.Action action)
+    {
+        switch (action)
+        {
+            case TrayClicks.Action.ShowCard: ShowCard(); break;
+            case TrayClicks.Action.HideCard: HideCard(); break;
+            case TrayClicks.Action.Open: HideCard(); _host.Open(); break;
+        }
+    }
+
     // ---------------- Karte ----------------
 
     private TrayNative.Rect IconRect() =>
@@ -122,13 +129,9 @@ public sealed class TrayIcon : IDisposable
 
     private bool OverIcon(int grow) => IconRect().Contains(TrayNative.Cursor(), grow);
 
-    // Liegt das Symbol im Überlaufbereich, meldet Windows nicht immer seine Lage; dann zählen die Mausmeldungen des Symbols.
-    private bool MovedRecently(int ms) => Environment.TickCount64 - _lastMove < ms;
-
     private void ShowCard()
     {
         if (_disposed || !_visible) return;
-        _hover.Stop();
         try
         {
             if (_card is null)
@@ -139,8 +142,8 @@ public sealed class TrayIcon : IDisposable
             }
             _card.SetCard(TrayCard.Build(_host.State(), DateTime.Now));
             _card.ShowAt(_shell.Bounds() ?? IconRect(), corner: false);
-            _misses = 0;
             _ticks = 0;
+            TrayNative.MouseButtonPressed(); // Klick, der die Karte geöffnet hat, nicht als Klick daneben werten
             _watch.Start();
         }
         catch (Exception ex)
@@ -152,7 +155,6 @@ public sealed class TrayIcon : IDisposable
 
     private void HideCard()
     {
-        _hover.Stop();
         _watch.Stop();
         if (_card is { } c)
         {
@@ -161,14 +163,19 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
-    /// <summary>Solange die Maus über Symbol oder Karte ist, bleibt die Karte und wird jede Sekunde aufgefrischt.</summary>
+    /// <summary>Die Karte bleibt offen, bis man daneben klickt (wie die Fenster von Windows am Infobereich), und wird jede
+    /// Sekunde aufgefrischt. Den Klick fragt ein Zeitgeber ab: die Karte wird nie aktiviert (kein Fokuswechsel), ein
+    /// Verlassen des Fokus gibt es also nicht.</summary>
     private void Watch()
     {
         if (_card is not { IsVisible: true } card) { _watch.Stop(); return; }
-        var p = TrayNative.Cursor();
-        if (OverIcon(4) || MovedRecently(1500) || card.CardRect().Contains(p, 6)) _misses = 0;
-        else if (++_misses >= 3) { HideCard(); return; }
-        if (++_ticks % 7 == 0)
+        if (TrayNative.MouseButtonPressed())
+        {
+            var p = TrayNative.Cursor();
+            // Klick aufs Symbol entscheidet OnMessage (Karte zu bzw. Doppelklick).
+            if (!OverIcon(4) && !card.CardRect().Contains(p, 6)) { HideCard(); return; }
+        }
+        if (++_ticks % 20 == 0)
         {
             try { card.SetCard(TrayCard.Build(_host.State(), DateTime.Now)); }
             catch { HideCard(); }
@@ -228,7 +235,6 @@ public sealed class TrayIcon : IDisposable
     {
         _disposed = true;
         AvailableChanged = null;
-        _hover.Stop();
         _watch.Stop();
         _tip.Stop();
         HideCard();

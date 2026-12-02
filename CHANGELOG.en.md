@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.8.2
+
+- Notification area: the progress card now appears when you left-click the icon instead of on hover, and stays open until you click elsewhere. A double-click opens the window; on hover Windows only shows the short tooltip with the status
+
 ## 2.8.1
 
 - Installable with winget: `winget install Hiarni.GimboConverter` (once Microsoft has approved the package), then run `gimbo-converter`; on the first start Gimbo adds a Start menu entry

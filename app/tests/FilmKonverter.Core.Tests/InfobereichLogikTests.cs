@@ -380,4 +380,30 @@ public class InfobereichLogikTests
     [InlineData(true, true, false)] // läuft sonst ohnehin im Infobereich: bleibt
     public void Start_nur_fuer_Zielordner_beendet_sich_wieder(bool startWithWindows, bool tray, bool exit) =>
         Assert.Equal(exit, NoticeRules.ExitAfterToastFolder(startWithWindows, tray));
+
+    // ---------------- Klicks aufs Symbol ----------------
+
+    [Fact]
+    public void Linksklick_zeigt_und_schliesst_die_Karte()
+    {
+        var c = new TrayClicks();
+        Assert.Equal(TrayClicks.Action.ShowCard, c.LeftUp(cardOpen: false, menuOpen: false));
+        Assert.Equal(TrayClicks.Action.HideCard, c.LeftUp(cardOpen: true, menuOpen: false));
+    }
+
+    [Fact]
+    public void Linksklick_bei_offenem_Menue_zeigt_keine_Karte() =>
+        Assert.Equal(TrayClicks.Action.None, new TrayClicks().LeftUp(cardOpen: false, menuOpen: true));
+
+    [Fact]
+    public void Doppelklick_oeffnet_das_Fenster_und_das_zweite_Loslassen_oeffnet_die_Karte_nicht_wieder()
+    {
+        var c = new TrayClicks();
+        // Windows: Loslassen, Doppelklick, Loslassen
+        Assert.Equal(TrayClicks.Action.ShowCard, c.LeftUp(false, false));
+        Assert.Equal(TrayClicks.Action.Open, c.DoubleClick());
+        Assert.Equal(TrayClicks.Action.None, c.LeftUp(false, false));
+        // danach wieder normal
+        Assert.Equal(TrayClicks.Action.ShowCard, c.LeftUp(false, false));
+    }
 }

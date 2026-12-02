@@ -12,6 +12,10 @@
 
 </div>
 
+## 2.8.2
+
+- Infobereich: Die Karte mit dem Fortschritt erscheint erst beim Linksklick aufs Symbol, nicht mehr schon beim Darüberfahren, und bleibt offen, bis man daneben klickt. Ein Doppelklick öffnet das Fenster, beim Darüberfahren zeigt Windows nur den kurzen Tooltip mit dem Stand
+
 ## 2.8.1
 
 - Über winget installierbar: `winget install Hiarni.GimboConverter` (sobald Microsoft das Paket freigegeben hat), danach `gimbo-converter` starten; beim ersten Start legt Gimbo einen Eintrag im Startmenü an

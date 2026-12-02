@@ -29,7 +29,7 @@
                 <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="0,4,12,24">
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Start', 'Startup'}" />
-                    <c:SettingCard Header="{l:T 'Symbol im Infobereich', 'Icon in the notification area'}" Description="{l:T 'Neben der Uhr: Fortschritt beim Darüberfahren, Rechtsklick für Pause, Stopp, „Danach“, Profil, Ordner und Beenden.', 'Next to the clock: progress on hover, right-click for pause, stop, “afterwards”, profile, folders and exit.'}" Icon="WindowApps24">
+                    <c:SettingCard Header="{l:T 'Symbol im Infobereich', 'Icon in the notification area'}" Description="{l:T 'Neben der Uhr: Klick zeigt den Fortschritt, Doppelklick öffnet das Fenster, Rechtsklick für Pause, Stopp, „Danach“, Profil, Ordner und Beenden.', 'Next to the clock: click shows the progress, double-click opens the window, right-click for pause, stop, “afterwards”, profile, folders and exit.'}" Icon="WindowApps24">
                         <ui:ToggleSwitch IsChecked="{Binding ShowTrayIcon}" />
                     </c:SettingCard>
                     <c:UiInfoBar Margin="0,0,0,6" Text="{Binding TrayNote}" Tone="Warn" />

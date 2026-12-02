@@ -126,6 +126,18 @@ public static partial class TrayNative
     private static extern bool GetCursorPos(out Point p);
 
     [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int key);
+
+    /// <summary>Ob eine Maustaste (links, rechts, Mitte) gerade gedrückt ist oder seit der letzten Abfrage gedrückt wurde.</summary>
+    public static bool MouseButtonPressed()
+    {
+        var any = false;
+        foreach (var key in new[] { 0x01, 0x02, 0x04 })
+            if ((GetAsyncKeyState(key) & 0x8001) != 0) any = true;
+        return any;
+    }
+
+    [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromPoint(Point p, int flags);
 
     [DllImport("user32.dll")]
