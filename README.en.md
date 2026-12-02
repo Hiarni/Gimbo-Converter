@@ -21,7 +21,7 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 ## Quick start
 
 1. Unzip the archive from [Releases](../../releases/latest) and run `Gimbo Converter.exe`.
-   Or with winget: `winget install Hiarni.GimboConverter`, then run `gimbo-converter` (Win+R); the first start adds a Start menu entry. Updates then come through winget. The package is under review at Microsoft.
+   Or with winget: `winget install Hiarni.GimboConverter`, then run `gimbo-converter` (Win+R); the first start adds a Start menu entry. Updates then come through winget. The package is being submitted to Microsoft and is available once it has been approved.
 2. Choose a **profile** (*NVIDIA*, *AMD*, *Intel* or *Prozessor* for the CPU) and enter the source and target folders.
 3. Optionally find the right quality value under **Tools → Test mode**.
 4. Press **Start**. Everything else runs on its own, overnight and in the background too.
@@ -42,7 +42,8 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 | **Repair** | Makes finished files play directly again: correct a too high HEVC level losslessly, convert DTS, TrueHD, FLAC and the like to AC3 or E-AC3, in place and checked |
 | **Tools** | Test mode with picture comparison, touch up finished files, check run for damaged files, each for a folder or chosen files |
 | **Notification area** | Card with progress on hover, menu with pause, stop, “afterwards” (sleep, hibernate, shut down), profile switch and folders, Windows notifications with result and buttons |
-| **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen or while someone is using the PC, waits when the network drive is briefly gone, notifications to the phone (ntfy or Discord), updates of Gimbo and ffmpeg automatically if you like |
+| **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen or while someone is using the PC, waits when the network drive is briefly gone, notifications to the phone (ntfy or Discord) |
+| **Updates** | Checks daily for new versions of Gimbo and the built-in ffmpeg (from GitHub, with checksum and version check). Installs on request or, if you like, automatically as soon as nothing is being processed, in continuous mode in the break between two passes; then it carries on by itself. Installed with winget, the update runs through winget. For several PCs also an update folder on the network, ffmpeg can be switched back to the previous version |
 
 ## What you can rely on
 
