@@ -98,10 +98,14 @@ public partial class MainWindow
         var updates = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(1) };
         updates.Tick += async (_, _) => { try { await AppState.Instance.SettingsPage.CheckUpdatesDailyAsync(); } catch { } };
         updates.Start();
+        // Updates automatisch installieren: öfter nachsehen, ob gerade nichts bearbeitet wird (im Dauerbetrieb ist die Pause zwischen zwei Durchläufen oft kürzer als eine Stunde).
+        var auto = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
+        auto.Tick += async (_, _) => { try { await AppState.Instance.SettingsPage.AutoInstallAsync(); } catch (Exception ex) { AppState.Instance.WriteLog("Automatisches Update: " + ex.Message); } };
+        auto.Start();
         AppState.Instance.Run.ReadPeers();
 
         var s = AppState.Instance.Settings;
-        if (s.AutoStartRun)
+        if (s.AutoStartRun || App.ResumeRun)
         {
             await Task.Delay(TimeSpan.FromSeconds(App.StartedByAutostart ? 30 : 3));
             var run = AppState.Instance.Run;

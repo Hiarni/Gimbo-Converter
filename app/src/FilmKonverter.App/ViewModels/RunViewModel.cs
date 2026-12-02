@@ -198,6 +198,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private bool _waitingIdle;
 
+    private volatile bool _betweenPasses;
+
+    /// <summary>Dauerbetrieb wartet auf die nächste Suche: Es wird gerade nichts bearbeitet (z. B. für automatische Updates).</summary>
+    public bool BetweenPasses => IsRunning && _betweenPasses;
+
     private volatile int _queueLeft;
 
     private int _doneBase;
@@ -280,6 +285,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     {
         HasStage = false;
         BannerCancelable = false;
+        _betweenPasses = true;
         _waitingIdle = failed is not null || counters.Encoded + counters.Replaced == 0;
         var maySleep = _waitingIdle && _app.Settings.PreventSleep
             ? L.T(" Bis dahin darf der PC schlafen, nach dem Aufwachen geht es von selbst weiter.", " Until then the PC may sleep, the run continues on its own after waking up.")
@@ -307,6 +313,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private void BeginPass(Profile profile, int pass, string? notice)
     {
+        _betweenPasses = false;
         _waitingIdle = false;
         _runProfile = profile;
         _activeFolders = [profile.InputDir, profile.OutputDir];
@@ -548,6 +555,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             try { FinishRun(error); }
             catch (Exception ex) { _app.WriteLog("FEHLER beim Abschluss des Laufs: " + ex.Message); }
             WriteOwnStatus();
+            _betweenPasses = false;
             _runProfile = null;
             UpdateKeepAwake();
             RefreshTargetViews();

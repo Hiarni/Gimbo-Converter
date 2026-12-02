@@ -42,7 +42,7 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 | **Repair** | Makes finished files play directly again: correct a too high HEVC level losslessly, convert DTS, TrueHD, FLAC and the like to AC3 or E-AC3, in place and checked |
 | **Tools** | Test mode with picture comparison, touch up finished files, check run for damaged files, each for a folder or chosen files |
 | **Notification area** | Card with progress on hover, menu with pause, stop, “afterwards” (sleep, hibernate, shut down), profile switch and folders, Windows notifications with result and buttons |
-| **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen or while someone is using the PC, waits when the network drive is briefly gone, notifications to the phone (ntfy or Discord) |
+| **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen or while someone is using the PC, waits when the network drive is briefly gone, notifications to the phone (ntfy or Discord), updates of Gimbo and ffmpeg automatically if you like |
 
 ## What you can rely on
 

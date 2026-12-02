@@ -195,6 +195,13 @@ public sealed class AppState
     /// das sperrt Updates während der Arbeit, ein Update sich aber nicht selbst).</summary>
     public bool UpdateInProgress => Ffmpeg.Updating || SettingsPage.AppUpdateLoading;
 
+    /// <summary>Arbeit außer dem Komprimier-Lauf (der Lauf selbst wird über <see cref="RunViewModel.BetweenPasses"/> beurteilt).</summary>
+    public bool OtherWorkInProgress => Convert.IsRunning || Repair.IsRunning || Rename.IsExecuting || Library.IsBusy;
+
+    /// <summary>Darf ein Update jetzt von selbst eingespielt werden? <paramref name="ignoreUpdateBusy"/>: das laufende Update ist das eigene.</summary>
+    public bool MayAutoUpdate(bool ignoreUpdateBusy = false) =>
+        Core.Util.AutoUpdatePolicy.MayInstall(Settings.AutoInstallUpdates, !ignoreUpdateBusy && UpdateInProgress, OtherWorkInProgress, Run.IsBusy, Run.BetweenPasses);
+
     public async Task SwitchBundledAsync(string updateDir, string previousDir)
     {
         Settings.FfmpegUpdateDir = updateDir;

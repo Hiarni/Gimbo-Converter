@@ -66,7 +66,7 @@ public class WingetTests
         var s = WingetPackage.UpgradeScript();
         Assert.Contains("%GIMBO_PID%", s);
         Assert.Contains("winget upgrade --id Hiarni.GimboConverter --exact", s);
-        Assert.Contains("start \"\" \"%GIMBO_EXE%\" --restart --nach-winget-update %code%", s);
+        Assert.Contains("start \"\" \"%GIMBO_EXE%\" --restart --nach-winget-update %code% %GIMBO_ARGS%", s);
         Assert.Contains("ping -n 2 127.0.0.1", s);
         // Erst warten, dann aktualisieren, dann starten.
         Assert.True(s.IndexOf(":wait", StringComparison.Ordinal) < s.IndexOf("winget upgrade --id", StringComparison.Ordinal));

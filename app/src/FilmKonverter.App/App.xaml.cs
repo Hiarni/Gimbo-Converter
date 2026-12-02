@@ -15,6 +15,9 @@ public partial class App : Application
 
     public static bool StartedByAutostart { get; private set; }
 
+    /// <summary>Neustart nach einem automatischen Update: der vorher wartende Dauerbetrieb läuft weiter.</summary>
+    public static bool ResumeRun { get; private set; }
+
     /// <summary>Echter Pfad der laufenden EXE (auch beim Start über die winget-Verknüpfung „gimbo-converter“).</summary>
     public static string? ExePath { get; } = Environment.ProcessPath is { } p ? WingetPackage.RealPath(p) : null;
 
@@ -50,6 +53,7 @@ public partial class App : Application
         var i = Array.IndexOf(e.Args, "--screenshots");
         if (i >= 0 && i + 1 < e.Args.Length) ScreenshotFolder = e.Args[i + 1];
         StartedByAutostart = e.Args.Contains(Autostart.Argument);
+        ResumeRun = e.Args.Contains("--lauf-fortsetzen");
         var li = Array.IndexOf(e.Args, "--lang");
         if (li >= 0 && li + 1 < e.Args.Length)
             LanguageOverride = e.Args[li + 1].StartsWith("de", StringComparison.OrdinalIgnoreCase) ? Core.Util.UiLanguage.German : Core.Util.UiLanguage.English;
@@ -180,14 +184,16 @@ public partial class App : Application
             app.Repair.Notify += Notify;
         }
 
-        var hidden = (StartedByAutostart && s.AutostartMinimized) || s.StartMinimized || toastStart;
+        // Neustart nach einem automatischen Update: war das Fenster versteckt oder minimiert, bleibt es so.
+        var keepHidden = e.Args.Contains("--versteckt");
+        var hidden = (StartedByAutostart && s.AutostartMinimized) || s.StartMinimized || toastStart || keepHidden;
         if (hidden && ScreenshotFolder is null)
         {
             // Ganz in den Infobereich nur beim Windows-Start mit "nur im Infobereich" oder wenn Minimieren ohnehin dorthin führt;
             // sonst minimiert in der Taskleiste. Startet Windows das Programm für einen Klick auf eine Benachrichtigung,
             // entscheidet die Aktion (Öffnen holt das Fenster, „Zielordner“ öffnet nur den Ordner).
             // Versteckt wird erst, wenn das Symbol wirklich da ist (MainWindow.OnLoaded), sonst bleibt es in der Taskleiste.
-            window.StartHidden = s.ShowTrayIcon && ((StartedByAutostart && s.AutostartMinimized) || s.MinimizeToTray || toastStart);
+            window.StartHidden = s.ShowTrayIcon && ((StartedByAutostart && s.AutostartMinimized) || s.MinimizeToTray || toastStart || keepHidden);
             window.WindowState = WindowState.Minimized;
         }
         if (toastStart) BeginToastLaunch(s);

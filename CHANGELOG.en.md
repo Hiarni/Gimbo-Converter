@@ -16,6 +16,7 @@
 
 - Installable with winget: `winget install Hiarni.GimboConverter` (once Microsoft has approved the package), then run `gimbo-converter`; on the first start Gimbo adds a Start menu entry
 - Installed with winget, Gimbo also updates with winget: “Update now” closes Gimbo, runs `winget upgrade` and restarts it. A new version that Microsoft is still reviewing is only announced
+- New setting “Install updates automatically”: new versions of Gimbo and ffmpeg are installed without pressing a button as soon as nothing is being processed, in continuous mode in the break between two passes. Gimbo restarts briefly, stays in the notification area and resumes continuous mode
 
 ## 2.7.0
 

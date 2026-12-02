@@ -43,6 +43,14 @@ public sealed class AppSettings
 
     public DateTime LastAppUpdateCheckUtc { get; set; }
 
+    /// <summary>Gefundene Updates (Gimbo und ffmpeg) ohne Knopfdruck einspielen, sobald nichts bearbeitet wird.</summary>
+    public bool AutoInstallUpdates { get; set; }
+
+    /// <summary>Zuletzt automatisch versuchtes Update („ffmpeg“ oder „gimbo-X.Y.Z“) und wann: dasselbe höchstens alle 6 Stunden.</summary>
+    public string AutoUpdateLastAttempt { get; set; } = "";
+
+    public DateTime AutoUpdateLastAttemptUtc { get; set; }
+
     /// <summary>Bei Installation über winget einmal den Startmenü-Eintrag angelegt (danach nicht erneut, falls er gelöscht wurde).</summary>
     public bool WingetShortcutCreated { get; set; }
 

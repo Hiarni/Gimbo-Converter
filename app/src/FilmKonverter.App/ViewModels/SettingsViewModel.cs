@@ -314,6 +314,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     public bool CheckForAppUpdates { get => S.CheckForAppUpdates; set => Set(S.CheckForAppUpdates, value, v => S.CheckForAppUpdates = v); }
 
+    public bool AutoInstallUpdates { get => S.AutoInstallUpdates; set => Set(S.AutoInstallUpdates, value, v => S.AutoInstallUpdates = v); }
+
     public string AppUpdateFolder
     {
         get => S.AppUpdateFolder;
@@ -437,7 +439,9 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
             if (notes.Count == 0) return;
             app.Run.UpdateNotice = L.T("Neue Version verfügbar: ", "New version available: ") + string.Join(L.T(" · ", " · "), notes)
-                                   + L.T(". Installiert wird erst auf Knopfdruck.", ". Nothing is installed until you press the button.");
+                                   + (S.AutoInstallUpdates
+                                       ? L.T(". Wird automatisch installiert, sobald gerade nichts bearbeitet wird.", ". Installed automatically as soon as nothing is being processed.")
+                                       : L.T(". Installiert wird erst auf Knopfdruck.", ". Nothing is installed until you press the button."));
             var key = string.Join("|", notes);
             if (_notified.Add(key))
                 (System.Windows.Application.Current as App)?.Tray?.Notify(App.Title, L.T("Neue Version verfügbar: ", "New version available: ") + string.Join(", ", notes.Select(n => n.Split(" (")[0])));
@@ -446,7 +450,66 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         {
             _dailyBusy = false;
         }
+        await AutoInstallAsync();
     }
+
+    private bool _autoBusy;
+
+    /// <summary>Einstellung „Updates automatisch installieren“: spielt gefundene Updates ein, sobald nichts bearbeitet wird
+    /// (nach der täglichen Suche und alle paar Minuten). ffmpeg zuerst, es braucht keinen Neustart. Dieselbe Version wird
+    /// höchstens alle 6 Stunden versucht (gespeichert, damit z. B. ein winget, das die Version noch nicht hat, keine
+    /// Neustart-Schleife auslöst).</summary>
+    public async Task AutoInstallAsync()
+    {
+        if (App.ScreenshotFolder is not null || !S.AutoInstallUpdates || _autoBusy || !app.MayAutoUpdate()) return;
+        _autoBusy = true;
+        try
+        {
+            if (app.Ffmpeg.UpdateAvailable && TryAttempt("ffmpeg"))
+            {
+                if (await app.Ffmpeg.InstallAutomaticallyAsync())
+                    app.Run.UpdateNotice = L.T("ffmpeg wurde automatisch aktualisiert. ", "ffmpeg was updated automatically. ") + app.Ffmpeg.UpdateText;
+                else
+                    app.WriteLog("ffmpeg-Update: automatisch nicht moeglich: " + app.Ffmpeg.UpdateText);
+            }
+            if (_appOffer is { } offer && AppUpdateAvailable && app.MayAutoUpdate() && TryAttempt("gimbo-" + offer.VersionText))
+            {
+                app.WriteLog($"Programm-Update: automatisch auf {offer.VersionText}");
+                await InstallAppCoreAsync(auto: true);
+            }
+        }
+        finally
+        {
+            _autoBusy = false;
+        }
+    }
+
+    private bool TryAttempt(string what)
+    {
+        if (S.AutoUpdateLastAttempt == what && DateTime.UtcNow - S.AutoUpdateLastAttemptUtc < TimeSpan.FromHours(6)) return false;
+        S.AutoUpdateLastAttempt = what;
+        S.AutoUpdateLastAttemptUtc = DateTime.UtcNow;
+        app.Save();
+        return true;
+    }
+
+    /// <summary>Neustart nach einem automatischen Update: ein verstecktes Fenster bleibt versteckt, ein wartender Dauerbetrieb
+    /// wird ohne Rückfrage beendet und nach dem Neustart fortgesetzt.</summary>
+    private string AutoRestartArgs()
+    {
+        var args = "";
+        if (System.Windows.Application.Current?.MainWindow is { } w && (!w.IsVisible || w.WindowState == System.Windows.WindowState.Minimized))
+            args += " --versteckt";
+        if (app.Run.IsRunning)
+        {
+            app.WriteLog("Programm-Update: Dauerbetrieb wird fuer den Neustart beendet und danach fortgesetzt");
+            app.Run.CancelAndWait(TimeSpan.FromSeconds(10));
+            args += " --lauf-fortsetzen";
+        }
+        return args.Trim();
+    }
+
+    private bool AppBlocked(bool auto) => auto ? !app.MayAutoUpdate(ignoreUpdateBusy: true) : app.WorkInProgress;
 
     private CancellationTokenSource? _appUpdateCts;
 
@@ -461,19 +524,21 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     private void CancelAppUpdate() => _appUpdateCts?.Cancel();
 
     [RelayCommand]
-    private async Task InstallAppUpdateAsync()
+    private Task InstallAppUpdateAsync() => InstallAppCoreAsync(auto: false);
+
+    private async Task InstallAppCoreAsync(bool auto)
     {
         if (_appOffer is not { } offer || AppUpdating) return;
         var exe = Environment.ProcessPath;
         if (exe is null) return;
-        if (app.WorkInProgress)
+        if (AppBlocked(auto))
         {
             AppUpdateText = L.T("Gerade wird gearbeitet. Bitte nach dem laufenden Vorgang aktualisieren.", "Work is in progress. Please update after the current task.");
             return;
         }
         if (App.InstalledByWinget)
         {
-            UpdateWithWinget(offer);
+            UpdateWithWinget(offer, auto);
             return;
         }
         if (!AppUpdate.CanWrite(exe))
@@ -496,8 +561,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             var loading = AppUpdateText;
             newExe = await AppUpdate.PrepareAsync(http, offer, exe, new Progress<double>(p => AppUpdateProgress = p * 100),
                 cts.Token, new Progress<string>(d => AppUpdateText = loading + " " + d));
-            var ok = Dialog.OkCancel(L.T($"Version {offer.VersionText} ist geladen und geprüft. Gimbo wird jetzt beendet und neu gestartet.", $"Version {offer.VersionText} is downloaded and checked. Gimbo now closes and restarts."));
-            if (!ok || app.WorkInProgress || cts.IsCancellationRequested)
+            var ok = auto || Dialog.OkCancel(L.T($"Version {offer.VersionText} ist geladen und geprüft. Gimbo wird jetzt beendet und neu gestartet.", $"Version {offer.VersionText} is downloaded and checked. Gimbo now closes and restarts."));
+            if (!ok || AppBlocked(auto) || cts.IsCancellationRequested)
             {
                 AppUpdateText = L.T("Update abgebrochen, es wurde nichts geändert.", "Update cancelled, nothing was changed.");
                 AppUpdate.CleanupOld(exe);
@@ -507,7 +572,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             AppUpdate.Swap(exe, newExe);
             swapped = true;
             app.WriteLog($"Programm-Update: {CurrentVersion.ToString(3)} -> {offer.VersionText} ({SourceText(offer)})");
-            if ((System.Windows.Application.Current as App)?.Restart("--nach-update") == false)
+            var extra = auto ? AutoRestartArgs() : "";
+            if ((System.Windows.Application.Current as App)?.Restart(("--nach-update " + extra).Trim()) == false)
             {
                 // Beenden wurde abgelehnt: alte Version zurücklegen, damit der nächste Versuch sauber startet.
                 AppUpdate.Unswap(exe);
@@ -550,14 +616,14 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     }
 
     /// <summary>winget tauscht die EXE nur, wenn Gimbo beendet ist: Ein Hilfsskript wartet darauf, ruft „winget upgrade“ auf
-    /// und startet Gimbo danach mit dem Ergebnis neu. Das Konsolenfenster zeigt den Fortschritt.</summary>
-    private void UpdateWithWinget(AppRelease offer)
+    /// und startet Gimbo danach mit dem Ergebnis neu. Das Konsolenfenster zeigt den Fortschritt (beim automatischen Update unsichtbar).</summary>
+    private void UpdateWithWinget(AppRelease offer, bool auto)
     {
         if (App.ExePath is not { } exe) return;
-        if (!Dialog.OkCancel(L.T($"Gimbo wird jetzt beendet und mit winget auf Version {offer.VersionText} aktualisiert. Ein Konsolenfenster zeigt den Fortschritt, danach startet Gimbo neu.",
+        if (!auto && !Dialog.OkCancel(L.T($"Gimbo wird jetzt beendet und mit winget auf Version {offer.VersionText} aktualisiert. Ein Konsolenfenster zeigt den Fortschritt, danach startet Gimbo neu.",
                                  $"Gimbo now closes and is updated to version {offer.VersionText} with winget. A console window shows the progress, then Gimbo restarts.")))
             return;
-        if (app.WorkInProgress) return;
+        if (AppBlocked(auto)) return;
         string script;
         try
         {
@@ -569,9 +635,10 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             AppUpdateText = L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
             return;
         }
-        var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c \"\"{script}\"\"") { UseShellExecute = false };
+        var psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c \"\"{script}\"\"") { UseShellExecute = false, CreateNoWindow = auto };
         psi.Environment["GIMBO_EXE"] = exe;
         psi.Environment["GIMBO_PID"] = Environment.ProcessId.ToString();
+        psi.Environment["GIMBO_ARGS"] = auto ? AutoRestartArgs() : "";
         app.WriteLog($"Programm-Update über winget: {CurrentVersion.ToString(3)} -> {offer.VersionText}");
         if ((System.Windows.Application.Current as App)?.ExitAndStart(psi) == false)
         {

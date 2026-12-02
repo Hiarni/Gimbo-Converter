@@ -126,7 +126,7 @@ public static class WingetPackage
         "echo winget upgrade " + Id,
         "winget upgrade --id " + Id + " --exact --source winget --accept-source-agreements --accept-package-agreements --disable-interactivity",
         "set code=%ERRORLEVEL%",
-        "start \"\" \"%GIMBO_EXE%\" --restart --nach-winget-update %code%",
+        "start \"\" \"%GIMBO_EXE%\" --restart --nach-winget-update %code% %GIMBO_ARGS%",
         "(goto) 2>nul & del \"%~f0\"",
         "");
 }

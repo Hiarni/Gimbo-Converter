@@ -287,10 +287,25 @@ public sealed partial class FfmpegViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task InstallUpdateAsync()
+    private Task InstallUpdateAsync() => InstallCoreAsync(auto: false);
+
+    /// <summary>Ein gefundenes Update ohne Knopfdruck einspielen (Einstellung „Updates automatisch installieren“).
+    /// Im Dauerbetrieb zwischen zwei Durchläufen erlaubt: der laufende Lauf arbeitet mit dem bisherigen ffmpeg weiter,
+    /// das bleibt als „vorherige Version“ liegen.</summary>
+    public async Task<bool> InstallAutomaticallyAsync()
+    {
+        if (_offer is null || !UpdateAvailable || Updating || !_app.MayAutoUpdate()) return false;
+        _app.WriteLog($"ffmpeg-Update: automatisch auf {_offer.Version}");
+        await InstallCoreAsync(auto: true);
+        return !UpdateAvailable;
+    }
+
+    private bool Blocked(bool auto) => auto ? !_app.MayAutoUpdate(ignoreUpdateBusy: true) : _app.WorkInProgress;
+
+    private async Task InstallCoreAsync(bool auto)
     {
         if (_offer is null || Updating) return;
-        if (_app.WorkInProgress)
+        if (Blocked(auto))
         {
             UpdateText = L.T("Gerade wird gearbeitet. Bitte nach dem laufenden Vorgang aktualisieren.", "Work is in progress. Please update after the current task.");
             return;
@@ -306,7 +321,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
             var progress = new Progress<double>(p => UpdateProgress = p * 100);
             var detail = new Progress<string>(d => UpdateText = loading + " " + d);
             var folder = await FfmpegUpdate.InstallAsync(http, _offer, AppState.FfmpegUpdateRoot, reference, progress, detail: detail);
-            if (_app.WorkInProgress)
+            if (Blocked(auto))
             {
                 UpdateText = L.T("Inzwischen wurde ein Vorgang gestartet. Das Update liegt bereit: bitte danach noch einmal „Aktualisieren“.",
                                  "A task was started in the meantime. The update is ready: please press “Update” again afterwards.");
