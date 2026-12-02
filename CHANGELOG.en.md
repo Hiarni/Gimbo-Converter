@@ -12,11 +12,12 @@
 
 </div>
 
-## 2.8.0
+## 2.8.1
 
 - Installable with winget: `winget install Hiarni.GimboConverter` (once Microsoft has approved the package), then run `gimbo-converter`; on the first start Gimbo adds a Start menu entry
 - Installed with winget, Gimbo also updates with winget: “Update now” closes Gimbo, runs `winget upgrade` and restarts it. A new version that Microsoft is still reviewing is only announced
 - New setting “Install updates automatically”: new versions of Gimbo and ffmpeg are installed without pressing a button as soon as nothing is being processed, in continuous mode in the break between two passes. Gimbo restarts briefly, stays in the notification area and resumes continuous mode
+- Own icon in the notification area, the card, the notice window and Windows notifications: the blue film tile from the middle of the app icon instead of the whole logo. It is easy to spot next to the clock and cannot be mixed up with other Gimbo programs
 
 ## 2.7.0
 

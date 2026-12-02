@@ -87,7 +87,8 @@ public sealed class Notifier : IDisposable
     }
 
     /// <summary>Die Anmeldung nimmt als Namen die Dateibeschreibung der EXE („Gimbo Converter“). Windows zeigt diesen Namen über
-    /// jeder Benachrichtigung; er soll der Sprache folgen wie überall im Programm („Gimbo Konverter“ auf Deutsch).</summary>
+    /// jeder Benachrichtigung; er soll der Sprache folgen wie überall im Programm („Gimbo Konverter“ auf Deutsch).
+    /// Ebenso das Symbol daneben und im Infocenter: das Symbol aus dem Infobereich statt des aus der EXE gezogenen Logos.</summary>
     private void NameInLanguage()
     {
         try
@@ -102,7 +103,10 @@ public sealed class Notifier : IDisposable
                 .FirstOrDefault(v => v is { Length: > 0 } && names.Contains(v));
             if (aumid is null) return;
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Classes\AppUserModelId\" + aumid, writable: true);
-            if (key is not null && key.GetValue("DisplayName") as string != App.Title) key.SetValue("DisplayName", App.Title);
+            if (key is null) return;
+            if (key.GetValue("DisplayName") as string != App.Title) key.SetValue("DisplayName", App.Title);
+            var icon = AppLogo(ImageFolder());
+            if (!string.Equals(key.GetValue("IconUri") as string, icon, StringComparison.OrdinalIgnoreCase)) key.SetValue("IconUri", icon);
         }
         catch (Exception ex)
         {
@@ -242,11 +246,13 @@ public sealed class Notifier : IDisposable
         return dir;
     }
 
+    /// <summary>Das Symbol aus dem Infobereich als PNG (Logo der Info-Benachrichtigungen, Symbol über jeder Benachrichtigung).</summary>
     private static string AppLogo(string folder)
     {
-        var file = Path.Combine(folder, "app.png");
+        var file = Path.Combine(folder, "symbol-v1.png");
         if (File.Exists(file)) return file;
-        var info = Application.GetResourceStream(new Uri("pack://application:,,,/GimboKonverter;component/Assets/icon-256.png"));
+        try { File.Delete(Path.Combine(folder, "app.png")); } catch { } // altes Logo bis 2.8.0
+        var info = Application.GetResourceStream(new Uri("pack://application:,,,/GimboKonverter;component/Assets/tray-256.png"));
         using (var s = info!.Stream)
         using (var fs = File.Create(file + ".tmp"))
             s.CopyTo(fs);

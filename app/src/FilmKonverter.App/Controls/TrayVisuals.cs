@@ -122,18 +122,30 @@ internal static class TrayUi
         if (c.Errors > 0) yield return (c.Errors, Pick(SegRed), c.Errors == 1 ? L.T("Fehler", "error") : L.T("Fehler", "errors"));
     }
 
+    /// <summary>Das Symbol aus dem Infobereich (Tray.ico) für Karte und Hinweisfenster. Gewählt wird die passende Größe
+    /// aus der ICO-Datei (je Größe auf Pixel ausgerichtet), nicht ein verkleinertes großes Bild.</summary>
     public static Image AppIcon(double size)
     {
         var img = new Image { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
         try
         {
-            img.Source = new BitmapImage(new Uri(size > 32 ? "pack://application:,,,/GimboKonverter;component/Assets/icon-256.png" : "pack://application:,,,/GimboKonverter;component/Assets/icon-32.png"));
+            var scale = Application.Current?.MainWindow is { } w ? VisualTreeHelper.GetDpi(w).DpiScaleX : 1.0;
+            img.Source = SymbolFrame(size * scale);
         }
         catch
         {
         }
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
         return img;
+    }
+
+    private static BitmapFrame[]? _symbolFrames;
+
+    private static BitmapSource? SymbolFrame(double pixels)
+    {
+        _symbolFrames ??= BitmapDecoder.Create(new Uri("pack://application:,,,/GimboKonverter;component/Assets/Tray.ico"),
+            BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.OrderBy(f => f.PixelWidth).ToArray();
+        return _symbolFrames.FirstOrDefault(f => f.PixelWidth >= Math.Round(pixels)) ?? _symbolFrames.LastOrDefault();
     }
 
     /// <summary>Kartenfläche wie eine WPF-UI-Karte: Grund des Designs, darüber die Kartenfarbe, feiner Rand.</summary>

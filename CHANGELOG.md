@@ -12,11 +12,12 @@
 
 </div>
 
-## 2.8.0
+## 2.8.1
 
 - Über winget installierbar: `winget install Hiarni.GimboConverter` (sobald Microsoft das Paket freigegeben hat), danach `gimbo-converter` starten; beim ersten Start legt Gimbo einen Eintrag im Startmenü an
 - Über winget installiert, aktualisiert sich Gimbo auch über winget: „Jetzt aktualisieren“ beendet Gimbo, ruft `winget upgrade` auf und startet danach neu. Eine neue Version, die Microsoft noch prüft, wird nur angekündigt
 - Neue Einstellung „Updates automatisch installieren“: Neue Versionen von Gimbo und ffmpeg werden ohne Knopfdruck eingespielt, sobald gerade nichts bearbeitet wird, im Dauerbetrieb in der Pause zwischen zwei Durchläufen. Gimbo startet dafür kurz neu, bleibt dabei im Infobereich und setzt den Dauerbetrieb fort
+- Eigenes Symbol im Infobereich, in der Karte, im Hinweisfenster und in den Windows-Benachrichtigungen: das blaue Filmfeld aus der Mitte des App-Icons statt des ganzen Logos. Es ist neben der Uhr gut zu erkennen und nicht mit anderen Gimbo-Programmen zu verwechseln
 
 ## 2.7.0
 
