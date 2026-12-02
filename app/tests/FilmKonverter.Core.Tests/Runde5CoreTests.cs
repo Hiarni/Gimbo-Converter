@@ -304,7 +304,10 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         File.WriteAllText(plain, "x");
         var dotted = Path.Combine(root, "Serie.", "Folge.mkv");
         Assert.True(Scanner.HasTrailingDotOrSpace(dotted));
-        Assert.True(Scanner.HasTrailingDotOrSpace(Path.Combine(root, "Serie ", "Folge.mkv")));
+        // Leerzeichen am Ende eines Zwischenordners stört Windows nicht (nachgemessen), nur im letzten Pfadteil.
+        Assert.False(Scanner.HasTrailingDotOrSpace(Path.Combine(root, "Serie ", "Folge.mkv")));
+        Assert.True(Scanner.HasTrailingDotOrSpace(Path.Combine(root, "Serie ")));
+        Assert.True(Scanner.HasTrailingDotOrSpace(Path.Combine(root, "Serie ") + @"\"));
         Assert.False(Scanner.HasTrailingDotOrSpace(plain));
         Assert.False(Scanner.HasTrailingDotOrSpace(@"..\a\.\b.mkv"));
 

@@ -165,10 +165,15 @@ public static class Scanner
     public static bool HasTrailingDotOrSpace(string path)
     {
         if (!OperatingSystem.IsWindows() || string.IsNullOrEmpty(path)) return false;
-        foreach (var part in path.Split('\\', '/'))
+        // Nachgemessen (.NET 10): Ein Punkt am Ende kürzt Windows in jedem Pfadteil weg („Serie.\a.mkv“ → „Serie\a.mkv“),
+        // ein Leerzeichen am Ende nur im letzten Teil. Ordner wie „Serie \a.mkv“ funktionieren und dürfen nicht entfallen.
+        var parts = path.TrimEnd('\\', '/').Split('\\', '/');
+        for (var i = 0; i < parts.Length; i++)
         {
+            var part = parts[i];
             if (part.Length == 0 || part == "." || part == "..") continue;
-            if (part[^1] is '.' or ' ') return true;
+            if (part[^1] == '.') return true;
+            if (part[^1] == ' ' && i == parts.Length - 1) return true;
         }
         return false;
     }
