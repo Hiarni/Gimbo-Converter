@@ -70,25 +70,28 @@ public sealed class AblaeufeTests
     {
         Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var dir = NewDir();
+        FileStream? holder = null;
         try
         {
             var target = Path.Combine(dir, "Film.mkv");
             var temp = Path.Combine(dir, "Film.part.mkv");
             File.WriteAllText(target, "alt");
             File.WriteAllText(temp, "neu");
-            var holder = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var release = Task.Run(async () =>
-            {
-                await Task.Delay(150);
-                holder.Dispose();
-            });
-            await FileReplace.MoveAsync(temp, target, TimeSpan.FromMilliseconds(100), CancellationToken.None);
-            await release;
+            holder = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var held = holder;
+            // Eigener Thread statt Task.Run: auf einem ausgelasteten Build-Rechner kam die Freigabe über den Thread-Pool
+            // erst nach allen Versuchen (5 × Wartezeit), der Test scheiterte dann ohne Fehler im Code.
+            var release = new Thread(() => { Thread.Sleep(150); held.Dispose(); }) { IsBackground = true };
+            release.Start();
+            await FileReplace.MoveAsync(temp, target, TimeSpan.FromMilliseconds(400), CancellationToken.None);
+            release.Join();
             Assert.Equal("neu", File.ReadAllText(target));
             Assert.False(File.Exists(temp));
         }
         finally
         {
+            // Erst die Datei schließen: sonst verdeckt der Fehler beim Löschen den eigentlichen.
+            holder?.Dispose();
             Directory.Delete(dir, true);
         }
     }
