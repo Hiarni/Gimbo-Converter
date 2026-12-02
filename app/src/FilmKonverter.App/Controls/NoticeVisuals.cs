@@ -117,7 +117,7 @@ internal static class NoticeCard
     {
         NoticeKind.Done => (Palette.BadgeGreen, SymbolRegular.Checkmark24),
         NoticeKind.Warning => (Palette.BadgeAmber, SymbolRegular.Warning24),
-        NoticeKind.Error => (Palette.Red, SymbolRegular.Dismiss24),
+        NoticeKind.Error => (Palette.BadgeRed, SymbolRegular.Dismiss24),
         NoticeKind.Update => (Palette.BadgeBlue, SymbolRegular.ArrowDownload24),
         _ => (Palette.BadgeBlue, SymbolRegular.Info24),
     };
@@ -187,7 +187,7 @@ internal static class ToastImages
         var info = light ? Color.FromRgb(0x09, 0x69, 0xDA) : Color.FromRgb(0x4C, 0xA2, 0xFF);
         var root = new StackPanel { Margin = new Thickness(2, 4, 2, 4) };
         var bar = new Grid { Height = 10 };
-        var parts = TrayUi.Segments(c).ToList();
+        var parts = TrayUi.Segments(c, light).ToList();
         if (parts.Count == 0)
             bar.Children.Add(new Border { CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(light ? Color.FromArgb(0x30, 0, 0, 0) : Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)) });
         for (var i = 0; i < parts.Count; i++)

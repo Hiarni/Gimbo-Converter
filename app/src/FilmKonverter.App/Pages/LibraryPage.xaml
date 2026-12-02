@@ -43,16 +43,7 @@
         </StackPanel>
 
         <StackPanel Grid.Row="1">
-            <Border
-                Margin="0,0,0,10"
-                Padding="14,10"
-                Background="#262F81F7"
-                BorderBrush="#2F81F7"
-                BorderThickness="1"
-                CornerRadius="6"
-                Visibility="{Binding Message, Converter={StaticResource TextVis}}">
-                <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Message}" TextWrapping="Wrap" />
-            </Border>
+            <c:UiInfoBar Margin="0,0,0,10" Text="{Binding Message}" Tone="Info" />
             <StackPanel Margin="0,0,0,10" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}">
                 <ProgressBar Height="6" IsIndeterminate="{Binding ProgressIndeterminate}" Maximum="100" Value="{Binding Progress}" />
                 <TextBlock Margin="0,6,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding ProgressText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />

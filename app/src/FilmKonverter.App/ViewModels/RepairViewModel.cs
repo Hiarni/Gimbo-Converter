@@ -41,28 +41,18 @@ public sealed partial class RepairRow(string source) : ObservableObject
     [ObservableProperty] private string _resultText = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StateBrush), nameof(IsActive), nameof(ResultBrush), nameof(CanRemove))]
+    [NotifyPropertyChangedFor(nameof(IsActive), nameof(ResultBrush), nameof(CanRemove))]
     private RepairRowState _state;
 
     public bool IsActive => State == RepairRowState.Running;
     public bool CanRemove => State is not (RepairRowState.Running or RepairRowState.Queued);
-
-    public Brush StateBrush => State switch
-    {
-        RepairRowState.Ready or RepairRowState.Queued => Palette.Amber,
-        RepairRowState.Running => Palette.Blue,
-        RepairRowState.Repaired or RepairRowState.Fine => Palette.Green,
-        RepairRowState.NotPossible or RepairRowState.Skipped => Palette.Slate,
-        RepairRowState.Failed => Palette.Red,
-        _ => Palette.Gray,
-    };
 
     public Brush ResultBrush => State switch
     {
         RepairRowState.Repaired => Palette.TextOk,
         RepairRowState.Failed => Palette.TextErr,
         RepairRowState.Skipped or RepairRowState.NotPossible => Palette.TextWarn,
-        _ => Palette.Resource("TextFillColorSecondaryBrush", Palette.Gray),
+        _ => Controls.ThemeBrushes.TextSecondary,
     };
 }
 

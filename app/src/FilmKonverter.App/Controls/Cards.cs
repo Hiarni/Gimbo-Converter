@@ -82,6 +82,7 @@ public sealed class AdaptiveGrid : Panel
     }
 
     private double[] _rowHeights = [];
+    private int _measuredCols;
 
     protected override Size MeasureOverride(Size available)
     {
@@ -92,6 +93,7 @@ public sealed class AdaptiveGrid : Panel
         var w = double.IsInfinity(available.Width) ? MinItemWidth : Math.Max(0, (available.Width - Gap * (cols - 1)) / cols);
         var rows = (int)Math.Ceiling(items.Count / (double)cols);
         _rowHeights = new double[rows];
+        _measuredCols = cols;
         for (var i = 0; i < items.Count; i++)
         {
             items[i].Measure(new Size(w, double.PositiveInfinity));
@@ -108,7 +110,18 @@ public sealed class AdaptiveGrid : Panel
         var cols = Columns(final.Width, items.Count);
         var w = Math.Max(0, (final.Width - Gap * (cols - 1)) / cols);
         var rows = (int)Math.Ceiling(items.Count / (double)cols);
-        if (_rowHeights.Length != rows) _rowHeights = new double[rows];
+        if (_rowHeights.Length != rows || cols != _measuredCols)
+        {
+            // Anordnen mit anderer Breite als beim Messen (z. B. Messen 539, Anordnen 600) ergibt eine andere Aufteilung:
+            // Zeilenhöhen für diese Aufteilung neu bestimmen, sonst bekämen die Karten Höhe 0.
+            _rowHeights = new double[rows];
+            for (var i = 0; i < items.Count; i++)
+            {
+                items[i].Measure(new Size(w, double.PositiveInfinity));
+                _rowHeights[i / cols] = Math.Max(_rowHeights[i / cols], items[i].DesiredSize.Height);
+            }
+            _measuredCols = cols;
+        }
         var y = 0d;
         for (var r = 0; r < rows; r++)
         {
@@ -137,6 +150,24 @@ public sealed class TintConverter : IValueConverter
 }
 
 /// <summary>
+/// Brush → Schrift in derselben Farbe, die auf der Tönung dieser Farbe (Deckkraft aus dem Parameter, Standard 0,16; 0 = ohne Tönung)
+/// mindestens 4,5:1 erreicht. Mit Parameter „graphic:0.18“ für Symbole: mindestens 3:1. Folgt dem Design (siehe ThemeBrushes).
+/// </summary>
+public sealed class ReadableConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var p = parameter as string ?? "";
+        var graphic = p.StartsWith("graphic", StringComparison.Ordinal);
+        if (graphic) p = p.Contains(':') ? p[(p.IndexOf(':') + 1)..] : "";
+        var o = double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? x : graphic ? 0.18 : 0.16;
+        return graphic ? ThemeBrushes.ReadableGraphic(value as Brush, o) : ThemeBrushes.ReadableText(value as Brush, o);
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
+/// <summary>
 /// Ergebnis eines Laufs oder Art eines Problems → Textfarbe des aktuellen Designs (grün komprimiert, blau ersetzt, gelb übersprungen, rot Fehler).
 /// Als MultiBinding mit (c:Tones.Accent) als zweitem Wert, damit die Farbe beim Designwechsel neu berechnet wird.
 /// </summary>
@@ -146,12 +177,13 @@ public sealed class OutcomeToneConverter : IMultiValueConverter, IValueConverter
     {
         Core.Library.ProblemKind.SkipList => ThemeColors.Warn,
         Core.Library.ProblemKind.Error => ThemeColors.Err,
-        Core.Library.ProblemKind.Quality => Tones.Purple,
+        Core.Library.ProblemKind.Quality => ThemeColors.Purple,
         Core.Library.ProblemKind.Broken => Tones.Neutral,
         Outcome.Encoded => ThemeColors.Ok,
         Outcome.Replaced => ThemeColors.Info,
         Outcome.Skipped => ThemeColors.Warn,
         Outcome.Error => ThemeColors.Err,
+        Outcome.OtherPc => ThemeColors.Purple,
         _ => Tones.Neutral,
     };
 

@@ -93,8 +93,9 @@ public abstract class ChartBase : Canvas
     protected static void OnDataChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var c = (ChartBase)d;
-        if (e.OldValue is INotifyCollectionChanged o) o.CollectionChanged -= c.OnCollectionChanged;
-        if (e.NewValue is INotifyCollectionChanged n) n.CollectionChanged += c.OnCollectionChanged;
+        // Schwach anmelden: die Listen gehören langlebigen Ansichtsmodellen und dürfen alte Diagramme (samt Seite) nicht festhalten.
+        if (e.OldValue is INotifyCollectionChanged o) CollectionChangedEventManager.RemoveHandler(o, c.OnCollectionChanged);
+        if (e.NewValue is INotifyCollectionChanged n) CollectionChangedEventManager.AddHandler(n, c.OnCollectionChanged);
         c.Schedule();
     }
 
@@ -108,6 +109,8 @@ public abstract class ChartBase : Canvas
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             _pending = false;
+            // Nicht angezeigte Diagramme (Seite verlassen) nicht neu aufbauen; Loaded baut wieder auf.
+            if (!IsLoaded) return;
             Children.Clear();
             if (ActualWidth > 4 && ActualHeight > 4) Build();
         });
@@ -167,7 +170,7 @@ public abstract class ChartBase : Canvas
         {
             var b = blocks[i];
             var w = b.DesiredSize.Width;
-            var x = Math.Clamp(centerOf(i) - w / 2, plot.Left - 4, ActualWidth - w);
+            var x = Math.Clamp(centerOf(i) - w / 2, plot.Left - 4, Math.Max(plot.Left - 4, ActualWidth - w));
             if (x + w + 8 > limit) continue; // würde die rechte Nachbarin berühren (z. B. am Rand verschoben)
             Place(b, x, plot.Bottom + 5);
             limit = x;
@@ -228,7 +231,7 @@ public sealed class BarChart : ChartBase
                 {
                     label.FontWeight = FontWeights.SemiBold;
                     label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                    var lx = Math.Clamp(x + slot / 2 - label.DesiredSize.Width / 2, plot.Left, ActualWidth - label.DesiredSize.Width);
+                    var lx = Math.Clamp(x + slot / 2 - label.DesiredSize.Width / 2, plot.Left, Math.Max(plot.Left, ActualWidth - label.DesiredSize.Width));
                     label.IsHitTestVisible = false;
                     Place(label, lx, plot.Bottom - h - label.DesiredSize.Height - 1);
                 }

@@ -32,14 +32,6 @@ internal static class TrayUi
         return t;
     }
 
-    public static SolidColorBrush Tint(SolidColorBrush b, byte alpha)
-    {
-        var c = b.Color;
-        var t = new SolidColorBrush(Color.FromArgb(alpha, c.R, c.G, c.B));
-        t.Freeze();
-        return t;
-    }
-
     private static bool Light => Wpf.Ui.Appearance.ApplicationThemeManager.GetAppTheme() == Wpf.Ui.Appearance.ApplicationTheme.Light;
 
     /// <summary>Farbiges Abzeichen mit getönter Fläche und gut lesbarer Schrift in derselben Farbe.</summary>
@@ -56,8 +48,10 @@ internal static class TrayUi
         }
         else
         {
-            t.Foreground = color;
-            b.Background = Tint(color, Light ? (byte)0x1C : (byte)0x2E);
+            // Getönter Grund, Schrift in derselben Farbe, aber so kräftig, dass sie darauf mindestens 4,5:1 erreicht.
+            var tint = Light ? 0.13 : 0.18;
+            t.Foreground = ThemeBrushes.ReadableText(color, tint);
+            b.Background = ThemeBrushes.Tint(color, tint);
         }
         return b;
     }
@@ -65,7 +59,7 @@ internal static class TrayUi
     /// <summary>Schmaler Balken in Akzentfarbe.</summary>
     public static Grid Bar(double percent, bool indeterminate = false, double height = 4)
     {
-        var p = indeterminate ? 0 : Math.Clamp(percent, 0, 100);
+        var p = indeterminate || double.IsNaN(percent) ? 0 : Math.Clamp(percent, 0, 100);
         var g = new Grid { Height = height, ClipToBounds = true };
         var track = new Border { CornerRadius = new CornerRadius(height / 2) };
         track.SetResourceReference(Border.BackgroundProperty, "ControlStrongFillColorDisabledBrush");
@@ -109,12 +103,23 @@ internal static class TrayUi
         return g;
     }
 
-    public static IEnumerable<(int Count, SolidColorBrush Brush, string Label)> Segments(RunCounts c)
+    // Balkenfarben (hell, dunkel): auf Karte bzw. Benachrichtigung mindestens 3:1, Bedeutung wie überall (grün, grau, gelb, rot).
+    private static readonly (SolidColorBrush Light, SolidColorBrush Dark) SegGreen = (Palette.B("#1A7F37"), Palette.B("#3FB950"));
+    private static readonly (SolidColorBrush Light, SolidColorBrush Dark) SegSlate = (Palette.B("#6E7781"), Palette.B("#8B949E"));
+    private static readonly (SolidColorBrush Light, SolidColorBrush Dark) SegAmber = (Palette.B("#B45309"), Palette.B("#D29922"));
+    private static readonly (SolidColorBrush Light, SolidColorBrush Dark) SegRed = (Palette.B("#CF222E"), Palette.B("#F85149"));
+
+    /// <summary>Teile des gestapelten Balkens im aktuellen Design der App.</summary>
+    public static IEnumerable<(int Count, SolidColorBrush Brush, string Label)> Segments(RunCounts c) => Segments(c, Light);
+
+    /// <summary>Teile des gestapelten Balkens für helles oder dunkles Design (Benachrichtigungsbild: nach Windows).</summary>
+    public static IEnumerable<(int Count, SolidColorBrush Brush, string Label)> Segments(RunCounts c, bool light)
     {
-        if (c.Compressed > 0) yield return (c.Compressed, Palette.Green, c.Compress ? L.T("komprimiert", "compressed") : L.T("erledigt", "done"));
-        if (c.Ok > 0) yield return (c.Ok, Palette.Slate, L.T("schon gut", "already fine"));
-        if (c.Skipped > 0) yield return (c.Skipped, Palette.Amber, L.T("übersprungen", "skipped"));
-        if (c.Errors > 0) yield return (c.Errors, Palette.Red, c.Errors == 1 ? L.T("Fehler", "error") : L.T("Fehler", "errors"));
+        SolidColorBrush Pick((SolidColorBrush Light, SolidColorBrush Dark) p) => light ? p.Light : p.Dark;
+        if (c.Compressed > 0) yield return (c.Compressed, Pick(SegGreen), c.Compress ? L.T("komprimiert", "compressed") : L.T("erledigt", "done"));
+        if (c.Ok > 0) yield return (c.Ok, Pick(SegSlate), L.T("schon gut", "already fine"));
+        if (c.Skipped > 0) yield return (c.Skipped, Pick(SegAmber), L.T("übersprungen", "skipped"));
+        if (c.Errors > 0) yield return (c.Errors, Pick(SegRed), c.Errors == 1 ? L.T("Fehler", "error") : L.T("Fehler", "errors"));
     }
 
     public static Image AppIcon(double size)
@@ -176,7 +181,7 @@ internal sealed class Ring : FrameworkElement
         dc.DrawEllipse(null, trackPen, c, r, r);
         dc.Pop();
         var accent = TryFindResource("AccentFillColorDefaultBrush") as Brush ?? Brushes.DodgerBlue;
-        var v = Math.Clamp(Value, 0, 100);
+        var v = double.IsNaN(Value) ? 0 : Math.Clamp(Value, 0, 100);
         if (v <= 0) return;
         var pen = new Pen(accent, Thickness) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
         if (v >= 99.95)
@@ -236,7 +241,7 @@ internal static class TrayCard
             sum.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             var ringBox = new Grid { Width = 58, Height = 58 };
             ringBox.Children.Add(new Ring { Value = s.ListPercent, Width = 58, Height = 58, Thickness = 5 });
-            var pct = TrayUi.Text(Math.Floor(Math.Clamp(s.ListPercent, 0, 100)).ToString("0", L.Culture) + "\u00A0%", 14, weight: FontWeights.SemiBold);
+            var pct = TrayUi.Text(Math.Floor(double.IsNaN(s.ListPercent) ? 0 : Math.Clamp(s.ListPercent, 0, 100)).ToString("0", L.Culture) + "\u00A0%", 14, weight: FontWeights.SemiBold);
             pct.HorizontalAlignment = HorizontalAlignment.Center;
             ringBox.Children.Add(pct);
             sum.Children.Add(ringBox);

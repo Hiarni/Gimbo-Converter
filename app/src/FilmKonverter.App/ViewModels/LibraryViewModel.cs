@@ -341,7 +341,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         _ => (L.T("Bleibt: ", "Stays: ") + d.Reason, Palette.TextWarn),
     };
 
-    private static Brush SecondaryText => Palette.Resource("TextFillColorSecondaryBrush", Palette.Gray);
+    private static Brush SecondaryText => Controls.ThemeBrushes.TextSecondary;
 
     private void ShowDuplicatesAndMissing(LibraryAnalysis a)
     {
@@ -416,10 +416,10 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     private static ProblemRow ToRow(ProblemItem i) => i.Kind switch
     {
-        ProblemKind.SkipList => new ProblemRow(i, L.T("AUSNAHME", "SKIP LIST"), Palette.BadgeAmber, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", true, i.SourcePath is not null),
-        ProblemKind.Error => new ProblemRow(i, L.T("FEHLER", "ERROR"), Palette.Red, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", i.MarkFile is not null, i.SourcePath is not null),
-        ProblemKind.Quality => new ProblemRow(i, L.T("QUALITÄT", "QUALITY"), Palette.Purple, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", false, false),
-        _ => new ProblemRow(i, L.T("DEFEKT", "DAMAGED"), Palette.Gray, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", false, i.SourcePath is not null),
+        ProblemKind.SkipList => new ProblemRow(i, L.T("AUSNAHME", "SKIP LIST"), ThemeColors.Warn, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", true, i.SourcePath is not null),
+        ProblemKind.Error => new ProblemRow(i, L.T("FEHLER", "ERROR"), ThemeColors.Err, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", i.MarkFile is not null, i.SourcePath is not null),
+        ProblemKind.Quality => new ProblemRow(i, L.T("QUALITÄT", "QUALITY"), ThemeColors.Purple, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", false, false),
+        _ => new ProblemRow(i, L.T("DEFEKT", "DAMAGED"), ThemeColors.Neutral, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", false, i.SourcePath is not null),
     };
 
     private void FillProblems()

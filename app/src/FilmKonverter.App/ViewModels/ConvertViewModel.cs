@@ -51,29 +51,18 @@ public sealed partial class ConvertRow : ObservableObject
     [ObservableProperty] private string _resultText = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StateBrush), nameof(IsActive), nameof(ResultBrush), nameof(CanRemove))]
+    [NotifyPropertyChangedFor(nameof(IsActive), nameof(ResultBrush), nameof(CanRemove))]
     private ConvertRowState _state;
 
     public bool IsActive => State == ConvertRowState.Running;
     public bool CanRemove => State is not (ConvertRowState.Running or ConvertRowState.Queued);
-
-    public Brush StateBrush => State switch
-    {
-        ConvertRowState.Ready or ConvertRowState.Queued => Palette.Slate,
-        ConvertRowState.Running => Palette.Blue,
-        ConvertRowState.Done => Palette.Green,
-        ConvertRowState.Exists => Palette.Gray,
-        ConvertRowState.NotPossible => Palette.Amber,
-        ConvertRowState.Failed => Palette.Red,
-        _ => Palette.Gray,
-    };
 
     public Brush ResultBrush => State switch
     {
         ConvertRowState.Done => Palette.TextOk,
         ConvertRowState.Failed => Palette.TextErr,
         ConvertRowState.NotPossible => Palette.TextWarn,
-        _ => Palette.Resource("TextFillColorSecondaryBrush", Palette.Gray),
+        _ => Controls.ThemeBrushes.TextSecondary,
     };
 }
 

@@ -11,6 +11,7 @@
     -->
 
     <c:TintConverter x:Key="Tint" />
+    <c:ReadableConverter x:Key="Readable" />
     <c:OutcomeToneConverter x:Key="OutcomeTone" />
     <c:PositiveVisibilityConverter x:Key="PosVis" />
     <l:PercentWidthConverter x:Key="VPercentWidth" />
@@ -46,7 +47,7 @@
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Center"
                                         FontSize="16"
-                                        Foreground="{TemplateBinding Tone}"
+                                        Foreground="{Binding Tone, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Readable}, ConverterParameter=graphic:0.18}"
                                         Symbol="{TemplateBinding Symbol}" />
                                 </Grid>
                                 <TextBlock
@@ -64,7 +65,7 @@
                                 Margin="0,8,0,0"
                                 FontSize="24"
                                 FontWeight="SemiBold"
-                                Foreground="{TemplateBinding Tone}"
+                                Foreground="{Binding Tone, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Readable}, ConverterParameter=0}"
                                 Text="{TemplateBinding Value}"
                                 TextTrimming="CharacterEllipsis" />
                             <TextBlock
@@ -118,9 +119,9 @@
                                 Margin="0,0,5,0"
                                 VerticalAlignment="Center"
                                 FontSize="13"
-                                Foreground="{TemplateBinding Tone}"
+                                Foreground="{Binding Tone, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Readable}, ConverterParameter=0.16}"
                                 Symbol="{TemplateBinding Symbol}" />
-                            <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Tone}" />
+                            <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{Binding Tone, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Readable}, ConverterParameter=0.16}" />
                         </StackPanel>
                     </Border>
                     <ControlTemplate.Triggers>
@@ -212,7 +213,7 @@
                     <DockPanel>
                         <Grid Width="30" Height="30" Margin="0,0,12,0" VerticalAlignment="Center" DockPanel.Dock="Left">
                             <Ellipse Fill="{Binding Tone, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Tint}, ConverterParameter=0.18}" />
-                            <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="{TemplateBinding Tone}" Symbol="{TemplateBinding Symbol}" />
+                            <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="{Binding Tone, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource Readable}, ConverterParameter=graphic:0.18}" Symbol="{TemplateBinding Symbol}" />
                         </Grid>
                         <ContentPresenter Margin="12,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Right" />
                         <StackPanel VerticalAlignment="Center">

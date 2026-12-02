@@ -106,7 +106,12 @@
                 <ui:Button
                     Margin="0,0,8,8"
                     Appearance="Danger"
+                    Background="{DynamicResource Ui.DangerButton}"
+                    BorderBrush="{DynamicResource Ui.DangerButton}"
                     Command="{Binding CancelCommand}"
+                    Foreground="White"
+                    MouseOverBackground="{DynamicResource Ui.DangerButtonHover}"
+                    PressedBackground="{DynamicResource Ui.DangerButtonPressed}"
                     Content="{l:T 'Abbrechen', 'Cancel'}"
                     Icon="{ui:SymbolIcon Dismiss24}"
                     ToolTip="{l:T 'Lauf sofort abbrechen; angefangene Dateien werden verworfen', 'Cancel the run immediately; unfinished files are discarded'}" />
@@ -120,82 +125,19 @@
         </StackPanel>
 
         <StackPanel Grid.Row="1">
-            <Border
-                Margin="0,0,0,12"
-                Padding="14,10"
-                Background="#332F81F7"
-                BorderBrush="#2F81F7"
-                BorderThickness="1"
-                CornerRadius="6"
-                Visibility="{Binding UpdateNotice, Converter={StaticResource TextVis}}">
-                <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding UpdateNotice}" TextWrapping="Wrap" />
-            </Border>
-            <Border
-                Margin="0,0,0,12"
-                Padding="14,10"
-                Background="#33DA3633"
-                BorderBrush="#DA3633"
-                BorderThickness="1"
-                CornerRadius="6"
-                Visibility="{Binding SettingsWarning, Converter={StaticResource TextVis}}">
-                <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding SettingsWarning}" TextWrapping="Wrap" />
-            </Border>
-            <Border
-                Margin="0,0,0,12"
-                Padding="14,10"
-                Background="#33DA3633"
-                BorderBrush="#DA3633"
-                BorderThickness="1"
-                CornerRadius="6"
-                Visibility="{Binding ErrorText, Converter={StaticResource TextVis}}">
-                <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding ErrorText}" TextWrapping="Wrap" />
-            </Border>
-            <Border
-                Margin="0,0,0,12"
-                Padding="14,10"
-                Background="#26D29922"
-                BorderBrush="#D29922"
-                BorderThickness="1"
-                CornerRadius="6"
-                Visibility="{Binding SpaceWarning, Converter={StaticResource TextVis}}">
-                <DockPanel>
-                    <ui:SymbolIcon Margin="0,0,10,0" VerticalAlignment="Center" Symbol="Warning24" />
-                    <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding SpaceWarning}" TextWrapping="Wrap" />
-                </DockPanel>
-            </Border>
-            <Border
-                Margin="0,0,0,12"
-                Padding="14,10"
-                Background="#26D29922"
-                BorderBrush="#D29922"
-                BorderThickness="1"
-                CornerRadius="6"
-                Visibility="{Binding FfmpegNotice, Converter={StaticResource TextVis}}">
-                <DockPanel>
-                    <ui:SymbolIcon Margin="0,0,10,0" VerticalAlignment="Center" Symbol="Info24" />
-                    <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding FfmpegNotice}" TextWrapping="Wrap" />
-                </DockPanel>
-            </Border>
-            <Border
-                Margin="0,0,0,12"
-                Padding="14,8"
-                Background="#262F81F7"
-                BorderBrush="#2F81F7"
-                BorderThickness="1"
-                CornerRadius="6"
-                Visibility="{Binding BannerText, Converter={StaticResource TextVis}}">
-                <DockPanel>
-                    <ui:Button
-                        Margin="12,0,0,0"
-                        Command="{Binding CancelPendingCommand}"
-                        Content="{l:T 'Abbrechen', 'Cancel'}"
-                        DockPanel.Dock="Right"
-                        Icon="{ui:SymbolIcon Dismiss24}"
-                        Visibility="{Binding BannerCancelable, Converter={StaticResource BoolVis}}" />
-                    <ui:SymbolIcon Margin="0,0,10,0" VerticalAlignment="Center" Symbol="Clock24" />
-                    <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding BannerText}" TextWrapping="Wrap" />
-                </DockPanel>
-            </Border>
+            <!-- Hinweisbänder: Farben je Design aus UiTheme (getönter Grund, Rahmen, Symbol im Kreis), Text in Schriftfarbe -->
+            <c:UiInfoBar Margin="0,0,0,12" Symbol="ArrowDownload24" Text="{Binding UpdateNotice}" Tone="Info" />
+            <c:UiInfoBar Margin="0,0,0,12" Text="{Binding SettingsWarning}" Tone="Error" />
+            <c:UiInfoBar Margin="0,0,0,12" Text="{Binding ErrorText}" Tone="Error" />
+            <c:UiInfoBar Margin="0,0,0,12" Text="{Binding SpaceWarning}" Tone="Warn" />
+            <c:UiInfoBar Margin="0,0,0,12" Symbol="Info24" Text="{Binding FfmpegNotice}" Tone="Warn" />
+            <c:UiInfoBar Margin="0,0,0,12" Symbol="Clock24" Text="{Binding BannerText}" Tone="Info">
+                <ui:Button
+                    Command="{Binding CancelPendingCommand}"
+                    Content="{l:T 'Abbrechen', 'Cancel'}"
+                    Icon="{ui:SymbolIcon Dismiss24}"
+                    Visibility="{Binding BannerCancelable, Converter={StaticResource BoolVis}}" />
+            </c:UiInfoBar>
         </StackPanel>
 
         <StackPanel Grid.Row="2">
@@ -549,16 +491,16 @@
     <Border
         x:Name="DropHint"
         Margin="16"
-        Background="#CC1B1F27"
-        BorderBrush="#2F81F7"
+        Background="{DynamicResource Ui.Overlay}"
+        BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
         BorderThickness="2"
         CornerRadius="10"
         IsHitTestVisible="False"
         Visibility="Collapsed">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <ui:SymbolIcon HorizontalAlignment="Center" FontSize="48" Foreground="#2F81F7" Symbol="ArrowDownload24" />
-            <TextBlock Margin="0,12,0,0" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold" Foreground="White" Text="{l:T 'Loslassen: in die Warteschlange, kommt als Nächstes dran', 'Drop: into the queue, comes next'}" />
-            <TextBlock Margin="0,6,0,0" HorizontalAlignment="Center" Foreground="#C9D1D9" Text="{l:T 'Serien-, Staffelordner oder einzelne Folgen aus dem Quellordner eines Profils', 'Series or season folders or single episodes from a profile source folder'}" />
+            <ui:SymbolIcon HorizontalAlignment="Center" FontSize="48" Foreground="{DynamicResource Ui.Accent}" Symbol="ArrowDownload24" />
+            <TextBlock Margin="0,12,0,0" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Ui.OverlayText}" Text="{l:T 'Loslassen: in die Warteschlange, kommt als Nächstes dran', 'Drop: into the queue, comes next'}" />
+            <TextBlock Margin="0,6,0,0" HorizontalAlignment="Center" Foreground="{DynamicResource Ui.OverlaySubtext}" Text="{l:T 'Serien-, Staffelordner oder einzelne Folgen aus dem Quellordner eines Profils', 'Series or season folders or single episodes from a profile source folder'}" />
         </StackPanel>
     </Border>
     </Grid>

@@ -536,6 +536,8 @@ public static class ThemeHelper
 {
     public static void Apply(ThemeMode mode)
     {
+        // Eigene Farben (Controls.ThemeBrushes) hängen am Designwechsel von WPF-UI und stellen sich danach selbst um.
+        Controls.ThemeBrushes.Ensure();
         var window = System.Windows.Application.Current?.MainWindow;
         if (mode == ThemeMode.System)
         {

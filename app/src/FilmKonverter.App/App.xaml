@@ -14,15 +14,12 @@
             </ResourceDictionary.MergedDictionaries>
 
             <local:LineKindBrushConverter x:Key="LineKindBrush" />
-            <local:OutcomeBrushConverter x:Key="OutcomeBrush" />
             <local:BoolVisibilityConverter x:Key="BoolVis" />
             <local:TextVisibilityConverter x:Key="TextVis" />
             <local:BoolTextConverter x:Key="BoolText" />
             <local:WarnBrushConverter x:Key="WarnBrush" />
-            <local:RenameStatusBrushConverter x:Key="RenameStatusBrush" />
             <local:InverseBoolConverter x:Key="Not" />
             <local:PercentWidthConverter x:Key="PercentWidth" />
-            <local:ContrastTextConverter x:Key="ContrastText" />
 
             <Style TargetType="controls:SettingCard">
                 <Setter Property="Focusable" Value="False" />

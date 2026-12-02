@@ -5,35 +5,20 @@ namespace FilmKonverter.App.Controls;
 
 /// <summary>
 /// Flächenfarben für Diagramme, Ringe und Symbolkreise. Im dunklen Design hellere, im hellen dunklere Töne,
-/// damit Flächen auf beiden Hintergründen gut sichtbar sind (mindestens 3:1). Wechselt mit dem Design wie ThemeColors.
-/// In XAML: Fill="{Binding Path=(c:Tones.Accent)}".
+/// damit Flächen auf beiden Hintergründen gut sichtbar sind (mindestens 3:1). Die Pinsel kommen aus <see cref="ThemeBrushes"/>
+/// und ändern beim Designwechsel ihre Farbe selbst. In XAML: Fill="{Binding Path=(c:Tones.Accent)}".
 /// </summary>
 public static class Tones
 {
-    // Reihenfarben für Diagramme. Index 0 ist die Akzentfarbe der App (Windows-Akzent, wie Knöpfe und Fortschrittsbalken),
-    // die übrigen sind deutlich davon unterscheidbar.
-    private static readonly (SolidColorBrush Dark, SolidColorBrush Light)[] Series =
-    [
-        (Palette.B("#60CDFF"), Palette.B("#005FB8")), // Akzent (Ersatz, falls die App-Ressource fehlt)
-        (Palette.B("#A78BFA"), Palette.B("#7C3AED")), // Violett
-        (Palette.B("#FBBF24"), Palette.B("#B45309")), // Bernstein
-        (Palette.B("#F472B6"), Palette.B("#DB2777")), // Rosa
-        (Palette.B("#4ADE80"), Palette.B("#15803D")), // Grün
-        (Palette.B("#2DD4BF"), Palette.B("#0F766E")), // Türkis
-        (Palette.B("#94A3B8"), Palette.B("#64748B")), // Schiefer
-        (Palette.B("#F87171"), Palette.B("#DC2626")), // Rot
-    ];
-
-    private static readonly SolidColorBrush DarkSlate = Palette.B("#8B949E"), LightSlate = Palette.B("#57606A");
-
     static Tones()
     {
-        Wpf.Ui.Appearance.ApplicationThemeManager.Changed += (_, _) =>
+        ThemeBrushes.Changed += () =>
         {
             foreach (var name in new[] { nameof(Accent), nameof(Purple), nameof(Amber), nameof(Pink), nameof(Green), nameof(Teal), nameof(Slate), nameof(Red), nameof(Neutral) })
                 StaticPropertyChanged?.Invoke(null, new PropertyChangedEventArgs(name));
             Changed?.Invoke();
         };
+        ThemeBrushes.Ensure();
     }
 
     public static event EventHandler<PropertyChangedEventArgs>? StaticPropertyChanged;
@@ -41,39 +26,29 @@ public static class Tones
     /// <summary>Für Steuerelemente, die ihre Formen selbst zeichnen und beim Designwechsel neu aufbauen.</summary>
     public static event Action? Changed;
 
-    public static bool IsLight =>
-        Wpf.Ui.Appearance.ApplicationThemeManager.GetAppTheme() == Wpf.Ui.Appearance.ApplicationTheme.Light;
+    public static bool IsLight => ThemeBrushes.IsLight;
 
-    private static SolidColorBrush Pick(int i) => IsLight ? Series[i].Light : Series[i].Dark;
+    /// <summary>Akzentfarbe der App (folgt Design und Windows-Akzent), als Fläche/Symbol mindestens 3:1.</summary>
+    public static SolidColorBrush Accent => ThemeBrushes.Series[0];
 
-    /// <summary>Akzentfarbe der App (WPF-UI, folgt Design und Windows-Akzent).</summary>
-    public static SolidColorBrush Accent =>
-        System.Windows.Application.Current?.TryFindResource("AccentFillColorDefaultBrush") as SolidColorBrush ?? Series[0].Dark;
-
-    public static SolidColorBrush Purple => Pick(1);
-    public static SolidColorBrush Amber => Pick(2);
-    public static SolidColorBrush Pink => Pick(3);
-    public static SolidColorBrush Green => Pick(4);
-    public static SolidColorBrush Teal => Pick(5);
-    public static SolidColorBrush Slate => Pick(6);
-    public static SolidColorBrush Red => Pick(7);
+    public static SolidColorBrush Purple => ThemeBrushes.Series[1];
+    public static SolidColorBrush Amber => ThemeBrushes.Series[2];
+    public static SolidColorBrush Pink => ThemeBrushes.Series[3];
+    public static SolidColorBrush Green => ThemeBrushes.Series[4];
+    public static SolidColorBrush Teal => ThemeBrushes.Series[5];
+    public static SolidColorBrush Slate => ThemeBrushes.Series[6];
+    public static SolidColorBrush Red => ThemeBrushes.Series[7];
 
     /// <summary>Grau für „bereits vorhanden“, „andere PCs“ u. ä., als Text auf beiden Designs lesbar.</summary>
-    public static SolidColorBrush Neutral => IsLight ? LightSlate : DarkSlate;
+    public static SolidColorBrush Neutral => ThemeBrushes.Neutral;
 
     /// <summary>Reihenfarbe für Diagramme (Index läuft über die Palette).</summary>
     public static SolidColorBrush SeriesAt(int index)
     {
-        var i = ((index % Series.Length) + Series.Length) % Series.Length;
-        return i == 0 ? Accent : Pick(i);
+        var n = ThemeBrushes.Series.Length;
+        return ThemeBrushes.Series[((index % n) + n) % n];
     }
 
-    /// <summary>Gleiche Farbe mit geringerer Deckkraft (für getönte Hintergründe).</summary>
-    public static SolidColorBrush Tint(Brush? brush, double opacity)
-    {
-        var c = brush is SolidColorBrush s ? s.Color : Colors.Gray;
-        var b = new SolidColorBrush(Color.FromArgb((byte)Math.Round(255 * Math.Clamp(opacity, 0, 1)), c.R, c.G, c.B));
-        b.Freeze();
-        return b;
-    }
+    /// <summary>Gleiche Farbe mit geringerer Deckkraft (für getönte Hintergründe), folgt dem Design.</summary>
+    public static SolidColorBrush Tint(Brush? brush, double opacity) => ThemeBrushes.Tint(brush, opacity);
 }
