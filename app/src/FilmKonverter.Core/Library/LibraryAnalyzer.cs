@@ -394,7 +394,7 @@ public static class LibraryAnalyzer
         if (!inFolder) return ("datei|" + f.Group.ToLowerInvariant(), f.Group);
         var dir = Rename.RenamePlanner.ResolveFolders(f.Path).SeriesDir;
         var root = f.Path.Length > f.Relative.Length && f.Path.EndsWith(f.Relative, StringComparison.OrdinalIgnoreCase)
-            ? f.Path[..^f.Relative.Length].TrimEnd('\\', '/')
+            ? Util.PathText.TrimEnd(f.Path[..^f.Relative.Length])
             : "";
         string name;
         try { name = root.Length > 0 ? Path.GetRelativePath(root, dir) : Path.GetFileName(dir); }

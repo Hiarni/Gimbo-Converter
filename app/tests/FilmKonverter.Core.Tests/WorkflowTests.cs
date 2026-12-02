@@ -414,7 +414,11 @@ public sealed class ReviewFix110Tests(TestMedia m)
         p.SkipNewerThanMinutes = 60;
         WorkQueue.Add(p.OutputDir, input, [src], "PC1");
         var rec = new Recorder();
-        await new LibraryRun(p, m.Tools, rec) { Cache = null, QueueOnly = true, WriteStatsLog = false }.RunAsync(CancellationToken.None);
+        // Gezielt gewählt: nicht das Zeitfenster, nur das noch laufende Kopieren (offene Datei) hält sie zurück. Der Lauf wartet
+        // darauf höchstens QueueWaitLimit und lässt den Eintrag danach für den nächsten Lauf stehen.
+        using (new FileStream(src, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            await new LibraryRun(p, m.Tools, rec) { Cache = null, QueueOnly = true, WriteStatsLog = false, QueueWaitLimit = TimeSpan.FromSeconds(1), QueueRetryInterval = TimeSpan.FromMilliseconds(200) }
+                .RunAsync(CancellationToken.None);
         Assert.Empty(rec.Files);
         Assert.Single(WorkQueue.Read(p.OutputDir));
     }

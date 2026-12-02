@@ -86,7 +86,7 @@ public sealed class LibraryRun
             linked = DataStore.KeepLinked(_p.OutputDir, _p.InputDir);
             await Task.Run(() => DataStore.Sync(_p.OutputDir), ct).ConfigureAwait(false);
 
-            _obs.ScanStarted(QueueOnly ? L.T("Warteschlange", "queue") : Sources is null ? _p.InputDir : string.Join(", ", Sources.Select(s => Path.GetFileName(s.TrimEnd('\\', '/')))));
+            _obs.ScanStarted(QueueOnly ? L.T("Warteschlange", "queue") : Sources is null ? _p.InputDir : string.Join(", ", Sources.Select(s => Path.GetFileName(PathText.TrimEnd(s)) is { Length: > 0 } leaf ? leaf : s)));
             _queueFilter = ScanFilter.FromProfile(_p);
             var scan = QueueOnly ? new ScanResult([], 0, 0, 0) : await Task.Run(BuildList, ct).ConfigureAwait(false);
             var files = scan.Files;
@@ -134,7 +134,13 @@ public sealed class LibraryRun
                             (file, queueId, var again) = got;
                             if (again || !inList.Contains(file)) lock (_qLock) Counters.Total++;
                         }
-                        else if (QueueOnly) { listExhausted = true; return; }
+                        else if (QueueOnly)
+                        {
+                            // Einträge, die noch zu neu sind (werden vielleicht noch geschrieben): warten statt still zu enden.
+                            if (await WaitForFreshQueueAsync(ct).ConfigureAwait(false)) continue;
+                            listExhausted = !ct.IsCancellationRequested && !StopAfterCurrent && !_halt;
+                            return;
+                        }
                     }
                     if (file is null)
                     {
@@ -225,7 +231,9 @@ public sealed class LibraryRun
                     Counters.Count(end, reason);
                     WriteStats(start, end, reason, facts);
                     lock (_qLock) _finishedAt[file] = DateTime.UtcNow;
-                    if (queueId is not null && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc)) QueueFileDone(queueId);
+                    // Beim Bearbeiten doch noch zu neu (wird geschrieben): der Eintrag bleibt und kommt später erneut dran.
+                    if (queueId is not null && end.Outcome == Outcome.Skipped && reason == TooNewReason) QueueFileTooNew(queueId, file);
+                    else if (queueId is not null && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc)) QueueFileDone(queueId);
                     _obs.FileFinished(start, end);
                     if (end.Outcome == Outcome.Cancelled) { anyCancelled = true; return; }
                 }
@@ -298,7 +306,11 @@ public sealed class LibraryRun
                 lock (_qLock)
                 {
                     _qEntries = fresh;
-                    _qExhausted.RemoveWhere(id => _qEntries.All(e => e.Id != id));
+                    bool Gone(string id) => _qEntries.All(e => e.Id != id);
+                    _qExhausted.RemoveWhere(Gone);
+                    // Von einem anderen PC erledigt oder von Hand entfernt: nicht weiter darauf warten.
+                    _qWaitFor.RemoveWhere(Gone);
+                    foreach (var id in _qRetryAt.Keys.Where(Gone).ToList()) _qRetryAt.Remove(id);
                     var now = DateTime.UtcNow;
                     foreach (var e in _qEntries) _qSeenAt.TryAdd(e.Id, now);
                 }
@@ -311,6 +323,15 @@ public sealed class LibraryRun
             (string, string, bool)? result = null;
             lock (_qLock)
             {
+                // Einträge, die zurückgestellt wurden (zu neu, Quelle kurz weg), nach ihrer Wartezeit neu auflösen.
+                var due = DateTime.UtcNow;
+                foreach (var id in _qRetryAt.Where(r => r.Value <= due).Select(r => r.Key).ToList())
+                {
+                    _qRetryAt.Remove(id);
+                    _qFiles.Remove(id);
+                    _qExhausted.Remove(id);
+                    _qKeep.Remove(id);
+                }
                 foreach (var e in _qEntries)
                 {
                     if (_qExhausted.Contains(e.Id)) continue;
@@ -328,6 +349,8 @@ public sealed class LibraryRun
                         var pr = _qProgress.GetValueOrDefault(e.Id);
                         _qProgress[e.Id] = (pr.Claimed + 1, pr.Done);
                         result = (f, e.Id, again);
+                        // Es geht weiter: die Höchstdauer des Wartens auf zu neue Einträge beginnt beim nächsten Warten neu.
+                        _qWaitSince = null;
                         break;
                     }
                     if (result is not null) break;
@@ -338,50 +361,170 @@ public sealed class LibraryRun
             foreach (var id in toRemove) WorkQueue.Remove(_p.OutputDir, id);
             if (result is not null) return result;
             if (toExpand is null) return null;
-            var (files, keep) = ExpandQueueEntry(toExpand);
+            var x = ExpandQueueEntry(toExpand);
+            string? note = null;
             lock (_qLock)
             {
-                _qFiles[toExpand.Id] = files;
-                if (keep) _qKeep.Add(toExpand.Id);
+                // Ein leeres Ergebnis mit Keep (zu neu, Quelle kurz weg) gilt nicht dauerhaft: nach der Wartezeit neu auflösen,
+                // sonst käme eine vorgezogene, noch zu neue Datei in diesem Lauf nie mehr dran.
+                _qFiles[toExpand.Id] = x.Files;
+                if (x.Keep)
+                {
+                    _qKeep.Add(toExpand.Id);
+                    _qRetryAt[toExpand.Id] = RetryAt(x.ReadyUtc);
+                }
+                if (x.Fresh)
+                {
+                    _qWaitFor.Add(toExpand.Id);
+                    if (_qNoted.Add(toExpand.Id)) note = FreshText(toExpand, x);
+                }
+                else
+                {
+                    _qWaitFor.Remove(toExpand.Id);
+                }
             }
+            if (note is not null) _obs.Status(note);
         }
     }
 
-    private (List<string> Files, bool Keep) ExpandQueueEntry(QueueEntry e)
+    // Wie lange ein zurückgestellter Eintrag ruht, bevor er neu aufgelöst wird (Tests verkürzen das).
+    public TimeSpan QueueRetryInterval { get; init; } = TimeSpan.FromSeconds(60);
+
+    // Höchstens so lange wartet ein Lauf nur mit der Warteschlange auf Einträge, die noch zu neu sind (null: zwei Stunden,
+    // mindestens aber das Zeitfenster "zu neu" des Profils plus eine halbe Stunde). Danach bleiben sie für den nächsten Lauf stehen.
+    public TimeSpan? QueueWaitLimit { get; init; }
+
+    private TimeSpan WaitLimit => QueueWaitLimit
+        ?? TimeSpan.FromMinutes(Math.Max(120, Math.Max(0, _p.SkipNewerThanMinutes) + 30));
+
+    // Zurückgestellt (Keep): wann der Eintrag neu aufgelöst wird; Fresh: zu neu, ein Lauf nur mit der Warteschlange wartet darauf.
+    private readonly Dictionary<string, DateTime> _qRetryAt = [];
+    private readonly HashSet<string> _qWaitFor = [];
+    private readonly HashSet<string> _qNoted = [];
+    private DateTime? _qWaitSince;
+    private bool _qWaitGaveUp;
+
+    private DateTime RetryAt(DateTime? readyUtc)
+    {
+        var next = DateTime.UtcNow + QueueRetryInterval;
+        // Ist bekannt, wann die erste zu neue Datei alt genug ist, erst dann neu suchen (eine ganze Quelle nicht jede Minute).
+        return readyUtc is { } r && r > next ? r.AddSeconds(1) : next;
+    }
+
+    private string FreshText(QueueEntry e, QueueExpansion x)
+    {
+        var at = (x.LastReadyUtc ?? RetryAt(x.ReadyUtc)).ToLocalTime();
+        return x.FreshCount <= 1 && x.Files.Count == 0
+            ? L.T($"{e.Name} ist noch zu neu (wird vielleicht noch geschrieben), kommt gegen {at:HH:mm} dran.",
+                  $"{e.Name} is still too new (may still be being written), comes up around {at:HH:mm}.")
+            : L.T($"{e.Name}: {x.FreshCount} Dateien sind noch zu neu (werden vielleicht noch geschrieben), kommen gegen {at:HH:mm} dran.",
+                  $"{e.Name}: {x.FreshCount} files are still too new (may still be being written), come up around {at:HH:mm}.");
+    }
+
+    // Lauf nur mit der Warteschlange: nichts mehr zu tun, aber Einträge sind noch zu neu. true: weiter (kurz gewartet),
+    // false: nichts offen, Höchstdauer erreicht oder abgebrochen. Mehrere Arbeiter warten gemeinsam, gemeldet wird einmal.
+    private async Task<bool> WaitForFreshQueueAsync(CancellationToken ct)
+    {
+        DateTime next;
+        string? say = null;
+        lock (_qLock)
+        {
+            if (_qWaitGaveUp) return false;
+            var open = _qWaitFor.Where(id => _qRetryAt.ContainsKey(id) && _qEntries.Any(e => e.Id == id)).ToList();
+            if (open.Count == 0) return false;
+            var now = DateTime.UtcNow;
+            if (_qWaitSince is null)
+            {
+                _qWaitSince = now;
+                var until = (now + WaitLimit).ToLocalTime();
+                say = L.T($"Warte auf {open.Count} Eintrag/Einträge der Warteschlange, die noch zu neu sind (höchstens bis {until:HH:mm}).",
+                          $"Waiting for {open.Count} queue entry/entries that are still too new (at most until {until:HH:mm}).");
+            }
+            else if (now - _qWaitSince.Value > WaitLimit)
+            {
+                _qWaitGaveUp = true;
+                var names = string.Join(", ", _qEntries.Where(e => open.Contains(e.Id)).Take(3).Select(e => e.Name));
+                say = L.T($"Nicht länger gewartet: {names} noch zu neu. Bleibt in der Warteschlange und kommt beim nächsten Lauf dran.",
+                          $"Stopped waiting: {names} still too new. Stays in the queue and comes up in the next run.");
+            }
+            next = open.Select(id => _qRetryAt[id]).Min();
+        }
+        if (say is not null) _obs.Status(say);
+        if (_qWaitGaveUp) return false;
+        // In kurzen Schritten: die Warteschlange wird dabei neu gelesen (neue Einträge, von einem anderen PC erledigte).
+        var step = TimeSpan.FromMilliseconds(Math.Clamp((next - DateTime.UtcNow).TotalMilliseconds, 50, 5000));
+        try { await Task.Delay(step, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) { return false; }
+        return !StopAfterCurrent && !_halt;
+    }
+
+    private const string TooNewReason = "zu neu";
+
+    // Beim Bearbeiten stellte sich heraus, dass die Quelle noch geschrieben wird: nicht als erledigt austragen, sondern
+    // zurückstellen; die Datei ist für diesen Lauf wieder frei und kommt nach der Wartezeit erneut dran.
+    private void QueueFileTooNew(string id, string file)
+    {
+        string? note = null;
+        lock (_qLock)
+        {
+            var pr = _qProgress.GetValueOrDefault(id);
+            _qProgress[id] = (pr.Claimed, pr.Done + 1);
+            _claimed.Remove(file);
+            _finishedAt.Remove(file);
+            _qKeep.Add(id);
+            _qRetryAt[id] = RetryAt(null);
+            _qWaitFor.Add(id);
+            if (_qNoted.Add(id) && _qEntries.FirstOrDefault(e => e.Id == id) is { } e)
+                note = FreshText(e, new QueueExpansion([], true, true, 1, null, null));
+        }
+        if (note is not null) _obs.Status(note);
+    }
+
+    private sealed record QueueExpansion(List<string> Files, bool Keep, bool Fresh = false, int FreshCount = 0, DateTime? ReadyUtc = null, DateTime? LastReadyUtc = null);
+
+    // Wie lange ein Eintrag, dessen Datei oder Ordner fehlt, auf ihr Wiederauftauchen wartet (umbenannt, NAS kurz weg).
+    private static readonly TimeSpan MissingGrace = TimeSpan.FromMinutes(10);
+
+    private QueueExpansion ExpandQueueEntry(QueueEntry e)
     {
         try
         {
-            if (!Directory.Exists(_p.InputDir)) return ([], true);
+            if (!Directory.Exists(_p.InputDir)) return new([], true);
             var filter = _queueFilter ?? ScanFilter.FromProfile(_p);
             // Nur Einträge unterhalb der Quelle: ein gewurzelter Pfad oder ".." ergäbe sonst ein Ziel im Quellordner.
-            if (!QueueEntry.IsSafeRelative(e.Relative)) return ([], false);
+            if (!QueueEntry.IsSafeRelative(e.Relative)) return new([], false);
             var path = e.Relative.Length == 0 ? _p.InputDir : Path.Combine(_p.InputDir, e.Relative);
-            if (!Scanner.IsInside(path, _p.InputDir)) return ([], false);
-            if (filter.ExcludeDir is { } ex && Scanner.IsInside(path, ex)) return ([], false);
+            if (!Scanner.IsInside(path, _p.InputDir)) return new([], false);
+            if (filter.ExcludeDir is { } ex && Scanner.IsInside(path, ex)) return new([], false);
             if (Directory.Exists(path))
             {
                 var r = Scanner.Find(path, filter);
-                return (r.Files, r.TooNew > 0);
+                return new(r.Files, r.TooNew > 0, r.TooNew > 0, r.TooNew, r.FreshFirstReadyUtc, r.FreshLastReadyUtc);
             }
             if (File.Exists(path))
             {
                 var exts = VideoExtensions();
-                if (!exts.Contains(Path.GetExtension(path)) || Scanner.IsTemp(path)) return ([], false);
-                if (Scanner.IsFresh(path, filter.SkipNewerThan)) return ([], true);
+                if (!exts.Contains(Path.GetExtension(path)) || Scanner.IsTemp(path)) return new([], false);
+                // Gezielt gewählt: nicht das ganze Zeitfenster abwarten, nur bis die Datei nicht mehr geschrieben wird.
+                if (Scanner.StillBeingWritten(path)) return new([], true, true, 1);
                 var single = Path.GetFullPath(path);
                 if (LargerTwin(single, exts, filter) is { } twin)
                 {
                     _obs.Status(TwinText(single, twin));
-                    return ([], false);
+                    return new([], false);
                 }
                 lock (_qLock) _chosen.Add(single);
-                return ([single], false);
+                return new([single], false);
             }
-            return ([], DateTime.UtcNow - e.AddedUtc < TimeSpan.FromMinutes(10));
+            if (DateTime.UtcNow - e.AddedUtc < MissingGrace) return new([], true);
+            // Nach der Wartezeit verfällt der Eintrag, aber nicht still.
+            _obs.Status(L.T($"{e.Name} ist nicht mehr da (umbenannt, verschoben oder gelöscht?) und wurde aus der Warteschlange genommen.",
+                            $"{e.Name} no longer exists (renamed, moved or deleted?) and was removed from the queue."));
+            return new([], false);
         }
         catch
         {
-            return ([], true);
+            return new([], true);
         }
     }
 
@@ -454,7 +597,8 @@ public sealed class LibraryRun
         var outside = new List<string>();
         foreach (var raw in Sources)
         {
-            var src = raw.TrimEnd('\\', '/');
+            // Nicht TrimEnd('\\'): aus "M:\" würde "M:", und das ist der aktuelle Ordner auf M:, nicht die Wurzel.
+            var src = PathText.TrimEnd(raw);
             if (!Scanner.IsInside(src, _p.InputDir) || (filter.ExcludeDir is { } ex && Scanner.IsInside(src, ex)))
             {
                 outside.Add(src);
@@ -469,7 +613,8 @@ public sealed class LibraryRun
             else if (File.Exists(src))
             {
                 if (!exts.Contains(Path.GetExtension(src)) || Scanner.IsTemp(src)) { excluded++; continue; }
-                if (Scanner.IsFresh(src, filter.SkipNewerThan)) { fresh++; continue; }
+                // Gezielt gewählt: nur, was gerade noch geschrieben wird, wartet; das Zeitfenster gilt für die Suche.
+                if (Scanner.StillBeingWritten(src)) { fresh++; continue; }
                 var full = Path.GetFullPath(src);
                 if (LargerTwin(full, exts, filter) is { } twin)
                 {
@@ -871,7 +1016,7 @@ public sealed class LibraryRun
                 if (Scanner.StillBeingWritten(source) || FileStamp(source) != (probeSize, probeTime))
                 {
                     state.NotTheFile = true;
-                    return (new FileEnd(Outcome.Skipped, L.T("Zu neu: die Quelle wird gerade noch geschrieben oder kopiert. Beim nächsten Lauf.", "Too new: the source is still being written or copied. Next run.")), "zu neu");
+                    return (new FileEnd(Outcome.Skipped, L.T("Zu neu: die Quelle wird gerade noch geschrieben oder kopiert. Beim nächsten Lauf.", "Too new: the source is still being written or copied. Next run.")), TooNewReason);
                 }
                 return (new FileEnd(Outcome.Error, L.T("Quelle nicht lesbar (ffprobe).", "Source not readable (ffprobe).")), null);
             }
@@ -916,7 +1061,7 @@ public sealed class LibraryRun
                     $"The source has {unknown} track(s) of unknown type (not recognized by ffprobe, e.g. audio): they will be missing from the new file."), LineKind.Warn);
 
             if (Scanner.StillBeingWritten(source))
-                return (new FileEnd(Outcome.Skipped, L.T("Zu neu: die Quelle wird gerade noch geschrieben oder kopiert. Beim nächsten Lauf.", "Too new: the source is still being written or copied. Next run.")), "zu neu");
+                return (new FileEnd(Outcome.Skipped, L.T("Zu neu: die Quelle wird gerade noch geschrieben oder kopiert. Beim nächsten Lauf.", "Too new: the source is still being written or copied. Next run.")), TooNewReason);
 
             // Titelbilder (MKV-Bildanhang, MP4-Cover) kommen als Anhang in die neue Datei, statt still zu entfallen.
             if (plan.Covers.Count == 0 && media.Streams.Any(s => s.CodecType == "video" && s.AttachedPic))

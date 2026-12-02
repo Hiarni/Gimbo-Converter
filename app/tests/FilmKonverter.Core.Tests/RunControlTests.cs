@@ -561,7 +561,9 @@ public sealed class RunControlMediaTests(TestMedia m)
         Assert.Equal(1, WorkQueue.Add(output, input, [series], "PC1"));
 
         var w = new Watch();
-        await new LibraryRun(p, m.Tools, w) { QueueOnly = true, Cache = null }.RunAsync(CancellationToken.None);
+        // Der Lauf wartet auf zu neue Einträge (höchstens QueueWaitLimit) und lässt sie danach für den nächsten Lauf stehen.
+        await new LibraryRun(p, m.Tools, w) { QueueOnly = true, Cache = null, QueueWaitLimit = TimeSpan.FromSeconds(1), QueueRetryInterval = TimeSpan.FromMilliseconds(200) }
+            .RunAsync(CancellationToken.None);
         var left = WorkQueue.Read(output).Count;
         Assert.Equal(0, w.Tally.Done);
         Assert.Equal(1, left);

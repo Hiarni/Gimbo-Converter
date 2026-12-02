@@ -15,6 +15,10 @@ public sealed class VerifyOptions
     // Gezielt ausgewählte Dateien: wird gesetzt, gilt nur diese Liste (Days zählt dann nicht). Verschoben nach _Defekt wird
     // nur, was im Zielordner des Profils liegt; Dateien von anderswo werden nur gemeldet.
     public IReadOnlyList<string>? Files { get; init; }
+
+    // Wie beim Nachbessern: was in den letzten Minuten geändert wurde, wird vielleicht noch geschrieben und kommt später dran.
+    // Gezielt gewählte Dateien warten nur, solange sie noch geschrieben werden.
+    public int SkipNewerThanMinutes { get; init; } = 10;
 }
 
 public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver observer)
@@ -25,6 +29,9 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
     public RunCounters Counters { get; } = new();
     public bool StopAfterCurrent { get; set; }
     public System.Diagnostics.ProcessPriorityClass Priority { get; init; } = System.Diagnostics.ProcessPriorityClass.Normal;
+
+    // Stall-Wächter wie beim Kodieren: ein ffmpeg, das so lange nichts tut (NAS hängt), wird beendet; nichts wird verändert.
+    public TimeSpan? StallTimeout { get; init; } = TimeSpan.FromMinutes(15);
 
     public bool IsPaused => _paused;
 
@@ -71,14 +78,15 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
             Dictionary<string, string?>? relOf = null;
             if (opt.Files is { Count: > 0 })
             {
-                picked = await Task.Run(() => PickedFiles.Of(opt.Files, Extensions(profile)), ct);
+                picked = await Task.Run(() => PickedFiles.Of(opt.Files, Extensions(profile), root), ct);
                 observer.ScanStarted(picked.CommonFolder ?? root);
                 files = picked.Files;
                 // Lage im Zielordner je Ordner (auch bei anderer Schreibweise, Laufwerksbuchstabe gegen UNC); null = liegt nicht darin.
                 var dirs = files.Select(f => Path.GetDirectoryName(f)!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 relOf = await Task.Run(() => dirs.ToDictionary(d => d, d => string.IsNullOrWhiteSpace(root) ? null : Scanner.RelativeInside(d, root), StringComparer.OrdinalIgnoreCase), ct);
                 var left = new List<string>();
-                if (picked.Unsuitable > 0) left.Add(L.T($"{picked.Unsuitable} keine Videodateien", $"{picked.Unsuitable} not video files"));
+                if (picked.WrongType > 0) left.Add(L.T($"{picked.WrongType} keine Videodateien", $"{picked.WrongType} not video files"));
+                left.AddRange(picked.OtherReasons());
                 if (picked.Missing > 0) left.Add(L.T($"{picked.Missing} nicht gefunden", $"{picked.Missing} not found"));
                 Counters.Filtered = picked.Unsuitable + picked.Missing;
                 Counters.FilterText = string.Join(", ", left);
@@ -91,11 +99,20 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
             else
             {
                 observer.ScanStarted(root);
-                files = await Task.Run(() => Scanner.Find(root, [".mkv"]), ct);
+                var scan = await Task.Run(() => Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = Window(opt) }), ct);
+                files = scan.Files;
                 if (opt.Days > 0)
                 {
                     var cut = DateTime.Now.AddDays(-opt.Days);
                     files = files.Where(f => File.GetLastWriteTime(f) >= cut || File.GetCreationTime(f) >= cut).ToList();
+                }
+                if (scan.TooNew > 0)
+                {
+                    Counters.Filtered = scan.TooNew;
+                    Counters.TooNew = scan.TooNew;
+                    Counters.FilterText = L.T($"{scan.TooNew} in den letzten {opt.SkipNewerThanMinutes} Minuten geändert (werden vielleicht noch geschrieben)",
+                                              $"{scan.TooNew} changed in the last {opt.SkipNewerThanMinutes} minutes (may still be written)");
+                    observer.Status(L.T($"{files.Count} Dateien gefunden, ausgelassen: {Counters.FilterText}.", $"{files.Count} files found, left out: {Counters.FilterText}."));
                 }
             }
             Counters.Total = files.Count;
@@ -131,13 +148,57 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
 
     private static IEnumerable<string> Extensions(Profile p) => p.Extensions.Concat(Profile.DefaultExtensions).Append(".mkv");
 
+    private static TimeSpan Window(VerifyOptions opt) => TimeSpan.FromMinutes(Math.Max(0, opt.SkipNewerThanMinutes));
+
+    private static FileEnd TooNew() => new(Outcome.Skipped,
+        L.T("Zu neu: wird vielleicht noch geschrieben. Nichts verändert, beim nächsten Prüflauf erneut.", "Too new: may still be being written. Nothing changed, checked again next time."));
+
+    private static FileEnd TooNewChanged() => new(Outcome.Skipped,
+        L.T("Zu neu: die Datei hat sich während der Prüfung geändert (wird vielleicht noch geschrieben). Nichts verschoben, nichts vermerkt, beim nächsten Prüflauf erneut.",
+            "Too new: the file changed during the check (may still be being written). Nothing moved, nothing noted, checked again next time."));
+
+    private static void ForgetVerified(string root, string marked, long size)
+    {
+        try
+        {
+            var f = MarkList.VerifyFile(root, marked, size);
+            if (!File.Exists(f)) return;
+            File.Delete(f);
+            DataStore.BackupDelete(root, f);
+        }
+        catch
+        {
+        }
+    }
+
+    private static (long Length, DateTime WrittenUtc) Stamp(string file)
+    {
+        try { var fi = new FileInfo(file); return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc) : (-1, default); }
+        catch { return (-2, default); }
+    }
+
     private async Task<FileEnd> VerifyFileAsync(string root, string? rel, string file, VerifyOptions opt, CancellationToken ct)
     {
         long size;
-        try { size = new FileInfo(file).Length; } catch { return new FileEnd(Outcome.Error, L.T("Datei nicht lesbar.", "File not readable.")); }
+        DateTime written;
+        try
+        {
+            var fi = new FileInfo(file);
+            size = fi.Length;
+            written = fi.LastWriteTimeUtc;
+            // Wie beim Nachbessern: eine Datei, die noch geschrieben wird, ergäbe einen falschen DEFEKT-Befund. Gezielt gewählte
+            // Dateien warten nur, solange sie noch offen sind (das Zeitfenster gilt für die Suche).
+            if (opt.Files is { Count: > 0 } ? Scanner.StillBeingWritten(file) : Scanner.IsFresh(fi, Window(opt))) return TooNew();
+        }
+        catch
+        {
+            return new FileEnd(Outcome.Error, L.T("Datei nicht lesbar.", "File not readable."));
+        }
         // Vermerke gelten für den Zielordner: unter dem Pfad im Ziel (gleich, wie die Datei gewählt wurde).
         var marked = rel is null ? null : Path.Combine(root, rel);
-        if (marked is not null && MarkList.IsVerified(root, marked, size)) return new FileEnd(Outcome.AlreadyOk, L.T("Bereits geprüft und seitdem unverändert.", "Already checked and unchanged since.")) { Label = Verified };
+        // Ausdrücklich gewählt heißt: jetzt prüfen, auch wenn ein Prüfvermerk da ist (der Vermerk wird danach neu geschrieben).
+        if (marked is not null && opt.Files is not { Count: > 0 } && MarkList.IsVerified(root, marked, size))
+            return new FileEnd(Outcome.AlreadyOk, L.T("Bereits geprüft und seitdem unverändert.", "Already checked and unchanged since.")) { Label = Verified };
 
         // Gesperrt wird nur im Zielordner (dort arbeiten auch Läufe anderer PCs); außerhalb wird nur gelesen, ohne Sperrdatei.
         FileLock? lkTry = null;
@@ -157,7 +218,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
             return new FileEnd(Outcome.Error, L.T("Prüfung nicht möglich (ffprobe liefert nichts). Nichts verändert.", "Check not possible (ffprobe returned nothing). Nothing changed."));
 
         var run = new FfmpegRun(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, true, FfmpegTools.NullTarget),
-            new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = Priority });
+            new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = Priority, StallTimeout = StallTimeout });
         try { await WaitWhilePausedAsync(ct); }
         catch (OperationCanceledException) { return new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")); }
         lock (_pauseLock)
@@ -170,6 +231,13 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         finally { lock (_pauseLock) _current = null; }
         if (res.Cancelled) return new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled."));
         if (!res.Started) throw new InvalidOperationException(res.ErrorLines.FirstOrDefault() ?? "ffmpeg");
+        // Hängt ffmpeg (NAS, Datenträger), sagt das nichts über die Datei: wie ein Lesefehler, nichts verschieben, nichts vermerken.
+        if (res.Stalled)
+        {
+            foreach (var l in res.ErrorLines.TakeLast(3)) observer.Line(new InfoLine("ffmpeg", l, LineKind.Warn));
+            return new FileEnd(Outcome.Error, L.T("ffmpeg hängt (keine Rückmeldung mehr, Netzwerk oder Datenträger?). Nichts verändert, beim nächsten Prüflauf erneut.",
+                                                  "ffmpeg is stuck (no response, network or disk?). Nothing changed, checked again next time."));
+        }
 
         var errors = ArgsBuilder.DecodeErrors(res.ErrorLines);
         if (res.ErrorLines.Any(FfmpegErrors.IsReadError))
@@ -177,8 +245,11 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
             foreach (var l in res.ErrorLines.TakeLast(5)) observer.Line(new InfoLine("ffmpeg", l, LineKind.Warn));
             return new FileEnd(Outcome.Error, L.T("Lesefehler (Netzwerk?). Nichts verändert, beim nächsten Prüflauf erneut.", "Read error (network?). Nothing changed, checked again next time."));
         }
+        // Während der Prüfung geändert oder noch offen (Kopie, anderes Werkzeug): der Befund gilt für eine andere Fassung.
+        var changed = Stamp(file) != (size, written) || Scanner.StillBeingWritten(file);
         if (errors.Count == 0 && res.ExitCode == 0)
         {
+            if (changed) return new FileEnd(Outcome.Skipped, L.T("Datei hat sich während der Prüfung geändert. Nichts vermerkt, beim nächsten Prüflauf erneut.", "File changed during the check. Nothing noted, checked again next time."));
             if (marked is not null) MarkList.MarkVerified(root, marked, size, "im Prueflauf");
             return new FileEnd(Outcome.Encoded, L.T("Vollständig dekodiert, keine Fehler.", "Fully decoded, no errors.")) { Label = Verified };
         }
@@ -187,18 +258,27 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         {
             return new FileEnd(Outcome.Error, L.T($"Prüfung unvollständig (Exit-Code {res.ExitCode}). Nichts verändert.", $"Check incomplete (exit code {res.ExitCode}). Nothing changed."));
         }
+        // Fehler in einer Datei, die gerade noch wächst, sind kein Schaden: kein DEFEKT-Bericht, nichts verschieben.
+        if (changed) return TooNewChanged();
 
         try { File.AppendAllText(ReportFile, $"{DateTime.Now:yyyy-MM-dd HH:mm}  DEFEKT  {file}{Environment.NewLine}"); } catch { }
+        // Ein älterer Prüfvermerk (gleiche Größe) gilt nicht mehr: sonst übersähe der nächste Prüflauf die Datei.
+        if (marked is not null) ForgetVerified(root, marked, size);
         if (!opt.DeleteBroken) return new FileEnd(Outcome.Error, L.T("Beschädigt. Im Prüfbericht vermerkt.", "Damaged. Noted in the verification report."));
         if (rel is null || marked is null)
             return new FileEnd(Outcome.Error, L.T("Beschädigt. Im Prüfbericht vermerkt, nicht verschoben: die Datei liegt nicht im Zielordner des Profils.",
                                                   "Damaged. Noted in the verification report, not moved: the file is not in the profile's target folder."));
-        if (rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0].Equals(LibraryPaths.BrokenFolder, StringComparison.OrdinalIgnoreCase))
-            return new FileEnd(Outcome.Error, L.T($"Beschädigt. Im Prüfbericht vermerkt, liegt schon in {LibraryPaths.BrokenFolder}.", $"Damaged. Noted in the verification report, already in {LibraryPaths.BrokenFolder}."));
+        // Alle Arbeitsordner (_Defekt, _Test, _Pruefung, _Originale ...): dort wird nichts verschoben, auch bei anderer Schreibweise des Pfads.
+        if (Scanner.ExcludedFolderOf(rel) is { } work)
+            return new FileEnd(Outcome.Error, work.Equals(LibraryPaths.BrokenFolder, StringComparison.OrdinalIgnoreCase)
+                ? L.T($"Beschädigt. Im Prüfbericht vermerkt, liegt schon in {LibraryPaths.BrokenFolder}.", $"Damaged. Noted in the verification report, already in {LibraryPaths.BrokenFolder}.")
+                : L.T($"Beschädigt. Im Prüfbericht vermerkt, nicht verschoben: liegt im Arbeitsordner {work}.", $"Damaged. Noted in the verification report, not moved: it is in the work folder {work}."));
 
         var target = Path.Combine(root, LibraryPaths.BrokenFolder, rel);
         try
         {
+            // Unmittelbar vor dem Verschieben noch einmal: überschreiben (overwrite) darf nur die geprüfte Fassung.
+            if (Stamp(file) != (size, written) || Scanner.StillBeingWritten(file)) return TooNewChanged();
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Move(file, target, overwrite: true);
         }

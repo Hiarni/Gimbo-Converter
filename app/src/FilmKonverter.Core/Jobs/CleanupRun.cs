@@ -54,6 +54,15 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
     // Pause zwischen den Versuchen, eine gerade geöffnete Datei zu ersetzen (Tests verkürzen sie).
     public TimeSpan MoveRetryDelay { get; init; } = FileReplace.DefaultDelay;
 
+    // Stall-Wächter wie beim Kodieren: ein ffmpeg, das so lange nichts tut (NAS hängt), wird beendet; das Original bleibt.
+    public TimeSpan? StallTimeout { get; init; } = TimeSpan.FromMinutes(15);
+
+    private sealed class StalledException() : Exception("ffmpeg stalled");
+
+    private static FileEnd Stuck() => new(Outcome.Error,
+        L.T("ffmpeg hängt (keine Rückmeldung mehr, Netzwerk oder Datenträger?). Ergebnis verworfen, Original bleibt, nichts vermerkt, beim nächsten Mal erneut.",
+            "ffmpeg is stuck (no response, network or disk?). Result discarded, the original stays, nothing noted, tried again next time."));
+
     public bool IsPaused => _paused;
 
     // Die Pause gilt für den ganzen Lauf (wie bei RepairRun): ein laufendes ffmpeg wird angehalten, und vor der nächsten Datei
@@ -160,14 +169,15 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 // Einzeldateien: genau diese Liste, ohne Suche. Ziel und Vermerke je Ordner der Datei bestimmen, so stimmen sie auch,
                 // wenn die Dateien aus verschiedenen Ordnern (oder gar nicht aus dem Zielordner) kommen.
                 if (!string.IsNullOrWhiteSpace(profile.OutputDir)) await Task.Run(() => DataStore.Sync(profile.OutputDir), ct);
-                picked = await Task.Run(() => PickedFiles.Of(opt.Files, [".mkv"]), ct);
+                picked = await Task.Run(() => PickedFiles.Of(opt.Files, [".mkv"], string.IsNullOrWhiteSpace(profile.OutputDir) ? null : profile.OutputDir), ct);
                 root = picked.CommonFolder ?? Path.GetDirectoryName(picked.Files.FirstOrDefault() ?? "") ?? "";
                 observer.ScanStarted(root);
                 var dirs = picked.Files.Select(f => Path.GetDirectoryName(f)!).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 targetOf = await Task.Run(() => dirs.ToDictionary(d => d, d => TargetRelative(d, profile.OutputDir), StringComparer.OrdinalIgnoreCase), ct);
                 targetRel = null;
                 files = picked.Files;
-                if (picked.Unsuitable > 0) left.Add(L.T($"{picked.Unsuitable} keine MKV-Dateien (nur MKV wird nachgebessert)", $"{picked.Unsuitable} not MKV files (only MKV is touched up)"));
+                if (picked.WrongType > 0) left.Add(L.T($"{picked.WrongType} keine MKV-Dateien (nur MKV wird nachgebessert)", $"{picked.WrongType} not MKV files (only MKV is touched up)"));
+                left.AddRange(picked.OtherReasons());
                 if (picked.Missing > 0) left.Add(L.T($"{picked.Missing} nicht gefunden", $"{picked.Missing} not found"));
                 Counters.Filtered = picked.Unsuitable + picked.Missing;
             }
@@ -449,9 +459,15 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             var args = ArgsBuilder.BuildEncode(rules, encodePlan, file, temp);
             args.InsertRange(args.Count - 1, ["-f", "matroska"]);
             var run = new FfmpegRun(tools.FfmpegPath, args,
-                new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = Priority });
+                new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = Priority, StallTimeout = StallTimeout, StallWatchFile = temp });
             var res = await RunTrackedAsync(run, new SyncProgress<ProgressInfo>(pi => observer.Progress(L.T("Bereinigen", "Cleaning"), pi)), ct);
             if (res.Cancelled) { TryDelete(temp); return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled."))); }
+            if (res.Stalled)
+            {
+                TryDelete(temp);
+                foreach (var l in res.ErrorLines.TakeLast(3)) Info("ffmpeg", l, LineKind.Warn);
+                return Plain(Stuck());
+            }
             if (res.ExitCode != 0 || !File.Exists(temp))
             {
                 TryDelete(temp);
@@ -552,6 +568,12 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             if (lk is not null) TryDelete(temp);
             return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")));
         }
+        catch (StalledException)
+        {
+            // Die Dekodierprüfung hing: nichts ersetzt, nichts vermerkt.
+            if (lk is not null && File.Exists(file)) TryDelete(temp);
+            return Plain(Stuck());
+        }
         catch (Exception ex)
         {
             // Ist das Original beim gescheiterten Ersetzen schon weg, ist die Temp-Datei die einzige Fassung: behalten.
@@ -599,8 +621,9 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
     // Über FfmpegRun: angemeldet (Pause hält die Prüfung an) und mit der eingestellten Priorität.
     private async Task<bool> DecodesCleanAsync(string file, CancellationToken ct)
     {
-        var dec = await RunTrackedAsync(new FfmpegRun(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), new RunOptions { Priority = Priority }), null, ct);
+        var dec = await RunTrackedAsync(new FfmpegRun(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), new RunOptions { Priority = Priority, StallTimeout = StallTimeout }), null, ct);
         if (dec.Cancelled) throw new OperationCanceledException(ct);
+        if (dec.Stalled) throw new StalledException();
         return dec.Started && dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.ErrorLines).Count == 0;
     }
 

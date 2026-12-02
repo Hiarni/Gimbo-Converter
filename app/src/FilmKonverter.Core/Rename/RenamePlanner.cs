@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using FilmKonverter.Core.Jobs;
 using FilmKonverter.Core.Library;
 using FilmKonverter.Core.Util;
 
@@ -1001,8 +1002,20 @@ public static partial class RenamePlanner
 
         int renamed = 0, files = 0, failed = 0, done = 0;
         var errors = new List<string>();
+        // Umbenannte Quellen je Bibliothek: vorgezogene Einträge der Warteschlange ziehen am Ende mit (ein Schreibvorgang je Ziel).
+        var queueMoves = new Dictionary<RenameLibrary, List<(string From, string To)>>();
+        void FollowQueue()
+        {
+            foreach (var (qLib, qMoves) in queueMoves)
+            {
+                try { WorkQueue.Follow(qLib.OutputRoot, qLib.InputRoot, qMoves); }
+                catch { }
+            }
+            queueMoves.Clear();
+        }
         foreach (var item in list)
         {
+            if (ct.IsCancellationRequested) FollowQueue();
             ct.ThrowIfCancellationRequested();
             FileLock? lk = null, newLk = null;
             try
@@ -1064,7 +1077,15 @@ public static partial class RenamePlanner
                     throw new IOException(L.T($"{moveError.Message}; teilweise umbenannt, bitte Rückgängig: nicht zurückbenannt {string.Join(", ", stuck)}",
                         $"{moveError.Message}; partly renamed, please undo: not renamed back {string.Join(", ", stuck)}"), moveError);
                 }
-                if (item.Library is { } store) StoreMoved(store.OutputRoot, doneMoves);
+                if (item.Library is { } store)
+                {
+                    StoreMoved(store.OutputRoot, doneMoves);
+                    if (doneMoves.FirstOrDefault(m => string.Equals(m.From, item.Source, StringComparison.OrdinalIgnoreCase)) is { } srcMove)
+                    {
+                        if (!queueMoves.TryGetValue(store, out var qm)) queueMoves[store] = qm = [];
+                        qm.Add((srcMove.From, srcMove.To));
+                    }
+                }
                 renamed++;
                 files += moves.Count;
             }
@@ -1080,6 +1101,7 @@ public static partial class RenamePlanner
                 progress?.Report((++done, list.Count));
             }
         }
+        FollowQueue();
         return new RenameResult(renamed, files, failed, errors, journal);
     }
 
@@ -1301,8 +1323,18 @@ public static partial class RenamePlanner
         var ok = 0;
         var open = new List<FileMove>();
         var errors = kept.Select(k => k.Error).ToList();
+        var back = new List<(string From, string To)>();
+        void FollowQueue()
+        {
+            // Vorgezogene Einträge der Warteschlange zeigen wieder auf den alten Namen (Follow nimmt nur Quellen unter InputRoot).
+            if (back.Count == 0 || header is null || string.IsNullOrWhiteSpace(header.OutputRoot) || string.IsNullOrWhiteSpace(header.InputRoot)) return;
+            try { WorkQueue.Follow(header.OutputRoot, header.InputRoot, back); }
+            catch { }
+            back.Clear();
+        }
         for (var i = moves.Count - 1; i >= 0; i--)
         {
+            if (ct.IsCancellationRequested) FollowQueue();
             ct.ThrowIfCancellationRequested();
             var m = moves[i];
             var caseOnly = string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase);
@@ -1328,9 +1360,11 @@ public static partial class RenamePlanner
                 File.Move(m.To, m.From);
                 ok++;
                 if (header is not null) StoreMoved(header.OutputRoot, [new FileMove(m.To, m.From)]);
+                back.Add((m.To, m.From));
             }
             catch (Exception ex) { open.Insert(0, m); errors.Add($"{Path.GetFileName(m.To)}: {ex.Message}"); }
         }
+        FollowQueue();
         if (open.Count == 0 && kept.Count == 0)
         {
             try { File.Move(journalFile, journalFile.Replace(".jsonl", ".rueckgaengig.jsonl")); }

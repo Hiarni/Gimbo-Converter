@@ -14,9 +14,15 @@ public sealed class QueueEntry
 
     public string Name => Relative.Length == 0 ? L.T("(ganze Quelle)", "(whole source)") : Relative;
 
-    // Eintrag fuer eine einzelne Datei (statt eines Ordners): an der Endung erkannt, ohne Zugriff auf die Quelle.
+    // Beim Einreihen festgehalten: Datei (true) oder Ordner (false). Fehlt bei Eintraegen aelterer Versionen (null).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsFile { get; set; }
+
+    // Eintrag fuer eine einzelne Datei (statt eines Ordners): wie beim Einreihen festgehalten, bei aelteren Eintraegen
+    // an der Endung erkannt (ohne Zugriff auf die Quelle; ein Ordner "Doku.TS" saehe dann wie eine Datei aus).
     public bool LooksLikeFile(IEnumerable<string> extensions)
     {
+        if (IsFile is { } known) return known;
         if (Relative.Length == 0) return false;
         var ext = Path.GetExtension(Relative);
         return ext.Length > 1 && extensions.Any(e => ext.Equals(e.StartsWith('.') ? e : "." + e, StringComparison.OrdinalIgnoreCase));
@@ -187,21 +193,65 @@ public static class WorkQueue
     public static int Add(string outputRoot, string inputRoot, IEnumerable<string> paths, string machine)
     {
         DataStore.Link(outputRoot, inputRoot);
-        var rels = paths.Where(p => Scanner.IsInside(p, inputRoot))
-            .Select(p => Path.GetRelativePath(inputRoot, p.TrimEnd('\\', '/')))
-            .Select(r => r == "." ? "" : r)
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Nicht TrimEnd('\\'): "M:\" wuerde "M:" (laufwerksrelativ). Pfade mit Punkt oder Leerzeichen am Ende eines Namens
+        // landeten durch GetRelativePath unter einem anderen Namen in der Warteschlange ("Serie." als "Serie").
+        var rels = paths.Where(p => !Scanner.HasTrailingDotOrSpace(PathText.TrimEnd(p)) && Scanner.IsInside(p, inputRoot))
+            .Select(p => (Path: p, Rel: Path.GetRelativePath(inputRoot, PathText.TrimEnd(p))))
+            .Select(x => (x.Path, Rel: x.Rel == "." ? "" : x.Rel))
+            .DistinctBy(x => x.Rel, StringComparer.OrdinalIgnoreCase)
+            .Select(x => (x.Rel, IsFile: KindOf(x.Path)))
+            .ToList();
         var added = 0;
         var ok = Modify(outputRoot, list =>
         {
-            foreach (var r in rels)
+            foreach (var (r, isFile) in rels)
             {
                 if (list.Any(e => e.Relative.Equals(r, StringComparison.OrdinalIgnoreCase))) continue;
-                list.Add(new QueueEntry { Relative = r, AddedBy = machine, AddedUtc = DateTime.UtcNow });
+                list.Add(new QueueEntry { Relative = r, AddedBy = machine, AddedUtc = DateTime.UtcNow, IsFile = isFile });
                 added++;
             }
         });
         return ok ? added : -1;
+    }
+
+    private static bool? KindOf(string path)
+    {
+        try { return File.Exists(path) ? true : Directory.Exists(path) ? false : null; }
+        catch { return null; }
+    }
+
+    // Umbenannte Quellen (Umbenennen, Rueckgaengig): Eintraege dieses Ziels unter dem alten Namen zeigen danach auf den neuen,
+    // statt nach zehn Minuten als "nicht gefunden" zu verfallen. Nur Pfade unterhalb der Quelle; geschrieben wird nur,
+    // wenn ein Eintrag passt. Ergebnis: Zahl der angepassten Eintraege (-1: Warteschlange nicht erreichbar).
+    public static int Follow(string outputRoot, string inputRoot, IEnumerable<(string From, string To)> moves)
+    {
+        if (string.IsNullOrWhiteSpace(outputRoot) || string.IsNullOrWhiteSpace(inputRoot)) return 0;
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (from, to) in moves)
+        {
+            if (!Scanner.IsInside(from, inputRoot) || !Scanner.IsInside(to, inputRoot)) continue;
+            var a = Path.GetRelativePath(inputRoot, from);
+            var b = Path.GetRelativePath(inputRoot, to);
+            if (a == "." || b == "." || !QueueEntry.IsSafeRelative(b) || string.Equals(a, b, StringComparison.Ordinal)) continue;
+            map[a] = b;
+        }
+        if (map.Count == 0) return 0;
+        if (!TryRead(outputRoot, out var now) || !now.Any(e => map.ContainsKey(e.Relative))) return 0;
+        var n = 0;
+        var ok = Modify(outputRoot, list =>
+        {
+            var twice = new List<QueueEntry>();
+            foreach (var e in list)
+            {
+                if (!map.TryGetValue(e.Relative, out var to)) continue;
+                // Steht der neue Name schon in der Warteschlange, genuegt der vorhandene Eintrag: der alte faellt weg.
+                if (list.Any(x => x != e && x.Relative.Equals(to, StringComparison.OrdinalIgnoreCase))) twice.Add(e);
+                else e.Relative = to;
+                n++;
+            }
+            list.RemoveAll(twice.Contains);
+        });
+        return ok ? n : -1;
     }
 
     public static bool Remove(string outputRoot, string id) => Modify(outputRoot, l => l.RemoveAll(e => e.Id == id));

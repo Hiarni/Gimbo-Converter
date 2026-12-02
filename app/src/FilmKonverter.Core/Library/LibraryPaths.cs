@@ -31,7 +31,8 @@ public sealed class LibraryPaths
     public LibraryPaths(string inputRoot, string outputRoot, string source)
     {
         Source = source;
-        OutputRoot = outputRoot.TrimEnd('\\', '/');
+        // Nicht TrimEnd('\\'): aus "M:\" würde "M:" (laufwerksrelativ), und "M:Serie" läge im aktuellen Ordner von M:.
+        OutputRoot = PathText.TrimEnd(outputRoot);
         DataStore.Link(OutputRoot, inputRoot);
         Name = Path.GetFileNameWithoutExtension(source);
         var rel = Path.GetRelativePath(inputRoot, Path.GetDirectoryName(source) ?? inputRoot);
@@ -53,6 +54,10 @@ public sealed class LibraryPaths
     {
         try
         {
+            // Windows öffnet "Serie.\Folge.mkv" als "Serie\Folge.mkv": eine andere (oder keine) Datei als die gefundene.
+            if (Scanner.HasTrailingDotOrSpace(Source))
+                return L.T($"Ein Ordner- oder Dateiname endet auf Punkt oder Leerzeichen, Windows öffnet dort eine andere Datei: {Source}",
+                           $"A folder or file name ends with a dot or space, Windows opens a different file there: {Source}");
             if (!Scanner.IsInside(Source, inputRoot))
                 return L.T($"Quelle liegt nicht im Quellordner des Profils: {Source}", $"Source is not inside the profile's source folder: {Source}");
             if (!Scanner.IsInside(TargetDir, OutputRoot) || !Scanner.IsInside(Output, OutputRoot))
@@ -115,7 +120,14 @@ public sealed record ScanResult(List<string> Files, int Excluded, int TooSmall, 
 {
     public List<string> DroppedDuplicates { get; init; } = [];
 
-    public int Filtered => Excluded + TooSmall + TooNew + Duplicates;
+    // Pfade mit Punkt oder Leerzeichen am Ende eines Ordner- oder Dateinamens: Windows öffnet dort eine andere Datei.
+    public int OddNames { get; init; }
+
+    // Zu neue Dateien: wann die erste bzw. letzte von ihnen alt genug ist (null: keine, oder nur noch geschrieben, ohne Zeit).
+    public DateTime? FreshFirstReadyUtc { get; init; }
+    public DateTime? FreshLastReadyUtc { get; init; }
+
+    public int Filtered => Excluded + TooSmall + TooNew + Duplicates + OddNames;
 
     public string FilterText
     {
@@ -126,6 +138,7 @@ public sealed record ScanResult(List<string> Files, int Excluded, int TooSmall, 
             if (TooSmall > 0) parts.Add(L.T($"{TooSmall} zu klein", $"{TooSmall} too small"));
             if (TooNew > 0) parts.Add(L.T($"{TooNew} zu neu", $"{TooNew} too new"));
             if (Duplicates > 0) parts.Add(L.T($"{Duplicates} mit gleichem Namen (nur die größte Quelle zählt)", $"{Duplicates} with the same name (only the largest source counts)"));
+            if (OddNames > 0) parts.Add(Scanner.OddNamesText(OddNames));
             return string.Join(", ", parts);
         }
     }
@@ -133,7 +146,36 @@ public sealed record ScanResult(List<string> Files, int Excluded, int TooSmall, 
 
 public static class Scanner
 {
-    private static readonly string[] ExcludedFolders = [LibraryPaths.MarkFolder, LibraryPaths.VerifyFolder, LibraryPaths.TestFolder, LibraryPaths.BrokenFolder, LibraryPaths.StatusFolder, LibraryPaths.StatsFolder, LibraryPaths.QueueFolder, DataStore.SharedFolder, "_Umbenennung", "_Originale"];
+    // Arbeitsordner des Programms (Vermerke, Tests, Prüfung, Defekte, Ablage, Originale, Umbenennungsprotokolle): darin liegt
+    // nie etwas zum Bearbeiten, auch nicht bei gezielt gewählten Dateien.
+    public static readonly IReadOnlyList<string> ExcludedFolders = [LibraryPaths.MarkFolder, LibraryPaths.VerifyFolder, LibraryPaths.TestFolder, LibraryPaths.BrokenFolder, LibraryPaths.StatusFolder, LibraryPaths.StatsFolder, LibraryPaths.QueueFolder, DataStore.SharedFolder, "_Umbenennung", "_Originale"];
+
+    // Der erste Arbeitsordner unter den Ordnerteilen eines relativen Pfads (der Dateiname selbst zählt nicht), sonst null.
+    public static string? ExcludedFolderOf(string relative)
+    {
+        if (string.IsNullOrEmpty(relative)) return null;
+        var parts = relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        for (var i = 0; i < parts.Length - 1; i++)
+            if (ExcludedFolders.FirstOrDefault(x => parts[i].Equals(x, StringComparison.OrdinalIgnoreCase)) is { } hit) return hit;
+        return null;
+    }
+
+    // Windows entfernt beim Öffnen Punkte und Leerzeichen am Ende jedes Pfadteils: "Serie.\Folge.mkv" öffnet "Serie\Folge.mkv".
+    // Solche Pfade zeigen über die üblichen Dateifunktionen (und ffmpeg) auf eine andere oder keine Datei.
+    public static bool HasTrailingDotOrSpace(string path)
+    {
+        if (!OperatingSystem.IsWindows() || string.IsNullOrEmpty(path)) return false;
+        foreach (var part in path.Split('\\', '/'))
+        {
+            if (part.Length == 0 || part == "." || part == "..") continue;
+            if (part[^1] is '.' or ' ') return true;
+        }
+        return false;
+    }
+
+    public static string OddNamesText(int n) =>
+        L.T($"{n} mit Punkt oder Leerzeichen am Ende eines Ordner- oder Dateinamens (Windows öffnet dort eine andere Datei)",
+            $"{n} with a dot or space at the end of a folder or file name (Windows opens a different file there)");
 
     public static DateTime ChangedAt(FileInfo fi)
     {
@@ -181,18 +223,20 @@ public static class Scanner
         var exts = new HashSet<string>(filter.Extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
         var patterns = ParsePatterns(filter.ExcludePatterns);
         var opts = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System };
-        var excludeDir = filter.ExcludeDir is { Length: > 0 } d ? Path.GetFullPath(d).TrimEnd('\\', '/') : null;
+        var excludeDir = filter.ExcludeDir is { Length: > 0 } d ? PathText.TrimEnd(Path.GetFullPath(d)) : null;
         var list = new List<FileInfo>();
-        int excluded = 0, small = 0, fresh = 0;
+        int excluded = 0, small = 0, fresh = 0, odd = 0;
+        DateTime? firstReady = null, lastReady = null;
         foreach (var f in Directory.EnumerateFiles(root, "*", opts))
         {
             if (!exts.Contains(Path.GetExtension(f))) continue;
             if (IsTemp(f)) continue;
             var rel = Path.GetRelativePath(root, f);
-            var first = rel.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)[0];
-            if (ExcludedFolders.Any(x => rel.Contains(Path.DirectorySeparatorChar + x + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                                          || first.Equals(x, StringComparison.OrdinalIgnoreCase))) continue;
+            if (ExcludedFolderOf(rel) is not null) continue;
             if (excludeDir is not null && IsInside(f, excludeDir)) continue;
+            // Die Aufzählung liefert den echten Namen ("Serie."), jedes Öffnen über ihn landet aber in "Serie" (auch
+            // GetRelativePath und FileInfo kürzen ihn schon). Der Anfang (root) ist von der Aufzählung bereits bereinigt.
+            if (HasTrailingDotOrSpace(f)) { odd++; continue; }
             if (patterns.Count > 0 && patterns.Any(p => WildcardMatch(Path.GetFileName(f), p))) { excluded++; continue; }
             var fi = new FileInfo(f);
             long len;
@@ -200,7 +244,24 @@ public static class Scanner
             if (filter.MinBytes > 0 && len < filter.MinBytes) { small++; continue; }
             bool isFresh;
             try { isFresh = IsFresh(fi, filter.SkipNewerThan); } catch { continue; }
-            if (isFresh) { fresh++; continue; }
+            if (isFresh)
+            {
+                fresh++;
+                // Nur über die Schreibzeit vorhersagbar; eine noch offene Datei (Erstellzeit) hat keine Zeit.
+                try
+                {
+                    if (fi.LastWriteTimeUtc > DateTime.UtcNow - filter.SkipNewerThan)
+                    {
+                        var ready = fi.LastWriteTimeUtc + filter.SkipNewerThan;
+                        if (firstReady is null || ready < firstReady) firstReady = ready;
+                        if (lastReady is null || ready > lastReady) lastReady = ready;
+                    }
+                }
+                catch
+                {
+                }
+                continue;
+            }
             list.Add(fi);
         }
 
@@ -227,7 +288,10 @@ public static class Scanner
             FileOrder.HighestRateFirst => ByRate(list, filter.RateOf),
             _ => list.OrderBy(x => x.FullName, StringComparer.OrdinalIgnoreCase),
         };
-        return new ScanResult(sorted.Select(x => x.FullName).ToList(), excluded, small, fresh, dupes) { DroppedDuplicates = dropped };
+        return new ScanResult(sorted.Select(x => x.FullName).ToList(), excluded, small, fresh, dupes)
+        {
+            DroppedDuplicates = dropped, OddNames = odd, FreshFirstReadyUtc = firstReady, FreshLastReadyUtc = lastReady,
+        };
     }
 
     private static IEnumerable<FileInfo> ByRate(List<FileInfo> list, Func<string, long, DateTime, double?>? rateOf)
@@ -306,6 +370,7 @@ public static class Scanner
         if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(folder)) return false;
         try
         {
+            // Hier bewusst alle Trenner weg (auch bei "M:\"): danach kommt genau einer dazu, nur zum Vergleichen.
             var a = Path.GetFullPath(path).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
             var b = Path.GetFullPath(folder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
             return a.StartsWith(b, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);

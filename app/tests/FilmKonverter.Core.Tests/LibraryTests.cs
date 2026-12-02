@@ -199,7 +199,8 @@ public sealed class LibraryTests(TestMedia m)
         p.OutputDir = root;
         var rec = new Recorder();
         var run = new VerifyRun(p, m.Tools, rec);
-        await run.RunAsync(new VerifyOptions(), CancellationToken.None);
+        // Die Testdateien sind gerade erst entstanden: ohne Zeitfenster "zu neu".
+        await run.RunAsync(new VerifyOptions { SkipNewerThanMinutes = 0 }, CancellationToken.None);
 
         Assert.Equal(2, rec.Scanned);
         Assert.Equal(Outcome.Encoded, rec.EndOf("gut").Outcome);
@@ -207,7 +208,7 @@ public sealed class LibraryTests(TestMedia m)
         Assert.Contains("kaputt.mkv", File.ReadAllText(run.ReportFile));
 
         var rec2 = new Recorder();
-        await new VerifyRun(p, m.Tools, rec2).RunAsync(new VerifyOptions { DeleteBroken = true }, CancellationToken.None);
+        await new VerifyRun(p, m.Tools, rec2).RunAsync(new VerifyOptions { DeleteBroken = true, SkipNewerThanMinutes = 0 }, CancellationToken.None);
         Assert.Equal(Outcome.AlreadyOk, rec2.EndOf("gut").Outcome);
         Assert.False(File.Exists(bad));
     }
@@ -332,7 +333,7 @@ public sealed class LibraryTests(TestMedia m)
         File.Copy(m.Sdr8, good);
         var p = Profile.Nvidia();
         p.OutputDir = root;
-        await Assert.ThrowsAnyAsync<Exception>(() => new VerifyRun(p, tools, new Recorder()).RunAsync(new VerifyOptions { DeleteBroken = true }, CancellationToken.None));
+        await Assert.ThrowsAnyAsync<Exception>(() => new VerifyRun(p, tools, new Recorder()).RunAsync(new VerifyOptions { DeleteBroken = true, SkipNewerThanMinutes = 0 }, CancellationToken.None));
         Assert.True(File.Exists(good));
     }
 
@@ -353,7 +354,7 @@ public sealed class LibraryTests(TestMedia m)
         var p = Profile.Nvidia();
         p.OutputDir = root;
         var rec = new Recorder();
-        await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions { DeleteBroken = true }, CancellationToken.None);
+        await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions { DeleteBroken = true, SkipNewerThanMinutes = 0 }, CancellationToken.None);
         Assert.Equal(Outcome.Error, rec.EndOf("kaputt").Outcome);
         Assert.False(File.Exists(bad));
         Assert.True(File.Exists(Path.Combine(root, "_Defekt", "S", "kaputt.mkv")));

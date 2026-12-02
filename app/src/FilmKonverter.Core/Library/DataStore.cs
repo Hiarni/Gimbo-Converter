@@ -49,7 +49,8 @@ public static class DataStore
 
     private static readonly ConcurrentDictionary<string, string[]> Sources = new(PathCmp);
 
-    private static string Norm(string path) => path.TrimEnd('\\', '/');
+    // Die Quelle wird auch als Pfad zurückgegeben (Ablage in der Quelle): "M:\" darf nicht zu "M:" (laufwerksrelativ) werden.
+    private static string Norm(string path) => Util.PathText.TrimEnd(path);
 
     public static void Link(string outputRoot, string inputRoot)
     {

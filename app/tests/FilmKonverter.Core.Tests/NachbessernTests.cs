@@ -355,7 +355,7 @@ public sealed class NachbessernTests(TestMedia m)
         async Task<FileEnd> Verify()
         {
             var rec = new Recorder();
-            await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions(), CancellationToken.None);
+            await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions { SkipNewerThanMinutes = 0 }, CancellationToken.None);
             return rec.Files.Single().End;
         }
         var first = await Verify();

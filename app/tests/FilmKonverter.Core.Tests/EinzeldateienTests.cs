@@ -244,9 +244,13 @@ public sealed class EinzeldateienTests(TestMedia m)
         Assert.Contains("kaputt.mkv", report);
         Assert.Contains("kaputt-draussen.mkv", report);
 
+        // Ausdrücklich gewählt: trotz Prüfvermerk erneut geprüft, der Vermerk wird neu geschrieben.
+        var markFile = MarkList.VerifyFile(output, good, new FileInfo(good).Length);
+        File.SetLastWriteTimeUtc(markFile, DateTime.UtcNow.AddDays(-3));
         var rec2 = new Recorder();
         await new VerifyRun(p, m.Tools, rec2).RunAsync(new VerifyOptions { Files = [good, goodOutside] }, CancellationToken.None);
-        Assert.Equal(Outcome.AlreadyOk, rec2.EndOf("gut.mkv").Outcome);
+        Assert.Equal(Outcome.Encoded, rec2.EndOf("gut.mkv").Outcome);
         Assert.Equal(Outcome.Encoded, rec2.EndOf("gut-draussen").Outcome);
+        Assert.True(File.GetLastWriteTimeUtc(markFile) > DateTime.UtcNow.AddHours(-1));
     }
 }
