@@ -14,9 +14,24 @@ namespace FilmKonverter.App.ViewModels;
 
 public sealed record LineItem(string Label, string Text, LineKind Kind);
 
-public sealed record HistoryItem(DateTime Time, string Badge, Outcome Outcome, string Name, string Message)
+public sealed record HistoryItem(DateTime Time, string Badge, Outcome Outcome, string Name, string Message, string? Tip = null)
 {
     public string TimeText => Time.ToString("HH:mm:ss");
+
+    public string ToolTipText => Tip ?? Message;
+
+    /// <summary>Statt des Zielpfads (steht schon links) das Ergebnis: „2,42 GB → 0,95 GB · −61 %“, Zusätze wie „nur Ton“ bleiben.</summary>
+    public static (string Text, string? Tip) Result(Outcome outcome, long sourceBytes, long gainBytes, string message)
+    {
+        var cut = message.IndexOf(" · ", StringComparison.Ordinal);
+        var extra = cut >= 0 ? message[cut..] : "";
+        // Ersetzt: die Ersparnis bezieht sich auf das bisherige Ziel, nicht auf die Quelle.
+        if (outcome == Outcome.Replaced && message.Length > 0)
+            return (L.T("Bisheriges Ziel ersetzt", "Previous target replaced") + (gainBytes > 0 ? L.T($" · {Fmt.Size(gainBytes)} kleiner", $" · {Fmt.Size(gainBytes)} smaller") : "") + extra, message);
+        if (outcome != Outcome.Encoded || sourceBytes <= 0 || gainBytes <= 0 || gainBytes >= sourceBytes) return (message, null);
+        var pct = -gainBytes * 100d / sourceBytes;
+        return ($"{Fmt.Size(sourceBytes)} → {Fmt.Size(sourceBytes - gainBytes)} · {pct.ToString("0", Fmt.De)} %{extra}", message);
+    }
 }
 
 public sealed record PeerItem(string Machine, string Headline, string Detail, bool Active, bool Fresh);
@@ -1202,11 +1217,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         History.Clear();
         var t = day.AddHours(14).AddMinutes(32);
         void Add(DateTime time, Outcome outcome, string name, string message) => History.Add(new HistoryItem(time, new FileEnd(outcome, message).Badge, outcome, name, message));
-        Add(t, Outcome.Encoded, DemoText.T(@"Serie C\Staffel 1\Serie.C.S01E01.GERMAN.DL.HDR.2160p.WEB.h265.mkv"), DemoText.T(@"Serie C\Staffel 1\Serie.C.S01E01.GERMAN.DL.HDR.2160p.WEB.h265.mkv"));
+        History.Add(new HistoryItem(t, new FileEnd(Outcome.Encoded, "").Badge, Outcome.Encoded, DemoText.T(@"Serie C\Staffel 1\Serie.C.S01E01.GERMAN.DL.HDR.2160p.WEB.h265.mkv"),
+            HistoryItem.Result(Outcome.Encoded, 2_710_000_000, 1_650_000_000, "x").Text));
         Add(t.AddMinutes(-14), Outcome.AlreadyOk, DemoText.T(@"Serie C\Staffel 8\Serie C.S08E12.German.DL.1080p.BluRay.x264.mkv"), L.T("Vorhandene Datei erfüllt die Vorgaben, bereits geprüft.", "Existing file meets the requirements, already checked."));
         Add(t.AddMinutes(-14), Outcome.OtherPc, DemoText.T(@"Serie C\Staffel 8\Serie C.S08E11.German.DL.1080p.BluRay.x264.mkv"), L.T("bei PC-2 in Arbeit", "in progress on PC-2"));
         Add(t.AddMinutes(-15), Outcome.Skipped, DemoText.T(@"Serie C\Staffel 8\Serie C.S08E10.German.DL.1080p.AMZN.WEB.H265.mkv"), L.T("Früh abgebrochen. Wäre nicht klein genug geworden.", "Aborted early. Would not be small enough."));
-        Add(t.AddMinutes(-21), Outcome.Replaced, DemoText.T(@"Serie A\Staffel 2\Serie.A.S02E09.Der.Anruf.German.DL.AC3.5.1.1080p.Bluray.x264-iND.mkv"), DemoText.T(@"Serie A\Staffel 2\Serie.A.S02E09.Der.Anruf.German.DL.AC3.5.1.1080p.Bluray.x264-iND.mkv"));
+        var replaced = HistoryItem.Result(Outcome.Replaced, 0, 412_000_000, DemoText.T(@"Serie A\Staffel 2\Serie.A.S02E09.Der.Anruf.German.DL.AC3.5.1.1080p.Bluray.x264-iND.mkv"));
+        History.Add(new HistoryItem(t.AddMinutes(-21), new FileEnd(Outcome.Replaced, "").Badge, Outcome.Replaced, DemoText.T(@"Serie A\Staffel 2\Serie.A.S02E09.Der.Anruf.German.DL.AC3.5.1.1080p.Bluray.x264-iND.mkv"), replaced.Text, replaced.Tip));
         Add(t.AddMinutes(-35), Outcome.Error, DemoText.T(@"Serie D\Staffel 1\Serie.D.S01E04.German.DL.720p.mkv"), L.T("Prüfung: Datei ist beschädigt (Fehler beim Dekodieren).", "Check: file is damaged (decoding errors)."));
         UpdateShares();
         UpdateSummary();
@@ -1388,7 +1405,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             NotifyFile?.Invoke(_kind == RunKind.TouchUp ? L.T("Nachgebessert", "Touched up") : end.Outcome == Outcome.Replaced ? L.T("Ersetzt", "Replaced") : L.T("Fertig", "Done"),
                 L.T($"{Path.GetFileName(start.RelativePath)}\n{RunTexts.Gain(end.GainBytes)} gespart", $"{Path.GetFileName(start.RelativePath)}\n{RunTexts.Gain(end.GainBytes)} saved"));
         if (!_tally.ShowInHistory(start.RelativePath, end)) return;
-        History.Insert(0, new HistoryItem(DateTime.Now, end.Badge, end.Outcome, start.RelativePath, end.Message));
+        var (text, tip) = HistoryItem.Result(end.Outcome, start.SourceBytes, end.GainBytes, end.Message);
+        History.Insert(0, new HistoryItem(DateTime.Now, end.Badge, end.Outcome, start.RelativePath, text, tip));
         while (History.Count > 1000) History.RemoveAt(History.Count - 1);
         _app.WriteLog($"[{end.Badge}] {start.RelativePath} - {end.Message}");
     });

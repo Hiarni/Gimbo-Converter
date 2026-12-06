@@ -33,6 +33,18 @@ public partial class DashboardPage
         if (paths.Length > 0) await AppState.Instance.Run.StartSelectionAsync(paths);
     }
 
+    private void OnStopAfterCurrent(object sender, RoutedEventArgs e)
+    {
+        var cmd = AppState.Instance.Run.StopAfterCurrentCommand;
+        if (cmd.CanExecute(null)) cmd.Execute(null);
+    }
+
+    private void OnCancelRun(object sender, RoutedEventArgs e)
+    {
+        var cmd = AppState.Instance.Run.CancelCommand;
+        if (cmd.CanExecute(null)) cmd.Execute(null);
+    }
+
     private async void OnPickSelection(object sender, RoutedEventArgs e)
     {
         var run = AppState.Instance.Run;

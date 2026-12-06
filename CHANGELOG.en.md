@@ -18,6 +18,8 @@
 - Explorer context menu: a “Gimbo Converter” submenu on video files and folders with compress, convert, rename, repair, check, touch up, analyse library and test encode, each function selectable in the settings. Several selected files arrive in the program as one selection
 - Free choice of source: the library can analyse just one folder, such as a series or season in the source folder (compared with the target), or a folder outside every profile whose files “encode” hands over to Convert. The check run now also takes any folder
 - Every file in progress shows how long it has been running (“Running for”); the position in the movie is now called “Position”. Under “About”, buttons lead to GitHub, the changes and the downloads
+- Clearer start page: the files in progress sit right below the progress ring. Each card shows the file name in large type with the folder below, plus source and target at all times; bitrate, audio and subtitles expand with a click. Time left and expected size stand out, the other values sit quietly in one line
+- Shorter button bar: one button for start and pause, “Stop” as a menu (after the current files or right away), the profile choice only while nothing is running. Other PCs and the queue sit side by side, and the history shows the result for compressed files (“2.5 GB → 1.0 GB · −61 %”) instead of repeating the path
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-9.svg" alt="9 bug fixes – Show list"></picture></summary>

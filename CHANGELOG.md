@@ -18,6 +18,8 @@
 - Rechtsklickmenü im Explorer: ein Untermenü „Gimbo Konverter“ an Videodateien und Ordnern mit Komprimieren, Konvertieren, Umbenennen, Reparieren, Prüfen, Nachbessern, Bibliothek analysieren und Testkodierung, jede Funktion in den Einstellungen einzeln wählbar. Mehrere markierte Dateien landen als eine Auswahl im Programm
 - Quelle frei wählbar: Die Bibliothek analysiert auf Wunsch nur einen Ordner, etwa eine Serie oder Staffel im Quellordner (mit Abgleich gegen das Ziel), oder einen Ordner außerhalb jedes Profils, dessen Dateien „kodieren“ an Konvertieren übergibt. Der Prüflauf nimmt jetzt auch einen beliebigen Ordner
 - Jede laufende Datei zeigt, wie lange sie schon bearbeitet wird („Läuft seit“); die Position im Film heißt jetzt „Stelle“. Unter „Über“ führen Knöpfe zu GitHub, zu den Änderungen und zu den Downloads
+- Startseite übersichtlicher: Die laufenden Dateien stehen direkt unter dem Fortschrittsring. Jede Karte zeigt groß den Dateinamen und darunter den Ordner, dazu immer Quelle und Ziel; Datenrate, Ton und Untertitel klappen per Klick auf. Restzeit und erwartete Größe sind hervorgehoben, die übrigen Werte stehen dezent in einer Zeile
+- Kürzere Knopfleiste: ein Knopf für Start und Pause, „Stoppen“ als Menü (nach den laufenden Dateien oder sofort), die Profilauswahl nur, solange nichts läuft. Andere PCs und Warteschlange stehen nebeneinander, der Verlauf zeigt bei komprimierten Dateien das Ergebnis („2,5 GB → 1,0 GB · −61 %“) statt noch einmal den Pfad
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-9.svg" alt="9 Fehlerbehebungen – Liste anzeigen"></picture></summary>

@@ -8,11 +8,64 @@ namespace FilmKonverter.App.ViewModels;
 
 public sealed partial class SlotViewModel : ObservableObject
 {
-    public SlotViewModel(int slot) => Slot = slot;
+    public SlotViewModel(int slot)
+    {
+        Slot = slot;
+        Lines.CollectionChanged += (_, _) => SplitLines();
+    }
 
     public int Slot { get; }
 
     public ObservableCollection<LineItem> Lines { get; } = [];
+
+    /// <summary>Immer sichtbar: Quelle, Ziel und alle Warnungen. Der Rest (Datenrate, Ton, Untertitel) klappt auf.</summary>
+    public ObservableCollection<LineItem> MainLines { get; } = [];
+
+    public ObservableCollection<LineItem> MoreLines { get; } = [];
+
+    [ObservableProperty] private bool _showDetails;
+    [ObservableProperty] private bool _hasMore;
+    [ObservableProperty] private string _moreText = "";
+
+    /// <summary>Dateiname groß, Ordner klein darunter (statt des ganzen relativen Pfads in einer Zeile).</summary>
+    [ObservableProperty] private string _fileTitle = "";
+    [ObservableProperty] private string _folderText = "";
+
+    /// <summary>Nebenwerte in einer Zeile: Stelle, Laufzeit, Tempo, Datenrate, bisherige Größe.</summary>
+    [ObservableProperty] private string _statsText = "";
+
+    private static readonly string[] SecondaryLabels = ["Datenrate", "Bitrate", "Ton", "Audio", "Untertitel", "Subtitles"];
+
+    private static bool IsSecondary(LineItem l) =>
+        l.Kind is not (LineKind.Warn or LineKind.Error) && SecondaryLabels.Contains(l.Label, StringComparer.Ordinal);
+
+    private void SplitLines()
+    {
+        MainLines.Clear();
+        MoreLines.Clear();
+        foreach (var l in Lines) (IsSecondary(l) ? MoreLines : MainLines).Add(l);
+        HasMore = MoreLines.Count > 0;
+        MoreText = string.Join(" · ", MoreLines.Select(l => l.Label));
+    }
+
+    partial void OnCurrentNameChanged(string value)
+    {
+        var name = value.Replace('/', Path.DirectorySeparatorChar);
+        var cut = name.LastIndexOf(Path.DirectorySeparatorChar);
+        FileTitle = cut >= 0 ? name[(cut + 1)..] : name;
+        FolderText = cut > 0 ? name[..cut] : "";
+    }
+
+    private void UpdateStats()
+    {
+        var parts = new List<string>();
+        if (TimeText.Length > 0) parts.Add(L.T("Stelle ", "Position ") + TimeText);
+        if (ElapsedText.Length > 0) parts.Add(L.T("läuft seit ", "running for ") + ElapsedText);
+        if (TempoText.Length > 0) parts.Add(TempoText);
+        if (BitrateText.Length > 0) parts.Add(BitrateText);
+        if (SizeText.Length > 0) parts.Add(L.T("bisher ", "so far ") + SizeText);
+        StatsText = string.Join("   ·   ", parts);
+    }
 
     public FileStart? Current { get; private set; }
 
@@ -110,6 +163,7 @@ public sealed partial class SlotViewModel : ObservableObject
         EstimateText = "";
         EstimateWarn = false;
         ElapsedText = "";
+        StatsText = "";
         Fraction = 0;
         Speed = 0;
         EtaSeconds = -1;
@@ -132,7 +186,9 @@ public sealed partial class SlotViewModel : ObservableObject
     /// <summary>Wie lange die Datei schon bearbeitet wird (Uhrzeit, nicht Stelle im Film).</summary>
     public void Tick()
     {
-        if (Busy) ElapsedText = Fmt.Time((DateTime.Now - _startedAt).TotalSeconds);
+        if (!Busy) return;
+        ElapsedText = Fmt.Time((DateTime.Now - _startedAt).TotalSeconds);
+        UpdateStats();
     }
 
     public void Progress(string stage, ProgressInfo pi)
@@ -169,6 +225,7 @@ public sealed partial class SlotViewModel : ObservableObject
         {
             EstimateText = "";
         }
+        UpdateStats();
     }
 
     public PeerFile ToPeer() => new()
