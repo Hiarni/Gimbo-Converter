@@ -156,9 +156,10 @@
                 Symbol="ShieldCheckmark24"
                 Tone="Ok">
                 <StackPanel>
-                    <TextBlock Margin="0,0,0,4" Style="{StaticResource FieldLabel}" Text="{l:T 'Nur Dateien der letzten Tage prüfen (0 = alle) oder einzelne Dateien', 'Only check files from the last days (0 = all) or single files'}" TextWrapping="Wrap" />
+                    <TextBlock Margin="0,0,0,4" Style="{StaticResource FieldLabel}" Text="{l:T 'Nur Dateien der letzten Tage prüfen (0 = alle), einzelne Dateien oder einen beliebigen Ordner', 'Only check files from the last days (0 = all), single files or any folder'}" TextWrapping="Wrap" />
                     <DockPanel>
                         <ui:Button Margin="8,0,0,0" Command="{Binding PickVerifyFilesCommand}" Content="{l:T 'Dateien …', 'Files …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'Einzelne Dateien zum Prüfen wählen (mehrere mit Strg)', 'Choose single files to check (several with Ctrl)'}" />
+                        <ui:Button Margin="8,0,0,0" Command="{Binding PickVerifyFolderCommand}" Content="{l:T 'Ordner …', 'Folder …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="{l:T 'Alle Videos eines beliebigen Ordners prüfen (mit Unterordnern)', 'Check all videos in any folder (with subfolders)'}" />
                         <StackPanel Orientation="Horizontal">
                             <TextBox Width="90" IsEnabled="{Binding VerifyFiles.Any, Converter={StaticResource Not}}" Text="{Binding VerifyDays, UpdateSourceTrigger=PropertyChanged}" />
                             <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Tage', 'days'}" />

@@ -252,6 +252,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             var lastQueueCheck = DateTime.UtcNow;
             var outDir = p.OutputDir;
             var known = (await Task.Run(() => WorkQueue.Read(outDir))).Select(e => e.Id).ToHashSet();
+            var queueStamp = await Task.Run(() => WorkQueue.Stamp(outDir));
             while (DateTime.UtcNow < nextUtc && !StopRequested && await OnUiAsync(() => _app.Settings.ContinuousMode))
             {
                 try { await Task.Delay(1000, ct); }
@@ -259,6 +260,10 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                 if ((DateTime.UtcNow - lastQueueCheck).TotalSeconds >= 10)
                 {
                     lastQueueCheck = DateTime.UtcNow;
+                    // Nur das Änderungsdatum der Warteschlange abfragen; gelesen wird sie erst, wenn sie sich geändert hat.
+                    var stamp = await Task.Run(() => WorkQueue.Stamp(outDir));
+                    if (stamp == queueStamp) continue;
+                    queueStamp = stamp;
                     var now = await Task.Run(() => WorkQueue.Read(outDir));
                     if (now.Any(e => !known.Contains(e.Id))) break;
                 }
@@ -729,6 +734,49 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     // Abbrechen geht auch in der Startphase (Quellordner, Encoder-Test, Abgleich).
     private bool CanCancel() => IsBusy;
 
+    private IFileSkip? Skipper => _library as IFileSkip ?? _verify as IFileSkip ?? _cleanup;
+
+    /// <summary>Nur diese Datei überspringen: sie wird abgebrochen (nichts verändert, kein Fehler) und der Lauf macht mit der nächsten weiter.</summary>
+    [RelayCommand]
+    private void SkipFile(SlotViewModel? slot)
+    {
+        if (slot is not { Busy: true, Skipping: false } || Skipper is not { } skipper) return;
+        var name = Path.GetFileName(slot.CurrentName);
+        var lost = slot.Fraction > 0.02 ? L.T($" Der bisherige Fortschritt ({Fmt.Percent(slot.Fraction)}) geht verloren.", $" The progress so far ({Fmt.Percent(slot.Fraction)}) is lost.") : "";
+        if (!Dialog.Ask(L.T($"„{name}“ überspringen?{lost} Die Datei bleibt unverändert und kommt im nächsten Lauf wieder dran, der Lauf geht mit der nächsten Datei weiter.",
+                             $"Skip “{name}”?{lost} The file stays unchanged and comes up again in the next run; the run carries on with the next file."))) return;
+        if (!slot.Busy || !skipper.SkipFile(slot.Slot)) return;
+        slot.Skipping = true;
+        StatusText = L.T($"Überspringe {name} …", $"Skipping {name} …");
+        _app.WriteLog("Von Hand uebersprungen: " + slot.CurrentName);
+    }
+
+    /// <summary>Nur diese Datei anhalten oder fortsetzen. Läuft nur eine Datei, ist das dasselbe wie Pause für den ganzen Lauf.</summary>
+    [RelayCommand]
+    private void PauseFile(SlotViewModel? slot)
+    {
+        if (slot is not { Busy: true }) return;
+        if (_library is null || Slots.Count(x => x.Busy) <= 1)
+        {
+            if (PauseCommand.CanExecute(null)) PauseCommand.Execute(null);
+            return;
+        }
+        if (slot.Paused)
+        {
+            if (_library.ResumeFile(slot.Slot)) slot.Paused = false;
+        }
+        else if (_library.PauseFile(slot.Slot))
+        {
+            slot.Paused = true;
+            StatusText = L.T($"{Path.GetFileName(slot.CurrentName)} angehalten, die anderen Dateien laufen weiter.", $"{Path.GetFileName(slot.CurrentName)} paused, the other files carry on.");
+        }
+    }
+
+    partial void OnIsPausedChanged(bool value)
+    {
+        foreach (var s in Slots) s.Paused = value && s.Busy;
+    }
+
     private bool PauseWork() => (_library?.Pause() ?? false) | (_verify?.Pause() ?? false) | (_test?.Pause() ?? false) | (_cleanup?.Pause() ?? false);
 
     private bool ResumeWork() => (_library?.Resume() ?? false) | (_verify?.Resume() ?? false) | (_test?.Resume() ?? false) | (_cleanup?.Resume() ?? false);
@@ -806,12 +854,18 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     private void OnTimer()
     {
         if (App.ScreenshotFolder is not null) return;
+        foreach (var s in Slots) s.Tick();
         CheckAutoPause();
         UpdateKeepAwake();
-        if (IsRunning && (DateTime.Now - _lastStatusWrite).TotalSeconds >= 5) WriteOwnStatus();
+        // Netzzugriffe sparsam: Fortschritt der anderen PCs und eigener Status nur dicht, solange eine Datei läuft und
+        // jemand zusieht. Zwischen zwei Durchläufen (Dauerbetrieb) oder mit verstecktem Fenster reicht ein Lebenszeichen
+        // pro Minute (gilt bei den anderen PCs 2 min als frisch); Änderungen am Zustand schreiben ihren Status sofort.
+        var shown = Application.Current?.MainWindow is MainWindow { IsShownToUser: true };
+        var working = Slots.Any(x => x.Busy);
+        if (IsRunning && (DateTime.Now - _lastStatusWrite).TotalSeconds >= (working ? 5 : 60)) WriteOwnStatus();
         if (!SameTarget(StatusTarget, _shownTarget)) { RefreshTargetViews(); return; }
-        if ((DateTime.Now - _lastPeerRead).TotalSeconds >= (IsRunning ? 10 : 30)) ReadPeers();
-        if ((DateTime.Now - _lastQueueRead).TotalSeconds >= 10) ReadQueue();
+        if ((DateTime.Now - _lastPeerRead).TotalSeconds >= (!shown ? 60 : IsRunning && working ? 10 : 30)) ReadPeers();
+        if ((DateTime.Now - _lastQueueRead).TotalSeconds >= (shown ? 10 : 30)) ReadQueue();
         if ((DateTime.Now - _lastSpaceCheck).TotalMinutes >= 10) CheckSpace();
     }
 
@@ -961,10 +1015,18 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private void ShowQueue(string? target, List<QueueEntry> list)
     {
-        _queueTarget = target;
-        Queue.Clear();
         var exts = QueueExtensions();
-        foreach (var e in list) Queue.Add(new QueueItem(e, e.Name, QueueDetail(e.AddedBy, e.AddedUtc.ToLocalTime()), target ?? "", e.LooksLikeFile(exts)));
+        var items = list.Select(e => new QueueItem(e, e.Name, QueueDetail(e.AddedBy, e.AddedUtc.ToLocalTime()), target ?? "", e.LooksLikeFile(exts))).ToList();
+        // Unverändert (der Normalfall alle 10 s): Liste stehen lassen statt alle Einträge neu aufzubauen.
+        var same = SameTarget(target, _queueTarget) && Queue.Count == items.Count
+            && Queue.Zip(items).All(z => z.First.Entry.Id == z.Second.Entry.Id && z.First.Name == z.Second.Name && z.First.Detail == z.Second.Detail
+                                         && z.First.Target == z.Second.Target && z.First.IsFile == z.Second.IsFile);
+        _queueTarget = target;
+        if (!same)
+        {
+            Queue.Clear();
+            foreach (var i in items) Queue.Add(i);
+        }
         HasQueue = Queue.Count > 0;
     }
 
@@ -1016,7 +1078,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         _spaceBusy.Run(() =>
         {
             var free = Native.FreeBytes(target);
-            var v = SpaceForecast.Evaluate(snap, free, reserve, StatsLog.ReadAll([target]));
+            // Nur was seit der Analyse geschrieben wurde (ältere Protokolle werden gar nicht erst geöffnet).
+            var v = SpaceForecast.Evaluate(snap, free, reserve, StatsLog.ReadAll([target], after: snap.CreatedUtc));
             Ui(() =>
             {
                 if (SameTarget(target, StatusTarget)) SpaceWarning = v.Warn ? v.Text : "";
@@ -1052,7 +1115,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private void ShowPeers(List<PeerStatus> list)
     {
-        Peers.Clear();
+        var items = new List<PeerItem>();
         var now = DateTime.UtcNow;
         foreach (var p in list.Where(p => p.IsWorthShowing(now)))
         {
@@ -1075,7 +1138,12 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             foreach (var f in active ? p.Files : [])
                 parts.Add($"{Path.GetFileName(f.Name)} {f.Percent.ToString("0", Fmt.De)}\u00A0%" + (f.EtaSeconds > 0 ? " · " + RunTexts.Eta(f.EtaSeconds) : ""));
             if (parts.Count == 0 && p.Note.Length > 0) parts.Add(p.Note);
-            Peers.Add(new PeerItem(p.Machine, head, string.Join("\n", parts), active, fresh));
+            items.Add(new PeerItem(p.Machine, head, string.Join("\n", parts), active, fresh));
+        }
+        if (!Peers.SequenceEqual(items))
+        {
+            Peers.Clear();
+            foreach (var i in items) Peers.Add(i);
         }
         HasPeers = Peers.Count > 0;
         var own = _app.Tools?.Version ?? "";
@@ -1101,6 +1169,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         a.Lines.Add(new LineItem(L.T("Ton", "Audio"), L.T("Deutsch E-AC3 5.1 | Englisch E-AC3 5.1 · unverändert", "German E-AC3 5.1 | English E-AC3 5.1 · unchanged"), LineKind.Dim));
         a.Lines.Add(new LineItem(L.T("Untertitel", "Subtitles"), L.T("Deutsch SRT (erzwungen) | Deutsch SRT | Englisch SRT · unverändert", "German SRT (forced) | German SRT | English SRT · unchanged"), LineKind.Dim));
         a.Progress("Encoding", new ProgressInfo(0.384, 1113, 2897, 93, 3.89, 393_000_000, 2820, 286, 457, 1_022_000_000, false));
+        a.CanSkip = a.CanPause = true;
+        a.StartedAgo(TimeSpan.FromSeconds(291));
         var b = Slots[1];
         b.Start(new FileStart(184, 618, DemoText.T(@"Serie A\Staffel 3\Serie.A.S03E01.German.DL.1080p.BluRay.x264.mkv"), "", 4_100_000_000, 60));
         b.Lines.Add(new LineItem(L.T("Quelle", "Source"), L.T("H.264 · 1920×1080 (1080p) · 8 Bit · 23,976 fps · 00:47:02 · 3,82 GB", "H.264 · 1920×1080 (1080p) · 8 Bit · 23.976 fps · 00:47:02 · 3.82 GB"), LineKind.Info));
@@ -1109,6 +1179,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         b.Lines.Add(new LineItem(L.T("Ton", "Audio"), L.T("Deutsch DTS-HD MA 5.1 → E-AC3 5.1 640k (Standard) | Englisch AC3 5.1 kopiert", "German DTS-HD MA 5.1 → E-AC3 5.1 640k (default) | English AC3 5.1 copied"), LineKind.Info));
         b.Lines.Add(new LineItem(L.T("Untertitel", "Subtitles"), L.T("12 Spuren: Deutsch, Englisch, Französisch, Spanisch (1 erzwungen) · unverändert", "12 tracks: German, English, French, Spanish (1 forced) · unchanged"), LineKind.Dim));
         b.Progress("Encoding", new ProgressInfo(0.712, 2009, 2822, 141, 5.88, 610_000_000, 2430, 341, 138, 857_000_000, false));
+        b.CanSkip = b.CanPause = true;
+        b.StartedAgo(TimeSpan.FromSeconds(348));
         Queue.Clear();
         Queue.Add(new QueueItem(new QueueEntry { Relative = DemoText.T(@"Serie F") }, DemoText.T("Serie F"), QueueDetail("PC-1", day.AddHours(8).AddMinutes(12))));
         Queue.Add(new QueueItem(new QueueEntry { Relative = DemoText.T(@"Serie G\Staffel 2") }, DemoText.T(@"Serie G\Staffel 2"), QueueDetail("PC-2", day.AddHours(8).AddMinutes(40))));
@@ -1243,7 +1315,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     public void FileStarted(FileStart start) => Ui(() =>
     {
         if (_doneBase + start.Total > Total) Total = _doneBase + start.Total;
-        SlotFor(start.Slot).Start(_doneBase > 0 ? start with { Number = _doneBase + start.Number, Total = Total } : start);
+        var slotVm = SlotFor(start.Slot);
+        slotVm.Start(_doneBase > 0 ? start with { Number = _doneBase + start.Number, Total = Total } : start);
+        slotVm.CanSkip = Skipper is not null;
+        slotVm.CanPause = _library is not null || _verify is not null || _cleanup is not null || _test is not null;
+        slotVm.Paused = IsPaused;
         StatusText = Slots.Count(x => x.Busy) > 1
             ? L.T($"{Slots.Count(x => x.Busy)} Dateien gleichzeitig in Arbeit.", $"{Slots.Count(x => x.Busy)} files in progress at once.")
             : start.FullPath;

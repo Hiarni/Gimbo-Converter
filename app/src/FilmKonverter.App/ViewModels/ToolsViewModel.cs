@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FilmKonverter.Core.Jobs;
+using FilmKonverter.Core.Library;
 using FilmKonverter.Core.Settings;
 using FilmKonverter.Core.Util;
 using Microsoft.Win32;
@@ -28,13 +29,24 @@ public sealed record TestRowItem(string Clip, string Size, string Ratio, string 
 // Gezielt ausgewählte Einzeldateien (Nachbessern, Prüflauf): Anzeige „3 Dateien“, Namen und ToolTip mit den Pfaden.
 public sealed class FileSelection
 {
-    public FileSelection(IReadOnlyList<string> files) => Files = files;
+    public FileSelection(IReadOnlyList<string> files, string? folder = null)
+    {
+        Files = files;
+        Folder = folder;
+    }
+
+    /// <summary>Gesetzt, wenn die Dateien aus einem ganzen Ordner stammen (für die Anzeige).</summary>
+    public string? Folder { get; }
 
     public IReadOnlyList<string> Files { get; }
 
     public bool Any => Files.Count > 0;
 
-    public string Title => Files.Count == 1
+    private string FolderName => Folder is null ? "" : Path.GetFileName(PathText.TrimEnd(Folder)) is { Length: > 0 } n ? n : Folder;
+
+    public string Title => Folder is not null
+        ? L.T($"Ordner {FolderName}: {Files.Count} Dateien", $"Folder {FolderName}: {Files.Count} files")
+        : Files.Count == 1
         ? L.T("1 Datei ausgewählt", "1 file selected")
         : L.T($"{Files.Count} Dateien ausgewählt", $"{Files.Count} files selected");
 
@@ -136,8 +148,57 @@ public sealed partial class ToolsViewModel : ObservableObject
         if (dlg.ShowDialog() == true && dlg.FileNames.Length > 0) VerifyFiles = new FileSelection(dlg.FileNames);
     }
 
+    /// <summary>Alle Videos eines beliebigen Ordners prüfen (auch außerhalb des Zielordners: dann nur melden, nie verschieben).</summary>
+    [RelayCommand]
+    private async Task PickVerifyFolderAsync()
+    {
+        var p = SelectedProfile;
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Ordner für den Prüflauf wählen (mit Unterordnern)", "Choose a folder to verify (with subfolders)") };
+        if (p is not null && Io.DirExistsQuick(p.OutputDir)) dlg.InitialDirectory = p.OutputDir;
+        if (dlg.ShowDialog() != true) return;
+        var folder = dlg.FolderName;
+        var exts = (p?.Extensions is { Count: > 0 } own ? own : [.. Profile.DefaultExtensions]).Append(".mkv").ToList();
+        var files = await Task.Run(() => Scanner.Find(folder, new ScanFilter { Extensions = exts }).Files);
+        if (files.Count == 0) { Message = L.T($"In {folder} liegen keine Videodateien.", $"There are no video files in {folder}."); return; }
+        VerifyFiles = new FileSelection(files, folder);
+    }
+
     [RelayCommand]
     private void ClearVerifyFiles() => VerifyFiles = FileSelection.None;
+
+    private List<string> VideoTypes() => (SelectedProfile?.Extensions is { Count: > 0 } own ? own : [.. Profile.DefaultExtensions]).Append(".mkv").ToList();
+
+    /// <summary>Dateien und Ordner (mit allen Videos darin) als Auswahl.</summary>
+    private async Task<FileSelection> SelectionOfAsync(IReadOnlyList<string> paths)
+    {
+        var exts = VideoTypes();
+        var files = await Task.Run(() => paths.SelectMany(p => Directory.Exists(p) ? Scanner.Find(p, new ScanFilter { Extensions = exts }).Files : [p])
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+        return new FileSelection(files, paths.Count == 1 && Directory.Exists(paths[0]) ? paths[0] : null);
+    }
+
+    /// <summary>Aus dem Rechtsklickmenü: Prüflauf für diese Dateien bzw. Ordner vorbereiten (gestartet wird von Hand).</summary>
+    public async Task UseForVerifyAsync(IReadOnlyList<string> paths)
+    {
+        var sel = await SelectionOfAsync(paths);
+        if (sel.Any) VerifyFiles = sel;
+        else Message = L.T("Darin liegen keine Videodateien.", "There are no video files in it.");
+    }
+
+    /// <summary>Aus dem Rechtsklickmenü: Nachbessern für diese Dateien bzw. diesen Ordner vorbereiten.</summary>
+    public async Task UseForCleanupAsync(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 1 && Directory.Exists(paths[0]))
+        {
+            CleanupFiles = FileSelection.None;
+            CleanupFolder = paths[0];
+            return;
+        }
+        var sel = await SelectionOfAsync(paths);
+        if (sel.Any) CleanupFiles = sel;
+    }
+
+    public void UseForTest(string file) => TestFile = file;
 
     [ObservableProperty] private bool _cleanupDryRun = true;
 

@@ -124,6 +124,9 @@ public sealed class AppSettings
 
     public List<string> RenameRecent { get; set; } = [];
 
+    /// <summary>Funktionen im Rechtsklickmenü des Explorers (Kennungen aus ShellMenu.Actions). Leer: kein Menü.</summary>
+    public List<string> ShellMenu { get; set; } = [];
+
     public bool TrayHintShown { get; set; }
 
     // ---------------- Fertige Dateien nachbessern ----------------

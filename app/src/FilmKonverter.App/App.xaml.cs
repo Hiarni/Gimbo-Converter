@@ -101,6 +101,14 @@ public partial class App : Application
 
     private void StartUp(StartupEventArgs e, bool restarted)
     {
+        // Aufruf aus dem Rechtsklickmenü: Auftrag ablegen. Läuft das Programm schon, holt die laufende Instanz ihn ab
+        // (der Explorer startet je gewählter Datei einen Prozess, so landen alle in einer Auswahl).
+        var shellRequest = ScreenshotFolder is null ? ShellRequests.Parse(e.Args) : null;
+        if (shellRequest is not null)
+        {
+            try { ShellRequests.Write(ShellRequests.DefaultFolder, shellRequest); }
+            catch { }
+        }
         if (ScreenshotFolder is null)
         {
             _instance = new SingleInstance(restarted ? TimeSpan.FromSeconds(20) : TimeSpan.Zero);
@@ -112,7 +120,7 @@ public partial class App : Application
                 Shutdown(0);
                 return;
             }
-            _instance.OnShowRequested(() => Dispatcher.BeginInvoke(ShowMainWindow));
+            _instance.OnShowRequested(() => Dispatcher.BeginInvoke(() => { ShowMainWindow(); ScheduleShellRequests(); }));
         }
 
         _ranAsMain = true;
@@ -138,6 +146,7 @@ public partial class App : Application
         }
         app.Store.CleanLogs(s.LogRetentionDays);
         if (ScreenshotFolder is null) Autostart.Sync(s.StartWithWindows);
+        if (ScreenshotFolder is null) ExplorerMenu.Sync(s.ShellMenu, app.WriteLog);
 
         var window = new MainWindow();
         MainWindow = window;
@@ -186,7 +195,8 @@ public partial class App : Application
 
         // Neustart nach einem automatischen Update: war das Fenster versteckt oder minimiert, bleibt es so.
         var keepHidden = e.Args.Contains("--versteckt");
-        var hidden = (StartedByAutostart && s.AutostartMinimized) || s.StartMinimized || toastStart || keepHidden;
+        var hidden = shellRequest is null && ((StartedByAutostart && s.AutostartMinimized) || s.StartMinimized || toastStart || keepHidden);
+        if (shellRequest is not null) window.Loaded += (_, _) => ScheduleShellRequests();
         if (hidden && ScreenshotFolder is null)
         {
             // Ganz in den Infobereich nur beim Windows-Start mit "nur im Infobereich" oder wenn Minimieren ohnehin dorthin führt;
@@ -205,6 +215,29 @@ public partial class App : Application
     {
         if (MainWindow is not MainWindow w) return;
         w.ShowFromTray();
+    }
+
+    private DispatcherTimer? _shellTimer;
+
+    /// <summary>Aufträge aus dem Rechtsklickmenü kurz sammeln (der Explorer startet je Datei einen Prozess) und dann ausführen.</summary>
+    private void ScheduleShellRequests()
+    {
+        if (_shellTimer is null)
+        {
+            _shellTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+            _shellTimer.Tick += (_, _) =>
+            {
+                _shellTimer.Stop();
+                if (MainWindow is not MainWindow w || !w.IsLoaded) { _shellTimer.Start(); return; }
+                foreach (var r in ShellRequests.Take(ShellRequests.DefaultFolder))
+                {
+                    AppState.Instance.WriteLog($"Rechtsklickmenü: {r.Action}, {r.Paths.Count} Pfad(e)");
+                    w.RunShellAction(r.Action, r.Paths);
+                }
+            };
+        }
+        _shellTimer.Stop();
+        _shellTimer.Start();
     }
 
     // ---------------- Start durch Klick auf eine Benachrichtigung ----------------

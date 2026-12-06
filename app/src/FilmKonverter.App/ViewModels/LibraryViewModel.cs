@@ -82,6 +82,28 @@ public sealed partial class LibraryViewModel : ObservableObject
     private static (string Name, string InputDir, string OutputDir)? KeyOf(Profile? p) => p is null ? null : (p.Name, p.InputDir, p.OutputDir);
 
     public event Action? NavigateToDashboard;
+    public event Action? NavigateToConvert;
+
+    /// <summary>Frei gewählte Quelle statt des ganzen Quellordners des Profils. Leer: Quellordner des Profils.
+    /// Ein Ordner im Quellordner wird mit Abgleich gegen das Ziel gelesen; ein Ordner außerhalb ohne Ziel
+    /// („kodieren“ geht dann über die Seite Konvertieren).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ProfileText), nameof(HasCustomSource))] private string _customSource = "";
+
+    public bool HasCustomSource => CustomSource.Trim().Length > 0;
+
+    private bool _analysisOutside;
+
+    [RelayCommand]
+    private void PickSource()
+    {
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Ordner für die Analyse wählen", "Choose a folder to analyse") };
+        if (HasCustomSource && Directory.Exists(CustomSource.Trim())) dlg.InitialDirectory = CustomSource.Trim();
+        else if (Profile is { InputDir.Length: > 0 } pr && Directory.Exists(pr.InputDir)) dlg.InitialDirectory = pr.InputDir;
+        if (dlg.ShowDialog() == true) CustomSource = dlg.FolderName;
+    }
+
+    [RelayCommand]
+    private void ClearSource() => CustomSource = "";
 
     public long? LastOpenBytes => _analysis?.OpenBytes;
 
@@ -157,7 +179,19 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     private Profile? Profile => _app.Profiles.Selected is { } s ? _app.Settings.FindProfile(s.Name) : _app.Settings.Profiles.FirstOrDefault();
 
-    public string ProfileText => Profile is { } p ? L.T($"Profil {p.Name}: {p.InputDir} → {p.OutputDir}", $"Profile {p.Name}: {p.InputDir} → {p.OutputDir}") : "";
+    public string ProfileText
+    {
+        get
+        {
+            if (Profile is not { } p) return "";
+            var src = CustomSource.Trim();
+            if (src.Length == 0) return L.T($"Profil {p.Name}: {p.InputDir} → {p.OutputDir}", $"Profile {p.Name}: {p.InputDir} → {p.OutputDir}");
+            return Scanner.IsInside(src, p.InputDir)
+                ? L.T($"Nur {src} (im Quellordner von {p.Name}, Abgleich mit {p.OutputDir})", $"Only {src} (inside the source folder of {p.Name}, compared with {p.OutputDir})")
+                : L.T($"Eigener Ordner {src}: liegt in keinem Profil, wird ohne Ziel gelesen; „kodieren“ übergibt an Konvertieren. Regeln von {p.Name}.",
+                      $"Own folder {src}: not in any profile, read without a target; “encode” hands over to Convert. Rules of {p.Name}.");
+        }
+    }
 
     private bool CanAnalyze() => !IsBusy;
 
@@ -169,6 +203,21 @@ public sealed partial class LibraryViewModel : ObservableObject
         var gen = _generation;
         var p = Profile?.Clone();
         if (p is null) { Message = L.T("Kein Profil vorhanden.", "No profile available."); return; }
+        string? scanRoot = null;
+        var outside = false;
+        var src = CustomSource.Trim();
+        if (src.Length > 0)
+        {
+            if (!await Io.DirExistsAsync(src, 8000)) { Message = L.T($"Ordner nicht erreichbar: {src}", $"Folder not reachable: {src}"); return; }
+            if (Scanner.IsInside(src, p.InputDir)) scanRoot = src;
+            else
+            {
+                // Außerhalb des Profils: ohne Ziel lesen (kein Abgleich, keine Vermerke, keine Ablage verknüpfen).
+                p.InputDir = src;
+                p.OutputDir = "";
+                outside = true;
+            }
+        }
         if (!await Io.DirExistsAsync(p.InputDir, 8000)) { Message = L.T($"Quellordner nicht erreichbar: {p.InputDir}", $"Source folder not reachable: {p.InputDir}"); return; }
         var tools = await _app.EnsureToolsAsync();
         if (tools is null) { Message = L.T("ffmpeg nicht gefunden.", "ffmpeg not found."); return; }
@@ -189,13 +238,16 @@ public sealed partial class LibraryViewModel : ObservableObject
         });
         try
         {
-            var parallel = p.InputDir.StartsWith(@"\\", StringComparison.Ordinal) ? 4 : 8;
-            var analysis = await LibraryAnalyzer.AnalyzeAsync(p, tools, cache, progress, cts.Token, parallel);
+            var parallel = (scanRoot ?? p.InputDir).StartsWith(@"\\", StringComparison.Ordinal) ? 4 : 8;
+            var analysis = await LibraryAnalyzer.AnalyzeAsync(p, tools, cache, progress, cts.Token, parallel, scanRoot);
             if (gen != _generation) return;
             _analysis = analysis;
             _analysisProfile = p;
+            _analysisOutside = outside;
             _plan = null;
             Show(_analysis);
+            // Platzvorschau des Profils nur aus einer Analyse des ganzen Quellordners.
+            if (scanRoot is not null || outside) return;
             _app.SaveSnapshot(AnalysisSnapshot.From(p.Name, p.OutputDir, analysis));
             _app.Run.CheckSpace();
             var outDir = p.OutputDir;
@@ -663,6 +715,13 @@ public sealed partial class LibraryViewModel : ObservableObject
         if (_analysis is null) return;
         var sources = _analysis.Groups.Where(g => g.Open > 0).OrderByDescending(g => g.EstimatedSaving).Select(g => g.SourcePath).ToList();
         if (sources.Count == 0) { Message = L.T("Nichts offen.", "Nothing open."); return; }
+        if (_analysisOutside)
+        {
+            // Liegt in keinem Profil: kein Bibliothekslauf möglich, also über Konvertieren (eigenes Ziel wählbar).
+            await _app.Convert.AddSourcesAsync(_analysis.Files.Where(f => f.State == AnalysisState.Open).OrderByDescending(f => f.EstimatedSaving).Select(f => f.Path));
+            NavigateToConvert?.Invoke();
+            return;
+        }
         var run = _app.Run.StartSelectionAsync(sources, fullRun: true);
         NavigateToDashboard?.Invoke();
         await run;

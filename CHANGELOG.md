@@ -12,6 +12,32 @@
 
 </div>
 
+## 3.0.0
+
+- Einzelne Dateien steuern: Jede laufende Datei auf der Startseite hat „Anhalten“ und „Überspringen“. Überspringen bricht nur diese Datei ab, sie bleibt unverändert ohne Fehlvermerk und kommt im nächsten Lauf wieder dran; die Arbeit geht mit der nächsten Datei weiter. Das geht beim Komprimieren, im Prüflauf und beim Nachbessern, Anhalten bei mehreren gleichzeitigen Dateien nur für die eine
+- Rechtsklickmenü im Explorer: ein Untermenü „Gimbo Konverter“ an Videodateien und Ordnern mit Komprimieren, Konvertieren, Umbenennen, Reparieren, Prüfen, Nachbessern, Bibliothek analysieren und Testkodierung, jede Funktion in den Einstellungen einzeln wählbar. Mehrere markierte Dateien landen als eine Auswahl im Programm
+- Quelle frei wählbar: Die Bibliothek analysiert auf Wunsch nur einen Ordner, etwa eine Serie oder Staffel im Quellordner (mit Abgleich gegen das Ziel), oder einen Ordner außerhalb jedes Profils, dessen Dateien „kodieren“ an Konvertieren übergibt. Der Prüflauf nimmt jetzt auch einen beliebigen Ordner
+- Jede laufende Datei zeigt, wie lange sie schon bearbeitet wird („Läuft seit“); die Position im Film heißt jetzt „Stelle“. Unter „Über“ führen Knöpfe zu GitHub, zu den Änderungen und zu den Downloads
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-9.svg" alt="9 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Bei mehreren Dateien gleichzeitig stand unter der laufenden Datei eine leere zweite Karte |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Nach dem Ende aller Dateien blieben die letzten Karten stehen; jetzt verschwinden sie kurz danach und nur der Verlauf bleibt |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | „Erwartet“, „Bisher“ und „Rest“ der vorigen Datei standen nach einem Sprung noch da, bis die neue Datei so weit war |
+| <picture><img src="https://img.shields.io/badge/Leistung-14B8A6?style=flat-square" alt="Leistung"></picture> | Zwischen zwei Durchläufen im Dauerbetrieb und bei verstecktem Fenster wurde alle paar Sekunden auf dem Netzlaufwerk geschrieben und gelesen; jetzt nur bei Änderungen und als Lebenszeichen einmal pro Minute |
+| <picture><img src="https://img.shields.io/badge/Leistung-14B8A6?style=flat-square" alt="Leistung"></picture> | Warteschlange und andere PCs wurden alle paar Sekunden neu aufgebaut, auch wenn sich nichts geändert hatte |
+| <picture><img src="https://img.shields.io/badge/Leistung-14B8A6?style=flat-square" alt="Leistung"></picture> | Die Platzprognose las alle zehn Minuten das ganze Statistik-Protokoll aller PCs; jetzt nur, was seit der Analyse dazugekommen ist |
+| <picture><img src="https://img.shields.io/badge/Leistung-14B8A6?style=flat-square" alt="Leistung"></picture> | Die Statistik-Seite hielt alle Datensätze auch nach dem Verlassen im Speicher |
+| <picture><img src="https://img.shields.io/badge/Leistung-14B8A6?style=flat-square" alt="Leistung"></picture> | Eine stark beschädigte Datei konnte beim Prüfen zig MB Fehlermeldungen von ffmpeg in den Speicher laden; jetzt bleiben Anfang, Ende und die entscheidenden Lese- und Platzfehler |
+| <picture><img src="https://img.shields.io/badge/Leistung-14B8A6?style=flat-square" alt="Leistung"></picture> | Der Fortschritt von ffmpeg kommt einmal pro Sekunde statt zweimal, die Oberfläche wird dadurch halb so oft aktualisiert |
+
+</details>
+
 ## 2.8.2
 
 - Infobereich: Die Karte mit dem Fortschritt erscheint erst beim Linksklick aufs Symbol, nicht mehr schon beim Darüberfahren, und bleibt offen, bis man daneben klickt. Ein Doppelklick öffnet das Fenster, beim Darüberfahren zeigt Windows nur den kurzen Tooltip mit dem Stand

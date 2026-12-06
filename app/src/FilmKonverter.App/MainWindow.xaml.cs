@@ -48,7 +48,70 @@ public partial class MainWindow
         SizeChanged += (_, _) => RememberPlace();
         AppState.Instance.ToolsPage.NavigateToDashboard += () => RootNavigation.Navigate(typeof(DashboardPage));
         AppState.Instance.Library.NavigateToDashboard += () => RootNavigation.Navigate(typeof(DashboardPage));
+        AppState.Instance.Library.NavigateToConvert += () => RootNavigation.Navigate(typeof(ConvertPage));
         AppState.Instance.Run.PropertyChanged += OnRunChanged;
+    }
+
+    private DateTime _lastRenameShell;
+
+    /// <summary>Auftrag aus dem Rechtsklickmenü: Fenster zeigen, Seite öffnen, Auswahl übernehmen. Was etwas verändert, startet
+    /// nicht von selbst (außer Komprimieren: das stellt nur in die Warteschlange, wie Ziehen auf die Startseite).</summary>
+    public async void RunShellAction(string action, IReadOnlyList<string> paths)
+    {
+        var app = AppState.Instance;
+        try
+        {
+            ShowFromTray();
+            switch (action)
+            {
+                case "komprimieren":
+                    if (app.Run.ProfileFor(paths) is null)
+                    {
+                        // Liegt in keinem Quellordner eines Profils: über Konvertieren (Ziel frei wählbar).
+                        await app.Convert.AddSourcesAsync(paths);
+                        RootNavigation.Navigate(typeof(ConvertPage));
+                        break;
+                    }
+                    RootNavigation.Navigate(typeof(DashboardPage));
+                    await app.Run.StartSelectionAsync(paths);
+                    break;
+                case "konvertieren":
+                    await app.Convert.AddSourcesAsync(paths);
+                    RootNavigation.Navigate(typeof(ConvertPage));
+                    break;
+                case "umbenennen":
+                    // Mehrere Aufträge kurz hintereinander (große Auswahl) ergänzen sich, ein späterer ersetzt die Auswahl.
+                    app.Rename.AddSources(paths, add: DateTime.UtcNow - _lastRenameShell < TimeSpan.FromSeconds(10));
+                    _lastRenameShell = DateTime.UtcNow;
+                    RootNavigation.Navigate(typeof(RenamePage));
+                    break;
+                case "reparieren":
+                    await app.Repair.AddSourcesAsync(paths);
+                    RootNavigation.Navigate(typeof(RepairPage));
+                    break;
+                case "analysieren":
+                    RootNavigation.Navigate(typeof(LibraryPage));
+                    app.Library.CustomSource = paths[0];
+                    if (app.Library.AnalyzeCommand.CanExecute(null)) await app.Library.AnalyzeCommand.ExecuteAsync(null);
+                    break;
+                case "pruefen":
+                    RootNavigation.Navigate(typeof(ToolsPage));
+                    await app.ToolsPage.UseForVerifyAsync(paths);
+                    break;
+                case "nachbessern":
+                    RootNavigation.Navigate(typeof(ToolsPage));
+                    await app.ToolsPage.UseForCleanupAsync(paths);
+                    break;
+                case "testen":
+                    RootNavigation.Navigate(typeof(ToolsPage));
+                    app.ToolsPage.UseForTest(paths[0]);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            app.WriteLog($"Rechtsklickmenü ({action}): {ex.Message}");
+        }
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)

@@ -33,6 +33,21 @@ public sealed partial class SlotViewModel : ObservableObject
     [ObservableProperty] private string _estimateText = "";
     [ObservableProperty] private bool _estimateWarn;
     [ObservableProperty] private bool _hasStage;
+    [ObservableProperty] private string _elapsedText = "";
+
+    /// <summary>Karte sichtbar: nur solange auf diesem Platz eine Datei läuft (kurz nachlaufend, damit sie zwischen zwei
+    /// Dateien nicht flackert). Ungenutzte Plätze und Dateien nach dem Ende des Laufs zeigen keine leere oder alte Karte.</summary>
+    [ObservableProperty] private bool _shown;
+    [ObservableProperty] private bool _paused;
+    [ObservableProperty] private bool _skipping;
+    [ObservableProperty] private bool _canSkip;
+    [ObservableProperty] private bool _canPause;
+
+    /// <summary>So lange bleibt die Karte nach dem Ende einer Datei stehen, falls gleich die nächste beginnt.</summary>
+    public static TimeSpan HideDelay { get; set; } = TimeSpan.FromSeconds(2);
+
+    private DateTime _startedAt;
+    private int _generation;
 
     public double Fraction { get; private set; }
     public double Speed { get; private set; }
@@ -40,13 +55,15 @@ public sealed partial class SlotViewModel : ObservableObject
 
     public void Start(FileStart start)
     {
+        _generation++;
         Current = start;
         Lines.Clear();
-        HasStage = false;
+        ClearProgress();
         Busy = true;
-        Fraction = 0;
-        Speed = 0;
-        EtaSeconds = -1;
+        Shown = true;
+        Paused = false;
+        Skipping = false;
+        _startedAt = DateTime.Now;
         CurrentName = start.RelativePath;
         CurrentPosition = L.T($"Datei {start.Number.ToString("N0", Fmt.De)} / {start.Total.ToString("N0", Fmt.De)}", $"File {start.Number.ToString("N0", Fmt.De)} / {start.Total.ToString("N0", Fmt.De)}");
     }
@@ -56,22 +73,72 @@ public sealed partial class SlotViewModel : ObservableObject
         Busy = false;
         HasStage = false;
         Fraction = 0;
+        Paused = false;
+        Skipping = false;
+        HideLater(++_generation);
     }
 
     public void Reset()
     {
+        _generation++;
         Current = null;
         Lines.Clear();
         Busy = false;
-        HasStage = false;
+        Shown = false;
+        Paused = false;
+        Skipping = false;
         CurrentName = "";
         CurrentPosition = "";
+        ClearProgress();
+    }
+
+    // Alle Werte der vorigen Datei weg: sonst stünden Erwartet, Bisher, Rest usw. noch da, bis die neue Datei sie überschreibt.
+    private void ClearProgress()
+    {
+        HasStage = false;
+        StageName = "";
+        StagePercent = 0;
+        StageIndeterminate = false;
+        PercentText = "";
+        TimeText = "";
+        EtaText = "";
+        FpsText = "";
+        SpeedText = "";
+        TempoText = "";
+        BitrateText = "";
+        SizeText = "";
+        EstimateText = "";
+        EstimateWarn = false;
+        ElapsedText = "";
         Fraction = 0;
+        Speed = 0;
+        EtaSeconds = -1;
+    }
+
+    private async void HideLater(int generation)
+    {
+        try { await Task.Delay(HideDelay); }
+        catch { }
+        if (generation == _generation && !Busy) Shown = false;
+    }
+
+    /// <summary>Nur Screenshot-Modus: Beginn der Datei in die Vergangenheit legen.</summary>
+    public void StartedAgo(TimeSpan span)
+    {
+        _startedAt = DateTime.Now - span;
+        Tick();
+    }
+
+    /// <summary>Wie lange die Datei schon bearbeitet wird (Uhrzeit, nicht Stelle im Film).</summary>
+    public void Tick()
+    {
+        if (Busy) ElapsedText = Fmt.Time((DateTime.Now - _startedAt).TotalSeconds);
     }
 
     public void Progress(string stage, ProgressInfo pi)
     {
         HasStage = true;
+        Tick();
         StageName = stage switch
         {
             "Encoding" => L.T("Kodieren", "Encoding"),

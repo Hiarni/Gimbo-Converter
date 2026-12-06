@@ -47,7 +47,7 @@ public sealed record AnalyzedFile(
 public sealed class GroupSummary
 {
     public string Name { get; init; } = "";
-    public string SourcePath { get; init; } = "";
+    public string SourcePath { get; set; } = "";
     public int Files { get; set; }
     public int Done { get; set; }
     public int Open { get; set; }
@@ -191,13 +191,17 @@ public static class LibraryAnalyzer
         return (long)((videoKbit + audioKbit) * 1000 / 8 * Math.Max(0, m.DurationSeconds));
     }
 
+    /// <param name="scanRoot">Nur diesen Ordner lesen (muss im Quellordner des Profils liegen; Abgleich mit dem Ziel bleibt).
+    /// null: den ganzen Quellordner.</param>
     public static async Task<LibraryAnalysis> AnalyzeAsync(Profile p, FfmpegTools tools, ProbeCache cache,
-        IProgress<AnalyzeProgress>? progress, CancellationToken ct, int parallel = 4)
+        IProgress<AnalyzeProgress>? progress, CancellationToken ct, int parallel = 4, string? scanRoot = null)
     {
         var started = DateTime.Now;
-        if (!Directory.Exists(p.InputDir)) throw new DirectoryNotFoundException(L.T($"Quellordner nicht erreichbar: {p.InputDir}", $"Source folder not reachable: {p.InputDir}"));
+        var root = string.IsNullOrWhiteSpace(scanRoot) ? p.InputDir : scanRoot;
+        if (!Directory.Exists(root)) throw new DirectoryNotFoundException(L.T($"Quellordner nicht erreichbar: {root}", $"Source folder not reachable: {root}"));
+        if (!Scanner.IsInside(root, p.InputDir)) throw new ArgumentException(L.T($"{root} liegt nicht im Quellordner {p.InputDir}.", $"{root} is not inside the source folder {p.InputDir}."));
         var filter = ScanFilter.FromProfile(p);
-        var scan = await Task.Run(() => Scanner.Find(p.InputDir, new ScanFilter
+        var scan = await Task.Run(() => Scanner.Find(root, new ScanFilter
         {
             Extensions = filter.Extensions,
             ExcludePatterns = filter.ExcludePatterns,
@@ -209,7 +213,7 @@ public static class LibraryAnalyzer
         if (filter.ExcludePatterns.Length > 0)
         {
             var known = new HashSet<string>(files, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            var everything = await Task.Run(() => Scanner.Find(p.InputDir, new ScanFilter { Extensions = filter.Extensions, ExcludeDir = filter.ExcludeDir }), ct).ConfigureAwait(false);
+            var everything = await Task.Run(() => Scanner.Find(root, new ScanFilter { Extensions = filter.Extensions, ExcludeDir = filter.ExcludeDir }), ct).ConfigureAwait(false);
             files.AddRange(everything.Files.Concat(everything.DroppedDuplicates).Where(f => !known.Contains(f) && DuplicateNames.IsSample(f)));
         }
         var caps = await tools.EncodeCapsAsync(p, ct).ConfigureAwait(false);
@@ -252,14 +256,21 @@ public static class LibraryAnalyzer
                 : L.T("gleicher Name, andere Endung: wird nicht kodiert", "same name, other extension: not encoded"),
         }).ToList();
 
-        cache.Prune(p.InputDir, new HashSet<string>(files, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
+        // Nur im gelesenen Ordner aufräumen: sonst fielen die Einträge aller anderen Serien aus dem Zwischenspeicher.
+        cache.Prune(root, new HashSet<string>(files, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal));
         cache.Save();
+
+        var groups = Summarize(p.InputDir, list);
+        // Nur eine Staffel gelesen: „kodieren“ soll dann nur sie nehmen, nicht die ganze Serie.
+        if (!PathText.Same(root, p.InputDir))
+            foreach (var g in groups.Where(g => Scanner.IsInside(root, g.SourcePath) && !PathText.Same(root, g.SourcePath)))
+                g.SourcePath = root;
 
         return new LibraryAnalysis
         {
             InputDir = p.InputDir,
             Files = list,
-            Groups = Summarize(p.InputDir, list),
+            Groups = groups,
             Duplicates = FindDuplicates(list.Concat(dropped)),
             Missing = FindMissing(list.Concat(dropped)),
             Calibration = factor,

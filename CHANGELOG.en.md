@@ -12,6 +12,32 @@
 
 </div>
 
+## 3.0.0
+
+- Control single files: every file in progress on the start page has “Pause” and “Skip”. Skip stops only this file, it stays unchanged without an error mark and comes up again in the next run; work continues with the next file. This works when compressing, in the check run and when touching up; with several files at once, pause holds only that one
+- Explorer context menu: a “Gimbo Converter” submenu on video files and folders with compress, convert, rename, repair, check, touch up, analyse library and test encode, each function selectable in the settings. Several selected files arrive in the program as one selection
+- Free choice of source: the library can analyse just one folder, such as a series or season in the source folder (compared with the target), or a folder outside every profile whose files “encode” hands over to Convert. The check run now also takes any folder
+- Every file in progress shows how long it has been running (“Running for”); the position in the movie is now called “Position”. Under “About”, buttons lead to GitHub, the changes and the downloads
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-9.svg" alt="9 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | With several files at once, an empty second card showed below the file in progress |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | After all files finished the last cards stayed; now they disappear shortly after and only the history remains |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | “Expected”, “So far” and “Left” of the previous file stayed after a jump until the new file got that far |
+| <picture><img src="https://img.shields.io/badge/Performance-14B8A6?style=flat-square" alt="Performance"></picture> | Between two passes in continuous mode and with the window hidden, the network drive was written and read every few seconds; now only on changes and once a minute as a sign of life |
+| <picture><img src="https://img.shields.io/badge/Performance-14B8A6?style=flat-square" alt="Performance"></picture> | Queue and other PCs were rebuilt every few seconds even when nothing had changed |
+| <picture><img src="https://img.shields.io/badge/Performance-14B8A6?style=flat-square" alt="Performance"></picture> | The space forecast read the whole statistics log of all PCs every ten minutes; now only what was added since the analysis |
+| <picture><img src="https://img.shields.io/badge/Performance-14B8A6?style=flat-square" alt="Performance"></picture> | The statistics page kept all records in memory even after leaving it |
+| <picture><img src="https://img.shields.io/badge/Performance-14B8A6?style=flat-square" alt="Performance"></picture> | A badly damaged file could load tens of MB of ffmpeg error messages into memory during a check; now the start, the end and the decisive read and space errors are kept |
+| <picture><img src="https://img.shields.io/badge/Performance-14B8A6?style=flat-square" alt="Performance"></picture> | ffmpeg reports progress once a second instead of twice, so the interface updates half as often |
+
+</details>
+
 ## 2.8.2
 
 - Notification area: the progress card now appears when you left-click the icon instead of on hover, and stays open until you click elsewhere. A double-click opens the window; on hover Windows only shows the short tooltip with the status

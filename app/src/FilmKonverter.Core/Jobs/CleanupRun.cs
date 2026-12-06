@@ -40,9 +40,12 @@ public sealed record FileChange(ChangeKind Kind, string Text);
 public sealed record TouchUpPlan(AudioPlan Audio, SubtitlePlan Subs, IReadOnlyList<int> Attachments, HevcLevel.Level? FixLevel,
     IReadOnlyList<FileChange> Changes, IReadOnlyList<FileChange> Losses);
 
-public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver observer)
+public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver observer) : IFileSkip
 {
     private readonly object _pauseLock = new();
+    private readonly FileSkipper _skip = new();
+
+    public bool SkipFile(int slot) => _skip.Skip();
     private FfmpegRun? _current;
     private volatile bool _paused;
     public RunCounters Counters { get; } = new();
@@ -220,9 +223,17 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 try { size = new FileInfo(file).Length; } catch { }
                 var start = new FileStart(i + 1, files.Count, picked is not null ? picked.Display(file) : Path.GetRelativePath(root, file), file, size);
                 observer.FileStarted(start);
-                var res = picked is not null && targetOf is not null
-                    ? await CleanFileAsync(Path.GetDirectoryName(file)!, targetOf.GetValueOrDefault(Path.GetDirectoryName(file)!), file, opt, rules, window, ct)
-                    : await CleanFileAsync(root, targetRel, file, opt, rules, window, ct);
+                var fct = _skip.Begin(ct);
+                FileResult res;
+                try
+                {
+                    res = picked is not null && targetOf is not null
+                        ? await CleanFileAsync(Path.GetDirectoryName(file)!, targetOf.GetValueOrDefault(Path.GetDirectoryName(file)!), file, opt, rules, window, fct)
+                        : await CleanFileAsync(root, targetRel, file, opt, rules, window, fct);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { res = new FileResult(new FileEnd(Outcome.Cancelled, ""), []); }
+                // Von Hand übersprungen: nur wenn die Datei nicht schon fertig ersetzt war (dann zählt das Ergebnis).
+                if (_skip.End(ct) && res.End.Outcome is Outcome.Cancelled or Outcome.Error) res = new FileResult(FileSkipper.Skipped(), []);
                 if (res.Counted)
                 {
                     changedFiles++;

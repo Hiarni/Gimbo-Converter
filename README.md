@@ -34,13 +34,14 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 | Bereich | Was es tut |
 |---|---|
 | **Kodierung** | Bei NVIDIA läuft die ganze Kette auf der Grafikkarte (4K → 1080p etwa viermal so schnell), HEVC oder AV1, AMD kodiert 10 Bit und behält HDR, wenn die Karte es kann, auf Wunsch Zielqualität je Datei: der sparsamste Wert, der die gewünschte Bildqualität hält |
-| **Start** | Fortschrittsring mit Restzeit und Endzeit, laufende Dateien mit Fortschritt, Tempo und Ersparnis, farbige Kennzahlen, gemeinsame Warteschlange aller PCs, Ordner oder einzelne Dateien vorziehen |
-| **Bibliothek** | Größe, Codec und Ersparnis je Serie und Film, doppelte Dateien, fehlende Folgen, Probleme |
+| **Start** | Fortschrittsring mit Restzeit und Endzeit, laufende Dateien mit Fortschritt, Laufzeit, Tempo und Ersparnis, jede einzeln anhalten oder überspringen, farbige Kennzahlen, gemeinsame Warteschlange aller PCs, Ordner oder einzelne Dateien vorziehen |
+| **Bibliothek** | Größe, Codec und Ersparnis je Serie und Film, doppelte Dateien, fehlende Folgen, Probleme, für den ganzen Quellordner oder einen frei gewählten Ordner |
 | **Statistik** | Diagramme für Platzgewinn pro Tag, Woche oder Monat und Ersparnis über die Zeit, Ergebnisse und Codecs als Ring, PC-Vergleich, Ranglisten und Prognose bis zum Abschluss |
 | **Konvertieren** | Einzelne Dateien für Geräte (*Maximal kompatibel*, *Handy und Tablet*, *Apple*, *AV1, maximal klein*), Containerwechsel oder nur Ton |
 | **Umbenennen** | Einheitliches Schema wie `S01E02 - Titel.mkv`, Begleitdateien wandern mit, mit Vorschau und Rückgängig |
 | **Reparieren** | Macht fertige Dateien wieder direkt abspielbar: zu hohen HEVC-Level verlustfrei korrigieren, DTS, TrueHD, FLAC und Co. nach AC3 oder E-AC3 umwandeln, am Ort und geprüft |
 | **Werkzeuge** | Testmodus mit Bildvergleich, fertige Dateien nachbessern, Prüflauf auf beschädigte Dateien, jeweils für einen Ordner oder ausgewählte Dateien |
+| **Rechtsklickmenü** | Untermenü „Gimbo Konverter“ im Explorer an Videodateien und Ordnern: Komprimieren, Konvertieren, Umbenennen, Reparieren, Prüfen, Nachbessern, Analysieren, Testkodierung, jede Funktion einzeln einschaltbar, ohne Adminrechte |
 | **Infobereich** | Karte mit Fortschritt per Klick, Doppelklick öffnet das Fenster, Menü mit Pause, Stopp, „Danach“ (Standby, Ruhezustand, Herunterfahren), Profilwechsel und Ordnern, Windows-Benachrichtigungen mit Ergebnis und Knöpfen |
 | **Hintergrund** | Start mit Windows, Dauerbetrieb, Zeitfenster, Pause bei Spielen und Filmen im Vollbild oder solange jemand am PC arbeitet, wartet bei kurz fehlendem Netzlaufwerk, Benachrichtigung aufs Handy (ntfy oder Discord) |
 | **Updates** | Sucht täglich nach neuen Versionen von Gimbo und vom eingebauten ffmpeg (von GitHub, mit Prüfsumme und Versionsprüfung). Installiert auf Knopfdruck oder auf Wunsch automatisch, sobald gerade nichts bearbeitet wird, im Dauerbetrieb in der Pause zwischen zwei Durchläufen; danach geht es von selbst weiter. Über winget installiert, läuft das Update über winget. Für mehrere PCs zusätzlich ein Update-Ordner im Netzwerk, ffmpeg lässt sich auf die vorherige Version zurückstellen |

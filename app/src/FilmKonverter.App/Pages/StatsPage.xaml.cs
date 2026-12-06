@@ -11,5 +11,6 @@ public partial class StatsPage
             if (App.ScreenshotFolder is null && AppState.Instance.Statistics.RefreshCommand.CanExecute(null))
                 await AppState.Instance.Statistics.RefreshAsync();
         };
+        Unloaded += (_, _) => AppState.Instance.Statistics.Release();
     }
 }

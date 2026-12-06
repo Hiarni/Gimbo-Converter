@@ -298,7 +298,7 @@
             <ItemsControl Focusable="False" ItemsSource="{Binding Slots}" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Padding="20,16" Style="{StaticResource Panel}">
+                        <Border Padding="20,16" Style="{StaticResource Panel}" Visibility="{Binding Shown, Converter={StaticResource BoolVis}}">
                             <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -319,7 +319,43 @@
                                         Text="{Binding CurrentName}"
                                         TextTrimming="CharacterEllipsis"
                                         ToolTip="{Binding CurrentName}" />
-                                    <c:Chip Grid.Column="2" Margin="16,0,0,0" Content="{Binding CurrentPosition}" FontWeight="Normal" Tone="{Binding Path=(c:Tones.Neutral)}" Visibility="{Binding CurrentPosition, Converter={StaticResource TextVis}}" />
+                                    <StackPanel Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center" Orientation="Horizontal">
+                                        <c:Chip Margin="0,0,8,0" Content="{l:T 'Angehalten', 'Paused'}" Symbol="Pause24" Tone="{Binding Path=(l:ThemeColors.Warn)}" Visibility="{Binding Paused, Converter={StaticResource BoolVis}}" />
+                                        <c:Chip Content="{Binding CurrentPosition}" FontWeight="Normal" Tone="{Binding Path=(c:Tones.Neutral)}" Visibility="{Binding CurrentPosition, Converter={StaticResource TextVis}}" />
+                                        <StackPanel Margin="8,0,0,0" Orientation="Horizontal" Visibility="{Binding Busy, Converter={StaticResource BoolVis}}">
+                                            <ui:Button
+                                                Margin="4,0,0,0"
+                                                Padding="10,4"
+                                                AutomationProperties.Name="{l:T 'Diese Datei anhalten oder fortsetzen', 'Pause or resume this file'}"
+                                                Command="{Binding DataContext.PauseFileCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                CommandParameter="{Binding}"
+                                                Content="{Binding Paused, Converter={StaticResource BoolText}, ConverterParameter={l:T 'Fortsetzen|Anhalten', 'Resume|Pause'}}"
+                                                ToolTip="{l:T 'Nur diese Datei anhalten oder fortsetzen; die anderen laufen weiter', 'Pause or resume only this file; the others carry on'}"
+                                                Visibility="{Binding CanPause, Converter={StaticResource BoolVis}}">
+                                                <ui:Button.Style>
+                                                    <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
+                                                        <Setter Property="Icon" Value="{ui:SymbolIcon Pause24}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Paused}" Value="True">
+                                                                <Setter Property="Icon" Value="{ui:SymbolIcon Play24}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ui:Button.Style>
+                                            </ui:Button>
+                                            <ui:Button
+                                                Margin="4,0,0,0"
+                                                Padding="10,4"
+                                                AutomationProperties.Name="{l:T 'Diese Datei überspringen', 'Skip this file'}"
+                                                Command="{Binding DataContext.SkipFileCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                CommandParameter="{Binding}"
+                                                Content="{l:T 'Überspringen', 'Skip'}"
+                                                Icon="{ui:SymbolIcon Next24}"
+                                                IsEnabled="{Binding Skipping, Converter={StaticResource Not}}"
+                                                ToolTip="{l:T 'Diese Datei abbrechen (bleibt unverändert, kommt im nächsten Lauf wieder) und mit der nächsten weitermachen', 'Cancel this file (stays unchanged, comes up again next run) and carry on with the next one'}"
+                                                Visibility="{Binding CanSkip, Converter={StaticResource BoolVis}}" />
+                                        </StackPanel>
+                                    </StackPanel>
                                 </Grid>
 
                                 <ItemsControl Margin="44,10,0,0" Focusable="False" ItemsSource="{Binding Lines}">
@@ -370,8 +406,15 @@
                                     <WrapPanel Margin="0,10,0,0">
                                         <Border Style="{StaticResource MetricPill}">
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Style="{StaticResource MetricCaption}" Text="{l:T 'Zeit', 'Time'}" />
+                                                <TextBlock Style="{StaticResource MetricCaption}" Text="{l:T 'Stelle', 'Position'}" />
                                                 <TextBlock Style="{StaticResource MetricValue}" Text="{Binding TimeText}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Style="{StaticResource MetricPill}" ToolTip="{l:T 'So lange wird diese Datei schon bearbeitet', 'How long this file has been in progress'}" Visibility="{Binding ElapsedText, Converter={StaticResource TextVis}}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Margin="0,0,5,0" VerticalAlignment="Center" FontSize="13" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="Timer24" />
+                                                <TextBlock Style="{StaticResource MetricCaption}" Text="{l:T 'Läuft seit', 'Running for'}" />
+                                                <TextBlock Style="{StaticResource MetricValue}" Text="{Binding ElapsedText}" />
                                             </StackPanel>
                                         </Border>
                                         <Border Style="{StaticResource MetricPill}">

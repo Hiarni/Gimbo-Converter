@@ -9,12 +9,15 @@ using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Jobs;
 
-public sealed class LibraryRun
+public sealed class LibraryRun : IFileSkip
 {
     private readonly Profile _p;
     private readonly FfmpegTools _tools;
     private readonly IRunObserver _obs;
     private readonly ConcurrentDictionary<int, FfmpegRun> _active = new();
+    // Je Platz: Abbruch nur dieser Datei (Überspringen) und Pause nur dieser Datei.
+    private readonly ConcurrentDictionary<int, CancellationTokenSource> _fileCts = new();
+    private readonly ConcurrentDictionary<int, bool> _slotPaused = new();
     private volatile bool _paused;
     private volatile bool _halt;
 
@@ -56,10 +59,51 @@ public sealed class LibraryRun
         lock (_pauseLock)
         {
             _paused = false;
+            // „Fortsetzen“ für den ganzen Lauf setzt auch einzeln angehaltene Dateien fort.
+            _slotPaused.Clear();
             foreach (var r in _active.Values) r.Resume();
         }
         return true;
     }
+
+    /// <summary>Grund im Ergebnis einer von Hand übersprungenen Datei (zählt nicht als Fehlversuch, kommt im nächsten Lauf wieder).</summary>
+    public const string ManualSkipReason = "manual";
+
+    /// <summary>Bricht nur die Datei auf diesem Platz ab; sie gilt als übersprungen, der Lauf macht mit der nächsten weiter.</summary>
+    public bool SkipFile(int slot)
+    {
+        if (!_fileCts.TryGetValue(slot, out var cts)) return false;
+        lock (_pauseLock) _slotPaused.TryRemove(slot, out _);
+        try { cts.Cancel(); }
+        catch (ObjectDisposedException) { return false; }
+        return true;
+    }
+
+    /// <summary>Hält nur die Datei auf diesem Platz an (ffmpeg), die anderen laufen weiter.</summary>
+    public bool PauseFile(int slot)
+    {
+        if (!_fileCts.ContainsKey(slot)) return false;
+        lock (_pauseLock)
+        {
+            _slotPaused[slot] = true;
+            if (_active.TryGetValue(slot, out var r)) r.Pause();
+        }
+        return true;
+    }
+
+    public bool ResumeFile(int slot)
+    {
+        lock (_pauseLock)
+        {
+            if (!_slotPaused.TryRemove(slot, out _)) return false;
+            if (!_paused && _active.TryGetValue(slot, out var r)) r.Resume();
+        }
+        return true;
+    }
+
+    public bool IsFilePaused(int slot) => _slotPaused.ContainsKey(slot);
+
+    private bool SlotHeld(int slot) => _paused || _slotPaused.ContainsKey(slot);
 
     private readonly object _pauseLock = new();
 
@@ -175,10 +219,21 @@ public sealed class LibraryRun
                     string? reason;
                     var netRetries = 0;
                     Attempt attempt;
+                    using var fileCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    _fileCts[slot] = fileCts;
+                    var fct = fileCts.Token;
                     while (true)
                     {
-                        attempt = await ProcessOnceAsync(file, ct, slot, facts, chosen).ConfigureAwait(false);
+                        try
+                        {
+                            attempt = await ProcessOnceAsync(file, fct, slot, facts, chosen).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested && fct.IsCancellationRequested)
+                        {
+                            attempt = new Attempt(new FileEnd(Outcome.Cancelled, ""), null, new LibraryPaths(_p.InputDir, _p.OutputDir, file), new FileState());
+                        }
                         (end, reason) = (attempt.End, attempt.Reason);
+                        if (fct.IsCancellationRequested && !ct.IsCancellationRequested) break;
                         // Fehler, weil Quelle oder Ziel weg sind (NAS, WLAN, Standby): warten und dieselbe Datei noch einmal, statt sie als Fehler zu zählen.
                         // Der Fehlversuch wird erst nach dem letzten Versuch vermerkt, sonst sperrt ein flackerndes NAS die Datei in einem Lauf.
                         if (end.Outcome != Outcome.Error || ct.IsCancellationRequested || _halt || netRetries >= MaxNetworkRetries) break;
@@ -219,6 +274,14 @@ public sealed class LibraryRun
                         }
                         facts = new FileFacts();
                         Info(L.T("Netzwerk", "Network"), L.T("Wieder erreichbar, neuer Versuch.", "Reachable again, trying again."), LineKind.Info, slot);
+                    }
+                    _fileCts.TryRemove(slot, out _);
+                    lock (_pauseLock) _slotPaused.TryRemove(slot, out _);
+                    // Von Hand übersprungen: kein Fehler, kein Vermerk; der Lauf geht mit der nächsten Datei weiter.
+                    if (fct.IsCancellationRequested && !ct.IsCancellationRequested && end.Outcome is not (Outcome.Encoded or Outcome.Replaced))
+                    {
+                        end = new FileEnd(Outcome.Skipped, L.T("Von Hand übersprungen, kommt im nächsten Lauf wieder dran.", "Skipped by hand, comes up again in the next run."));
+                        reason = ManualSkipReason;
                     }
                     try
                     {
@@ -554,7 +617,7 @@ public sealed class LibraryRun
 
     private void WriteStats(FileStart start, FileEnd end, string? reason, FileFacts f)
     {
-        if (!WriteStatsLog || end.Outcome is not (Outcome.Encoded or Outcome.Replaced or Outcome.Skipped or Outcome.Error)) return;
+        if (!WriteStatsLog || end.Outcome is not (Outcome.Encoded or Outcome.Replaced or Outcome.Skipped or Outcome.Error) || reason == ManualSkipReason) return;
         if (end.Outcome == Outcome.Skipped && f.EncodeSeconds <= 0) return;
         var parts = start.RelativePath.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         StatsLog.Append(_p.OutputDir, new StatsRecord
@@ -782,7 +845,7 @@ public sealed class LibraryRun
         lock (_pauseLock)
         {
             _active[slot] = run;
-            if (_paused) run.Pause();
+            if (SlotHeld(slot)) run.Pause();
         }
         try
         {

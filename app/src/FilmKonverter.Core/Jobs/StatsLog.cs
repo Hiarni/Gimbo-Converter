@@ -111,7 +111,9 @@ public static class StatsLog
         return n;
     }
 
-    public static List<StatsRecord> ReadAll(IEnumerable<string> outputRoots)
+    /// <summary>Alle Datensätze seit dem letzten Zurücksetzen. <paramref name="after"/>: nur jüngere; Protokolle, die seitdem
+    /// nicht mehr geschrieben wurden, werden dann gar nicht gelesen.</summary>
+    public static List<StatsRecord> ReadAll(IEnumerable<string> outputRoots, DateTime? after = null)
     {
         var list = new List<StatsRecord>();
         var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -125,6 +127,7 @@ public static class StatsLog
                 foreach (var f in Directory.EnumerateFiles(dir, "*.jsonl"))
                 {
                     var fi = new FileInfo(f);
+                    if (after is { } a && fi.LastWriteTimeUtc < a) continue;
                     if (!seenFiles.Add($"{fi.Name}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}")) continue;
                     using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                     using var sr = new StreamReader(fs);
@@ -133,7 +136,7 @@ public static class StatsLog
                         if (line.Length < 2) continue;
                         try
                         {
-                            if (JsonSerializer.Deserialize<StatsRecord>(line, Json) is { } r && r.TimeUtc >= since) list.Add(r);
+                            if (JsonSerializer.Deserialize<StatsRecord>(line, Json) is { } r && r.TimeUtc >= since && (after is null || r.TimeUtc > after)) list.Add(r);
                         }
                         catch
                         {

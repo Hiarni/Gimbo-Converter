@@ -21,9 +21,12 @@ public sealed class VerifyOptions
     public int SkipNewerThanMinutes { get; init; } = 10;
 }
 
-public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver observer)
+public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver observer) : IFileSkip
 {
     private readonly object _pauseLock = new();
+    private readonly FileSkipper _skip = new();
+
+    public bool SkipFile(int slot) => _skip.Skip();
     private FfmpegRun? _current;
     private volatile bool _paused;
     public RunCounters Counters { get; } = new();
@@ -134,7 +137,11 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
                 }
                 var start = new FileStart(i + 1, files.Count, picked is not null ? picked.Display(file) : Path.GetRelativePath(root, file), file);
                 observer.FileStarted(start);
-                var end = await VerifyFileAsync(root, rel, file, opt, ct);
+                var fct = _skip.Begin(ct);
+                FileEnd end;
+                try { end = await VerifyFileAsync(root, rel, file, opt, fct); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { end = new FileEnd(Outcome.Cancelled, ""); }
+                if (_skip.End(ct) && end.Outcome is Outcome.Cancelled or Outcome.Error) end = FileSkipper.Skipped();
                 Counters.Count(end);
                 observer.FileFinished(start, end);
                 if (end.Outcome == Outcome.Cancelled) { cancelled = true; break; }

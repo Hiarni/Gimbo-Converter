@@ -12,6 +12,23 @@ public sealed record PriorityOption(WorkPriority Value, string Text);
 public sealed record AfterRunOption(AfterRunAction Value, string Text);
 public sealed record LanguageOption(UiLanguage Value, string Text);
 
+/// <summary>Eine Funktion im Rechtsklickmenü, einzeln ein- und ausschaltbar.</summary>
+public sealed partial class ShellMenuToggle(ShellAction action, bool on, Action<ShellMenuToggle> changed) : ObservableObject
+{
+    public ShellAction Action { get; } = action;
+    public string Text => Action.Label;
+    public string Tip => (Action.Files, Action.Folders) switch
+    {
+        (true, true) => L.T("An Videodateien und Ordnern", "On video files and folders"),
+        (true, false) => L.T("An Videodateien", "On video files"),
+        _ => L.T("An Ordnern", "On folders"),
+    };
+
+    [ObservableProperty] private bool _isOn = on;
+
+    partial void OnIsOnChanged(bool value) => changed(this);
+}
+
 public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 {
     private AppSettings S => app.Settings;
@@ -130,6 +147,28 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             S.StartWithWindows = v;
             Message = v ? L.T("Startet ab jetzt mit Windows.", "Starts with Windows from now on.") : L.T("Autostart entfernt.", "Autostart removed.");
         });
+    }
+
+    private IReadOnlyList<ShellMenuToggle>? _shellMenuItems;
+
+    /// <summary>Rechtsklickmenü im Explorer: je Funktion ein Schalter, wirkt sofort.</summary>
+    public IReadOnlyList<ShellMenuToggle> ShellMenuItems => _shellMenuItems ??= ShellMenu.Actions
+        .Select(a => new ShellMenuToggle(a, S.ShellMenu.Contains(a.Id, StringComparer.OrdinalIgnoreCase), OnShellMenuChanged)).ToList();
+
+    private void OnShellMenuChanged(ShellMenuToggle t)
+    {
+        var on = ShellMenuItems.Where(x => x.IsOn).Select(x => x.Action.Id).ToList();
+        var err = ExplorerMenu.Apply(on);
+        if (err is not null)
+        {
+            Message = L.T("Rechtsklickmenü konnte nicht geändert werden: ", "Could not change the context menu: ") + err;
+            return;
+        }
+        S.ShellMenu = on;
+        app.Save();
+        Message = on.Count == 0
+            ? L.T("Rechtsklickmenü entfernt.", "Context menu removed.")
+            : L.T("Rechtsklickmenü geändert. Unter Windows 11: Rechtsklick → „Weitere Optionen anzeigen“ → Gimbo Konverter.", "Context menu changed. On Windows 11: right-click → “Show more options” → Gimbo Converter.");
     }
 
     public bool AutostartMinimized { get => S.AutostartMinimized; set => Set(S.AutostartMinimized, value, v => S.AutostartMinimized = v); }
@@ -654,6 +693,20 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         if (Directory.Exists(AppUpdateFolder)) dlg.InitialDirectory = AppUpdateFolder;
         if (dlg.ShowDialog() == true) AppUpdateFolder = dlg.FolderName;
     }
+
+    public string RepoUrl => "https://github.com/" + FilmKonverter.Core.Util.AppUpdate.Repo;
+
+    private static void OpenUrl(string url) =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+
+    [RelayCommand]
+    private void OpenGitHub() => OpenUrl(RepoUrl);
+
+    [RelayCommand]
+    private void OpenChangelog() => OpenUrl(RepoUrl + (L.German ? "/blob/main/CHANGELOG.md" : "/blob/main/CHANGELOG.en.md"));
+
+    [RelayCommand]
+    private void OpenReleases() => OpenUrl(RepoUrl + "/releases");
 
     [RelayCommand]
     private void OpenDataFolder() =>

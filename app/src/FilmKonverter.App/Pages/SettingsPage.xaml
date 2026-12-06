@@ -42,6 +42,20 @@
                     <c:SettingCard Header="{l:T 'Immer minimiert starten', 'Always start minimized'}" Description="{l:T 'Auch beim Start von Hand.', 'Also when started manually.'}" Icon="ArrowMinimize24">
                         <ui:ToggleSwitch IsChecked="{Binding StartMinimized}" />
                     </c:SettingCard>
+                    <c:SettingCard Header="{l:T 'Im Rechtsklickmenü des Explorers', 'In the Explorer context menu'}" Description="{l:T 'Funktionen direkt an Videodateien und Ordnern aufrufen, jede einzeln wählbar. Unter Windows 11 unter „Weitere Optionen anzeigen“. Nur für diesen Benutzer, ohne Adminrechte; ausgeschaltet bleibt nichts zurück.', 'Call functions directly on video files and folders, each one selectable. On Windows 11 under “Show more options”. For this user only, without admin rights; switched off, nothing is left behind.'}" Icon="CursorClick24" Wide="True">
+                        <ItemsControl Focusable="False" ItemsSource="{Binding ShellMenuItems}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox MinWidth="0" Margin="0,0,18,2" Padding="6,5,0,6" Content="{Binding Text}" IsChecked="{Binding IsOn, Mode=TwoWay}" ToolTip="{Binding Tip}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </c:SettingCard>
                     <c:SettingCard Header="{l:T 'Gewähltes Profil automatisch beginnen', 'Start the selected profile automatically'}" Description="{l:T 'Nach dem Programmstart, nach dem Windows-Start mit 30 Sekunden Wartezeit.', 'After the program starts, 30 seconds after Windows startup.'}" Icon="Play24">
                         <ui:ToggleSwitch IsChecked="{Binding AutoStartRun}" />
                     </c:SettingCard>
@@ -198,6 +212,11 @@
                                 <WrapPanel>
                                     <c:UiChip Margin="0,0,8,4" Symbol="Tag24" Text="{Binding AppVersion, StringFormat='Version {0}'}" Tone="Accent" />
                                     <c:UiChip Margin="0,0,8,4" Symbol="Desktop24" Text="{Binding ComputerName}" Tone="Neutral" ToolTip="{l:T 'Name dieses PCs', 'Name of this PC'}" />
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
+                                    <ui:Button Margin="0,0,8,4" Command="{Binding OpenGitHubCommand}" Content="{l:T 'GitHub', 'GitHub'}" Icon="{ui:SymbolIcon Code24}" ToolTip="{Binding RepoUrl}" />
+                                    <ui:Button Margin="0,0,8,4" Command="{Binding OpenChangelogCommand}" Content="{l:T 'Änderungen', 'Changelog'}" Icon="{ui:SymbolIcon DocumentBulletList24}" ToolTip="{l:T 'Alle Neuerungen auf GitHub', 'Everything new, on GitHub'}" />
+                                    <ui:Button Margin="0,0,8,4" Command="{Binding OpenReleasesCommand}" Content="{l:T 'Downloads', 'Downloads'}" Icon="{ui:SymbolIcon ArrowDownload24}" ToolTip="{l:T 'Alle Versionen auf GitHub', 'All versions on GitHub'}" />
                                 </WrapPanel>
                             </StackPanel>
                         </DockPanel>

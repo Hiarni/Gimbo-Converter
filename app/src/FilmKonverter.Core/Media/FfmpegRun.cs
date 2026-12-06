@@ -93,7 +93,8 @@ public sealed class FfmpegRun
 
     public async Task<RunResult> RunAsync(IProgress<ProgressInfo>? progress, CancellationToken ct)
     {
-        var args = new List<string> { "-nostdin", "-v", "error", "-nostats", "-progress", "pipe:1" };
+        // Fortschritt einmal pro Sekunde (Standard 0,5 s): halb so viele Aktualisierungen der Oberfläche, genau genug.
+        var args = new List<string> { "-nostdin", "-v", "error", "-nostats", "-stats_period", "1", "-progress", "pipe:1" };
         args.AddRange(_args);
         var psi = ProcessRunner.CreateStartInfo(_ffmpeg, args);
 
@@ -110,7 +111,7 @@ public sealed class FfmpegRun
             return new RunResult(-1, false, "", false, [L.T("ffmpeg konnte nicht gestartet werden: ", "ffmpeg could not be started: ") + ex.Message]) { Started = false };
         }
 
-        var errTask = proc.StandardError.ReadToEndAsync(CancellationToken.None);
+        var errTask = Task.Run(() => ReadErrorLines(proc.StandardError));
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         _sw.Restart();
         lock (_pauseLock)
@@ -188,8 +189,7 @@ public sealed class FfmpegRun
             _sw.Stop();
         }
 
-        var errText = await errTask.ConfigureAwait(false);
-        var errors = errText.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
+        var errors = await errTask.ConfigureAwait(false);
         if (stalled && !cancelled && !aborted)
         {
             var minutes = _opt.StallTimeout!.Value.TotalMinutes;
@@ -198,6 +198,32 @@ public sealed class FfmpegRun
             return new RunResult(proc.ExitCode == 0 ? -1 : proc.ExitCode, false, "", false, errors) { Stalled = true };
         }
         return new RunResult(proc.ExitCode, aborted, abortMsg, cancelled, errors);
+    }
+
+    public const int ErrorHead = 400, ErrorTail = 400, ErrorKeep = 200;
+
+    /// <summary>Fehlerausgabe zeilenweise lesen, ohne alles im Speicher zu halten: eine beschädigte Datei kann beim Prüfen
+    /// zig MB Fehlerzeilen liefern. Behalten werden die ersten und letzten Zeilen und dazwischen Lese- und Platzfehler
+    /// (die entscheiden über das Ergebnis).</summary>
+    public static List<string> ReadErrorLines(TextReader reader)
+    {
+        var head = new List<string>();
+        var tail = new Queue<string>();
+        var keep = new List<string>();
+        var dropped = 0;
+        while (reader.ReadLine() is { } line)
+        {
+            line = line.TrimEnd('\r');
+            if (line.Trim().Length == 0) continue;
+            if (head.Count < ErrorHead) { head.Add(line); continue; }
+            tail.Enqueue(line);
+            if (tail.Count <= ErrorTail) continue;
+            var old = tail.Dequeue();
+            if (keep.Count < ErrorKeep && (FfmpegErrors.IsReadError(old) || FfmpegErrors.IsDiskFull([old]))) keep.Add(old);
+            else dropped++;
+        }
+        if (dropped > 0) keep.Add(L.T($"… {dropped.ToString("N0", Fmt.De)} weitere Meldungen ausgelassen …", $"… {dropped.ToString("N0", Fmt.De)} more messages omitted …"));
+        return [.. head, .. keep, .. tail];
     }
 
     // Prüft alle paar Sekunden; die Zeit läuft nur, solange ffmpeg nicht angehalten ist (aktive Stoppuhr).

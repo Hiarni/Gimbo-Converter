@@ -138,6 +138,14 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         }
     }
 
+    /// <summary>Seite verlassen: die Datensätze aller PCs nicht für die ganze Laufzeit im Speicher halten
+    /// (beim nächsten Öffnen liest die Seite ohnehin neu).</summary>
+    public void Release()
+    {
+        if (App.ScreenshotFolder is not null || IsBusy) return;
+        _records = [];
+    }
+
     private void Show()
     {
         if (!_themeHooked)

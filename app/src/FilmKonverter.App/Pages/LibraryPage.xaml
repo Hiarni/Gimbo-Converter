@@ -39,7 +39,13 @@
                 <ui:Button Margin="0,0,8,8" Command="{Binding CancelCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="{l:T 'Analyse oder Prüfung abbrechen', 'Cancel the analysis or check'}" />
                 <ui:Button Margin="0,0,8,8" Command="{Binding EncodeAllCommand}" Content="{l:T 'Alles Offene kodieren (größtes Potenzial zuerst)', 'Encode everything open (largest saving first)'}" Icon="{ui:SymbolIcon Play24}" ToolTip="{l:T 'Startet einen Lauf über alle offenen Serien und Filme, die mit der größten Ersparnis zuerst', 'Starts a run over all open series and movies, the largest saving first'}" />
             </WrapPanel>
-            <TextBlock Margin="2,0,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding ProfileText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+            <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                <TextBlock Margin="2,0,10,0" VerticalAlignment="Center" DockPanel.Dock="Left" Style="{StaticResource Muted}" Text="{l:T 'Quelle', 'Source'}" />
+                <ui:Button Margin="8,0,0,0" Command="{Binding ClearSourceCommand}" Content="{l:T 'Profil-Quellordner', 'Profile source folder'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon ArrowReset24}" IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" ToolTip="{l:T 'Wieder den ganzen Quellordner des Profils lesen', 'Read the whole profile source folder again'}" Visibility="{Binding HasCustomSource, Converter={StaticResource BoolVis}}" />
+                <ui:Button Margin="8,0,0,0" Command="{Binding PickSourceCommand}" Content="{l:T 'Ordner wählen …', 'Choose folder …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon Folder24}" IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" ToolTip="{l:T 'Beliebigen Ordner analysieren: eine Serie oder Staffel im Quellordner, oder einen Ordner außerhalb jedes Profils', 'Analyse any folder: a series or season in the source folder, or a folder outside every profile'}" />
+                <ui:TextBox IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" PlaceholderText="{l:T 'Ganzer Quellordner des Profils (oder Ordner wählen)', 'Whole profile source folder (or choose a folder)'}" Text="{Binding CustomSource, UpdateSourceTrigger=PropertyChanged, Delay=400}" />
+            </DockPanel>
+            <TextBlock Margin="2,0,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding ProfileText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding ProfileText}" />
         </StackPanel>
 
         <StackPanel Grid.Row="1">
