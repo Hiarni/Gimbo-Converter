@@ -756,12 +756,28 @@ public static class ThemeHelper
             if (window is not null) Wpf.Ui.Appearance.SystemThemeWatcher.Watch(window);
             var sys = Wpf.Ui.Appearance.ApplicationThemeManager.GetSystemTheme();
             var dark = sys == Wpf.Ui.Appearance.SystemTheme.Dark;
-            Wpf.Ui.Appearance.ApplicationThemeManager.Apply(dark ? Wpf.Ui.Appearance.ApplicationTheme.Dark : Wpf.Ui.Appearance.ApplicationTheme.Light);
+            ApplyTheme(dark ? Wpf.Ui.Appearance.ApplicationTheme.Dark : Wpf.Ui.Appearance.ApplicationTheme.Light);
             return;
         }
         if (window is not null) Wpf.Ui.Appearance.SystemThemeWatcher.UnWatch(window);
-        Wpf.Ui.Appearance.ApplicationThemeManager.Apply(mode == ThemeMode.Light
+        ApplyTheme(mode == ThemeMode.Light
             ? Wpf.Ui.Appearance.ApplicationTheme.Light
             : Wpf.Ui.Appearance.ApplicationTheme.Dark);
+    }
+
+    /// <summary>
+    /// Sonst Windows-Akzent. Im Screenshot-Modus immer das Gimbo-Türkis (Windows-Akzent #00B7C3, Abstufungen wie beim Systemakzent),
+    /// damit die README-Bilder überall gleich aussehen; der GitHub-Build hätte sonst das Windows-Blau. Der Akzent wird vor dem
+    /// Designwechsel gesetzt, weil ThemeBrushes beim Wechsel die Akzentflächen nachbessert.
+    /// </summary>
+    private static void ApplyTheme(Wpf.Ui.Appearance.ApplicationTheme theme)
+    {
+        if (App.ScreenshotFolder is null)
+        {
+            Wpf.Ui.Appearance.ApplicationThemeManager.Apply(theme);
+            return;
+        }
+        Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(System.Windows.Media.Color.FromRgb(0x00, 0xB7, 0xC3), theme);
+        Wpf.Ui.Appearance.ApplicationThemeManager.Apply(theme, updateAccent: false);
     }
 }
