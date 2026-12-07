@@ -34,6 +34,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\FilmKonverter.App\Services\TrayLogic.cs" Link="App\TrayLogic.cs" />
     <Compile Include="..\..\src\FilmKonverter.App\Services\TrayModel.cs" Link="App\TrayModel.cs" />
+    <Compile Include="..\..\src\FilmKonverter.App\Services\WindowPlacement.cs" Link="App\WindowPlacement.cs" />
   </ItemGroup>
 
 </Project>

@@ -70,6 +70,9 @@
                     <c:SettingCard Header="{l:T 'Beim Beenden während der Arbeit nachfragen', 'Ask before exiting while working'}" Icon="QuestionCircle24">
                         <ui:ToggleSwitch IsChecked="{Binding ConfirmExit}" />
                     </c:SettingCard>
+                    <c:SettingCard Header="{l:T 'Fenstergröße', 'Window size'}" Description="{l:T 'Größe und Lage merkt sich Gimbo von selbst. Zurücksetzen stellt die ursprüngliche Größe wieder her, mittig auf dem Bildschirm, auf dem das Fenster gerade ist.', 'Gimbo remembers size and position by itself. Reset restores the original size, centred on the screen the window is on.'}" Icon="ArrowMaximize24">
+                        <ui:Button Command="{Binding ResetWindowCommand}" Content="{l:T 'Zurücksetzen', 'Reset'}" Icon="{ui:SymbolIcon ArrowReset24}" />
+                    </c:SettingCard>
                 </StackPanel>
                 </ScrollViewer>
             </TabItem>

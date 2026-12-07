@@ -44,6 +44,28 @@ public static class WindowPlacement
         return place.IsUsable ? place : null;
     }
 
+    /// <summary>
+    /// Ursprüngliche Fenstergröße (<paramref name="width"/> × <paramref name="height"/> in DIP, umgerechnet mit dem Maßstab
+    /// des Bildschirms) mittig im Arbeitsbereich in Bildschirm-Pixeln; reicht der Bildschirm nicht, so groß wie er.
+    /// </summary>
+    public static (int Left, int Top, int Width, int Height) CenteredDefault(int areaLeft, int areaTop, int areaWidth, int areaHeight,
+        double width, double height, double scale)
+    {
+        if (scale <= 0 || double.IsNaN(scale)) scale = 1;
+        var w = Math.Min((int)Math.Round(width * scale), areaWidth);
+        var h = Math.Min((int)Math.Round(height * scale), areaHeight);
+        return (areaLeft + (areaWidth - w) / 2, areaTop + (areaHeight - h) / 2, w, h);
+    }
+
+    private const uint SwpNoZOrder = 0x0004, SwpNoActivate = 0x0010;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+    /// <summary>Setzt Lage und Größe in Bildschirm-Pixeln, ohne das Fenster nach vorn zu holen.</summary>
+    public static bool Move(IntPtr hwnd, int left, int top, int width, int height)
+        => hwnd != IntPtr.Zero && SetWindowPos(hwnd, IntPtr.Zero, left, top, width, height, SwpNoZOrder | SwpNoActivate);
+
     public static bool Apply(IntPtr hwnd, WindowPlace place)
     {
         if (hwnd == IntPtr.Zero || !place.IsUsable) return false;

@@ -25,6 +25,7 @@ public partial class MainWindow
     public MainWindow()
     {
         InitializeComponent();
+        _defaultSize = new Size(Width, Height);
         if (App.ScreenshotFolder is null)
         {
             var wa = SystemParameters.WorkArea;
@@ -256,6 +257,27 @@ public partial class MainWindow
                 place = place with { Maximized = true };
             AppState.Instance.Settings.Window = place;
         }
+    }
+
+    /// <summary>Größe aus MainWindow.xaml, bevor Bildschirm oder gespeicherte Lage sie ändern.</summary>
+    private readonly Size _defaultSize;
+
+    /// <summary>
+    /// Ursprüngliche Fenstergröße wiederherstellen: nicht mehr maximiert, Größe aus MainWindow.xaml, mittig auf dem
+    /// Bildschirm, auf dem das Fenster gerade liegt (kleiner, wenn der Bildschirm nicht reicht). Die neue Lage wird wie jede
+    /// andere gespeichert und gilt auch beim nächsten Start.
+    /// </summary>
+    public void ResetPlace()
+    {
+        if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
+        _lastShownState = WindowState.Normal;
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd == IntPtr.Zero) return;
+        var wa = Forms.Screen.FromHandle(hwnd).WorkingArea;
+        var (left, top, width, height) = WindowPlacement.CenteredDefault(wa.Left, wa.Top, wa.Width, wa.Height,
+            _defaultSize.Width, _defaultSize.Height, VisualTreeHelper.GetDpi(this).DpiScaleX);
+        WindowPlacement.Move(hwnd, left, top, width, height);
+        RememberPlace();
     }
 
     // ---------------- Tray ----------------

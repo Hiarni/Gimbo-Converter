@@ -562,6 +562,15 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     [RelayCommand]
     private void CancelAppUpdate() => _appUpdateCts?.Cancel();
 
+    /// <summary>Fenster auf die ursprüngliche Größe, mittig auf dem aktuellen Bildschirm (siehe <see cref="MainWindow.ResetPlace"/>).</summary>
+    [RelayCommand]
+    private void ResetWindow()
+    {
+        if (System.Windows.Application.Current?.MainWindow is not MainWindow w) return;
+        w.ResetPlace();
+        Message = L.T("Das Fenster hat wieder seine ursprüngliche Größe.", "The window is back to its original size.");
+    }
+
     [RelayCommand]
     private Task InstallAppUpdateAsync() => InstallAppCoreAsync(auto: false);
 
