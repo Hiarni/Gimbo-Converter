@@ -92,8 +92,16 @@ public partial class MainWindow
                     break;
                 case "analysieren":
                     RootNavigation.Navigate(typeof(LibraryPage));
+                    // Läuft schon eine Analyse, nicht den Ordner darunter austauschen: die Anzeige gehörte sonst nicht zum Ergebnis.
+                    if (!app.Library.AnalyzeCommand.CanExecute(null))
+                    {
+                        app.Library.Message = L.T("Es läuft schon eine Analyse. Bitte danach noch einmal wählen.", "An analysis is already running. Please choose again afterwards.");
+                        break;
+                    }
                     app.Library.CustomSource = paths[0];
-                    if (app.Library.AnalyzeCommand.CanExecute(null)) await app.Library.AnalyzeCommand.ExecuteAsync(null);
+                    await app.Library.AnalyzeCommand.ExecuteAsync(null);
+                    if (paths.Count > 1)
+                        app.Library.Message = L.T($"Analysiert wird ein Ordner auf einmal: {paths[0]}.", $"One folder is analysed at a time: {paths[0]}.");
                     break;
                 case "pruefen":
                     RootNavigation.Navigate(typeof(ToolsPage));
@@ -106,6 +114,8 @@ public partial class MainWindow
                 case "testen":
                     RootNavigation.Navigate(typeof(ToolsPage));
                     app.ToolsPage.UseForTest(paths[0]);
+                    if (paths.Count > 1)
+                        app.ToolsPage.Message = L.T($"Testkodierung geht mit einer Datei auf einmal: {Path.GetFileName(paths[0])}.", $"Test encoding works on one file at a time: {Path.GetFileName(paths[0])}.");
                     break;
             }
         }

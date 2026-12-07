@@ -85,16 +85,18 @@ public static class Autostart
     }
 
     /// <summary>Zeigt der Befehl auf eine vorhandene EXE in einem anderen Ordner als die laufende?</summary>
-    private static bool IsOtherCopy(string command)
+    internal static bool IsOtherCopy(string command)
     {
         var exe = ExeOf(command);
         if (exe is null || Environment.ProcessPath is not { } own) return false;
         try
         {
             if (!File.Exists(exe)) return false;
-            var a = Path.GetDirectoryName(Path.GetFullPath(exe));
-            var b = Path.GetDirectoryName(Path.GetFullPath(own));
-            return !string.Equals(a?.TrimEnd('\\'), b?.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            var a = Path.GetDirectoryName(Path.GetFullPath(exe))?.TrimEnd('\\');
+            // Eigene Kopie unter beiden Namen: wie gestartet und (winget-Verknüpfung) der echte Ort dahinter.
+            bool Same(string? path) => path is not null
+                && string.Equals(a, Path.GetDirectoryName(Path.GetFullPath(path))?.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            return !Same(own) && !Same(App.ExePath);
         }
         catch
         {

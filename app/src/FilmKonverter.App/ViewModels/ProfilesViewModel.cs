@@ -196,8 +196,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
     public IReadOnlyList<string> QsvPresets { get; } = ["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection), nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc),
-        nameof(IsCpu), nameof(IsQsv), nameof(QualityLabel), nameof(QualityHint), nameof(Basis), nameof(Order), nameof(ExtensionsText),
-        nameof(Quality), nameof(QpI), nameof(QpP), nameof(SelectedSummary), nameof(EarlyAbortText), nameof(HdrHint),
+        nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice), nameof(QualityLabel), nameof(QualityHint), nameof(Basis), nameof(Order), nameof(ExtensionsText),
+        nameof(Quality), nameof(QpI), nameof(QpP), nameof(SelectedSummary), nameof(EarlyAbortPercent), nameof(EarlyAbortText), nameof(HdrHint),
         nameof(ForcedMode), nameof(Target), nameof(ForcedHint), nameof(Name), nameof(Resolution), nameof(IsCustomResolution), nameof(CustomWidth),
         nameof(CustomHeight), nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(SsimMinText), nameof(TargetSsimText),
         nameof(TargetCodec), nameof(CodecHint),
@@ -237,9 +237,10 @@ public sealed partial class ProfilesViewModel : ObservableObject
         {
             if (Selected is null || Selected.Encoder == value) return;
             Selected.Encoder = value;
-            foreach (var n in new[] { nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc), nameof(IsCpu), nameof(IsQsv),
+            foreach (var n in new[] { nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc), nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice),
                          nameof(QualityLabel), nameof(QualityHint), nameof(SelectedSummary), nameof(HdrHint), nameof(VideoSummary), nameof(CodecHint) })
                 OnPropertyChanged(n);
+            RefreshListSoon();
             _ = CheckCodecAsync();
         }
     }
@@ -261,6 +262,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
             Selected.TargetCodec = value;
             foreach (var n in new[] { nameof(TargetCodec), nameof(CodecHint), nameof(SelectedSummary), nameof(QualityHint) })
                 OnPropertyChanged(n);
+            RefreshListSoon();
             _ = CheckCodecAsync();
         }
     }
@@ -314,6 +316,24 @@ public sealed partial class ProfilesViewModel : ObservableObject
         OnPropertyChanged(name);
         OnPropertyChanged(nameof(SelectedSummary));
         OnPropertyChanged(nameof(QualityHint));
+        RefreshListSoon();
+    }
+
+    private System.Windows.Threading.DispatcherTimer? _listTimer;
+
+    /// <summary>
+    /// Die Profilliste links zeigt Qualität und Encoder; Profile melden Änderungen nicht selbst, also die Liste kurz nach der
+    /// letzten Änderung neu aufbauen (gesammelt: ein Schieberegler ändert den Wert bei jedem Schritt).
+    /// </summary>
+    private void RefreshListSoon()
+    {
+        if (_listTimer is null)
+        {
+            _listTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _listTimer.Tick += (_, _) => { _listTimer.Stop(); RefreshList(); };
+        }
+        _listTimer.Stop();
+        _listTimer.Start();
     }
 
     public RateBasis Basis
@@ -409,6 +429,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
     public bool IsNvenc => Encoder == EncoderKind.Nvenc;
     public bool IsCpu => Encoder == EncoderKind.Cpu;
     public bool IsQsv => Encoder == EncoderKind.Qsv;
+    /// <summary>Nur x265 und QSV haben ein Preset: sonst stünde ein leerer Kasten da.</summary>
+    public bool HasPresetChoice => IsCpu || IsQsv;
 
     public string QualityLabel => Encoder switch
     {
@@ -425,6 +447,19 @@ public sealed partial class ProfilesViewModel : ObservableObject
         EncoderKind.Cpu => L.T("Kleiner = bessere Qualität, größere Datei. Bewährt: 22–26. x265 ist bei gleichem Wert sparsamer als die Grafikkarte, aber viel langsamer.", "Lower = better quality, larger file. Proven: 22–26. At the same value x265 is more efficient than the graphics card, but much slower."),
         _ => L.T("Kleiner = bessere Qualität, größere Datei. Bewährt: 23–27.", "Lower = better quality, larger file. Proven: 23–27."),
     };
+
+    /// <summary>Über das ViewModel statt direkt an Selected gebunden: sonst änderte sich <see cref="EarlyAbortText"/> nicht mit.</summary>
+    public int EarlyAbortPercent
+    {
+        get => Selected?.EarlyAbortPercent ?? 95;
+        set
+        {
+            if (Selected is null || Selected.EarlyAbortPercent == value) return;
+            Selected.EarlyAbortPercent = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(EarlyAbortText));
+        }
+    }
 
     public string EarlyAbortText => Selected is null || Selected.EarlyAbortPercent <= 0
         ? L.T("Frühabbruch aus: es wird immer bis zum Ende kodiert. Fertige Dateien werden trotzdem mit der Grenze verglichen.", "Early abort off: always encodes to the end. Finished files are still checked against the limit.")
@@ -656,9 +691,9 @@ public sealed partial class ProfilesViewModel : ObservableObject
         OnPropertyChanged(nameof(Selected));
         _selected = p;
         OnPropertyChanged(nameof(Selected));
-        foreach (var n in new[] { nameof(SelectedSummary), nameof(ExtensionsText), nameof(Quality), nameof(QpI), nameof(QpP), nameof(Order), nameof(Basis), nameof(Encoder), nameof(ForcedMode), nameof(Target), nameof(Resolution), nameof(IsCustomResolution),
+        foreach (var n in new[] { nameof(SelectedSummary), nameof(ExtensionsText), nameof(Quality), nameof(QpI), nameof(QpP), nameof(Order), nameof(Basis), nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc), nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice), nameof(QualityLabel), nameof(QualityHint), nameof(ForcedMode), nameof(Target), nameof(Resolution), nameof(IsCustomResolution),
                      nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(InputDir), nameof(OutputDir),
-                     nameof(TargetCodec), nameof(CodecHint) })
+                     nameof(TargetCodec), nameof(CodecHint), nameof(EarlyAbortPercent), nameof(EarlyAbortText) })
             OnPropertyChanged(n);
         Persist();
         _ = CheckAsync();

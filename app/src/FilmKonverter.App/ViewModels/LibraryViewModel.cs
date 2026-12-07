@@ -92,6 +92,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     public bool HasCustomSource => CustomSource.Trim().Length > 0;
 
     private bool _analysisOutside;
+    private bool _analysisPartial;
 
     [RelayCommand]
     private void PickSource()
@@ -210,6 +211,10 @@ public sealed partial class LibraryViewModel : ObservableObject
         {
             if (!await Io.DirExistsAsync(src, 8000)) { Message = L.T($"Ordner nicht erreichbar: {src}", $"Folder not reachable: {src}"); return; }
             if (Scanner.IsInside(src, p.InputDir)) scanRoot = src;
+            // Derselbe Ordner, nur anders geschrieben (M:\Filme\Neu gegen \\nas\filme\Neu): in der Schreibweise des Profils lesen,
+            // sonst gälte er als fremder Ordner ohne Ziel, ohne Abgleich und „kodieren“ ginge an Konvertieren.
+            else if (await Io.RunAsync(() => Scanner.RelativeInside(src, p.InputDir), null, 15000) is { } rel)
+                scanRoot = rel.Length == 0 ? null : Path.Combine(p.InputDir, rel);
             else
             {
                 // Außerhalb des Profils: ohne Ziel lesen (kein Abgleich, keine Vermerke, keine Ablage verknüpfen).
@@ -244,6 +249,8 @@ public sealed partial class LibraryViewModel : ObservableObject
             _analysis = analysis;
             _analysisProfile = p;
             _analysisOutside = outside;
+            // Nur ein Unterordner analysiert: „Alles Offene kodieren“ darf dann nicht die ganze Bibliothek starten.
+            _analysisPartial = scanRoot is not null && !string.Equals(Path.GetFullPath(scanRoot).TrimEnd('\\', '/'), Path.GetFullPath(p.InputDir).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
             _plan = null;
             Show(_analysis);
             // Platzvorschau des Profils nur aus einer Analyse des ganzen Quellordners.
@@ -722,7 +729,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             NavigateToConvert?.Invoke();
             return;
         }
-        var run = _app.Run.StartSelectionAsync(sources, fullRun: true);
+        var run = _app.Run.StartSelectionAsync(sources, fullRun: !_analysisPartial);
         NavigateToDashboard?.Invoke();
         await run;
     }

@@ -45,7 +45,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
     private readonly object _pauseLock = new();
     private readonly FileSkipper _skip = new();
 
-    public bool SkipFile(int slot) => _skip.Skip();
+    public bool SkipFile(int slot, int number) => _skip.Skip(number);
     private FfmpegRun? _current;
     private volatile bool _paused;
     public RunCounters Counters { get; } = new();
@@ -223,7 +223,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 try { size = new FileInfo(file).Length; } catch { }
                 var start = new FileStart(i + 1, files.Count, picked is not null ? picked.Display(file) : Path.GetRelativePath(root, file), file, size);
                 observer.FileStarted(start);
-                var fct = _skip.Begin(ct);
+                var fct = _skip.Begin(ct, start.Number);
                 FileResult res;
                 try
                 {
@@ -542,6 +542,12 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             {
                 TryDelete(temp);
                 return Plain(new FileEnd(Outcome.Skipped, L.T("Datei wurde während des Umschreibens verändert. Ergebnis verworfen, die neue Fassung bleibt.", "The file was changed while rewriting. Result discarded, the new version stays.")));
+            }
+            // Ab hier wird das Original ersetzt: ein Überspringen, das jetzt noch ankommt, darf das Ergebnis nicht mehr als „nichts verändert“ ausgeben.
+            if (!_skip.Commit())
+            {
+                TryDelete(temp);
+                return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")));
             }
             try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct); }
             catch (Exception ex) when (FileReplace.IsInUse(ex) && File.Exists(file))

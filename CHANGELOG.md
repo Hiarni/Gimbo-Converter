@@ -12,6 +12,46 @@
 
 </div>
 
+## 3.0.4
+
+- Gründliche Fehlersuche: Überspringen und Anhalten einzelner Dateien treffen jetzt immer die gemeinte Datei, auch während Wartezeiten und automatischer Pausen. Das Rechtsklickmenü nimmt große Auswahlen vollständig an, die Profile zeigen Änderungen sofort, und Gimbo startet sauber, auch wenn schon eine Kopie mit Administratorrechten läuft
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-26.svg" alt="26 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | „Überspringen“ konnte schon die nächste Datei treffen, wenn sie während der Rückfrage auf demselben Platz nachgerückt war |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | „Überspringen“ wirkte nicht, solange eine Datei auf ein Netzlaufwerk oder das Zeitfenster wartete |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Prüfen und Nachbessern: Eine Datei, die schon ersetzt oder als defekt eingetragen war, galt nach einem späten Klick auf „Überspringen“ als unverändert; jetzt zählt ihr Ergebnis |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Eine übersprungene Datei verschwand aus der Warteschlange, statt beim nächsten Lauf wieder dranzukommen |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | „Anhalten“ für eine Datei, die gerade fertig wurde, hielt stattdessen die nächste Datei auf diesem Platz an |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Fortsetzen an einer einzeln angehaltenen Karte pausierte den ganzen Lauf, wenn sie als einzige noch lief, und tat bei pausiertem Lauf nichts |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Das Ende einer automatischen Pause (Vollbild, Arbeit am PC) setzte auch von Hand angehaltene Dateien fort |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Wurde eine Datei abgebrochen, bevor ffmpeg lief, blieb ihre Karte nach dem Lauf mit weiterlaufender Zeit stehen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Stoppen und Beenden im Dauerbetrieb ließen das Fenster bis zu zehn Sekunden hängen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Bei der Umstellung auf Sommer- oder Winterzeit sprangen „Läuft seit“ und die Abstände zwischen den Prüfungen um eine Stunde |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Lief Gimbo schon mit Administratorrechten, endete ein zweiter Start mit „Zugriff verweigert“; jetzt kommt ein verständlicher Hinweis |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | winget-Installation: Scheiterte das Anlegen des Startmenü-Eintrags einmal, wurde es nie wieder versucht |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Konnten die Einstellungen nicht gelesen werden, wurden Autostart und Rechtsklickmenü nach Standardwerten umgestellt |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | „Updates automatisch installieren“ spielte Updates auch ein, wenn die tägliche Suche ausgeschaltet war |
+| <picture><img src="https://img.shields.io/badge/Rechtsklickmen%C3%BC-8B5CF6?style=flat-square" alt="Rechtsklickmenü"></picture> | Testkodierung und Bibliothek analysieren nahmen bei mehreren markierten Dateien oder Ordnern stillschweigend nur den ersten; sie stehen jetzt nur bei Einzelauswahl im Menü |
+| <picture><img src="https://img.shields.io/badge/Rechtsklickmen%C3%BC-8B5CF6?style=flat-square" alt="Rechtsklickmenü"></picture> | Prüfen und Nachbessern mit vielen markierten Dateien: Es kam nur der letzte Teil der Auswahl an |
+| <picture><img src="https://img.shields.io/badge/Rechtsklickmen%C3%BC-8B5CF6?style=flat-square" alt="Rechtsklickmenü"></picture> | Analysieren während einer laufenden Analyse tauschte den Ordner darunter aus; jetzt kommt ein Hinweis |
+| <picture><img src="https://img.shields.io/badge/Rechtsklickmen%C3%BC-8B5CF6?style=flat-square" alt="Rechtsklickmenü"></picture> | Das Menü zeigte nach jedem Start auf die gerade gestartete Kopie, etwa eine Testkopie statt der installierten |
+| <picture><img src="https://img.shields.io/badge/Rechtsklickmen%C3%BC-8B5CF6?style=flat-square" alt="Rechtsklickmenü"></picture> | Konnte das Menü nicht eingetragen werden, blieb der Schalter in den Einstellungen trotzdem an |
+| <picture><img src="https://img.shields.io/badge/Rechtsklickmen%C3%BC-8B5CF6?style=flat-square" alt="Rechtsklickmenü"></picture> | Nachbessern an einem Ordner ohne Videos zeigte keinen Hinweis |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein Ordner mit Laufwerksbuchstaben galt bei einem Profil mit Netzwerkpfad (oder umgekehrt) als fremder Ordner, ohne Abgleich mit dem Ziel |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | „Alles Offene kodieren“ nach der Analyse eines einzelnen Ordners startete die ganze Bibliothek |
+| <picture><img src="https://img.shields.io/badge/Profile-EC4899?style=flat-square" alt="Profile"></picture> | Die Einstellungen zu SSIM und Ziel-SSIM ließen sich auch bei ausgeschalteter Funktion ändern; jetzt sind sie ausgegraut |
+| <picture><img src="https://img.shields.io/badge/Profile-EC4899?style=flat-square" alt="Profile"></picture> | Bei NVIDIA und AMD stand unter den Encoder-Einstellungen ein leerer Kasten |
+| <picture><img src="https://img.shields.io/badge/Profile-EC4899?style=flat-square" alt="Profile"></picture> | Der Text zur Größen-Grenze änderte sich erst nach einem Profilwechsel |
+| <picture><img src="https://img.shields.io/badge/Profile-EC4899?style=flat-square" alt="Profile"></picture> | Die Profilliste zeigte geänderte Qualität und Encoder erst nach einem Profilwechsel |
+
+</details>
+
 ## 3.0.3
 
 - Ruhigere Einstellungen: Was zusammengehört, steht in einem gemeinsamen Kasten mit feinen Trennlinien, die Symbole sind schlicht grau statt in bunten Kreisen. Einstellungen, die von der Zeile darüber abhängen, sind eingerückt, so sieht man sofort, was wozu gehört. Gilt für Einstellungen, Profile und ffmpeg; Farbe zeigt nur noch, was etwas bedeutet, etwa Schalter oder ob ffmpeg gefunden wurde

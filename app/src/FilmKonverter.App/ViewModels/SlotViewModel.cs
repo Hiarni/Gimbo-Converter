@@ -116,7 +116,7 @@ public sealed partial class SlotViewModel : ObservableObject
         Shown = true;
         Paused = false;
         Skipping = false;
-        _startedAt = DateTime.Now;
+        _startedAt = DateTime.UtcNow;
         CurrentName = start.RelativePath;
         CurrentPosition = L.T($"Datei {start.Number.ToString("N0", Fmt.De)} / {start.Total.ToString("N0", Fmt.De)}", $"File {start.Number.ToString("N0", Fmt.De)} / {start.Total.ToString("N0", Fmt.De)}");
     }
@@ -179,7 +179,7 @@ public sealed partial class SlotViewModel : ObservableObject
     /// <summary>Nur Screenshot-Modus: Beginn der Datei in die Vergangenheit legen.</summary>
     public void StartedAgo(TimeSpan span)
     {
-        _startedAt = DateTime.Now - span;
+        _startedAt = DateTime.UtcNow - span;
         Tick();
     }
 
@@ -187,7 +187,7 @@ public sealed partial class SlotViewModel : ObservableObject
     public void Tick()
     {
         if (!Busy) return;
-        ElapsedText = Fmt.Time((DateTime.Now - _startedAt).TotalSeconds);
+        ElapsedText = Fmt.Time((DateTime.UtcNow - _startedAt).TotalSeconds);
         UpdateStats();
     }
 

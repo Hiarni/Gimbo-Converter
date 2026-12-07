@@ -3,7 +3,7 @@ using FilmKonverter.Core.Settings;
 namespace FilmKonverter.Core.Util;
 
 /// <summary>Eine Funktion im Rechtsklickmenü des Explorers.</summary>
-public sealed record ShellAction(string Id, string German, string English, bool Files, bool Folders, bool SingleFile = false)
+public sealed record ShellAction(string Id, string German, string English, bool Files, bool Folders, bool Single = false)
 {
     public string Label => L.T(German, English);
 }
@@ -28,8 +28,8 @@ public static class ShellMenu
         new("reparieren", "Reparieren …", "Repair …", true, true),
         new("pruefen", "Prüfen", "Verify", true, true),
         new("nachbessern", "Nachbessern …", "Touch up …", true, true),
-        new("analysieren", "Bibliothek analysieren", "Analyse library", false, true),
-        new("testen", "Testkodierung …", "Test encode …", true, false, SingleFile: true),
+        new("analysieren", "Bibliothek analysieren", "Analyse library", false, true, Single: true),
+        new("testen", "Testkodierung …", "Test encode …", true, false, Single: true),
     ];
 
     public static ShellAction? Find(string id) => Actions.FirstOrDefault(a => string.Equals(a.Id, id, StringComparison.OrdinalIgnoreCase));
@@ -64,7 +64,9 @@ public static class ShellMenu
                 var key = $@"{root}\shell\{++n:00}{a.Id}";
                 list.Add(new Entry(key, "MUIVerb", a.Label));
                 // Bis zu 100 gewählte Dateien (ohne: höchstens 15, danach zeigt der Explorer den Eintrag nicht).
-                if (!a.SingleFile) list.Add(new Entry(key, "MultiSelectModel", "Player"));
+                // Funktionen für genau eine Datei bzw. einen Ordner nur bei Einzelauswahl zeigen: sonst startete der Explorer je
+                // gewählter Datei einen Auftrag, und das Programm nähme stillschweigend nur den ersten.
+                list.Add(new Entry(key, "MultiSelectModel", a.Single ? "Single" : "Player"));
                 list.Add(new Entry(key + @"\command", null, $"\"{exe}\" {ShellRequests.Argument} {a.Id} \"%1\""));
             }
         }

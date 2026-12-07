@@ -114,6 +114,10 @@ public partial class App : Application
             _instance = new SingleInstance(restarted ? TimeSpan.FromSeconds(20) : TimeSpan.Zero);
             if (!_instance.IsFirst)
             {
+                if (_instance.OtherIsElevated)
+                    MessageBox.Show(L.T("Gimbo Converter läuft schon mit Administratorrechten und lässt sich von hier aus nicht nach vorne holen. Bitte dort weiterarbeiten oder es zuerst beenden.",
+                            "Gimbo Converter is already running with administrator rights and cannot be brought to the front from here. Please continue there or close it first."),
+                        Title, MessageBoxButton.OK, MessageBoxImage.Information);
                 _instance.SignalFirst();
                 _instance.Dispose();
                 _instance = null;
@@ -136,17 +140,23 @@ public partial class App : Application
             app.WriteLog($"Programm-Update über winget: Exit-Code {code} (0x{code:X8}), Version jetzt {SettingsViewModel_Version()}");
             app.Run.UpdateNotice = WingetPackage.ResultText(code, SettingsViewModel_Version());
         }
-        if (ScreenshotFolder is null && InstalledByWinget && !s.WingetShortcutCreated && ExePath is { } real)
+        // Einstellungen nicht lesbar (Ersatzwerte, nur lesen): nichts nach außen angleichen, sonst würden Autostart, Rechtsklickmenü
+        // und Startmenü-Eintrag nach Standardwerten statt nach den echten Einstellungen umgestellt.
+        var trusted = ScreenshotFolder is null && !app.Store.ReadOnlyFallback;
+        if (trusted && InstalledByWinget && !s.WingetShortcutCreated && ExePath is { } real)
         {
             // winget legt für portable Pakete keinen Startmenü-Eintrag an; einmal selbst anlegen, ein gelöschter kommt nicht wieder.
+            // Nur bei Erfolg vermerken: scheitert es (Ordner gesperrt), versucht es der nächste Start noch einmal.
             if (StartMenuShortcut.Create("Gimbo Converter", real, L.T("Video-Bibliotheken verkleinern", "Shrink video libraries"), app.WriteLog))
+            {
                 app.WriteLog("Startmenü-Eintrag für die winget-Installation angelegt");
-            s.WingetShortcutCreated = true;
-            app.Save();
+                s.WingetShortcutCreated = true;
+                app.Save();
+            }
         }
         app.Store.CleanLogs(s.LogRetentionDays);
-        if (ScreenshotFolder is null) Autostart.Sync(s.StartWithWindows);
-        if (ScreenshotFolder is null) ExplorerMenu.Sync(s.ShellMenu, app.WriteLog);
+        if (trusted) Autostart.Sync(s.StartWithWindows);
+        if (trusted) ExplorerMenu.Sync(s.ShellMenu, app.WriteLog);
 
         var window = new MainWindow();
         MainWindow = window;

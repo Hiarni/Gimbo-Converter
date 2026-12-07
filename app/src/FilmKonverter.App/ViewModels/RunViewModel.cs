@@ -244,6 +244,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             {
                 error = ex;
             }
+            // Abgebrochen: nicht mehr auf den UI-Thread warten. Beim Beenden wartet der dort in CancelAndWait auf diese Arbeit,
+            // ein OnUiAsync käme erst nach Ablauf der Wartezeit dran und das Fenster hinge so lange.
+            if (ct.IsCancellationRequested)
+            {
+                if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
+                break;
+            }
             // Einstellungen nur auf dem UI-Thread lesen: dort werden sie geändert (Profilseite, Speichern), hier liefe sonst
             // z. B. das Klonen des Profils in „Collection was modified“ und beendete den Dauerbetrieb.
             var (continuous, rescanSetting) = await OnUiAsync(() => (_app.Settings.ContinuousMode, _app.Settings.RescanMinutes));
@@ -268,7 +275,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             var outDir = p.OutputDir;
             var known = (await Task.Run(() => WorkQueue.Read(outDir))).Select(e => e.Id).ToHashSet();
             var queueStamp = await Task.Run(() => WorkQueue.Stamp(outDir));
-            while (DateTime.UtcNow < nextUtc && !StopRequested && await OnUiAsync(() => _app.Settings.ContinuousMode))
+            while (DateTime.UtcNow < nextUtc && !StopRequested && !ct.IsCancellationRequested && await OnUiAsync(() => _app.Settings.ContinuousMode))
             {
                 try { await Task.Delay(1000, ct); }
                 catch (OperationCanceledException) { break; }
@@ -534,7 +541,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         IsRunning = true;
         IsPaused = false;
         StopRequested = false;
-        var started = DateTime.Now;
+        var started = DateTime.UtcNow;
         string? error = null;
         try
         {
@@ -560,7 +567,10 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             IsRunning = false;
             IsPaused = false;
             HasStage = false;
-            ElapsedText = Fmt.Time((DateTime.Now - started).TotalSeconds);
+            // Kam für eine Datei kein „fertig“ mehr (Abbruch mitten in ffprobe, ffmpeg startet nicht), stünde ihre Karte sonst
+            // bis zum nächsten Lauf da, mit weiterlaufender Zeit und Knöpfen, die nichts mehr tun.
+            foreach (var s in Slots) if (s.Busy) s.Finish();
+            ElapsedText = Fmt.Time((DateTime.UtcNow - started).TotalSeconds);
             _library = null;
             _verify = null;
             _cleanup = null;
@@ -755,12 +765,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     [RelayCommand]
     private void SkipFile(SlotViewModel? slot)
     {
-        if (slot is not { Busy: true, Skipping: false } || Skipper is not { } skipper) return;
+        if (slot is not { Busy: true, Skipping: false, Current: { } current } || Skipper is not { } skipper) return;
         var name = Path.GetFileName(slot.CurrentName);
         var lost = slot.Fraction > 0.02 ? L.T($" Der bisherige Fortschritt ({Fmt.Percent(slot.Fraction)}) geht verloren.", $" The progress so far ({Fmt.Percent(slot.Fraction)}) is lost.") : "";
         if (!Dialog.Ask(L.T($"„{name}“ überspringen?{lost} Die Datei bleibt unverändert und kommt im nächsten Lauf wieder dran, der Lauf geht mit der nächsten Datei weiter.",
                              $"Skip “{name}”?{lost} The file stays unchanged and comes up again in the next run; the run carries on with the next file."))) return;
-        if (!slot.Busy || !skipper.SkipFile(slot.Slot)) return;
+        // Nur die Datei, nach der gefragt wurde: während der Rückfrage kann sie fertig geworden und die nächste nachgerückt sein.
+        if (!slot.Busy || !skipper.SkipFile(slot.Slot, current.Number)) return;
         slot.Skipping = true;
         StatusText = L.T($"Überspringe {name} …", $"Skipping {name} …");
         _app.WriteLog("Von Hand uebersprungen: " + slot.CurrentName);
@@ -771,16 +782,29 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     private void PauseFile(SlotViewModel? slot)
     {
         if (slot is not { Busy: true }) return;
+        // Eine angehaltene Karte setzt immer fort: steht der ganze Lauf, über „Fortsetzen“; ist nur diese Datei angehalten,
+        // nur sie. Früher pausierte ein Klick auf eine einzeln angehaltene Datei den ganzen Lauf, sobald sie als einzige lief,
+        // und bei pausiertem Lauf mit mehreren Dateien tat er nichts.
+        if (slot.Paused)
+        {
+            if (IsPaused)
+            {
+                if (PauseCommand.CanExecute(null)) PauseCommand.Execute(null);
+            }
+            else
+            {
+                // Lauf steht nicht: hält die Bibliothek die Datei nicht (mehr) an, war die Anzeige nur veraltet.
+                _library?.ResumeFile(slot.Slot);
+                slot.Paused = false;
+            }
+            return;
+        }
         if (_library is null || Slots.Count(x => x.Busy) <= 1)
         {
             if (PauseCommand.CanExecute(null)) PauseCommand.Execute(null);
             return;
         }
-        if (slot.Paused)
-        {
-            if (_library.ResumeFile(slot.Slot)) slot.Paused = false;
-        }
-        else if (_library.PauseFile(slot.Slot))
+        if (_library.PauseFile(slot.Slot))
         {
             slot.Paused = true;
             StatusText = L.T($"{Path.GetFileName(slot.CurrentName)} angehalten, die anderen Dateien laufen weiter.", $"{Path.GetFileName(slot.CurrentName)} paused, the other files carry on.");
@@ -794,7 +818,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private bool PauseWork() => (_library?.Pause() ?? false) | (_verify?.Pause() ?? false) | (_test?.Pause() ?? false) | (_cleanup?.Pause() ?? false);
 
-    private bool ResumeWork() => (_library?.Resume() ?? false) | (_verify?.Resume() ?? false) | (_test?.Resume() ?? false) | (_cleanup?.Resume() ?? false);
+    private bool ResumeWork(bool keepFilePauses = false) => (_library?.Resume(keepFilePauses) ?? false) | (_verify?.Resume() ?? false) | (_test?.Resume() ?? false) | (_cleanup?.Resume() ?? false);
 
     [RelayCommand(CanExecute = nameof(CanControl))]
     private void Pause()
@@ -877,11 +901,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         // pro Minute (gilt bei den anderen PCs 2 min als frisch); Änderungen am Zustand schreiben ihren Status sofort.
         var shown = Application.Current?.MainWindow is MainWindow { IsShownToUser: true };
         var working = Slots.Any(x => x.Busy);
-        if (IsRunning && (DateTime.Now - _lastStatusWrite).TotalSeconds >= (working ? 5 : 60)) WriteOwnStatus();
+        if (IsRunning && (DateTime.UtcNow - _lastStatusWrite).TotalSeconds >= (working ? 5 : 60)) WriteOwnStatus();
         if (!SameTarget(StatusTarget, _shownTarget)) { RefreshTargetViews(); return; }
-        if ((DateTime.Now - _lastPeerRead).TotalSeconds >= (!shown ? 60 : IsRunning && working ? 10 : 30)) ReadPeers();
-        if ((DateTime.Now - _lastQueueRead).TotalSeconds >= (shown ? 10 : 30)) ReadQueue();
-        if ((DateTime.Now - _lastSpaceCheck).TotalMinutes >= 10) CheckSpace();
+        if ((DateTime.UtcNow - _lastPeerRead).TotalSeconds >= (!shown ? 60 : IsRunning && working ? 10 : 30)) ReadPeers();
+        if ((DateTime.UtcNow - _lastQueueRead).TotalSeconds >= (shown ? 10 : 30)) ReadQueue();
+        if ((DateTime.UtcNow - _lastSpaceCheck).TotalMinutes >= 10) CheckSpace();
     }
 
     private void CheckAutoPause()
@@ -906,10 +930,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                 }
                 break;
             case AutoPauseAction.Resume:
-                ResumeWork();
+                // Was der User einzeln angehalten hat, bleibt angehalten: die automatische Pause hat es nicht ausgelöst.
+                ResumeWork(keepFilePauses: true);
                 _autoPause.MarkResumed();
                 IsPaused = false;
                 AutoPaused = false;
+                if (_library is { } lib)
+                    foreach (var card in Slots) card.Paused = card.Busy && lib.IsFilePaused(card.Slot);
                 StatusText = L.T("Automatische Pause beendet, es geht weiter.", "Automatic pause ended, continuing.");
                 _app.WriteLog(StatusText);
                 break;
@@ -957,7 +984,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         if (!_app.Settings.ShareData || !_app.Settings.ShareStatus || App.ScreenshotFolder is not null) return;
         var target = StatusTarget;
         if (target is null) return;
-        _lastStatusWrite = DateTime.Now;
+        _lastStatusWrite = DateTime.UtcNow;
         var status = BuildStatus(IsRunning, StatusText);
         Interlocked.Exchange(ref _pendingStatus, new PendingStatus(target, status));
         if (!_statusBusy.TryEnter()) return;
@@ -1013,7 +1040,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     public void ReadQueue()
     {
-        _lastQueueRead = DateTime.Now;
+        _lastQueueRead = DateTime.UtcNow;
         if (App.ScreenshotFolder is not null) return;
         var target = StatusTarget;
         if (target is null) { ShowQueue(null, []); return; }
@@ -1080,7 +1107,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     public void CheckSpace()
     {
-        _lastSpaceCheck = DateTime.Now;
+        _lastSpaceCheck = DateTime.UtcNow;
         var p = _runProfile ?? SelectedProfile;
         if (p is null || App.ScreenshotFolder is not null) return;
         if (!_app.Snapshots.TryGetValue(p.Name, out var snap) || !string.Equals(snap.OutputDir, p.OutputDir, StringComparison.OrdinalIgnoreCase))
@@ -1115,7 +1142,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     public void ReadPeers()
     {
-        _lastPeerRead = DateTime.Now;
+        _lastPeerRead = DateTime.UtcNow;
         var target = StatusTarget;
         if (target is null || App.ScreenshotFolder is not null) return;
         _peersBusy.Run(() =>

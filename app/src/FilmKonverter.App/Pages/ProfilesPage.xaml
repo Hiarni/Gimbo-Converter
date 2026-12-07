@@ -165,7 +165,7 @@
                             </c:SettingCard>
                         </c:SettingGroup>
                         </StackPanel>
-                        <c:SettingGroup>
+                        <c:SettingGroup Visibility="{Binding HasPresetChoice, Converter={StaticResource BoolVis}}">
                             <c:SettingCard Header="{l:T 'x265-Preset', 'x265 preset'}" Description="{l:T 'Langsamer = kleiner bei gleicher Qualität', 'Slower = smaller at the same quality'}" Icon="Options24" Visibility="{Binding IsCpu, Converter={StaticResource BoolVis}}">
                                 <ComboBox Width="160" ItemsSource="{Binding CpuPresets}" SelectedItem="{Binding Selected.CpuPreset}" />
                             </c:SettingCard>
@@ -355,7 +355,7 @@
                         <c:SettingGroup>
                             <c:SettingCard Header="{l:T 'Grenze', 'Limit'}" Description="{Binding EarlyAbortText}" Icon="TopSpeed24">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBox Width="80" Text="{Binding Selected.EarlyAbortPercent, UpdateSourceTrigger=LostFocus}" />
+                                    <TextBox Width="80" Text="{Binding EarlyAbortPercent, UpdateSourceTrigger=LostFocus}" />
                                     <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="%" />
                                 </StackPanel>
                             </c:SettingCard>
@@ -383,16 +383,16 @@
                             <c:SettingCard Header="{l:T 'Bildqualität stichprobenartig messen (SSIM)', 'Measure picture quality by samples (SSIM)'}" Description="{l:T 'Vergleicht ein paar Stellen mit dem Original. Auffällige Dateien landen in der Problemliste, gelöscht wird nichts', 'Compares a few spots with the original. Files that stand out go to the problem list, nothing is deleted'}" Icon="ImageSearch24">
                                 <ui:ToggleSwitch IsChecked="{Binding Selected.SsimCheck}" />
                             </c:SettingCard>
-                            <c:SettingCard Sub="True" Header="{l:T 'Auffällig unter', 'Flag below'}" Description="{l:T 'SSIM 0–1, 1 = identisch. Richtwert: ab 0,98 kaum zu sehen, unter 0,95 oft sichtbar', 'SSIM 0–1, 1 = identical. Guide: from 0.98 hardly visible, below 0.95 often visible'}" Icon="ImageSearch24">
+                            <c:SettingCard Sub="True" IsEnabled="{Binding Selected.SsimCheck}" Header="{l:T 'Auffällig unter', 'Flag below'}" Description="{l:T 'SSIM 0–1, 1 = identisch. Richtwert: ab 0,98 kaum zu sehen, unter 0,95 oft sichtbar', 'SSIM 0–1, 1 = identical. Guide: from 0.98 hardly visible, below 0.95 often visible'}" Icon="ImageSearch24">
                                 <TextBox Width="80" Text="{Binding SsimMinText, UpdateSourceTrigger=LostFocus}" />
                             </c:SettingCard>
-                            <c:SettingCard Sub="True" Header="{l:T 'Stichproben', 'Samples'}" Description="{l:T 'Je 5 Sekunden, gleichmäßig verteilt', '5 seconds each, evenly spread'}" Icon="ImageSearch24">
+                            <c:SettingCard Sub="True" IsEnabled="{Binding Selected.SsimCheck}" Header="{l:T 'Stichproben', 'Samples'}" Description="{l:T 'Je 5 Sekunden, gleichmäßig verteilt', '5 seconds each, evenly spread'}" Icon="ImageSearch24">
                                 <TextBox Width="80" Text="{Binding Selected.SsimSamples, UpdateSourceTrigger=LostFocus}" />
                             </c:SettingCard>
                             <c:SettingCard Header="{l:T 'Zielqualität je Datei', 'Target quality per file'}" Description="{l:T 'Statt eines festen Werts: vor jeder Datei werden bis zu drei kurze Ausschnitte kodiert und mit dem Original verglichen. Genommen wird der sparsamste Wert (Profilwert bis +8), der die Ziel-SSIM noch erreicht. Kostet je Datei etwa eine Minute, spart bei sauberen Quellen oft deutlich Platz', 'Instead of a fixed value: before each file up to three short clips are encoded and compared with the original. The most economical value (profile value up to +8) that still reaches the target SSIM is used. Costs about a minute per file, often saves a lot of space with clean sources'}" Icon="TargetArrow24">
                                 <ui:ToggleSwitch IsChecked="{Binding Selected.TargetQualityMode}" />
                             </c:SettingCard>
-                            <c:SettingCard Sub="True" Header="{l:T 'Ziel-SSIM', 'Target SSIM'}" Description="{l:T 'SSIM 0–1, Mittel der Ausschnitte. Richtwert: 0,985 kaum von der Quelle zu unterscheiden, 0,98 sparsamer. Erreicht schon der Profilwert das Ziel nicht, bleibt es beim Profilwert', 'SSIM 0–1, average of the clips. Guide: 0.985 hardly distinguishable from the source, 0.98 more economical. If even the profile value misses the target, the profile value is used'}" Icon="TargetArrow24">
+                            <c:SettingCard Sub="True" IsEnabled="{Binding Selected.TargetQualityMode}" Header="{l:T 'Ziel-SSIM', 'Target SSIM'}" Description="{l:T 'SSIM 0–1, Mittel der Ausschnitte. Richtwert: 0,985 kaum von der Quelle zu unterscheiden, 0,98 sparsamer. Erreicht schon der Profilwert das Ziel nicht, bleibt es beim Profilwert', 'SSIM 0–1, average of the clips. Guide: 0.985 hardly distinguishable from the source, 0.98 more economical. If even the profile value misses the target, the profile value is used'}" Icon="TargetArrow24">
                                 <TextBox Width="80" Text="{Binding TargetSsimText, UpdateSourceTrigger=LostFocus}" />
                             </c:SettingCard>
                         </c:SettingGroup>

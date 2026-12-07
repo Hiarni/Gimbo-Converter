@@ -12,6 +12,46 @@
 
 </div>
 
+## 3.0.4
+
+- Thorough bug hunt: skipping and pausing single files now always hits the intended file, also during waits and automatic pauses. The context menu takes large selections in full, the profiles show changes right away, and Gimbo starts cleanly even when a copy with administrator rights is already running
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-26.svg" alt="26 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | “Skip” could hit the next file if it had moved up on the same slot while the confirmation was open |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | “Skip” had no effect while a file was waiting for a network drive or the time window |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | Verify and touch-up: a file that had already been replaced or recorded as damaged counted as unchanged after a late click on “Skip”; now its result counts |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | A skipped file vanished from the queue instead of coming up again in the next run |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | “Pause” for a file that was just finishing paused the next file on that slot instead |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | Resuming a single paused card paused the whole run if it was the only one left, and did nothing while the run was paused |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | The end of an automatic pause (full screen, working at the PC) also resumed files paused by hand |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | If a file was cancelled before ffmpeg started, its card stayed after the run with the time still counting |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Stopping and exiting in continuous mode froze the window for up to ten seconds |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | When the clocks changed, “Running for” and the intervals between checks jumped by an hour |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | If Gimbo was already running with administrator rights, a second start ended with “Access denied”; now a clear notice appears |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | winget installation: if creating the Start menu entry failed once, it was never tried again |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | If the settings could not be read, autostart and the context menu were switched to default values |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | “Install updates automatically” installed updates even with the daily check switched off |
+| <picture><img src="https://img.shields.io/badge/Context_menu-8B5CF6?style=flat-square" alt="Context menu"></picture> | Test encode and Analyse library silently took only the first of several selected files or folders; they now only appear for a single selection |
+| <picture><img src="https://img.shields.io/badge/Context_menu-8B5CF6?style=flat-square" alt="Context menu"></picture> | Verify and touch-up with many selected files: only the last part of the selection arrived |
+| <picture><img src="https://img.shields.io/badge/Context_menu-8B5CF6?style=flat-square" alt="Context menu"></picture> | Analysing while an analysis was running swapped the folder underneath it; now a notice appears |
+| <picture><img src="https://img.shields.io/badge/Context_menu-8B5CF6?style=flat-square" alt="Context menu"></picture> | After every start the menu pointed to the copy just started, for example a test copy instead of the installed one |
+| <picture><img src="https://img.shields.io/badge/Context_menu-8B5CF6?style=flat-square" alt="Context menu"></picture> | If the menu could not be registered, its switch in the settings stayed on anyway |
+| <picture><img src="https://img.shields.io/badge/Context_menu-8B5CF6?style=flat-square" alt="Context menu"></picture> | Touch-up on a folder without videos showed no notice |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A folder given with a drive letter counted as a foreign folder without comparison to the target when the profile used a network path (or vice versa) |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | “Encode everything open” after analysing a single folder started the whole library |
+| <picture><img src="https://img.shields.io/badge/Profiles-EC4899?style=flat-square" alt="Profiles"></picture> | The SSIM and target SSIM settings could be changed with the feature switched off; now they are greyed out |
+| <picture><img src="https://img.shields.io/badge/Profiles-EC4899?style=flat-square" alt="Profiles"></picture> | With NVIDIA and AMD an empty box showed below the encoder settings |
+| <picture><img src="https://img.shields.io/badge/Profiles-EC4899?style=flat-square" alt="Profiles"></picture> | The text for the size limit only changed after switching profiles |
+| <picture><img src="https://img.shields.io/badge/Profiles-EC4899?style=flat-square" alt="Profiles"></picture> | The profile list only showed a changed quality and encoder after switching profiles |
+
+</details>
+
 ## 3.0.3
 
 - Calmer settings: what belongs together sits in one shared box with fine dividers, and the icons are plain grey instead of colourful circles. Settings that depend on the row above are indented, so you can see at a glance what belongs to what. Applies to settings, profiles and ffmpeg; colour now only marks what means something, such as switches or whether ffmpeg was found

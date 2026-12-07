@@ -26,7 +26,20 @@ public sealed partial class ShellMenuToggle(ShellAction action, bool on, Action<
 
     [ObservableProperty] private bool _isOn = on;
 
-    partial void OnIsOnChanged(bool value) => changed(this);
+    private bool _quiet;
+
+    partial void OnIsOnChanged(bool value)
+    {
+        if (!_quiet) changed(this);
+    }
+
+    /// <summary>Schalter zurückstellen, ohne das Menü erneut zu schreiben (Eintragen ist gescheitert).</summary>
+    public void Revert(bool value)
+    {
+        _quiet = true;
+        try { IsOn = value; }
+        finally { _quiet = false; }
+    }
 }
 
 public sealed partial class SettingsViewModel(AppState app) : ObservableObject
@@ -161,6 +174,10 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         var err = ExplorerMenu.Apply(on);
         if (err is not null)
         {
+            // Schalter wieder so zeigen, wie es gespeichert ist: sonst stünde er auf „an“, ohne dass ein Menü da ist.
+            t.Revert(!t.IsOn);
+            // Apply hat das Menü zuerst entfernt: den gespeicherten Stand wiederherstellen.
+            ExplorerMenu.Apply(S.ShellMenu);
             Message = L.T("Rechtsklickmenü konnte nicht geändert werden: ", "Could not change the context menu: ") + err;
             return;
         }
@@ -500,7 +517,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     /// Neustart-Schleife auslöst).</summary>
     public async Task AutoInstallAsync()
     {
-        if (App.ScreenshotFolder is not null || !S.AutoInstallUpdates || _autoBusy || !app.MayAutoUpdate()) return;
+        // Ohne tägliche Suche ist der Schalter in den Einstellungen ausgegraut: dann auch nichts von selbst einspielen.
+        if (App.ScreenshotFolder is not null || !S.AutoInstallUpdates || !S.CheckForAppUpdates || _autoBusy || !app.MayAutoUpdate()) return;
         _autoBusy = true;
         try
         {

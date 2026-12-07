@@ -17,6 +17,8 @@ public sealed class LibraryRun : IFileSkip
     private readonly ConcurrentDictionary<int, FfmpegRun> _active = new();
     // Je Platz: Abbruch nur dieser Datei (Überspringen) und Pause nur dieser Datei.
     private readonly ConcurrentDictionary<int, CancellationTokenSource> _fileCts = new();
+    // Nummer der Datei je Platz (FileStart.Number), damit „Überspringen“ nur die gemeinte Datei trifft.
+    private readonly ConcurrentDictionary<int, int> _fileNo = new();
     private readonly ConcurrentDictionary<int, bool> _slotPaused = new();
     private volatile bool _paused;
     private volatile bool _halt;
@@ -54,14 +56,18 @@ public sealed class LibraryRun : IFileSkip
         return true;
     }
 
-    public bool Resume()
+    /// <param name="keepFilePauses">
+    /// false (Knopf „Fortsetzen“): auch einzeln angehaltene Dateien laufen weiter. true (Ende einer automatischen Pause):
+    /// was der User einzeln angehalten hat, bleibt angehalten.
+    /// </param>
+    public bool Resume(bool keepFilePauses = false)
     {
         lock (_pauseLock)
         {
             _paused = false;
-            // „Fortsetzen“ für den ganzen Lauf setzt auch einzeln angehaltene Dateien fort.
-            _slotPaused.Clear();
-            foreach (var r in _active.Values) r.Resume();
+            if (!keepFilePauses) _slotPaused.Clear();
+            foreach (var (slot, r) in _active)
+                if (!_slotPaused.ContainsKey(slot)) r.Resume();
         }
         return true;
     }
@@ -70,10 +76,15 @@ public sealed class LibraryRun : IFileSkip
     public const string ManualSkipReason = "manual";
 
     /// <summary>Bricht nur die Datei auf diesem Platz ab; sie gilt als übersprungen, der Lauf macht mit der nächsten weiter.</summary>
-    public bool SkipFile(int slot)
+    public bool SkipFile(int slot, int number)
     {
-        if (!_fileCts.TryGetValue(slot, out var cts)) return false;
-        lock (_pauseLock) _slotPaused.TryRemove(slot, out _);
+        CancellationTokenSource? cts;
+        lock (_pauseLock)
+        {
+            // Nur die gemeinte Datei: während der Rückfrage kann auf dem Platz schon die nächste laufen.
+            if (!_fileCts.TryGetValue(slot, out cts) || _fileNo.GetValueOrDefault(slot) != number) return false;
+            _slotPaused.TryRemove(slot, out _);
+        }
         try { cts.Cancel(); }
         catch (ObjectDisposedException) { return false; }
         return true;
@@ -82,9 +93,10 @@ public sealed class LibraryRun : IFileSkip
     /// <summary>Hält nur die Datei auf diesem Platz an (ffmpeg), die anderen laufen weiter.</summary>
     public bool PauseFile(int slot)
     {
-        if (!_fileCts.ContainsKey(slot)) return false;
+        // Prüfen und Setzen unter derselben Sperre wie das Ende der Datei: sonst hinge die Pause an der nächsten Datei.
         lock (_pauseLock)
         {
+            if (!_fileCts.ContainsKey(slot)) return false;
             _slotPaused[slot] = true;
             if (_active.TryGetValue(slot, out var r)) r.Pause();
         }
@@ -220,7 +232,11 @@ public sealed class LibraryRun : IFileSkip
                     var netRetries = 0;
                     Attempt attempt;
                     using var fileCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    _fileCts[slot] = fileCts;
+                    lock (_pauseLock)
+                    {
+                        _fileCts[slot] = fileCts;
+                        _fileNo[slot] = number;
+                    }
                     var fct = fileCts.Token;
                     while (true)
                     {
@@ -237,24 +253,25 @@ public sealed class LibraryRun : IFileSkip
                         // Fehler, weil Quelle oder Ziel weg sind (NAS, WLAN, Standby): warten und dieselbe Datei noch einmal, statt sie als Fehler zu zählen.
                         // Der Fehlversuch wird erst nach dem letzten Versuch vermerkt, sonst sperrt ein flackerndes NAS die Datei in einem Lauf.
                         if (end.Outcome != Outcome.Error || ct.IsCancellationRequested || _halt || netRetries >= MaxNetworkRetries) break;
+                        // Beim Warten gilt das Signal der Datei (fct): „Überspringen“ beendet auch ein langes Warten auf NAS oder Zeitfenster.
                         string? missing;
-                        try { missing = await MissingRootAsync(ct).ConfigureAwait(false); }
+                        try { missing = await MissingRootAsync(fct).ConfigureAwait(false); }
                         catch (OperationCanceledException) { break; }
                         // Transient: ein kurzer Aussetzer (z. B. Sperre nicht prüfbar), der beim Nachsehen schon vorbei sein kann.
                         if (missing is null && !attempt.State.Transient) break;
                         attempt.Release();
                         if (missing is null)
                         {
-                            try { await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(5000, Math.Max(10, RootRetryInterval.TotalMilliseconds))), ct).ConfigureAwait(false); }
+                            try { await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(5000, Math.Max(10, RootRetryInterval.TotalMilliseconds))), fct).ConfigureAwait(false); }
                             catch (OperationCanceledException) { end = new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")); reason = null; break; }
                         }
                         netRetries++;
                         Info(L.T("Netzwerk", "Network"), L.T($"{end.Message} · Quelle oder Ziel nicht erreichbar: warte und versuche die Datei danach erneut.", $"{end.Message} · Source or target not reachable: waiting, then trying the file again."), LineKind.Warn, slot);
                         string? stop = null;
-                        if (!await WaitForRootsAsync(ct).ConfigureAwait(false))
+                        if (!await WaitForRootsAsync(fct).ConfigureAwait(false))
                             stop = L.T("Angehalten, während auf Quelle oder Ziel gewartet wurde.", "Stopped while waiting for the source or target.");
                         // Das Warten kann Stunden dauern: Zeitfenster und freien Platz vor dem neuen Versuch erneut prüfen.
-                        else if (!WindowOpen() && !await WaitForWindowAsync(slot, ct).ConfigureAwait(false))
+                        else if (!WindowOpen() && !await WaitForWindowAsync(slot, fct).ConfigureAwait(false))
                             stop = L.T("Angehalten, während auf das Zeitfenster gewartet wurde.", "Stopped while waiting for the time window.");
                         else if (!EnoughSpace(out var lowSpace))
                         {
@@ -266,6 +283,7 @@ public sealed class LibraryRun : IFileSkip
                             }
                             stop = L.T("Angehalten: im Ziel ist zu wenig Platz frei.", "Stopped: not enough free space in the target.");
                         }
+                        if (stop is null && fct.IsCancellationRequested) stop = L.T("Abgebrochen.", "Cancelled.");
                         if (stop is not null)
                         {
                             end = new FileEnd(Outcome.Cancelled, stop);
@@ -275,8 +293,12 @@ public sealed class LibraryRun : IFileSkip
                         facts = new FileFacts();
                         Info(L.T("Netzwerk", "Network"), L.T("Wieder erreichbar, neuer Versuch.", "Reachable again, trying again."), LineKind.Info, slot);
                     }
-                    _fileCts.TryRemove(slot, out _);
-                    lock (_pauseLock) _slotPaused.TryRemove(slot, out _);
+                    lock (_pauseLock)
+                    {
+                        _fileCts.TryRemove(slot, out _);
+                        _fileNo.TryRemove(slot, out _);
+                        _slotPaused.TryRemove(slot, out _);
+                    }
                     // Von Hand übersprungen: kein Fehler, kein Vermerk; der Lauf geht mit der nächsten Datei weiter.
                     if (fct.IsCancellationRequested && !ct.IsCancellationRequested && end.Outcome is not (Outcome.Encoded or Outcome.Replaced))
                     {
@@ -296,7 +318,8 @@ public sealed class LibraryRun : IFileSkip
                     lock (_qLock) _finishedAt[file] = DateTime.UtcNow;
                     // Beim Bearbeiten doch noch zu neu (wird geschrieben): der Eintrag bleibt und kommt später erneut dran.
                     if (queueId is not null && end.Outcome == Outcome.Skipped && reason == TooNewReason) QueueFileTooNew(queueId, file);
-                    else if (queueId is not null && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc)) QueueFileDone(queueId);
+                    // Von Hand übersprungen: der Eintrag bleibt (samt Vorrang), die Datei „kommt im nächsten Lauf wieder dran“.
+                    else if (queueId is not null && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc) && reason != ManualSkipReason) QueueFileDone(queueId);
                     _obs.FileFinished(start, end);
                     if (end.Outcome == Outcome.Cancelled) { anyCancelled = true; return; }
                 }

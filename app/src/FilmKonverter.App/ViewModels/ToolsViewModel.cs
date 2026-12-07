@@ -177,9 +177,29 @@ public sealed partial class ToolsViewModel : ObservableObject
         return new FileSelection(files, paths.Count == 1 && Directory.Exists(paths[0]) ? paths[0] : null);
     }
 
+    private List<string> _shellPaths = [];
+    private string _shellKind = "";
+    private DateTime _shellAt;
+
+    /// <summary>
+    /// Bei großen Auswahlen kommen die Aufträge des Explorers in mehreren Schüben kurz hintereinander: die ergänzen sich
+    /// (wie bei Umbenennen), statt dass der letzte Schub die Auswahl ersetzt. Ein späterer Auftrag fängt neu an.
+    /// </summary>
+    private List<string> CollectShell(string kind, IReadOnlyList<string> paths)
+    {
+        var now = DateTime.UtcNow;
+        if (kind != _shellKind || now - _shellAt > TimeSpan.FromSeconds(10)) _shellPaths = [];
+        _shellKind = kind;
+        _shellAt = now;
+        foreach (var p in paths)
+            if (!_shellPaths.Contains(p, StringComparer.OrdinalIgnoreCase)) _shellPaths.Add(p);
+        return [.. _shellPaths];
+    }
+
     /// <summary>Aus dem Rechtsklickmenü: Prüflauf für diese Dateien bzw. Ordner vorbereiten (gestartet wird von Hand).</summary>
     public async Task UseForVerifyAsync(IReadOnlyList<string> paths)
     {
+        paths = CollectShell("pruefen", paths);
         var sel = await SelectionOfAsync(paths);
         if (sel.Any) VerifyFiles = sel;
         else Message = L.T("Darin liegen keine Videodateien.", "There are no video files in it.");
@@ -188,6 +208,7 @@ public sealed partial class ToolsViewModel : ObservableObject
     /// <summary>Aus dem Rechtsklickmenü: Nachbessern für diese Dateien bzw. diesen Ordner vorbereiten.</summary>
     public async Task UseForCleanupAsync(IReadOnlyList<string> paths)
     {
+        paths = CollectShell("nachbessern", paths);
         if (paths.Count == 1 && Directory.Exists(paths[0]))
         {
             CleanupFiles = FileSelection.None;
@@ -196,6 +217,7 @@ public sealed partial class ToolsViewModel : ObservableObject
         }
         var sel = await SelectionOfAsync(paths);
         if (sel.Any) CleanupFiles = sel;
+        else Message = L.T("Darin liegen keine Videodateien.", "There are no video files in it.");
     }
 
     public void UseForTest(string file) => TestFile = file;

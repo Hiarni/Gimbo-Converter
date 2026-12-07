@@ -27,6 +27,21 @@ public static class ExplorerMenu
         }
     }
 
+    /// <summary>Programm, auf das das Menü gerade zeigt (Wert „Icon“: <c>"C:\…\Gimbo Converter.exe",0</c>), null: keines.</summary>
+    private static string? CurrentIcon()
+    {
+        try
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(ShellMenu.FolderKey)
+                          ?? ShellMenu.FileTypes.Select(ext => Registry.CurrentUser.OpenSubKey(ShellMenu.FileKey(ext))).FirstOrDefault(x => x is not null);
+            return k?.GetValue("Icon") as string;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public static void Remove()
     {
         foreach (var key in ShellMenu.AllKeys())
@@ -41,6 +56,9 @@ public static class ExplorerMenu
     public static void Sync(IReadOnlyList<string> enabled, Action<string>? log = null)
     {
         if (enabled.Count == 0) return;
+        // Zeigt das Menü auf eine andere, noch vorhandene Kopie (z. B. die winget-Installation, gestartet wurde eine
+        // Testkopie aus dem Download-Ordner), bleibt es dort: wie beim Autostart, sonst wechselte es mit jedem Start.
+        if (CurrentIcon() is { } icon && Autostart.IsOtherCopy(icon)) return;
         var err = Apply(enabled);
         if (err is not null) log?.Invoke("Rechtsklickmenü konnte nicht eingetragen werden: " + err);
     }

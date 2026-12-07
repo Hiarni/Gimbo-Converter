@@ -42,6 +42,7 @@ public sealed class EinzelsteuerungTests(TestMedia m)
         public LibraryRun? Run;
         public readonly List<(FileStart Start, FileEnd End)> Files = [];
         private readonly Dictionary<int, string> _slotFile = [];
+        private readonly Dictionary<int, int> _slotNumber = [];
         private bool _fired;
         public bool Cancelled;
         /// <summary>Fortschrittsmeldungen beim Kodieren der beobachteten Datei.</summary>
@@ -49,7 +50,17 @@ public sealed class EinzelsteuerungTests(TestMedia m)
 
         public void ScanStarted(string folder) { }
         public void ScanDone(int total) { }
-        public void FileStarted(FileStart start) { lock (_slotFile) _slotFile[start.Slot] = start.RelativePath; }
+        public void FileStarted(FileStart start)
+        {
+            lock (_slotFile)
+            {
+                _slotFile[start.Slot] = start.RelativePath;
+                _slotNumber[start.Slot] = start.Number;
+            }
+        }
+
+        /// <summary>Nummer der Datei, die gerade auf diesem Platz läuft.</summary>
+        public int NumberOn(int slot) { lock (_slotFile) return _slotNumber[slot]; }
         public void Line(InfoLine line) { }
         public void Line(int slot, InfoLine line) { }
         public void Progress(string stage, ProgressInfo info) => Progress(0, stage, info);
@@ -83,11 +94,19 @@ public sealed class EinzelsteuerungTests(TestMedia m)
     public async Task Uebersprungene_Datei_bleibt_unveraendert_ohne_Fehlvermerk_und_der_Lauf_macht_weiter()
     {
         var (p, _, output) = NewLibrary(("A/Lang.mkv", m.Long720), ("B/Kurz.mkv", m.Sdr8));
-        var obs = new Steer("Lang", (run, slot) => Assert.True(run.SkipFile(slot)));
+        Steer? obs = null;
+        var wrongNumber = true;
+        obs = new Steer("Lang", (run, slot) =>
+        {
+            // Eine andere Nummer (die Datei davor oder danach auf demselben Platz) wird nicht übersprungen.
+            wrongNumber = !run.SkipFile(slot, obs!.NumberOn(slot) + 1000);
+            Assert.True(run.SkipFile(slot, obs.NumberOn(slot)));
+        });
         var run = obs.Run = new LibraryRun(p, m.Tools, obs);
         await run.RunAsync(CancellationToken.None);
 
         Assert.False(obs.Cancelled);
+        Assert.True(wrongNumber, "Überspringen traf eine Datei mit anderer Nummer.");
         var skipped = obs.EndOf("Lang");
         Assert.Equal(Outcome.Skipped, skipped.Outcome);
         Assert.Equal(Outcome.Encoded, obs.EndOf("Kurz").Outcome);
@@ -120,6 +139,9 @@ public sealed class EinzelsteuerungTests(TestMedia m)
             {
                 pausedSlot = slot;
                 Assert.True(run.PauseFile(slot));
+                // Eine automatische Pause samt Ende (Vollbild, Arbeit am PC) hebt die Einzelpause nicht auf.
+                run.Pause();
+                run.Resume(keepFilePauses: true);
                 wasPaused = run.IsFilePaused(slot);
                 // Angehalten: ffmpeg meldet keinen Fortschritt mehr, die Datei wird nicht fertig. Danach fortsetzen
                 // (egal, ob die kurze Datei schon fertig ist: das hängt von der Geschwindigkeit des Rechners ab).
@@ -151,7 +173,7 @@ public sealed class EinzelsteuerungTests(TestMedia m)
     {
         var (p, _, _) = NewLibrary();
         var run = new LibraryRun(p, m.Tools, new Recorder());
-        Assert.False(run.SkipFile(0));
+        Assert.False(run.SkipFile(0, 1));
         Assert.False(run.PauseFile(0));
         Assert.False(run.ResumeFile(0));
     }
@@ -160,14 +182,25 @@ public sealed class EinzelsteuerungTests(TestMedia m)
     public void FileSkipper_unterscheidet_Ueberspringen_vom_Abbruch_des_Laufs()
     {
         var s = new FileSkipper();
-        Assert.False(s.Skip());
+        Assert.False(s.Skip(1));
         using var run = new CancellationTokenSource();
-        var t = s.Begin(run.Token);
-        Assert.True(s.Skip());
+        var t = s.Begin(run.Token, 1);
+        Assert.False(s.Skip(2));
+        Assert.False(t.IsCancellationRequested);
+        Assert.True(s.Skip(1));
         Assert.True(t.IsCancellationRequested);
+        // Schon übersprungen: nichts mehr verändern.
+        Assert.False(s.Commit());
         Assert.True(s.End(run.Token));
 
-        t = s.Begin(run.Token);
+        // Hat die Datei schon etwas verändert (Commit), zählt ihr Ergebnis: Überspringen geht nicht mehr.
+        t = s.Begin(run.Token, 2);
+        Assert.True(s.Commit());
+        Assert.False(s.Skip(2));
+        Assert.False(t.IsCancellationRequested);
+        Assert.False(s.End(run.Token));
+
+        t = s.Begin(run.Token, 3);
         run.Cancel();
         Assert.True(t.IsCancellationRequested);
         Assert.False(s.End(run.Token));
@@ -212,6 +245,10 @@ public sealed class RechtsklickmenueTests
         Assert.Contains(e, x => x.Key == mkv + @"\shell\01komprimieren" && x.Name == "MultiSelectModel" && x.Value == "Player");
         // Ordner: beide.
         Assert.Contains(e, x => x.Key == ShellMenu.FolderKey + @"\shell\02analysieren\command");
+        // Analysieren und Testkodierung nehmen genau einen Ordner bzw. eine Datei: nur bei Einzelauswahl zeigen.
+        Assert.Contains(e, x => x.Key == ShellMenu.FolderKey + @"\shell\02analysieren" && x.Name == "MultiSelectModel" && x.Value == "Single");
+        var test = ShellMenu.Entries(exe, ["testen"]);
+        Assert.Contains(test, x => x.Key == mkv + @"\shell\01testen" && x.Name == "MultiSelectModel" && x.Value == "Single");
         Assert.Empty(ShellMenu.Entries(exe, []));
         // Alles, was angelegt werden kann, ist auch in der Liste zum Entfernen.
         Assert.All(ShellMenu.Entries(exe, ShellMenu.Actions.Select(a => a.Id)), x => Assert.Contains(ShellMenu.AllKeys(), k => x.Key.StartsWith(k)));
