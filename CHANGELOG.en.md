@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.5
+
+- Program update without a final prompt: after a click on “Update now” Gimbo downloads and checks the new version, puts it in place and restarts by itself, like Gimbo Defragger and Gimbo Backup. If work starts during the download, everything stays as it was
+
 ## 3.0.4
 
 - Thorough bug hunt: skipping and pausing single files now always hits the intended file, also during waits and automatic pauses. The context menu takes large selections in full, the profiles show changes right away, and Gimbo starts cleanly even when a copy with administrator rights is already running

@@ -571,7 +571,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     private CancellationTokenSource? _appUpdateCts;
 
     /// <summary>Das Programm-Update wird geladen und geprüft (noch nicht eingesetzt). Beim Beenden in dieser Zeit fragt das Fenster nach;
-    /// beim Neustart nach dem Tausch nicht mehr.</summary>
+    /// danach wird ohne Rückfrage getauscht und neu gestartet.</summary>
     public bool AppUpdateLoading { get; private set; }
 
     /// <summary>Bricht ein laufendes Laden des Programm-Updates ab (beim Beenden).</summary>
@@ -627,10 +627,18 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             var loading = AppUpdateText;
             newExe = await AppUpdate.PrepareAsync(http, offer, exe, new Progress<double>(p => AppUpdateProgress = p * 100),
                 cts.Token, new Progress<string>(d => AppUpdateText = loading + " " + d));
-            var ok = auto || Dialog.OkCancel(L.T($"Version {offer.VersionText} ist geladen und geprüft. Gimbo wird jetzt beendet und neu gestartet.", $"Version {offer.VersionText} is downloaded and checked. Gimbo now closes and restarts."));
-            if (!ok || AppBlocked(auto) || cts.IsCancellationRequested)
+            // Wie bei Defragger und Backup: geladen und geprüft wird ohne weitere Rückfrage eingesetzt und neu gestartet
+            // (der Klick auf „Jetzt aktualisieren“ war die Zustimmung). Hat inzwischen eine Arbeit begonnen, bleibt alles beim Alten.
+            if (cts.IsCancellationRequested)
             {
                 AppUpdateText = L.T("Update abgebrochen, es wurde nichts geändert.", "Update cancelled, nothing was changed.");
+                AppUpdate.CleanupOld(exe);
+                return;
+            }
+            if (AppBlocked(auto))
+            {
+                AppUpdateText = L.T("Während des Ladens hat eine Arbeit begonnen. Es wurde nichts geändert; bitte nach dem laufenden Vorgang aktualisieren.",
+                                    "Work started while downloading. Nothing was changed; please update after the current task.");
                 AppUpdate.CleanupOld(exe);
                 return;
             }

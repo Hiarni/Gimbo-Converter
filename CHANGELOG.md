@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.5
+
+- Programm-Update ohne Rückfrage am Ende: Nach einem Klick auf „Jetzt aktualisieren“ lädt und prüft Gimbo die neue Version, setzt sie ein und startet von selbst neu, wie Gimbo Defragger und Gimbo Backup. Beginnt während des Ladens eine Arbeit, bleibt alles beim Alten
+
 ## 3.0.4
 
 - Gründliche Fehlersuche: Überspringen und Anhalten einzelner Dateien treffen jetzt immer die gemeinte Datei, auch während Wartezeiten und automatischer Pausen. Das Rechtsklickmenü nimmt große Auswahlen vollständig an, die Profile zeigen Änderungen sofort, und Gimbo startet sauber, auch wenn schon eine Kopie mit Administratorrechten läuft
