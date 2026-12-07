@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.3
+
+- Calmer settings: what belongs together sits in one shared box with fine dividers, and the icons are plain grey instead of colourful circles. Settings that depend on the row above are indented, so you can see at a glance what belongs to what. Applies to settings, profiles and ffmpeg; colour now only marks what means something, such as switches or whether ffmpeg was found
+
 ## 3.0.2
 
 - Reset the window size: under Settings → Startup and window, “Reset” restores the original size, centred on the screen the window is on (also from maximised, matching the screen scaling). Gimbo still remembers size and position by itself

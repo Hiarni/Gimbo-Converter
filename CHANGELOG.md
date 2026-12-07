@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.3
+
+- Ruhigere Einstellungen: Was zusammengehört, steht in einem gemeinsamen Kasten mit feinen Trennlinien, die Symbole sind schlicht grau statt in bunten Kreisen. Einstellungen, die von der Zeile darüber abhängen, sind eingerückt, so sieht man sofort, was wozu gehört. Gilt für Einstellungen, Profile und ffmpeg; Farbe zeigt nur noch, was etwas bedeutet, etwa Schalter oder ob ffmpeg gefunden wurde
+
 ## 3.0.2
 
 - Fenstergröße zurücksetzen: Unter Einstellungen → Start und Fenster stellt „Zurücksetzen“ die ursprüngliche Größe wieder her, mittig auf dem Bildschirm, auf dem das Fenster gerade ist (auch aus maximiert, passend zur Skalierung des Bildschirms). Größe und Lage merkt sich Gimbo wie bisher von selbst
