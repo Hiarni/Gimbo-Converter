@@ -93,6 +93,8 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 </tr>
 </table>
 
+<p align="center"><img src="docs/banner.png" width="760" alt="Gimbo Konverter"></p>
+
 ## Lizenz und Rechtliches
 
 - **Lizenz:** Gimbo Konverter steht unter der [MIT-Lizenz](LICENSE). Nutzen, ändern und weitergeben ist erlaubt, solange der Copyright-Hinweis erhalten bleibt. Die Software wird ohne Gewähr bereitgestellt.

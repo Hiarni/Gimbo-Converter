@@ -93,6 +93,8 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 </tr>
 </table>
 
+<p align="center"><img src="docs/banner.en.png" width="760" alt="Gimbo Converter"></p>
+
 ## License and legal
 
 - **License:** Gimbo Converter is licensed under the [MIT License](LICENSE). You may use, modify and share it as long as the copyright notice is kept. The software is provided without warranty.
