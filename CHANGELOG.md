@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.2
+
+- Fenstergröße zurücksetzen: Unter Einstellungen → Start und Fenster stellt „Zurücksetzen“ die ursprüngliche Größe wieder her, mittig auf dem Bildschirm, auf dem das Fenster gerade ist (auch aus maximiert, passend zur Skalierung des Bildschirms). Größe und Lage merkt sich Gimbo wie bisher von selbst
+
 ## 3.0.1
 
 - Aufgeräumter auf großen Bildschirmen: Der Inhalt aller Seiten steht in einer mittigen Spalte, die im kleinen Fenster die ganze Breite nutzt und auf Breitbild nur so breit wird, wie es sich gut lesen lässt (Einstellungen schmal, Übersichten und Listen breiter). Kopf, Reiter und Karten schließen bündig ab, Dateien lassen sich weiter überall auf der Seite ablegen

@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.2
+
+- Reset the window size: under Settings → Startup and window, “Reset” restores the original size, centred on the screen the window is on (also from maximised, matching the screen scaling). Gimbo still remembers size and position by itself
+
 ## 3.0.1
 
 - Tidier on large screens: the content of every page sits in a centred column that uses the full width in a small window and on widescreen only grows as wide as stays easy to read (settings narrow, overviews and lists wider). Header, tabs and cards line up, and files can still be dropped anywhere on the page
