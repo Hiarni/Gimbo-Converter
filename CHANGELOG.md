@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.1
+
+- Aufgeräumter auf großen Bildschirmen: Der Inhalt aller Seiten steht in einer mittigen Spalte, die im kleinen Fenster die ganze Breite nutzt und auf Breitbild nur so breit wird, wie es sich gut lesen lässt (Einstellungen schmal, Übersichten und Listen breiter). Kopf, Reiter und Karten schließen bündig ab, Dateien lassen sich weiter überall auf der Seite ablegen
+
 ## 3.0.0
 
 - Einzelne Dateien steuern: Jede laufende Datei auf der Startseite hat „Anhalten“ und „Überspringen“. Überspringen bricht nur diese Datei ab, sie bleibt unverändert ohne Fehlvermerk und kommt im nächsten Lauf wieder dran; die Arbeit geht mit der nächsten Datei weiter. Das geht beim Komprimieren, im Prüflauf und beim Nachbessern, Anhalten bei mehreren gleichzeitigen Dateien nur für die eine

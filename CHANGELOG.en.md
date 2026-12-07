@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.0.1
+
+- Tidier on large screens: the content of every page sits in a centred column that uses the full width in a small window and on widescreen only grows as wide as stays easy to read (settings narrow, overviews and lists wider). Header, tabs and cards line up, and files can still be dropped anywhere on the page
+
 ## 3.0.0
 
 - Control single files: every file in progress on the start page has “Pause” and “Skip”. Skip stops only this file, it stays unchanged without an error mark and comes up again in the next run; work continues with the next file. This works when compressing, in the check run and when touching up; with several files at once, pause holds only that one
