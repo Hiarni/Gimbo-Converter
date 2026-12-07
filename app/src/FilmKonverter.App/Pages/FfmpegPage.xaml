@@ -20,19 +20,23 @@
                 Tone="Info" />
 
             <TextBlock Margin="2,4,0,8" Style="{StaticResource GroupTitle}" Text="{l:T 'Aktiv', 'Active'}" />
-            <c:SettingCard Description="{Binding ActiveText}" Header="{Binding Version}" Icon="{Binding Loaded, Converter={x:Static c:UiConverters.BoolSymbol}, ConverterParameter=CheckmarkCircle24|ErrorCircle24}" Tone="{Binding Loaded, Converter={x:Static c:UiConverters.Tone}, ConverterParameter=Ok|Error}">
-                <ui:Button Command="{Binding SearchCommand}" Content="{l:T 'Neu suchen', 'Search again'}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="{l:T 'Installierte ffmpeg-Versionen auf diesem PC neu suchen', 'Search this PC for installed ffmpeg versions again'}" />
-            </c:SettingCard>
+            <c:SettingGroup>
+                <c:SettingCard Description="{Binding ActiveText}" Header="{Binding Version}" Icon="{Binding Loaded, Converter={x:Static c:UiConverters.BoolSymbol}, ConverterParameter=CheckmarkCircle24|ErrorCircle24}" Tone="{Binding Loaded, Converter={x:Static c:UiConverters.Tone}, ConverterParameter=Ok|Error}">
+                    <ui:Button Command="{Binding SearchCommand}" Content="{l:T 'Neu suchen', 'Search again'}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="{l:T 'Installierte ffmpeg-Versionen auf diesem PC neu suchen', 'Search this PC for installed ffmpeg versions again'}" />
+                </c:SettingCard>
+            </c:SettingGroup>
             <c:UiInfoBar Margin="0,0,0,4" Text="{Binding Message}" />
 
             <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Integriertes ffmpeg aktualisieren', 'Update the built-in ffmpeg'}" />
-            <c:SettingCard Description="{Binding UpdateText}" Header="{Binding BundledVersionText}" Icon="ArrowDownload24">
-                <WrapPanel>
-                    <ui:Button Margin="0,2,0,2" Command="{Binding CheckUpdateCommand}" Content="{l:T 'Suchen', 'Check'}" Icon="{ui:SymbolIcon ArrowClockwise24}" IsEnabled="{Binding Updating, Converter={StaticResource Not}}" ToolTip="{l:T 'Nach einer neueren ffmpeg-Version suchen', 'Check for a newer ffmpeg version'}" />
-                    <ui:Button Margin="8,2,0,2" Appearance="Primary" Command="{Binding InstallUpdateCommand}" Content="{l:T 'Aktualisieren', 'Update'}" Icon="{ui:SymbolIcon ArrowDownload24}" IsEnabled="{Binding Updating, Converter={StaticResource Not}}" Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolVis}}" />
-                    <ui:Button Margin="8,2,0,2" Command="{Binding RollbackCommand}" Content="{l:T 'Zurück zur vorherigen', 'Back to previous'}" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="{l:T 'Wieder die vorher verwendete ffmpeg-Version nehmen', 'Go back to the previously used ffmpeg version'}" Visibility="{Binding CanRollback, Converter={StaticResource BoolVis}}" />
-                </WrapPanel>
-            </c:SettingCard>
+            <c:SettingGroup>
+                <c:SettingCard Description="{Binding UpdateText}" Header="{Binding BundledVersionText}" Icon="ArrowDownload24">
+                    <WrapPanel>
+                        <ui:Button Margin="0,2,0,2" Command="{Binding CheckUpdateCommand}" Content="{l:T 'Suchen', 'Check'}" Icon="{ui:SymbolIcon ArrowClockwise24}" IsEnabled="{Binding Updating, Converter={StaticResource Not}}" ToolTip="{l:T 'Nach einer neueren ffmpeg-Version suchen', 'Check for a newer ffmpeg version'}" />
+                        <ui:Button Margin="8,2,0,2" Appearance="Primary" Command="{Binding InstallUpdateCommand}" Content="{l:T 'Aktualisieren', 'Update'}" Icon="{ui:SymbolIcon ArrowDownload24}" IsEnabled="{Binding Updating, Converter={StaticResource Not}}" Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolVis}}" />
+                        <ui:Button Margin="8,2,0,2" Command="{Binding RollbackCommand}" Content="{l:T 'Zurück zur vorherigen', 'Back to previous'}" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="{l:T 'Wieder die vorher verwendete ffmpeg-Version nehmen', 'Go back to the previously used ffmpeg version'}" Visibility="{Binding CanRollback, Converter={StaticResource BoolVis}}" />
+                    </WrapPanel>
+                </c:SettingCard>
+            </c:SettingGroup>
             <ProgressBar Height="4" Margin="2,0,2,8" Maximum="100" Value="{Binding UpdateProgress}" Visibility="{Binding Updating, Converter={StaticResource BoolVis}}" />
             <DockPanel Margin="2,4,0,4">
                 <ui:SymbolIcon Margin="0,0,6,0" VerticalAlignment="Top" DockPanel.Dock="Left" FontSize="14" Foreground="{DynamicResource Ui.Info}" Symbol="Info24" />
@@ -40,17 +44,19 @@
             </DockPanel>
 
             <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Auswahl', 'Selection'}" />
-            <c:SettingCard Description="{Binding ModeHint}" Header="{l:T 'Welche Version verwenden', 'Which version to use'}" Icon="Options24">
-                <ComboBox MinWidth="300" DisplayMemberPath="Text" ItemsSource="{Binding Modes}" SelectedValue="{Binding Mode}" SelectedValuePath="Mode" />
-            </c:SettingCard>
-            <c:SettingCard Description="{l:T 'Muss ffmpeg.exe und ffprobe.exe enthalten. Statt des Ordners lässt sich auch ffmpeg.exe selbst wählen.', 'Must contain ffmpeg.exe and ffprobe.exe. Instead of the folder, ffmpeg.exe itself can be chosen too.'}" Header="{l:T 'Eigener Ordner', 'Custom folder'}" Icon="Folder24" IsEnabled="{Binding IsCustom}" Wide="True">
-                <DockPanel>
-                    <ui:Button Margin="8,0,0,0" Appearance="Primary" Command="{Binding LoadCommand}" Content="{l:T 'Laden', 'Load'}" DockPanel.Dock="Right" ToolTip="{l:T 'ffmpeg aus diesem Ordner verwenden', 'Use ffmpeg from this folder'}" />
-                    <ui:Button Margin="8,0,0,0" Command="{Binding BrowseFileCommand}" Content="ffmpeg.exe …" DockPanel.Dock="Right" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'ffmpeg.exe direkt wählen; ihr Ordner wird übernommen (ffprobe.exe muss daneben liegen)', 'Choose ffmpeg.exe directly; its folder is used (ffprobe.exe must be next to it)'}" />
-                    <ui:Button Margin="8,0,0,0" Command="{Binding BrowseCommand}" Content="{l:T 'Ordner …', 'Folder …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="{l:T 'Ordner mit ffmpeg.exe und ffprobe.exe wählen', 'Choose the folder with ffmpeg.exe and ffprobe.exe'}" />
-                    <TextBox Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" />
-                </DockPanel>
-            </c:SettingCard>
+            <c:SettingGroup>
+                <c:SettingCard Description="{Binding ModeHint}" Header="{l:T 'Welche Version verwenden', 'Which version to use'}" Icon="Options24">
+                    <ComboBox MinWidth="300" DisplayMemberPath="Text" ItemsSource="{Binding Modes}" SelectedValue="{Binding Mode}" SelectedValuePath="Mode" />
+                </c:SettingCard>
+                <c:SettingCard Sub="True" Description="{l:T 'Muss ffmpeg.exe und ffprobe.exe enthalten. Statt des Ordners lässt sich auch ffmpeg.exe selbst wählen.', 'Must contain ffmpeg.exe and ffprobe.exe. Instead of the folder, ffmpeg.exe itself can be chosen too.'}" Header="{l:T 'Eigener Ordner', 'Custom folder'}" Icon="Folder24" IsEnabled="{Binding IsCustom}" Wide="True">
+                    <DockPanel>
+                        <ui:Button Margin="8,0,0,0" Appearance="Primary" Command="{Binding LoadCommand}" Content="{l:T 'Laden', 'Load'}" DockPanel.Dock="Right" ToolTip="{l:T 'ffmpeg aus diesem Ordner verwenden', 'Use ffmpeg from this folder'}" />
+                        <ui:Button Margin="8,0,0,0" Command="{Binding BrowseFileCommand}" Content="ffmpeg.exe …" DockPanel.Dock="Right" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'ffmpeg.exe direkt wählen; ihr Ordner wird übernommen (ffprobe.exe muss daneben liegen)', 'Choose ffmpeg.exe directly; its folder is used (ffprobe.exe must be next to it)'}" />
+                        <ui:Button Margin="8,0,0,0" Command="{Binding BrowseCommand}" Content="{l:T 'Ordner …', 'Folder …'}" DockPanel.Dock="Right" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="{l:T 'Ordner mit ffmpeg.exe und ffprobe.exe wählen', 'Choose the folder with ffmpeg.exe and ffprobe.exe'}" />
+                        <TextBox Text="{Binding Folder, UpdateSourceTrigger=PropertyChanged}" />
+                    </DockPanel>
+                </c:SettingCard>
+            </c:SettingGroup>
 
             <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Gefundene Versionen', 'Versions found'}" />
             <ItemsControl Focusable="False" ItemsSource="{Binding Installations}">

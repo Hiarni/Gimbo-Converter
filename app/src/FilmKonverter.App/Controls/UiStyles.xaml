@@ -339,7 +339,11 @@
         <Setter Property="CornerRadius" Value="8" />
     </Style>
 
-    <!--  Einstellungskarte mit Symbol im farbigen Kreis (ersetzt für Seiten mit diesem Wörterbuch das Aussehen aus App.xaml)  -->
+    <!--
+        Einstellung mit schlichtem grauen Symbol (ersetzt für Seiten mit diesem Wörterbuch das Aussehen aus App.xaml).
+        Allein eine eigene Karte; in einer SettingGroup eine Zeile mit Trennlinie (wie im Gimbo Defragger und in den Windows-Einstellungen).
+        Farbe nur über Tone, wenn das Symbol einen Zustand zeigt.
+    -->
     <Style TargetType="c:SettingCard">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Margin" Value="0,0,0,4" />
@@ -347,6 +351,7 @@
             <Setter.Value>
                 <ControlTemplate TargetType="c:SettingCard">
                     <Border
+                        x:Name="Bd"
                         MinHeight="64"
                         Padding="14,11,16,11"
                         Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
@@ -363,13 +368,14 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <c:UiIconBadge
-                                x:Name="Badge"
-                                Margin="0,0,14,0"
+                            <ui:SymbolIcon
+                                x:Name="Sym"
+                                Width="20"
+                                Margin="2,0,16,0"
                                 VerticalAlignment="Center"
-                                Size="34"
-                                Symbol="{TemplateBinding Icon}"
-                                Tone="{TemplateBinding Tone}" />
+                                FontSize="20"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Symbol="{TemplateBinding Icon}" />
                             <StackPanel Grid.Column="1" Margin="0,0,16,0" VerticalAlignment="Center">
                                 <TextBlock
                                     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
@@ -393,15 +399,54 @@
                             <Setter TargetName="Part" Property="Grid.Column" Value="1" />
                             <Setter TargetName="Part" Property="Grid.ColumnSpan" Value="2" />
                             <Setter TargetName="Part" Property="Margin" Value="0,10,0,0" />
-                            <Setter TargetName="Badge" Property="VerticalAlignment" Value="Top" />
+                            <Setter TargetName="Sym" Property="VerticalAlignment" Value="Top" />
+                            <Setter TargetName="Sym" Property="Margin" Value="2,2,16,0" />
+                        </Trigger>
+                        <!--  Zeile in einem Gruppenkasten: kein eigener Rahmen, Trennlinie oben  -->
+                        <Trigger Property="Grouped" Value="True">
+                            <Setter Property="Margin" Value="0" />
+                            <Setter TargetName="Bd" Property="MinHeight" Value="58" />
+                            <Setter TargetName="Bd" Property="Padding" Value="16,10,16,10" />
+                            <Setter TargetName="Bd" Property="Background" Value="Transparent" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                            <Setter TargetName="Bd" Property="BorderThickness" Value="0,1,0,0" />
+                            <Setter TargetName="Bd" Property="CornerRadius" Value="0" />
+                        </Trigger>
+                        <!--  abhängige Einstellung: eingerückt unter die Schrift der Zeile darüber, ohne Symbol  -->
+                        <Trigger Property="Sub" Value="True">
+                            <Setter TargetName="Bd" Property="MinHeight" Value="50" />
+                            <Setter TargetName="Bd" Property="Padding" Value="54,8,16,8" />
+                            <Setter TargetName="Sym" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <Trigger Property="Icon" Value="Empty">
-                            <Setter TargetName="Badge" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="Sym" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.55" />
                         </Trigger>
                     </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--  Gruppenkasten: ein Rahmen um mehrere Einstellungszeilen. Die Trennlinie der ersten Zeile liegt unter dem Rahmen.  -->
+    <Style TargetType="c:SettingGroup">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="c:SettingGroup">
+                    <Border
+                        x:Name="Box"
+                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True"
+                        CornerRadius="8">
+                        <ItemsPresenter Margin="0,-1,0,0" />
+                    </Border>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
