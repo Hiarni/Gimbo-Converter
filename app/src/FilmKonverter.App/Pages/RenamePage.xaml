@@ -18,8 +18,9 @@
         höher und scrollt als Ganzes (Höhe setzt FitPage im Code, die Bindung gilt nur bis zur ersten Messung).
     -->
     <ScrollViewer x:Name="PageScroll" b:Wheel.ScrollPage="True" ScrollChanged="OnPageScrollChanged" SizeChanged="OnPageSizeChanged" VerticalScrollBarVisibility="Auto">
-    <Border x:Name="PageBody" VerticalAlignment="Top" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
-    <Grid x:Name="PageGrid" Margin="24,8,24,20" AllowDrop="True" Background="Transparent" Drop="OnDrop" DragOver="OnDragOver">
+    <!-- Ablegen von Dateien auf der ganzen Seite, auch neben der mittigen Spalte -->
+    <Border x:Name="PageBody" VerticalAlignment="Top" AllowDrop="True" Background="Transparent" Drop="OnDrop" DragOver="OnDragOver" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+    <Grid x:Name="PageGrid" Margin="24,8,24,20" MaxWidth="{StaticResource PageWide}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />

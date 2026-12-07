@@ -63,11 +63,12 @@
         </Grid.RowDefinitions>
 
         <c:UiPageHeader
+            MaxWidth="{StaticResource PageWide}"
             Subtitle="{l:T 'Bringt einzelne Dateien in ein anderes Format, unabhängig von der Bibliothek. Jedes Ergebnis wird geprüft, bestehende Dateien werden nie überschrieben.', 'Converts individual files into another format, independent of the library. Every result is checked, existing files are never overwritten.'}"
             Symbol="ArrowSwap24"
             Title="{l:T 'Konvertieren', 'Convert'}" />
 
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="1" MaxWidth="{StaticResource PageWide}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="370" />
                 <ColumnDefinition Width="*" />

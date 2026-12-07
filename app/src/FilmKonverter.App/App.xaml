@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:FilmKonverter.App"
     xmlns:controls="clr-namespace:FilmKonverter.App.Controls"
+    xmlns:sys="clr-namespace:System;assembly=System.Runtime"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     ShutdownMode="OnMainWindowClose">
     <Application.Resources>
@@ -12,6 +13,16 @@
                 <ui:ThemesDictionary Theme="Dark" />
                 <ui:ControlsDictionary />
             </ResourceDictionary.MergedDictionaries>
+
+            <!--
+                Seitenbreite wie in Gimbo Backup: Der Inhalt jeder Seite steht in einer mittigen Spalte. Im schmalen Fenster füllt
+                sie die Breite, auf Breitbild wächst sie nur bis zur Höchstbreite und bleibt mittig; die Bildlaufleiste der Seite
+                bleibt am Fensterrand. Schmal: Einstellungen und Formulare, Mittel: Liste mit Bearbeitung daneben, Breit: Übersichten
+                und Listen. Gemeinsame Regeln aller Gimbo-Programme: Claude-Global\Gimbo-Oberflaeche.md
+            -->
+            <sys:Double x:Key="PageNarrow">1000</sys:Double>
+            <sys:Double x:Key="PageMedium">1280</sys:Double>
+            <sys:Double x:Key="PageWide">1480</sys:Double>
 
             <local:LineKindBrushConverter x:Key="LineKindBrush" />
             <local:BoolVisibilityConverter x:Key="BoolVis" />
@@ -119,10 +130,11 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
-                                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                <!-- Tag = Höchstbreite der Seitenspalte: Reiter und Linie stehen dann mittig über dem Inhalt; Padding = Platz der Bildlaufleiste rechts -->
+                                <ScrollViewer Margin="{TemplateBinding Padding}" MaxWidth="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={x:Static sys:Double.PositiveInfinity}}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                                     <StackPanel Margin="0,0,0,6" IsItemsHost="True" Orientation="Horizontal" />
                                 </ScrollViewer>
-                                <Border Grid.Row="1" Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                                <Border Grid.Row="1" Height="1" Margin="{TemplateBinding Padding}" MaxWidth="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}, TargetNullValue={x:Static sys:Double.PositiveInfinity}}" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
                                 <ContentPresenter Grid.Row="2" Margin="0,8,0,0" ContentSource="SelectedContent" />
                             </Grid>
                         </ControlTemplate>

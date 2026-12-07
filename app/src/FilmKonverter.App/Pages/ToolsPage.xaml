@@ -12,7 +12,7 @@
         <c:UiStyles />
     </Page.Resources>
     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="24,8,24,20">
+        <StackPanel Margin="24,8,24,20" MaxWidth="{StaticResource PageMedium}">
             <c:UiPageHeader Subtitle="{l:T 'Den passenden Qualitätswert finden, fertige Dateien nachbessern und auf Schäden prüfen.', 'Find the right quality value, touch up finished files and check them for damage.'}" Symbol="Toolbox24" Title="{l:T 'Werkzeuge', 'Tools'}">
                 <c:UiChip Symbol="Options24" Text="{Binding ProfileName}" Tone="Accent" ToolTip="{l:T 'Die Werkzeuge verwenden dieses Profil (wählbar auf der Startseite)', 'The tools use this profile (chosen on the start page)'}" />
             </c:UiPageHeader>

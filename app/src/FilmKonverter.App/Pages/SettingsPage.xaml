@@ -18,16 +18,17 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <c:UiPageHeader
-            Margin="0,0,0,8"
+            Margin="0,0,12,8"
+            MaxWidth="{StaticResource PageNarrow}"
             Subtitle="{l:T 'Gelten für diesen PC und werden sofort gespeichert. Einstellungen zum Kodieren stehen in den Profilen.', 'Apply to this PC and are saved immediately. Encoding settings are in the profiles.'}"
             Symbol="Settings24"
             Title="{l:T 'Einstellungen', 'Settings'}"
             Tone="Neutral" />
-        <c:UiInfoBar Grid.Row="1" Margin="0,4,0,4" Text="{Binding Message}" />
-        <TabControl Grid.Row="2" Margin="0,8,0,0" Style="{StaticResource PageTabs}">
+        <c:UiInfoBar Grid.Row="1" Margin="0,4,12,4" MaxWidth="{StaticResource PageNarrow}" Text="{Binding Message}" />
+        <TabControl Grid.Row="2" Margin="0,8,0,0" Padding="0,0,12,0" Style="{StaticResource PageTabs}" Tag="{StaticResource PageNarrow}">
             <TabItem Header="{l:T 'Start und Fenster', 'Startup and window'}">
                 <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="0,4,12,24">
+                <StackPanel Margin="0,4,12,24" MaxWidth="{StaticResource PageNarrow}">
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Start', 'Startup'}" />
                     <c:SettingCard Header="{l:T 'Symbol im Infobereich', 'Icon in the notification area'}" Description="{l:T 'Neben der Uhr: Klick zeigt den Fortschritt, Doppelklick öffnet das Fenster, Rechtsklick für Pause, Stopp, „Danach“, Profil, Ordner und Beenden.', 'Next to the clock: click shows the progress, double-click opens the window, right-click for pause, stop, “afterwards”, profile, folders and exit.'}" Icon="WindowApps24">
                         <ui:ToggleSwitch IsChecked="{Binding ShowTrayIcon}" />
@@ -74,7 +75,7 @@
             </TabItem>
             <TabItem Header="{l:T 'Arbeitsweise', 'Operation'}">
                 <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="0,4,12,24">
+                <StackPanel Margin="0,4,12,24" MaxWidth="{StaticResource PageNarrow}">
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Leistung', 'Performance'}" />
                     <c:SettingCard Header="{l:T 'Priorität von ffmpeg', 'ffmpeg priority'}" Description="{l:T '„Niedriger als normal“ hält den PC flüssig und kostet kaum Tempo.', '&quot;Below normal&quot; keeps the PC responsive and costs hardly any speed.'}" Icon="TopSpeed24">
                         <ComboBox Width="260" DisplayMemberPath="Text" ItemsSource="{Binding Priorities}" SelectedValue="{Binding Priority}" SelectedValuePath="Value" />
@@ -130,7 +131,7 @@
             </TabItem>
             <TabItem Header="{l:T 'Hinweise und Darstellung', 'Notifications and appearance'}">
                 <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="0,4,12,24">
+                <StackPanel Margin="0,4,12,24" MaxWidth="{StaticResource PageNarrow}">
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Benachrichtigungen', 'Notifications'}" />
                     <c:SettingCard Header="{l:T 'Wenn ein Lauf fertig ist', 'When a run is finished'}" Description="{l:T 'Mit Zusammenfassung. Fehler wie „Speicher voll“ kommen immer.', 'With a summary. Errors such as &quot;disk full&quot; are always shown.'}" Icon="Alert24">
                         <ui:ToggleSwitch IsChecked="{Binding Notifications}" />
@@ -167,7 +168,7 @@
             </TabItem>
             <TabItem Header="{l:T 'Daten und Info', 'Data and info'}">
                 <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="0,4,12,24">
+                <StackPanel Margin="0,4,12,24" MaxWidth="{StaticResource PageNarrow}">
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Daten', 'Data'}" />
                     <c:SettingCard Header="{l:T 'Datenordner', 'Data folder'}" Description="{l:T 'Einstellungen und Tagesprotokolle dieses PCs', 'Settings and daily logs of this PC'}" Icon="Folder24" Wide="True">
                         <DockPanel>

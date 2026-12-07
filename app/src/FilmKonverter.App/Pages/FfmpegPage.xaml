@@ -12,7 +12,7 @@
         <c:UiStyles />
     </Page.Resources>
     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="24,8,24,24">
+        <StackPanel Margin="24,8,24,24" MaxWidth="{StaticResource PageNarrow}">
             <c:UiPageHeader
                 Subtitle="{l:T 'ffmpeg ist im Programm enthalten. Ist auf dem PC eine neuere Version installiert, wird automatisch diese verwendet, sofern sie den Encoder des gewählten Profils kennt.', 'ffmpeg is built into the program. If a newer version is installed on the PC, it is used automatically, provided it knows the encoder of the selected profile.'}"
                 Symbol="Video24"

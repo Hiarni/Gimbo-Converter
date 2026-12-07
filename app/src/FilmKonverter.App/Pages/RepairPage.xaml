@@ -27,12 +27,13 @@
         </Grid.RowDefinitions>
 
         <c:UiPageHeader
+            MaxWidth="{StaticResource PageWide}"
             Subtitle="{l:T 'Macht fertige Dateien wieder direkt abspielbar: ein zu hoher HEVC-Level wird verlustfrei korrigiert, Ton, den Fernseher nicht können, wird umgewandelt. Jede Datei wird geprüft, bevor sie das Original am selben Ort ersetzt.', 'Makes finished files play directly again: a too high HEVC level is corrected losslessly, audio that TVs cannot play is converted. Every file is checked before it replaces the original in the same place.'}"
             Symbol="Wrench24"
             Title="{l:T 'Reparieren', 'Repair'}"
             Tone="Orange" />
 
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="1" MaxWidth="{StaticResource PageWide}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="370" />
                 <ColumnDefinition Width="*" />

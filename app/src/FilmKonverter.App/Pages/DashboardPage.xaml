@@ -23,7 +23,7 @@
     </Page.Resources>
     <Grid>
     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-    <Grid Margin="24,8,24,20">
+    <Grid Margin="24,8,24,20" MaxWidth="{StaticResource PageWide}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />

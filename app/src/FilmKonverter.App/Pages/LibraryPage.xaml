@@ -24,7 +24,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+        <StackPanel Grid.Row="0" Margin="0,0,0,12" MaxWidth="{StaticResource PageWide}">
             <TextBlock Style="{StaticResource PageTitle}" Text="{l:T 'Bibliothek', 'Library'}" />
             <TextBlock Margin="0,4,0,12" Style="{StaticResource Muted}" Text="{l:T 'Liest die ganze Quelle und zeigt, wo das meiste Platzpotenzial steckt. Ergebnisse werden zwischengespeichert: der zweite Durchgang dauert Sekunden.', 'Reads the whole source and shows where the most space can be saved. Results are cached: the second pass takes seconds.'}" TextWrapping="Wrap" />
             <WrapPanel>
@@ -48,7 +48,7 @@
             <TextBlock Margin="2,0,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding ProfileText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding ProfileText}" />
         </StackPanel>
 
-        <StackPanel Grid.Row="1">
+        <StackPanel Grid.Row="1" MaxWidth="{StaticResource PageWide}">
             <c:UiInfoBar Margin="0,0,0,10" Text="{Binding Message}" Tone="Info" />
             <StackPanel Margin="0,0,0,10" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}">
                 <ProgressBar Height="6" IsIndeterminate="{Binding ProgressIndeterminate}" Maximum="100" Value="{Binding Progress}" />
@@ -56,11 +56,11 @@
             </StackPanel>
         </StackPanel>
 
-        <TabControl Grid.Row="2" Style="{StaticResource PageTabs}">
+        <TabControl Grid.Row="2" Style="{StaticResource PageTabs}" Tag="{StaticResource PageWide}">
             <TabItem Header="{l:T 'Übersicht', 'Overview'}">
                 <!-- Bei kleinen Fenstern scrollt der ganze Reiter, damit die Liste nicht auf null Höhe schrumpft -->
                 <ScrollViewer Margin="0,8,0,0" b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                <Grid x:Name="Overview" MinHeight="580" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                <Grid x:Name="Overview" MaxWidth="{StaticResource PageWide}" MinHeight="580" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Style.Triggers>
@@ -282,7 +282,7 @@
             </TabItem>
 
             <TabItem Header="{Binding DuplicatesHeader}">
-                <Grid Margin="0,8,0,0">
+                <Grid Margin="0,8,0,0" MaxWidth="{StaticResource PageWide}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -355,7 +355,7 @@
             </TabItem>
 
             <TabItem Header="{Binding MissingHeader}">
-                <Grid Margin="0,8,0,0">
+                <Grid Margin="0,8,0,0" MaxWidth="{StaticResource PageWide}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -400,7 +400,7 @@
             </TabItem>
 
             <TabItem Header="{Binding ProblemsHeader}">
-                <Grid Margin="0,8,0,0">
+                <Grid Margin="0,8,0,0" MaxWidth="{StaticResource PageWide}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />

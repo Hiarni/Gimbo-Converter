@@ -48,7 +48,7 @@
         </ResourceDictionary>
     </Page.Resources>
     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="24,8,24,20">
+        <StackPanel Margin="24,8,24,20" MaxWidth="{StaticResource PageWide}">
             <DockPanel Margin="0,0,0,14">
                 <WrapPanel Margin="12,0,0,0" VerticalAlignment="Top" DockPanel.Dock="Right" Orientation="Horizontal">
                     <ComboBox Width="190" Margin="0,0,8,6" DisplayMemberPath="Text" ItemsSource="{Binding Periods}" SelectedValue="{Binding Period}" SelectedValuePath="Key" ToolTip="{l:T 'Zeitraum für die ganze Seite', 'Period for the whole page'}" />
