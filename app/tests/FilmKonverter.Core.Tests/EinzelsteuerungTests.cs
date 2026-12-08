@@ -267,6 +267,23 @@ public sealed class RechtsklickmenueTests
     }
 
     [Fact]
+    public void Schnell_hintereinander_geschriebene_Auftraege_bleiben_in_der_Reihenfolge_des_Eingangs()
+    {
+        var dir = Path.Combine(TestTemp.Root, "auftraege-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            // Viele Aufträge in derselben Millisekunde: früher entschied dann die GUID im Dateinamen über die Reihenfolge.
+            var paths = Enumerable.Range(0, 300).Select(i => $@"D:\f{i:D3}.mkv").ToList();
+            foreach (var p in paths) ShellRequests.Write(dir, new ShellRequests.Request("pruefen", [p]));
+            Assert.Equal(paths, ShellRequests.Take(dir).Single().Paths);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
     public void Auftraege_mehrerer_Prozesse_werden_je_Funktion_zusammengefasst_und_alte_verworfen()
     {
         var dir = Path.Combine(TestTemp.Root, "auftraege-" + Guid.NewGuid().ToString("N")[..8]);

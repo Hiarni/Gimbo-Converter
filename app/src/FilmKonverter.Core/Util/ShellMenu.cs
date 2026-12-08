@@ -102,10 +102,13 @@ public static class ShellRequests
         return paths.Count == 0 ? null : new Request(action.Id, paths);
     }
 
+    private static long _sequence;
+
     public static void Write(string folder, Request request)
     {
         Directory.CreateDirectory(folder);
-        var name = $"{DateTime.UtcNow:yyyyMMddHHmmssfff}-{Guid.NewGuid():N}";
+        // Sortiert nach Eingang: Zeit auf 100 ns, bei gleicher Zeit aus demselben Prozess der Zähler (sonst entschied die GUID zufällig).
+        var name = $"{DateTime.UtcNow:yyyyMMddHHmmssfffffff}-{Interlocked.Increment(ref _sequence):D10}-{Guid.NewGuid():N}";
         var temp = Path.Combine(folder, name + ".tmp");
         File.WriteAllLines(temp, request.Paths.Prepend(request.Action));
         // Erst fertig geschrieben sichtbar machen: die laufende Instanz liest nur .txt.
