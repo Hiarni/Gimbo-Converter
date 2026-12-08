@@ -378,6 +378,9 @@ public static class ConvertPlanner
                     filters.Add(DropHdrSideData(dv));
                 }
                 else if (hdr && m.Hdr == HdrKind.DolbyVision) warnings.Add(L.T("Dolby Vision entfällt, HDR10 bleibt", "Dolby Vision is dropped, HDR10 stays"));
+                // Ungerade Breite oder Höhe ohne Verkleinerung: 4:2:0 braucht gerade Maße, libx264/libx265 brechen sonst ab
+                // (wie Planner). Steht hinter einem libplacebo (hwdownload): CPU-Bilder. Schaltet die reine GPU-Kette ab.
+                if (!scale && (v.Width % 2 != 0 || v.Height % 2 != 0)) filters.Add(Planner.EvenCropFilter);
                 // Ohne jeden Filter bleiben die Bilder vom NVIDIA-Dekoder bis zum NVENC-Encoder auf der Karte.
                 gpuDecode = filters.Count == 0 && caps.CudaDecode && encoder.EndsWith("_nvenc", StringComparison.Ordinal) && NvdecFeedsEncoder(v, tenBit);
                 gpuPath = placebo || gpuDecode;

@@ -11,12 +11,14 @@ public static class Autostart
 
     private static string Command => $"\"{Environment.ProcessPath}\" {Argument}";
 
+    /// <summary>Startet Windows diese Kopie? Ein Eintrag, der auf eine andere Kopie (z. B. die portable) zeigt, zählt nicht.
+    /// Der Schalter in den Einstellungen folgt der Einstellung (<see cref="Sync"/> gleicht beim Start an), nicht diesem Wert.</summary>
     public static bool IsEnabled()
     {
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue(ValueName) is string;
+            return key?.GetValue(ValueName) is string cmd && IsThisCopy(cmd);
         }
         catch
         {
@@ -46,7 +48,8 @@ public static class Autostart
     /// (z. B. ein zweiter Programmordner oder ein entpacktes Archiv zum Ausprobieren), bleibt ihr Eintrag stehen:
     /// sonst bögen Starts verschiedener Kopien den Autostart jedes Mal um. Umgeschrieben wird nur, wenn der eingetragene
     /// Pfad fehlt oder nicht mehr existiert oder im eigenen Programmordner liegt; das bewusste Einschalten in den
-    /// Einstellungen (<see cref="Set"/>) trägt immer die laufende Kopie ein.
+    /// Einstellungen (<see cref="Set"/>) trägt immer die laufende Kopie ein. Ausnahme Umstieg portabel → Setup: die
+    /// installierte Kopie übernimmt Einträge einer nicht installierten (<see cref="KeepOtherCopy"/>).
     /// </summary>
     public static void Sync(bool enabled)
     {
@@ -65,7 +68,7 @@ public static class Autostart
                 return;
             }
             if (current == Command && !hasOld) return;
-            if (current is not null && current != Command && IsOtherCopy(current))
+            if (current is not null && current != Command && KeepOtherCopy(current))
             {
                 if (hasOld) RemoveOldNames();
                 return;
@@ -106,6 +109,31 @@ public static class Autostart
             bool Same(string? path) => path is not null
                 && string.Equals(a, Path.GetDirectoryName(Path.GetFullPath(path))?.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
             return !Same(own) && !Same(App.ExePath);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Bleibt ein Eintrag (Autostart, Rechtsklickmenü), der auf eine andere vorhandene Kopie zeigt, beim Start stehen?
+    /// Ja, außer diese Kopie ist die installierte (Setup, auch winget): dann zeigt er auf eine nicht installierte, meist die
+    /// portable aus der Zeit vor dem Umstieg, und die Installation übernimmt ihn. Umgekehrt (die portable startet, der Eintrag
+    /// zeigt auf die Installation) bleibt er dort, so wechselt nichts hin und her.
+    /// </summary>
+    internal static bool KeepOtherCopy(string command) =>
+        IsOtherCopy(command) && !InstallInfo.IsInstalled(App.ExePath ?? Environment.ProcessPath);
+
+    /// <summary>Zeigt der Befehl auf die laufende EXE (wie gestartet oder der echte Ort hinter der winget-Verknüpfung)?</summary>
+    private static bool IsThisCopy(string command)
+    {
+        if (ExeOf(command) is not { } exe) return false;
+        try
+        {
+            var full = Path.GetFullPath(exe);
+            bool Same(string? path) => path is not null && string.Equals(full, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
+            return Same(Environment.ProcessPath) || Same(App.ExePath);
         }
         catch
         {

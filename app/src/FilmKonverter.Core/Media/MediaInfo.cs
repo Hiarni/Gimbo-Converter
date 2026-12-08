@@ -61,6 +61,18 @@ public sealed class StreamInfo
     public bool IsVisualImpaired { get; init; }
     public bool IsHearingImpaired { get; init; }
 
+    /// <summary>
+    /// Weitere gesetzte Kennzeichen der Quelle (original, dub, captions, descriptions …, siehe <see cref="KeptDispositions"/>).
+    /// Ein -disposition ohne +/- ersetzt alle Kennzeichen einer Spur; ohne diese Liste gingen sie beim Umwandeln verloren.
+    /// </summary>
+    public List<string> OtherDispositions { get; init; } = [];
+
+    /// <summary>Kennzeichen, die über <see cref="OtherDispositions"/> unverändert mitgehen (Namen wie bei ffprobe/ffmpeg).</summary>
+    public static readonly string[] KeptDispositions = ["original", "dub", "captions", "descriptions", "clean_effects", "lyrics", "karaoke", "non_diegetic", "dependent", "metadata"];
+
+    /// <summary>Größe der Zusatzdaten; bei Anhängen (Schriften) ist das die Dateigröße.</summary>
+    public long ExtradataSize { get; init; }
+
     public string Language => Tags.TryGetValue("language", out var l) ? l.Trim().ToLowerInvariant() : "";
 
     public string Title => Tags.TryGetValue("title", out var t) ? t.Trim() : "";
@@ -217,6 +229,8 @@ public sealed class MediaInfo
                     IsComment = D("comment"),
                     IsVisualImpaired = D("visual_impaired"),
                     IsHearingImpaired = D("hearing_impaired"),
+                    OtherDispositions = StreamInfo.KeptDispositions.Where(D).ToList(),
+                    ExtradataSize = (long)Fmt.ParseDouble(Str(st, "extradata_size"), 0),
                     Tags = tags,
                     SideDataTypes = side,
                     Rotation = rotation,

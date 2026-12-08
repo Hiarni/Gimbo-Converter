@@ -333,7 +333,8 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         }, CancellationToken.None);
         try
         {
-            res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => { lastSign = DateTime.UtcNow; observer?.Progress(job, pi); }), jobCts.Token).ConfigureAwait(false);
+            // Nur ein Block mit neuem Stand ist ein Lebenszeichen: ffmpeg ab 7 meldet auch bei hängendem NAS jede Sekunde denselben Stand.
+            res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => { if (pi.Advanced) lastSign = DateTime.UtcNow; observer?.Progress(job, pi); }), jobCts.Token).ConfigureAwait(false);
         }
         finally
         {

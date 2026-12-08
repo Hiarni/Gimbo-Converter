@@ -196,7 +196,8 @@ public sealed partial class SlotViewModel : ObservableObject
         UpdateStats();
     }
 
-    public void Progress(string stage, ProgressInfo pi)
+    /// <param name="kind">Laufart: bestimmt, welche Stufe den Anteil der Datei (<see cref="Fraction"/>) liefert</param>
+    public void Progress(string stage, ProgressInfo pi, RunKind kind = RunKind.Library)
     {
         HasStage = true;
         Tick();
@@ -208,7 +209,7 @@ public sealed partial class SlotViewModel : ObservableObject
         };
         StageIndeterminate = pi.Fraction < 0;
         StagePercent = pi.Fraction < 0 ? 0 : pi.Fraction * 100;
-        Fraction = stage == "Encoding" && pi.Fraction > 0 ? pi.Fraction : Fraction;
+        Fraction = RunProgress.SlotFraction(kind, stage, pi, Fraction);
         Speed = pi.Speed;
         EtaSeconds = pi.EtaSeconds;
         PercentText = pi.Fraction < 0 ? "" : Fmt.Percent(pi.Fraction);

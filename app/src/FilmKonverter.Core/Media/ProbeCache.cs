@@ -7,7 +7,8 @@ namespace FilmKonverter.Core.Media;
 
 public sealed class ProbeCache
 {
-    public const int CurrentVersion = 2;
+    // 3: StreamInfo kennt weitere Kennzeichen (original, dub …) und die Anhangsgröße; ältere Einträge hätten sie leer.
+    public const int CurrentVersion = 3;
 
     public sealed class Entry
     {

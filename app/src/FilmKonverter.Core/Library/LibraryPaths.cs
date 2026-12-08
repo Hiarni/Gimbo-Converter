@@ -195,22 +195,40 @@ public static class Scanner
     // Nur für junge Dateien: eine alte, die ein Player offen hält, soll nicht ewig als "zu neu" gelten.
     internal static readonly TimeSpan ArrivingWindow = TimeSpan.FromMinutes(15);
 
-    public static bool Arriving(FileInfo fi)
+    // Zeitstempel, die weiter als das hier in der Zukunft liegen (nach der Uhr des Servers), sind nicht glaubwürdig
+    // (verstellte Uhr, beim Kopieren übernommene Zeit): sie zählen nicht, sonst bliebe die Datei Tage lang "zu neu".
+    internal static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(10);
+
+    public static bool Arriving(FileInfo fi) => Young(fi) && StillBeingWritten(fi.FullName);
+
+    // Vor Kurzem entstanden oder geändert (Erstell- oder Änderungszeit im Fenster ArrivingWindow, nach der Uhr des Servers).
+    // Ohne Blick auf Sperren: ein Linux-Samba zeigt die Sperren anderer Programme oft nicht an.
+    public static bool Young(FileInfo fi) => Young(fi, ServerUtcNow(fi.DirectoryName));
+
+    internal static bool Young(FileInfo fi, DateTime now)
     {
-        var since = DateTime.UtcNow - ArrivingWindow;
-        return (fi.CreationTimeUtc > since || fi.LastWriteTimeUtc > since) && StillBeingWritten(fi.FullName);
+        var since = now - ArrivingWindow;
+        return Plausible(fi.CreationTimeUtc, now) > since || Plausible(fi.LastWriteTimeUtc, now) > since;
     }
 
-    public static bool IsFresh(FileInfo fi, TimeSpan window)
+    public static bool IsFresh(FileInfo fi, TimeSpan window) => IsFresh(fi, window, ServerUtcNow(fi.DirectoryName));
+
+    internal static bool IsFresh(FileInfo fi, TimeSpan window, DateTime now)
     {
         if (window <= TimeSpan.Zero) return false;
-        var newest = DateTime.UtcNow - window;
-        if (fi.LastWriteTimeUtc > newest) return true;
-        return fi.CreationTimeUtc > newest && StillBeingWritten(fi.FullName);
+        var newest = now - window;
+        if (Plausible(fi.LastWriteTimeUtc, now) > newest) return true;
+        return Plausible(fi.CreationTimeUtc, now) > newest && StillBeingWritten(fi.FullName);
     }
 
     public static bool IsFresh(string file, TimeSpan window) => IsFresh(new FileInfo(file), window);
 
+    // Zu weit in der Zukunft: zählt wie "kein Zeitstempel".
+    private static DateTime Plausible(DateTime utc, DateTime now) => utc > now + FutureTolerance ? DateTime.MinValue : utc;
+
+    // Noch zum Schreiben offen: nur eine Freigabe- oder Sperrverletzung (Windows-Fehler 32/33) heißt das. Fehlende Rechte,
+    // ein zu langer Pfad oder eine fehlende Datei sind etwas anderes: die Datei käme sonst Stunden lang als "zu neu" nie dran,
+    // statt regulär bearbeitet zu werden und mit einer klaren Meldung zu scheitern.
     public static bool StillBeingWritten(string file)
     {
         try
@@ -218,9 +236,81 @@ public static class Scanner
             using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
             return false;
         }
-        catch
+        catch (IOException ex) when ((ex.HResult & 0xFFFF) is 32 or 33)
         {
             return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // ---------------- Uhr des Servers ----------------
+
+    // Die Zeitstempel einer Freigabe setzt der Server. Geht seine Uhr vor oder nach, wirkte eine frische Datei zu alt oder
+    // eine alte noch lange zu neu. Wie in FileLock: eine Probedatei zeigt in ihrer Erstellzeit das "Jetzt" des Servers.
+    // Nur bei Netzpfaden, je Freigabe höchstens alle zehn Minuten; kleine Abweichungen zählen nicht.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (TimeSpan Skew, DateTime CheckedUtc)> SkewCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly TimeSpan SkewRecheck = TimeSpan.FromMinutes(10);
+
+    private static readonly TimeSpan SkewIgnore = TimeSpan.FromMinutes(1);
+
+    // Nur für Tests: Abweichung der Server-Uhr vorgeben (null: messen).
+    public static Func<string, TimeSpan?>? SkewForTests { get; set; }
+
+    // "Jetzt" nach der Uhr des Servers, auf dem dir liegt (UTC).
+    public static DateTime ServerUtcNow(string? dir) => DateTime.UtcNow + ClockSkew(dir);
+
+    // Server-Uhr minus PC-Uhr für den Ordner dir (0: lokal, nicht messbar oder kaum verschieden).
+    public static TimeSpan ClockSkew(string? dir)
+    {
+        if (string.IsNullOrEmpty(dir)) return TimeSpan.Zero;
+        if (SkewForTests?.Invoke(dir) is { } fake) return fake;
+        string key;
+        try
+        {
+            key = Path.GetPathRoot(Path.GetFullPath(dir)) ?? "";
+        }
+        catch
+        {
+            return TimeSpan.Zero;
+        }
+        if (key.Length == 0) return TimeSpan.Zero;
+        if (SkewCache.TryGetValue(key, out var c) && DateTime.UtcNow - c.CheckedUtc < SkewRecheck) return c.Skew;
+        var skew = TimeSpan.Zero;
+        try
+        {
+            if (IsNetworkRoot(key))
+            {
+                var probe = Path.Combine(dir, ".gimbo-uhr-" + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+                var before = DateTime.UtcNow;
+                using var fs = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose);
+                var server = File.GetCreationTimeUtc(fs.SafeFileHandle);
+                var local = before + (DateTime.UtcNow - before) / 2;
+                if (server.Year >= 2000 && (server - local).Duration() >= SkewIgnore) skew = server - local;
+            }
+        }
+        catch
+        {
+            // Nicht beschreibbar oder nicht erreichbar: PC-Uhr, die Toleranz für Zeiten in der Zukunft fängt den Rest ab.
+        }
+        SkewCache[key] = (skew, DateTime.UtcNow);
+        return skew;
+    }
+
+    private static bool IsNetworkRoot(string root)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        if (root.StartsWith(@"\\", StringComparison.Ordinal)) return true;
+        try
+        {
+            return new DriveInfo(root).DriveType == DriveType.Network;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -239,7 +329,10 @@ public static class Scanner
         var patterns = ParsePatterns(filter.ExcludePatterns);
         var opts = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System };
         var excludeDir = filter.ExcludeDir is { Length: > 0 } d ? PathText.TrimEnd(Path.GetFullPath(d)) : null;
-        var list = new List<FileInfo>();
+        // Einmal je Suche: alle Zeiten gegen die Uhr des Servers (sie setzt die Zeitstempel), Bereitzeiten zurück in PC-Zeit.
+        var skew = ClockSkew(root);
+        var now = DateTime.UtcNow + skew;
+        var candidates = new List<(FileInfo Fi, bool Fresh)>();
         int excluded = 0, small = 0, fresh = 0, odd = 0;
         DateTime? firstReady = null, lastReady = null;
         foreach (var f in Directory.EnumerateFiles(root, "*", opts))
@@ -259,45 +352,63 @@ public static class Scanner
             var tooSmall = filter.MinBytes > 0 && len < filter.MinBytes;
             // Erst "zu neu", dann "zu klein": Eine Datei, die gerade kopiert oder entpackt wird, ist anfangs klein (über eine
             // Freigabe meldet Windows während des Schreibens oft noch fast 0 Byte). Als "zu klein" fiele sie endgültig weg,
-            // als "zu neu" kommt sie beim nächsten Lauf dran. Auch ohne Wartezeit im Profil: was noch offen ist, wartet.
+            // als "zu neu" kommt sie beim nächsten Lauf dran. Auch ohne Wartezeit im Profil: was jung und klein ist, wartet,
+            // auch ohne sichtbare Sperre (ein Linux-Samba zeigt die Sperren anderer Programme nicht).
             bool isFresh;
-            try { isFresh = IsFresh(fi, filter.SkipNewerThan) || (tooSmall && Arriving(fi)); } catch { continue; }
-            if (isFresh)
-            {
-                fresh++;
-                // Nur über die Schreibzeit vorhersagbar; eine noch offene Datei (Erstellzeit) hat keine Zeit.
-                try
-                {
-                    if (fi.LastWriteTimeUtc > DateTime.UtcNow - filter.SkipNewerThan)
-                    {
-                        var ready = fi.LastWriteTimeUtc + filter.SkipNewerThan;
-                        if (firstReady is null || ready < firstReady) firstReady = ready;
-                        if (lastReady is null || ready > lastReady) lastReady = ready;
-                    }
-                }
-                catch
-                {
-                }
-                continue;
-            }
-            if (tooSmall) { small++; continue; }
-            list.Add(fi);
+            try { isFresh = IsFresh(fi, filter.SkipNewerThan, now) || (tooSmall && Young(fi, now)); } catch { continue; }
+            if (!isFresh && tooSmall) { small++; continue; }
+            candidates.Add((fi, isFresh));
         }
 
+        // Wann eine zurückgehaltene Datei so weit ist (PC-Zeit). Vorhersagbar über die Schreibzeit (Zeitfenster) oder, bei einer
+        // jungen, nicht mehr offenen Datei, über das Fenster ArrivingWindow; eine noch offene Datei hat keine Zeit.
+        void NoteReady(FileInfo fi)
+        {
+            try
+            {
+                DateTime? ready = null;
+                var w = Plausible(fi.LastWriteTimeUtc, now);
+                if (filter.SkipNewerThan > TimeSpan.Zero && w > now - filter.SkipNewerThan) ready = w + filter.SkipNewerThan;
+                else if (Young(fi, now) && !StillBeingWritten(fi.FullName))
+                {
+                    var c = Plausible(fi.CreationTimeUtc, now);
+                    ready = (c > w ? c : w) + ArrivingWindow;
+                }
+                if (ready is not { } r) return;
+                r -= skew;
+                if (firstReady is null || r < firstReady) firstReady = r;
+                if (lastReady is null || r > lastReady) lastReady = r;
+            }
+            catch
+            {
+            }
+        }
+
+        // Gleichnamige Quellen im selben Ordner teilen sich die Zieldatei, nur die größte zählt. Ist eine von ihnen noch zu neu
+        // oder entsteht gerade ("Film.mkv" wird neben dem alten "Film.mp4" kopiert), wartet die ganze Gruppe: sonst würde die
+        // kleinere kodiert und belegte das Ziel dauerhaft, bevor die größere fertig ist.
+        var list = new List<FileInfo>();
         var dupes = 0;
         var dropped = new List<string>();
-        list = list.GroupBy(x => Path.Combine(x.DirectoryName ?? "", Path.GetFileNameWithoutExtension(x.Name)), StringComparer.OrdinalIgnoreCase)
-            .Select(g =>
+        foreach (var g in candidates.GroupBy(x => Path.Combine(x.Fi.DirectoryName ?? "", Path.GetFileNameWithoutExtension(x.Fi.Name)), StringComparer.OrdinalIgnoreCase))
+        {
+            var members = g.ToList();
+            bool held;
+            try { held = members.Any(x => x.Fresh) || (members.Count > 1 && members.Any(x => Young(x.Fi, now) && StillBeingWritten(x.Fi.FullName))); } catch { held = true; }
+            if (held)
             {
-                dupes += g.Count() - 1;
-                if (g.Count() > 1)
-                {
-                    var keep = g.OrderByDescending(x => x.Length).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).First();
-                    dropped.AddRange(g.Where(x => x != keep).Select(x => x.FullName));
-                }
-                return g.OrderByDescending(x => x.Length).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).First();
-            })
-            .ToList();
+                fresh += members.Count;
+                foreach (var x in members) NoteReady(x.Fi);
+                continue;
+            }
+            var keep = members.Select(x => x.Fi).OrderByDescending(x => x.Length).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).First();
+            if (members.Count > 1)
+            {
+                dupes += members.Count - 1;
+                dropped.AddRange(members.Where(x => x.Fi != keep).Select(x => x.Fi.FullName));
+            }
+            list.Add(keep);
+        }
 
         IEnumerable<FileInfo> sorted = filter.Order switch
         {

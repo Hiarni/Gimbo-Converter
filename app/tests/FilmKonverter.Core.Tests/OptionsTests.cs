@@ -92,8 +92,13 @@ public sealed class OptionsTests
             Assert.Equal((1, 1), (none.TooNew, none.TooSmall));
         }
 
-        // Fertig, aber wirklich klein: jetzt "zu klein".
+        // Fertig, aber jung: bleibt "zu neu" (auch ohne sichtbare Sperre, ein Linux-Samba zeigt sie nicht).
         File.SetLastWriteTime(film, DateTime.Now.AddDays(-3));
+        var young = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], MinBytes = 10_000 });
+        Assert.Equal((1, 1), (young.TooNew, young.TooSmall));
+
+        // Fertig, länger da und wirklich klein: jetzt "zu klein".
+        File.SetCreationTime(film, DateTime.Now.AddDays(-3));
         var done = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], MinBytes = 10_000 });
         Assert.Equal((0, 2), (done.TooNew, done.TooSmall));
 

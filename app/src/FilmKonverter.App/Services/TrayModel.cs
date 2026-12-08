@@ -13,16 +13,17 @@ public enum TrayPhase
     Paused,
 }
 
-/// <summary>Eine laufende Datei für Karte und Menü.</summary>
-public sealed record TraySlot(string File, double Percent, bool Indeterminate, double Speed, string Fps, double EtaSeconds)
+/// <summary>Eine laufende Datei für Karte und Menü. Paused: einzeln angehalten (die anderen laufen weiter).</summary>
+public sealed record TraySlot(string File, double Percent, bool Indeterminate, double Speed, string Fps, double EtaSeconds, bool Paused = false)
 {
     public string PercentText => Indeterminate ? "" : Math.Floor(Math.Clamp(Percent, 0, 100)).ToString("0", L.Culture) + "\u00A0%";
 
-    /// <summary>„3,9× · 141 fps · noch 00:07:37“</summary>
+    /// <summary>„3,9× · 141 fps · noch 00:07:37“, einzeln angehalten nur „angehalten“ (Tempo und Restzeit von vorher stimmen nicht mehr).</summary>
     public string Detail
     {
         get
         {
+            if (Paused) return L.T("angehalten", "on hold");
             var parts = new List<string>();
             if (Speed > 0) parts.Add(Speed.ToString("N1", L.Culture) + "×");
             if (Fps.Length > 0) parts.Add(Fps);
@@ -74,6 +75,31 @@ public sealed record TrayState
 
     public bool Active => Phase is not TrayPhase.Ready;
 
+    /// <summary>Phase aus dem Zustand des Laufs. Sind alle laufenden Dateien einzeln angehalten, steht der Lauf genauso wie bei
+    /// „Pause“ (früher zeigte die Karte dann „Kodieren“ mit der alten Restzeit).</summary>
+    /// <param name="busy">Lauf startet oder läuft</param>
+    /// <param name="files">laufende Dateien</param>
+    /// <param name="held">davon einzeln angehalten</param>
+    public static TrayPhase PhaseOf(bool busy, bool running, bool paused, int files, int held) =>
+        !busy ? TrayPhase.Ready
+        : !running ? TrayPhase.Starting
+        : paused || (files > 0 && held >= files) ? TrayPhase.Paused
+        : files == 0 ? TrayPhase.Waiting
+        : TrayPhase.Running;
+
+    /// <summary>In der Startphase (Encoder-Test, Abgleich) gehören Zähler, Prozent und Dateien noch zum vorigen Lauf:
+    /// nicht zeigen, sonst stünde dort z. B. „120 von 120 Dateien · 100 %“, obwohl der neue Lauf noch gar nicht begonnen hat.</summary>
+    public TrayState WithoutOldRun() => Phase != TrayPhase.Starting ? this : this with
+    {
+        Done = 0,
+        Total = 0,
+        ListPercent = 0,
+        RemainingSeconds = null,
+        Slots = [],
+        Counts = new RunCounts(0, 0, 0, 0, "", Counts.Compress),
+        LastRun = "",
+    };
+
     /// <summary>Kopf-Abzeichen: „Kodieren · NVIDIA“, „Pausiert“, „Bereit“.</summary>
     public string PhaseText => Phase switch
     {
@@ -88,6 +114,7 @@ public sealed record TrayState
     {
         get
         {
+            if (Phase == TrayPhase.Starting) return L.T("Lauf wird vorbereitet …", "Preparing the run …");
             var files = L.T($"{N(Done)} von {N(Total)} {(Total == 1 ? "Datei" : "Dateien")}", $"{N(Done)} of {N(Total)} {(Total == 1 ? "file" : "files")}");
             if (Total <= 0) files = L.T($"{N(Done)} erledigt", $"{N(Done)} done");
             var busy = Slots.Count;
@@ -110,6 +137,7 @@ public sealed record TrayState
         TrayPhase.Ready => L.T("Bereit", "Ready") + (Profile.Length > 0 ? " · " + Profile : ""),
         TrayPhase.Paused => L.T($"Pausiert · {N(Done)} / {N(Total)}", $"Paused · {N(Done)} / {N(Total)}"),
         TrayPhase.Starting => L.T("Startet …", "Starting …"),
+        TrayPhase.Waiting => L.T($"Wartet · {N(Done)} / {N(Total)}", $"Waiting · {N(Done)} / {N(Total)}"),
         _ => (Stage.Length > 0 ? Stage : L.T("Läuft", "Running")) + $" · {N(Done)} / {N(Total)}",
     };
 

@@ -59,6 +59,12 @@ public sealed record EncodePlan(
     public IReadOnlyList<CoverFile> Covers { get; init; } = [];
 
     public IReadOnlyList<int> AttachmentIndexes => Attachments ?? [];
+
+    /// <summary>
+    /// Größe der übernommenen Anhänge (Schriften) laut ffprobe; sie stehen fest im MKV-Kopf. Für RunOptions.FixedBytes, damit die
+    /// Frühabbruch-Prognose den Kopf nicht hochrechnet (Titelbilder aus Covers zählt FfmpegRun über -attach selbst).
+    /// </summary>
+    public long AttachmentBytes { get; init; }
 }
 
 public sealed record CoverFile(string File, string MimeType, string FileName, string Title = "");
@@ -183,10 +189,11 @@ public static class Planner
             if (profile.AudioOnlyForSkipped && (audio.Converted > 0 || audio.Removed.Count > 0))
             {
                 var depth = PixelDepth(v.PixFmt) == 10 ? 10 : 8;
+                var keptAttachments = AudioPlanner.PlanAttachments(media, profile);
                 return new(SkipReason.None, message, new EncodePlan(v, null, depth, v.PixFmt, "",
                     audio, L.T("Video unverändert kopiert", "video copied unchanged"), rateText,
-                    AudioPlanner.PlanSubtitles(media, profile), AudioPlanner.PlanAttachments(media, profile), media.Fps, VideoCopy: true)
-                    { FixLevel = HevcLevel.FixFor(media) });
+                    AudioPlanner.PlanSubtitles(media, profile), keptAttachments, media.Fps, VideoCopy: true)
+                    { FixLevel = HevcLevel.FixFor(media), AttachmentBytes = AttachmentBytes(media, keptAttachments) });
             }
             return new(reason, message, null);
         }
@@ -215,6 +222,7 @@ public static class Planner
             return SkipOrAudioOnly(SkipReason.PixelFormat, L.T($"Pixelformat nicht unterstützt: {v.PixFmt}", $"Pixel format not supported: {v.PixFmt}"));
         int depth;
         string pixOut;
+        var eightOnly = false;
         if (profile.Encoder == EncoderKind.Amf)
         {
             // AMF braucht nv12/p010le (format=…); 10 Bit nur, wenn die Karte es kann.
@@ -229,6 +237,15 @@ public static class Planner
             depth = profile.TenBit ? 10 : srcDepth;
             // SVT-AV1 kodiert immer 10 Bit: kaum größer, weniger Farbstufen.
             if (profile.IsAv1 && profile.Encoder == EncoderKind.Cpu) depth = 10;
+            // NVENC/QSV ohne 10 Bit (ältere Karten, siehe EncodeCaps.HwTenBit): wie bei AMF SDR in 8 Bit, HDR nie in weniger Bit
+            // als die Quelle (sonst bräche jede 10-Bit-Datei ab bzw. ginge HDR verloren).
+            if (profile.Encoder is EncoderKind.Nvenc or EncoderKind.Qsv && !caps.HwTenBit && depth == 10)
+            {
+                depth = 8;
+                eightOnly = true;
+                if (hdr != HdrKind.None && depth < srcDepth)
+                    return SkipOrAudioOnly(SkipReason.Hdr, $"{MediaInfo.HdrText(hdr)}: " + L.T("Die Grafikkarte kodiert kein 10 Bit, HDR ginge verloren.", "The graphics card cannot encode 10 bit, HDR would be lost."));
+            }
             pixOut = depth == 10
                 ? (profile.Encoder == EncoderKind.Cpu ? "yuv420p10le" : "p010le")
                 : (profile.Encoder == EncoderKind.Qsv ? "nv12" : "yuv420p");
@@ -236,12 +253,20 @@ public static class Planner
         // AV1 Main umfasst 8 und 10 Bit.
         var codecProfile = profile.IsAv1 ? "main" : depth == 10 ? "main10" : "main";
 
+        var (maxW, maxH) = MaxSize(v, profile);
+        var scale = profile.LimitsResolution && (v.DisplayWidth > maxW || v.DisplayHeight > maxH);
+        // Ungerade Bildmaße: 4:2:0 braucht gerade Breite und Höhe, sonst brechen libx265, SVT-AV1 und NVENC ab. Die Verkleinerung
+        // rundet selbst (force_divisible_by=2); ohne sie wird die letzte Spalte bzw. Zeile abgeschnitten.
+        var odd = !scale && (v.Width % 2 != 0 || v.Height % 2 != 0);
+
         // GPU-Kette (NVIDIA): Bilder bleiben auf der Karte. Für Intel/AMD hier später eigene Zweige (scale_qsv/vpp_qsv, …).
-        var gpu = profile.UsesGpuPipeline && caps.CudaFilters && NvdecCanDecode(v);
+        // Ungerade Maße ohne Verkleinerung laufen über den Prozessor-Weg (crop gibt es dort nicht für CUDA-Bilder).
+        var gpu = profile.UsesGpuPipeline && caps.CudaFilters && NvdecCanDecode(v) && !odd;
         var onCard = L.T(" (Grafikkarte)", " (graphics card)");
 
         var filters = new List<string>();
         var notes = new List<string>();
+        if (eightOnly) notes.Add(L.T("8 Bit (Grafikkarte kodiert kein 10 Bit)", "8 bit (graphics card cannot encode 10 bit)"));
         var deint = profile.Deinterlace == DeinterlaceMode.Always || (profile.Deinterlace == DeinterlaceMode.Auto && v.IsInterlaced);
         if (deint)
         {
@@ -253,12 +278,11 @@ public static class Planner
         var outFps = srcFps;
         if (profile.MaxFps > 0 && srcFps > profile.MaxFps + 0.5)
         {
-            filters.Add("fps=" + profile.MaxFps.ToString(Fmt.Inv));
-            outFps = profile.MaxFps;
-            notes.Add(L.T($"{srcFps.ToString("0.###", Fmt.De)} → {profile.MaxFps} fps", $"{srcFps.ToString("0.###", Fmt.De)} → {profile.MaxFps} fps"));
+            var (num, den) = LimitedRate(srcFps, profile.MaxFps);
+            filters.Add("fps=" + FpsText(num, den));
+            outFps = (double)num / den;
+            notes.Add($"{srcFps.ToString("0.###", Fmt.De)} → {outFps.ToString("0.###", Fmt.De)} fps");
         }
-        var (maxW, maxH) = MaxSize(v, profile);
-        var scale = profile.LimitsResolution && (v.DisplayWidth > maxW || v.DisplayHeight > maxH);
         if (gpu)
         {
             // scale_cuda auch ohne Größenänderung, wenn das Bitformat wechselt (8 → 10 Bit); NVDEC liefert nv12 bzw. p010le.
@@ -275,19 +299,69 @@ public static class Planner
                 filters.Add(string.Format(Fmt.Inv, ScaleFilterTemplate, maxW, maxH));
                 notes.Add(L.T($"skaliert auf max. {maxW}x{maxH}, Lanczos", $"scaled to max. {maxW}x{maxH}, Lanczos"));
             }
+            if (odd)
+            {
+                filters.Add(EvenCropFilter);
+                var (w, h) = (v.DisplayWidth / 2 * 2, v.DisplayHeight / 2 * 2);
+                notes.Add(L.T($"auf gerade Maße beschnitten ({w}x{h})", $"cropped to even size ({w}x{h})"));
+            }
             if (profile.Encoder == EncoderKind.Amf) filters.Add("format=" + pixOut);
         }
         var filter = filters.Count == 0 ? null : string.Join(",", filters);
         var scaleText = notes.Count == 0 ? L.T("keine Skalierung", "no scaling") : string.Join(" · ", notes);
         if (gpu) scaleText += L.T(" · GPU-Kette", " · GPU pipeline");
 
+        var attachments = AudioPlanner.PlanAttachments(media, profile);
         return new(SkipReason.None, "", new EncodePlan(v, filter, depth, pixOut, codecProfile, audio, scaleText, rateText,
-            AudioPlanner.PlanSubtitles(media, profile), AudioPlanner.PlanAttachments(media, profile), outFps)
+            AudioPlanner.PlanSubtitles(media, profile), attachments, outFps)
             {
+                AttachmentBytes = AttachmentBytes(media, attachments),
                 HwFrames = gpu ? CudaHwFrames : null,
                 // Nur av1_amf hat eigene B-Frame-Optionen (-max_b_frames, -qp_b); hevc_amf bleibt ohne.
                 AmfBFrames = profile.Encoder == EncoderKind.Amf && profile.IsAv1 && caps.AmfBFrames,
             });
+    }
+
+    // Schneidet die letzte Spalte bzw. Zeile ab, wenn Breite oder Höhe ungerade ist (crop mittig: x = y = 0).
+    public const string EvenCropFilter = "crop=trunc(iw/2)*2:trunc(ih/2)*2";
+
+    public static long AttachmentBytes(MediaInfo media, IReadOnlyList<int> indexes) =>
+        media.Streams.Where(s => indexes.Contains(s.Index)).Sum(s => Math.Max(0, s.ExtradataSize));
+
+    /// <summary>
+    /// Bildrate als Bruch: ganze Zahl (N/1), NTSC-Wert (N·1000/1001, z. B. 59,94 = 60000/1001) oder auf Tausendstel genau.
+    /// </summary>
+    public static (long Num, long Den) CleanRate(double fps)
+    {
+        var whole = Math.Round(fps);
+        if (whole > 0 && Math.Abs(fps - whole) < 0.01) return ((long)whole, 1);
+        var ntsc = Math.Round(fps * 1.001);
+        if (ntsc > 0 && Math.Abs(fps - ntsc * 1000 / 1001) < 0.01) return ((long)ntsc * 1000, 1001);
+        return Reduce((long)Math.Round(fps * 1000), 1000);
+    }
+
+    /// <summary>
+    /// Zielbildrate für fps=… bei einer Obergrenze: Ein ganzzahliger Teil der Quellrate, der die Grenze trifft (59,94 → 29,97,
+    /// 120 → 30), lässt gleichmäßig jedes n-te Bild weg; eine ganze Zahl wie 30 bei 59,94 fps würde etwa alle 33 Sekunden ein
+    /// Bild zusätzlich verwerfen (Ruckler). Sonst die Grenze selbst, bei NTSC-Quellen als NTSC-Wert (24 → 24000/1001).
+    /// </summary>
+    public static (long Num, long Den) LimitedRate(double srcFps, int maxFps)
+    {
+        var (num, den) = CleanRate(srcFps);
+        var src = (double)num / den;
+        var n = (long)Math.Ceiling(src / (maxFps * 1.002));
+        if (n >= 2 && src / n >= maxFps * 0.998) return Reduce(num, den * n);
+        var ntscSource = den == 1001;
+        return ntscSource && maxFps is 24 or 30 or 48 or 60 or 120 ? (maxFps * 1000L, 1001) : (maxFps, 1);
+    }
+
+    public static string FpsText(long num, long den) =>
+        den == 1 ? num.ToString(Fmt.Inv) : num.ToString(Fmt.Inv) + "/" + den.ToString(Fmt.Inv);
+
+    private static (long, long) Reduce(long num, long den)
+    {
+        var g = (long)System.Numerics.BigInteger.GreatestCommonDivisor(num, den);
+        return g > 1 ? (num / g, den / g) : (num, den);
     }
 
     // Derselbe Plan ohne GPU-Kette (Rückfall, wenn ffmpeg mit der GPU-Kette scheitert).

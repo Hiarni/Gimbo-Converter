@@ -351,6 +351,21 @@ public static class DuplicateCleaner
         return e.StartsWith('.') ? e : "." + e;
     }
 
+    // Löschschutz: anders als Scanner.StillBeingWritten (nur Sperre = "wird geschrieben") gilt hier jede Datei, die sich
+    // nicht lesen lässt, als belegt. Lieber einmal nicht löschen als eine Datei, deren Zustand unklar ist.
+    private static bool OpenElsewhere(string file)
+    {
+        try
+        {
+            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return false;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
     public static bool IsBusy(string file, string? inputRoot, string? outputRoot)
     {
         var dir = Path.GetDirectoryName(file) ?? "";
@@ -358,7 +373,7 @@ public static class DuplicateCleaner
         foreach (var s in new[] { stem, DuplicateNames.CleanName(file) }.Distinct(StringComparer.OrdinalIgnoreCase))
             if (Exists(Path.Combine(dir, s + ".lock")) || Exists(Path.Combine(dir, s + ".reparatur.lock"))) return true;
         if (File.Exists(Path.Combine(dir, stem + ".part.mkv")) || File.Exists(Jobs.CleanupRun.TempFor(file))) return true;
-        if (File.Exists(file) && Scanner.StillBeingWritten(file)) return true;
+        if (File.Exists(file) && OpenElsewhere(file)) return true;
         try
         {
             if (Directory.EnumerateFiles(dir, "*.gimbo-tmp").Any(t => Path.GetFileName(t).StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase))) return true;

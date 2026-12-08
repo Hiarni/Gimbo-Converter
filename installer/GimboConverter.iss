@@ -90,37 +90,127 @@ Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\gimbo-co
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\gimbo-converter.exe"; ValueType: string; ValueName: "Path"; ValueData: "{app}"
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; Hat das Setup ein laufendes Gimbo fuer das Update geschlossen, startet es Gimbo danach selbst wieder (CurStepChanged):
+; dann nicht noch einmal anbieten, sonst holte der zweite Start nur das Fenster nach vorne.
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent; Check: NotRestarted
 
-[UninstallRun]
-; Autostart und Rechtsklickmenue entfernen, soweit sie auf diese Installation zeigen (eine portable Kopie behaelt ihre).
-; Einstellungen, Statistik und Vermerke bleiben fuer eine spaetere Installation.
-Filename: "{app}\{#AppExe}"; Parameters: "--deinstallieren"; Flags: runhidden waituntilterminated; RunOnceId: "GimboAufraeumen"
+; Autostart, Rechtsklickmenue und Benachrichtigungs-Anmeldung entfernt beim Deinstallieren die App selbst
+; ("--deinstallieren", aufgerufen aus CurUninstallStepChanged): vorher beendet sie dort eine noch laufende Installation sanft.
 
 [UninstallDelete]
-; Reste eines Updates aus dem Programm heraus
+; Reste eines Updates aus dem Programm heraus (AppUpdate.cs: .exe.old/.exe.new, Download und Schreibprobe im Programmordner)
 Type: files; Name: "{app}\{#AppExe}.old"
 Type: files; Name: "{app}\{#AppExe}.new"
+Type: files; Name: "{app}\.gimbo-update-*"
+Type: files; Name: "{app}\.gimbo-schreibtest-*"
 
 [Code]
 const
   AppMutex = 'Local\GimboKonverter.Instanz';
 
-{ Deinstallieren: ein laufendes Gimbo erst beenden (samt ffmpeg), sonst bliebe die EXE liegen. }
-function InitializeUninstall(): Boolean;
+var
+  { Lief Gimbo aus dem Installationsordner, bevor das Setup es fuer das Update geschlossen hat? }
+  WasRunning: Boolean;
+  { Danach wieder gestartet (dann kein Haken "Gimbo starten" auf der letzten Seite) }
+  Restarted: Boolean;
+
+{ Sucht laufende Gimbo-Prozesse, deren EXE in Dir liegt. Pids: Argumente fuer taskkill ("/PID 12 /PID 34"), leer: keiner.
+  Eine portable Kopie an anderem Ort hat denselben EXE-Namen und denselben Mutex, zaehlt hier aber nicht.
+  False, wenn WMI nicht antwortet (dann ist nichts bekannt). }
+function FindAppProcesses(const Dir: String; var Pids: String): Boolean;
+var
+  Locator, Service, Items, Item, Value: Variant;
+  I, Pid: Integer;
+  ProcPath: String;
+begin
+  Pids := '';
+  Result := False;
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\CIMV2');
+    Items := Service.ExecQuery('SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name = "{#AppExe}"');
+    for I := 0 to Items.Count - 1 do
+    begin
+      Item := Items.ItemIndex(I);
+      Value := Item.ExecutablePath;
+      { Ohne Pfad (z. B. mit Administratorrechten gestartet): nicht zuordenbar, also nicht beenden }
+      if (not VarIsNull(Value)) and (not VarIsEmpty(Value)) then
+      begin
+        ProcPath := Value;
+        if CompareText(RemoveBackslashUnlessRoot(ExtractFileDir(ProcPath)), RemoveBackslashUnlessRoot(Dir)) = 0 then
+        begin
+          Pid := Item.ProcessId;
+          Pids := Pids + ' /PID ' + IntToStr(Pid);
+        end;
+      end;
+    end;
+    Pids := Trim(Pids);
+    Result := True;
+  except
+    Pids := '';
+    Result := False;
+  end;
+end;
+
+{ Setup/Update: merken, ob Gimbo aus dem Installationsordner laeuft. Danach schliesst Setup es ueber den Restart Manager
+  (CloseApplications=force); eine portable Kopie an anderem Ort benutzt keine Datei von hier und laeuft weiter. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Pids: String;
+begin
+  Result := '';
+  WasRunning := FindAppProcesses(ExpandConstant('{app}'), Pids) and (Pids <> '');
+end;
+
+{ Nach dem Update (auch still ueber winget) ein vorher laufendes Gimbo wieder starten: im Infobereich bzw. minimiert, wie nach
+  einem Update aus dem Programm. Nicht, wenn inzwischen eine andere Kopie laeuft (der Start holte nur deren Fenster nach vorne).
+  Ein vorher laufender Dauerbetrieb startet nur, wenn "Lauf beim Programmstart beginnen" eingeschaltet ist. }
+procedure CurStepChanged(CurStep: TSetupStep);
 var
   Code: Integer;
 begin
+  if (CurStep = ssPostInstall) and WasRunning and (not CheckForMutexes(AppMutex)) then
+    Restarted := ExecAsOriginalUser(ExpandConstant('{app}\{#AppExe}'), '--versteckt', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
+function NotRestarted(): Boolean;
+begin
+  Result := not Restarted;
+end;
+
+{ Deinstallieren: nur fragen, wenn Gimbo aus diesem Ordner laeuft. Eine laufende portable Kopie haelt zwar denselben Mutex,
+  ist aber nicht betroffen. Antwortet WMI nicht, bleibt der Mutex als Hinweis. }
+function InitializeUninstall(): Boolean;
+var
+  Pids: String;
+  Running: Boolean;
+begin
   Result := True;
-  if CheckForMutexes(AppMutex) then
+  if FindAppProcesses(ExpandConstant('{app}'), Pids) then
+    Running := Pids <> ''
+  else
+    Running := CheckForMutexes(AppMutex);
+  if Running and (not UninstallSilent) then
+    if MsgBox(CustomMessage('CloseRunning'), mbConfirmation, MB_OKCANCEL) <> IDOK then
+      Result := False;
+end;
+
+{ Vor dem Loeschen der Dateien (nach der Rueckfrage des Deinstallierens): die App beendet eine laufende Installation sanft
+  (wie beim Abmelden: speichert, bricht Arbeiten sauber ab) und entfernt Autostart, Rechtsklickmenue und die Anmeldung fuer
+  Benachrichtigungen, soweit sie auf diese Installation zeigen (eine portable Kopie behaelt ihre). Einstellungen, Statistik und
+  Vermerke bleiben fuer eine spaetere Installation. Laeuft danach noch etwas aus diesem Ordner, wird es hart beendet
+  (samt ffmpeg), sonst bliebe die EXE liegen. }
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Code: Integer;
+  Pids: String;
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+  Exec(ExpandConstant('{app}\{#AppExe}'), '--deinstallieren', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
+  if FindAppProcesses(ExpandConstant('{app}'), Pids) and (Pids <> '') then
   begin
-    if not UninstallSilent then
-      if MsgBox(CustomMessage('CloseRunning'), mbConfirmation, MB_OKCANCEL) <> IDOK then
-      begin
-        Result := False;
-        Exit;
-      end;
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM "{#AppExe}" /T /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T ' + Pids, '', SW_HIDE, ewWaitUntilTerminated, Code);
     Sleep(1500);
   end;
 end;

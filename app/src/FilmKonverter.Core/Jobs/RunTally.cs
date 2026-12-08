@@ -19,6 +19,9 @@ public sealed class RunTally
 
     public void Count(FileEnd end)
     {
+        // Abgebrochen ist nicht erledigt: Die Datei kommt beim nächsten Lauf wieder dran. Als erledigt gezählt stand eine
+        // abgebrochene einzelne Datei auf „1 / 1“ und 100 %, und die Anteile der Kennzahlen ergaben zusammen keine 100 %.
+        if (end.Outcome == Outcome.Cancelled) return;
         Done++;
         switch (end.Outcome)
         {

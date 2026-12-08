@@ -66,7 +66,7 @@ public partial class MainWindow
             switch (action)
             {
                 case "komprimieren":
-                    if (app.Run.ProfileFor(paths) is null)
+                    if (await app.Run.ProfileForAsync(paths) is null)
                     {
                         // Liegt in keinem Quellordner eines Profils: über Konvertieren (Ziel frei wählbar).
                         // Erst die Seite zeigen, dann einlesen: bei vielen Dateien sah man sonst lange nichts.

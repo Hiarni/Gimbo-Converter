@@ -160,8 +160,43 @@ public sealed class LibraryRun : IFileSkip
             var started = 0;
             var anyCancelled = false;
             var listExhausted = false;
-            var inList = new HashSet<string>(files, PathComparer);
+            // Was schon in Counters.Total steckt (Liste und aufgelöste Einträge der Warteschlange): nicht noch einmal zählen.
+            lock (_qLock) _counted.UnionWith(files);
+            var n = UseQueue || QueueOnly ? Workers : Math.Min(Workers, Math.Max(1, files.Count));
+            // Plätze, die gerade eine Datei bearbeiten oder noch eine suchen. Ein freier Platz wartet, solange ein anderer arbeitet,
+            // und liest die Warteschlange neu: ein neuer Rechtsklick-Auftrag wartete sonst auf den belegten Platz (bei einem Film Stunden).
+            var busy = n;
+            var idle = new bool[n];
+
+            void GoIdle(int slot)
+            {
+                if (idle[slot]) return;
+                idle[slot] = true;
+                Interlocked.Decrement(ref busy);
+            }
+
+            // true: ein anderer Platz arbeitet noch, kurz gewartet, die Warteschlange gleich neu lesen. false: enden.
+            async Task<bool> WaitWhileOthersWorkAsync()
+            {
+                if (Volatile.Read(ref busy) <= 0 || ct.IsCancellationRequested || StopAfterCurrent || _halt) return false;
+                try { await Task.Delay(QueueIdlePoll, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return false; }
+                return !StopAfterCurrent && !_halt;
+            }
+
             async Task Worker(int slot)
+            {
+                try
+                {
+                    await WorkerLoop(slot).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (!idle[slot]) Interlocked.Decrement(ref busy);
+                }
+            }
+
+            async Task WorkerLoop(int slot)
             {
                 while (true)
                 {
@@ -190,12 +225,14 @@ public sealed class LibraryRun : IFileSkip
                         if (q is { } got)
                         {
                             (file, queueId, var again) = got;
-                            if (again || !inList.Contains(file)) lock (_qLock) Counters.Total++;
+                            lock (_qLock) if (again || _counted.Add(file)) Counters.Total++;
                         }
                         else if (QueueOnly)
                         {
+                            GoIdle(slot);
                             // Einträge, die noch zu neu sind (werden vielleicht noch geschrieben): warten statt still zu enden.
                             if (await WaitForFreshQueueAsync(ct).ConfigureAwait(false)) continue;
+                            if (await WaitWhileOthersWorkAsync().ConfigureAwait(false)) continue;
                             listExhausted = !ct.IsCancellationRequested && !StopAfterCurrent && !_halt;
                             return;
                         }
@@ -208,9 +245,19 @@ public sealed class LibraryRun : IFileSkip
                             if (UseQueue && NextQueueFile(true) is { } late)
                             {
                                 (file, queueId, var again) = late;
-                                if (again || !inList.Contains(file)) lock (_qLock) Counters.Total++;
+                                lock (_qLock) if (again || _counted.Add(file)) Counters.Total++;
                             }
-                            else { listExhausted = true; return; }
+                            else
+                            {
+                                if (UseQueue)
+                                {
+                                    GoIdle(slot);
+                                    if (await WaitWhileOthersWorkAsync().ConfigureAwait(false)) continue;
+                                    if (StopAfterCurrent || _halt || ct.IsCancellationRequested) return;
+                                }
+                                listExhausted = true;
+                                return;
+                            }
                         }
                         else
                         {
@@ -218,6 +265,12 @@ public sealed class LibraryRun : IFileSkip
                                 if (!_claimed.Add(files[i])) continue;
                             file = files[i];
                         }
+                    }
+
+                    if (idle[slot])
+                    {
+                        idle[slot] = false;
+                        Interlocked.Increment(ref busy);
                     }
 
                     long srcSize = 0;
@@ -325,8 +378,9 @@ public sealed class LibraryRun : IFileSkip
                     Counters.Count(end, reason);
                     WriteStats(start, end, reason, facts);
                     lock (_qLock) _finishedAt[file] = DateTime.UtcNow;
-                    // Beim Bearbeiten doch noch zu neu (wird geschrieben): der Eintrag bleibt und kommt später erneut dran.
-                    if (queueId is not null && end.Outcome == Outcome.Skipped && reason == TooNewReason) QueueFileTooNew(queueId, file);
+                    // Beim Bearbeiten doch noch zu neu (wird geschrieben) oder die Quelle hat sich beim Kodieren geändert (wächst noch):
+                    // der Eintrag bleibt und kommt später erneut dran, statt als erledigt ausgetragen zu werden.
+                    if (queueId is not null && end.Outcome == Outcome.Skipped && reason is TooNewReason or SourceChangedReason) QueueFileTooNew(queueId, file);
                     // Von Hand übersprungen: der Eintrag bleibt (samt Vorrang), die Datei „kommt im nächsten Lauf wieder dran“.
                     else if (queueId is not null && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc) && reason != ManualSkipReason) QueueFileDone(queueId);
                     _obs.FileFinished(start, end);
@@ -334,7 +388,6 @@ public sealed class LibraryRun : IFileSkip
                 }
             }
 
-            var n = UseQueue || QueueOnly ? Workers : Math.Min(Workers, Math.Max(1, files.Count));
             await Task.WhenAll(Enumerable.Range(0, n).Select(slot => Task.Run(() => Worker(slot)))).ConfigureAwait(false);
             cancelled = anyCancelled || _halt || ct.IsCancellationRequested || !listExhausted;
         }
@@ -363,6 +416,13 @@ public sealed class LibraryRun : IFileSkip
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly object _qLock = new();
     private readonly HashSet<string> _claimed = new(PathComparer);
+
+    // Dateien, die schon in Counters.Total zählen. Ein Eintrag der Warteschlange zählt beim Auflösen alle seine Dateien auf einmal
+    // (ein Ordner mit 20 Folgen zeigt sonst 100 %, 50 %, 67 % …); eine zurückgestellte Datei zählt beim erneuten Abholen nicht neu.
+    private readonly HashSet<string> _counted = new(PathComparer);
+
+    // Wie oft ein freier Platz die Warteschlange neu liest, solange ein anderer Platz noch arbeitet (Tests verkürzen das).
+    public TimeSpan QueueIdlePoll { get; init; } = TimeSpan.FromSeconds(3);
     private List<QueueEntry> _qEntries = [];
     private DateTime _qStamp = DateTime.MinValue;
     private DateTime _qReadAt = DateTime.MinValue;
@@ -463,6 +523,9 @@ public sealed class LibraryRun : IFileSkip
                 // Ein leeres Ergebnis mit Keep (zu neu, Quelle kurz weg) gilt nicht dauerhaft: nach der Wartezeit neu auflösen,
                 // sonst käme eine vorgezogene, noch zu neue Datei in diesem Lauf nie mehr dran.
                 _qFiles[toExpand.Id] = x.Files;
+                // Alle noch offenen Dateien des Eintrags gleich in die Gesamtzahl (läuft eine schon, zählt sie dort).
+                foreach (var f in x.Files)
+                    if (!_claimed.Contains(f) && _counted.Add(f)) Counters.Total++;
                 if (x.Keep)
                 {
                     _qKeep.Add(toExpand.Id);
@@ -508,13 +571,19 @@ public sealed class LibraryRun : IFileSkip
 
     private string FreshText(QueueEntry e, QueueExpansion x)
     {
-        var at = (x.LastReadyUtc ?? RetryAt(x.ReadyUtc)).ToLocalTime();
+        var at = Around((x.LastReadyUtc ?? RetryAt(x.ReadyUtc)).ToLocalTime());
         return x.FreshCount <= 1 && x.Files.Count == 0
-            ? L.T($"{e.Name} ist noch zu neu (wird vielleicht noch geschrieben), kommt gegen {at:HH:mm} dran.",
-                  $"{e.Name} is still too new (may still be being written), comes up around {at:HH:mm}.")
-            : L.T($"{e.Name}: {x.FreshCount} Dateien sind noch zu neu (werden vielleicht noch geschrieben), kommen gegen {at:HH:mm} dran.",
-                  $"{e.Name}: {x.FreshCount} files are still too new (may still be being written), come up around {at:HH:mm}.");
+            ? L.T($"{e.Name} ist noch zu neu (wird vielleicht noch geschrieben), kommt {at.De} dran.",
+                  $"{e.Name} is still too new (may still be being written), comes up {at.En}.")
+            : L.T($"{e.Name}: {x.FreshCount} Dateien sind noch zu neu (werden vielleicht noch geschrieben), kommen {at.De} dran.",
+                  $"{e.Name}: {x.FreshCount} files are still too new (may still be being written), come up {at.En}.");
     }
+
+    // "gegen 14:30", an einem anderen Tag "am 09.12. gegen 14:30": sonst sähe eine Zeit von morgen aus wie eine von heute.
+    public static (string De, string En) Around(DateTime local, DateTime? nowLocal = null) =>
+        local.Date == (nowLocal ?? DateTime.Now).Date
+            ? ($"gegen {local:HH:mm}", $"around {local:HH:mm}")
+            : ($"am {local:dd.MM.} gegen {local:HH:mm}", $"on {local:dd.MM.} around {local:HH:mm}");
 
     // Lauf nur mit der Warteschlange: nichts mehr zu tun, aber Einträge sind noch zu neu. true: weiter (kurz gewartet),
     // false: nichts offen, Höchstdauer erreicht oder abgebrochen. Mehrere Arbeiter warten gemeinsam, gemeldet wird einmal.
@@ -531,9 +600,10 @@ public sealed class LibraryRun : IFileSkip
             if (_qWaitSince is null)
             {
                 _qWaitSince = now;
-                var until = (now + WaitLimit).ToLocalTime();
-                say = L.T($"Warte auf {open.Count} Eintrag/Einträge der Warteschlange, die noch zu neu sind (höchstens bis {until:HH:mm}).",
-                          $"Waiting for {open.Count} queue entry/entries that are still too new (at most until {until:HH:mm}).");
+                var untilLocal = (now + WaitLimit).ToLocalTime();
+                var until = untilLocal.Date == DateTime.Now.Date ? untilLocal.ToString("HH:mm") : untilLocal.ToString("dd.MM. HH:mm");
+                say = L.T($"Warte auf {open.Count} Eintrag/Einträge der Warteschlange, die noch zu neu sind (höchstens bis {until}).",
+                          $"Waiting for {open.Count} queue entry/entries that are still too new (at most until {until}).");
             }
             else if (now - _qWaitSince.Value > WaitLimit)
             {
@@ -554,6 +624,10 @@ public sealed class LibraryRun : IFileSkip
     }
 
     private const string TooNewReason = "zu neu";
+
+    private const string SourceChangedReason = "Quelle geändert";
+
+    private const string GoneReason = "nicht mehr vorhanden";
 
     // Beim Bearbeiten stellte sich heraus, dass die Quelle noch geschrieben wird: nicht als erledigt austragen, sondern
     // zurückstellen; die Datei ist für diesen Lauf wieder frei und kommt nach der Wartezeit erneut dran.
@@ -603,7 +677,10 @@ public sealed class LibraryRun : IFileSkip
                 // Gezielt gewählt: nicht das ganze Zeitfenster abwarten, nur bis die Datei nicht mehr geschrieben wird.
                 if (Scanner.StillBeingWritten(path)) return new([], true, true, 1);
                 var single = Path.GetFullPath(path);
-                if (LargerTwin(single, exts, filter) is { } twin)
+                var (twin, twinHeld) = LargerTwin(single, exts, filter);
+                // Ein gleichnamiger Zwilling entsteht gerade: zurückstellen wie eine noch zu neue Datei.
+                if (twinHeld) return new([], true, true, 1);
+                if (twin is not null)
                 {
                     _obs.Status(TwinText(single, twin));
                     return new([], false);
@@ -711,7 +788,14 @@ public sealed class LibraryRun : IFileSkip
                 // Gezielt gewählt: nur, was gerade noch geschrieben wird, wartet; das Zeitfenster gilt für die Suche.
                 if (Scanner.StillBeingWritten(src)) { fresh++; continue; }
                 var full = Path.GetFullPath(src);
-                if (LargerTwin(full, exts, filter) is { } twin)
+                var (twin, twinHeld) = LargerTwin(full, exts, filter);
+                if (twinHeld)
+                {
+                    fresh++;
+                    _obs.Status(TwinFreshText(full));
+                    continue;
+                }
+                if (twin is not null)
                 {
                     dupes++;
                     _obs.Status(TwinText(full, twin));
@@ -740,23 +824,31 @@ public sealed class LibraryRun : IFileSkip
         new(_p.Extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
 
     // Gegenstück zu Scanner.Find: von gleichnamigen Quellen im selben Ordner zählt nur die größte (sie teilen sich die Zieldatei).
-    // Mit denselben Filtern wie der Scanner: ein per Muster ausgeschlossener, zu kleiner oder zu neuer Zwilling zählt nicht.
-    private static string? LargerTwin(string file, HashSet<string> exts, ScanFilter filter)
+    // Mit denselben Filtern wie der Scanner: ein per Muster ausgeschlossener oder zu kleiner Zwilling zählt nicht. Ist ein
+    // Zwilling noch zu neu oder entsteht gerade (Held), wartet die gewählte Datei: sonst würde sie kodiert und belegte das Ziel,
+    // bevor die vielleicht größere fertig ist.
+    private static (string? Twin, bool Held) LargerTwin(string file, HashSet<string> exts, ScanFilter filter)
     {
         try
         {
             var dir = Path.GetDirectoryName(file);
-            if (dir is null) return null;
+            if (dir is null) return (null, false);
             var stem = Path.GetFileNameWithoutExtension(file);
             var patterns = Scanner.ParsePatterns(filter.ExcludePatterns);
+            var held = false;
             bool Counts(FileInfo f)
             {
                 if (PathComparer.Equals(f.FullName, file)) return true;
                 if (patterns.Count > 0 && patterns.Any(p => Scanner.WildcardMatch(f.Name, p))) return false;
                 try
                 {
-                    if (filter.MinBytes > 0 && f.Length < filter.MinBytes) return false;
-                    return !Scanner.IsFresh(f, filter.SkipNewerThan);
+                    var tooSmall = filter.MinBytes > 0 && f.Length < filter.MinBytes;
+                    if (Scanner.IsFresh(f, filter.SkipNewerThan) || Scanner.Arriving(f) || (tooSmall && Scanner.Young(f)))
+                    {
+                        held = true;
+                        return false;
+                    }
+                    return !tooSmall;
                 }
                 catch
                 {
@@ -765,17 +857,23 @@ public sealed class LibraryRun : IFileSkip
             }
             var keep = new DirectoryInfo(dir).EnumerateFiles()
                 .Where(f => exts.Contains(f.Extension) && !Scanner.IsTemp(f.FullName)
-                            && Path.GetFileNameWithoutExtension(f.Name).Equals(stem, StringComparison.OrdinalIgnoreCase)
-                            && Counts(f))
+                            && Path.GetFileNameWithoutExtension(f.Name).Equals(stem, StringComparison.OrdinalIgnoreCase))
+                .ToList()
+                .Where(Counts)
                 .OrderByDescending(f => f.Length).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
                 .FirstOrDefault();
-            return keep is null || PathComparer.Equals(keep.FullName, file) ? null : keep.FullName;
+            if (held) return (null, true);
+            return (keep is null || PathComparer.Equals(keep.FullName, file) ? null : keep.FullName, false);
         }
         catch
         {
-            return null;
+            return (null, false);
         }
     }
+
+    private static string TwinFreshText(string file) =>
+        L.T($"{Path.GetFileName(file)} wartet: eine gleichnamige Quelle daneben ist noch zu neu (wird vielleicht noch geschrieben).",
+            $"{Path.GetFileName(file)} waits: a source with the same name next to it is still too new (may still be being written).");
 
     private static string TwinText(string file, string twin) =>
         L.T($"{Path.GetFileName(file)} ausgelassen: {Path.GetFileName(twin)} heißt gleich und ist größer (nur die größte Quelle zählt).",
@@ -1006,7 +1104,14 @@ public sealed class LibraryRun : IFileSkip
                 return (new FileEnd(Outcome.Error, bad), null);
             }
             if (!File.Exists(source))
+            {
+                // Während des Laufs verschwunden (z. B. von Radarr abgeholt, umbenannt): ist die Quelle erreichbar, lag es nicht an
+                // einem Aussetzer. Übersprungen statt Fehler, ohne Fehlversuch und ohne Eintrag in der Statistik.
+                if (NetPath.DirReachable(_p.InputDir, RootTimeout) && !File.Exists(source))
+                    return (new FileEnd(Outcome.Skipped, L.T("Nicht mehr vorhanden: während des Laufs verschoben, umbenannt oder gelöscht.",
+                        "No longer there: moved, renamed or deleted during the run.")), GoneReason);
                 return (new FileEnd(Outcome.Error, L.T("Datei nicht gefunden - während des Laufs umbenannt oder verschoben?", "File not found - renamed or moved during the run?")), null);
+            }
             var srcBytes = new FileInfo(source).Length;
             state.SourceBytes = srcBytes;
 
@@ -1036,7 +1141,8 @@ public sealed class LibraryRun : IFileSkip
                 }
             }
 
-            if (!outputExists && FailedTooOften() is { } blockedEarly) return blockedEarly;
+            // Liegt noch eine Temp-Datei, erst die Sperre holen: dann wird sie unten weggeräumt (E10), sonst bliebe sie für immer.
+            if (!outputExists && !File.Exists(paths.Temp) && FailedTooOften() is { } blockedEarly) return blockedEarly;
 
             fileLock = state.Lock = FileLock.TryAcquire(paths.Lock, _p.LockStaleHours, out var owner);
             if (fileLock is null)
@@ -1097,7 +1203,13 @@ public sealed class LibraryRun : IFileSkip
                 return (new FileEnd(Outcome.Skipped, L.T("Ausnahmeliste: schon versucht, nicht klein genug.", "Skip list: already tried, not small enough.")), "Merkliste");
             }
 
-            if (FailedTooOften() is { } blocked) return blocked;
+            if (FailedTooOften() is { } blocked)
+            {
+                // Eine gesperrte Datei kommt nie mehr zum Kodieren: die .part.mkv eines früheren Versuchs (Netzaussetzer, beim
+                // Löschen keine Sperre prüfbar) wird nur hier noch weggeräumt. Die Sperre gehört gerade uns.
+                DeleteTempIfOwned(fileLock, paths);
+                return blocked;
+            }
 
             var (probeSize, probeTime) = FileStamp(source);
             var media = await _tools.ProbeAsync(source, ct).ConfigureAwait(false);
@@ -1189,6 +1301,7 @@ public sealed class LibraryRun : IFileSkip
                     DurationSeconds = media.DurationSeconds,
                     SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps,
                     SourceBytes = srcBytes,
+                    FixedBytes = plan.AttachmentBytes,
                     // Eine kaputte Zieldatei wird in jedem Fall ersetzt, also kein Frühabbruch.
                     EarlyAbortPercent = plan.VideoCopy || existingBroken ? 0 : _p.EarlyAbortPercent,
                     EarlyAbortFromPercent = _p.EarlyAbortFromPercent,
@@ -1211,12 +1324,20 @@ public sealed class LibraryRun : IFileSkip
 
             if (res.Cancelled) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             if (!res.Started) return FfmpegNotStarted(res, state);
+            if (res.Stalled)
+            {
+                // Hängen sagt nichts über die Datei (meist NAS oder Netz): kein Fehlversuch, beim nächsten Lauf erneut.
+                ShowErrors(res.ErrorLines, true);
+                DeleteTempIfOwned(fileLock, paths);
+                state.NotTheFile = true;
+                return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Kodieren (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "ffmpeg hung while encoding (network or disk?). Discarded, tried again next run.")), null);
+            }
             long nowBytes;
             try { nowBytes = new FileInfo(source).Length; } catch { nowBytes = srcBytes; }
             if (nowBytes != srcBytes)
             {
                 DeleteTempIfOwned(fileLock, paths);
-                return (new FileEnd(Outcome.Skipped, L.T("Quelle hat sich während der Umwandlung geändert (wird wohl noch kopiert). Beim nächsten Lauf.", "Source changed during conversion (probably still being copied). Next run.")), "Quelle geändert");
+                return (new FileEnd(Outcome.Skipped, L.T("Quelle hat sich während der Umwandlung geändert (wird wohl noch kopiert). Beim nächsten Lauf.", "Source changed during conversion (probably still being copied). Next run.")), SourceChangedReason);
             }
             if (res.Aborted)
             {
@@ -1238,6 +1359,12 @@ public sealed class LibraryRun : IFileSkip
                     return (new FileEnd(Outcome.Error, L.T("Kodieren abgebrochen: im Ziel ist kein Platz mehr.", "Encoding stopped: no space left in the target.")), null);
                 }
                 if (IsIoReadError(FfmpegErrors.ReadErrors(res.ErrorLines))) state.NotTheFile = true;
+                // Schreiben ins Ziel gescheitert (Netzaussetzer am NAS): sagt nichts über die Quelle, kein Fehlversuch.
+                if (FfmpegErrors.IsWriteError(res.ErrorLines))
+                {
+                    state.NotTheFile = true;
+                    return (new FileEnd(Outcome.Error, L.T("Schreibfehler im Ziel (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "Write error in the target (network or disk?). Discarded, tried again next run.")), null);
+                }
                 return (new FileEnd(Outcome.Error, L.T($"Kodieren fehlgeschlagen (Exit-Code {res.ExitCode}).", $"Encoding failed (exit code {res.ExitCode}).")), null);
             }
             if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } encodeReadErrors)
@@ -1306,10 +1433,27 @@ public sealed class LibraryRun : IFileSkip
             if (dres.ExitCode != 0 || decodeErrors.Count > 0)
             {
                 ShowErrors(dres.ExitCode != 0 && decodeErrors.Count == 0 ? dres.ErrorLines : decodeErrors, true);
-                DeleteTempIfOwned(fileLock, paths);
-                return (new FileEnd(Outcome.Error, L.T("Prüfung: Datei ist beschädigt (Fehler beim Dekodieren).", "Check: file is damaged (decoding errors).")), null);
+                var notWorse = false;
+                if (plan.VideoCopy && dres.ExitCode == 0 && decodeErrors.Count > 0)
+                {
+                    var (same, hung) = await CopiedVideoNotWorseAsync(slot, source, paths.Temp, decodeOptions, ct).ConfigureAwait(false);
+                    if (ct.IsCancellationRequested) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
+                    if (hung)
+                    {
+                        DeleteTempIfOwned(fileLock, paths);
+                        state.NotTheFile = true;
+                        return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Prüfen der Quelle (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "ffmpeg hung while checking the source (network or disk?). Discarded, tried again next run.")), null);
+                    }
+                    notWorse = same;
+                }
+                if (!notWorse)
+                {
+                    DeleteTempIfOwned(fileLock, paths);
+                    return (new FileEnd(Outcome.Error, L.T("Prüfung: Datei ist beschädigt (Fehler beim Dekodieren).", "Check: file is damaged (decoding errors).")), null);
+                }
+                Info(L.T("Hinweis", "Note"), L.T("Das Video ist unverändert übernommen und war im Original schon so beschädigt, das Ergebnis ist nicht schlechter.", "The video is copied unchanged and was already damaged like this in the original, the result is not worse."), LineKind.Warn);
             }
-            Info("Test", _p.FullDecodeTest ? L.T("vollständig dekodiert, keine Fehler", "fully decoded, no errors") : L.T("Anfang dekodiert, keine Fehler", "beginning decoded, no errors"), LineKind.Ok);
+            else Info("Test", _p.FullDecodeTest ? L.T("vollständig dekodiert, keine Fehler", "fully decoded, no errors") : L.T("Anfang dekodiert, keine Fehler", "beginning decoded, no errors"), LineKind.Ok);
 
             if (_p.SsimCheck && !plan.VideoCopy && outInfo?.Video is { } sv)
             {
@@ -1711,6 +1855,9 @@ public sealed class LibraryRun : IFileSkip
         "Connection timed out",
         "unreachable",
         "semaphore timeout",
+        // Windows: ein abgerissener SMB-Zugriff kommt bei ffmpeg oft als errno EINVAL an. Nur in Lesefehler-Zeilen geprüft
+        // ("Error during demuxing: Invalid argument"); eine kaputte Datei meldet "Invalid data found".
+        "Invalid argument",
     ];
 
     public static bool IsIoReadError(IEnumerable<string> lines) =>
@@ -1737,10 +1884,27 @@ public sealed class LibraryRun : IFileSkip
         }
     }
 
+    // Nur-Ton-Umbau: das Video ist unverändert kopiert. Meldet die Prüfung Fehler, die schon in der Quelle stecken (z. B.
+    // DVB-Aufnahme mit offenem GOP am Anfang), wäre ein Verwerfen falsch: Quelle genauso prüfen und, wenn auch sie Fehler hat,
+    // die Videobilder zählen (wie CleanupRun). Hung: ffmpeg hing, sagt nichts über die Datei.
+    private async Task<(bool NotWorse, bool Hung)> CopiedVideoNotWorseAsync(int slot, string source, string temp, RunOptions options, CancellationToken ct)
+    {
+        var sres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(source, _p.FullDecodeTest, FfmpegTools.NullTarget), options),
+            "Decode", _p.FullDecodeTest, ct).ConfigureAwait(false);
+        if (sres.Cancelled || !sres.Started) return (false, false);
+        if (sres.Stalled) return (false, true);
+        // Quelle sauber: dann hat der Umbau etwas kaputt gemacht.
+        if (sres.ExitCode == 0 && ArgsBuilder.DecodeErrors(sres.ErrorLines).Count == 0) return (false, false);
+        if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) return (false, false);
+        var src = await CleanupRun.CountVideoPacketsAsync(_tools, source, Priority, ct).ConfigureAwait(false);
+        var outp = await CleanupRun.CountVideoPacketsAsync(_tools, temp, Priority, ct).ConfigureAwait(false);
+        return (src > 0 && outp >= src - Math.Max(10, (long)(src * 0.005)), false);
+    }
+
     private bool GpuChainFailed(RunResult res, string source, long srcBytes)
     {
-        if (!res.Started || res.Cancelled || res.Aborted || res.ExitCode == 0) return false;
-        if (FfmpegErrors.IsDiskFull(res.ErrorLines) || TargetFull() || FfmpegErrors.ReadErrors(res.ErrorLines).Count > 0) return false;
+        if (!res.Started || res.Cancelled || res.Aborted || res.Stalled || res.ExitCode == 0) return false;
+        if (FfmpegErrors.IsDiskFull(res.ErrorLines) || TargetFull() || FfmpegErrors.ReadErrors(res.ErrorLines).Count > 0 || FfmpegErrors.IsWriteError(res.ErrorLines)) return false;
         try { return new FileInfo(source).Length == srcBytes; } catch { return false; }
     }
 

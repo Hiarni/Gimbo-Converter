@@ -12,6 +12,10 @@ public sealed record EncodeCaps
     // AMF kodiert 10 Bit (p010le, main10).
     public bool AmfTenBit { get; init; }
 
+    // NVENC/QSV kodieren 10 Bit (p010le, main10). Ältere Karten (z. B. NVIDIA vor Pascal bei HEVC) können nur 8 Bit: dann SDR
+    // in 8 Bit, HDR wird übersprungen (wie AMF). Ohne Prüfung oder wenn schon 8 Bit scheitert: angenommen (Verhalten von früher).
+    public bool HwTenBit { get; init; } = true;
+
     // AMF 10 Bit und ffmpeg ab 8 (übernimmt Mastering/MaxCLL): HDR-Quellen werden kodiert.
     public bool AmfHdr { get; init; }
 

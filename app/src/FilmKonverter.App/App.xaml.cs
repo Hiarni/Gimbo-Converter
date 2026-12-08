@@ -52,7 +52,9 @@ public partial class App : Application
         base.OnStartup(e);
         if (e.Args.Contains(InstallInfo.UninstallArg))
         {
-            // Vom Setup beim Entfernen gestartet: ohne Fenster und ohne Einstellungen zu laden aufräumen.
+            // Vom Setup beim Entfernen gestartet: ohne Fenster und ohne Einstellungen zu laden aufräumen. Läuft diese Installation
+            // noch, zuerst sanft beenden (eine portable Kopie an anderem Ort läuft weiter).
+            InstallInfo.CloseRunning(ExePath);
             InstallInfo.Cleanup(ExePath);
             Shutdown(0);
             return;
@@ -347,12 +349,14 @@ public partial class App : Application
     private static Notice RunNotice(AppState app, string title, string text, bool warn)
     {
         var run = app.Run;
-        var profile = AppTrayHost.ProfileOf(run.RunTitle, app.Settings);
-        var folder = app.Settings.FindProfile(profile)?.OutputDir ?? "";
+        // Profil des Laufs selbst (nicht aus dem Titel gelesen: ein Profilname mit „ · “ passte dort nicht).
+        var running = run.RunProfile;
+        var profile = running?.Name ?? app.Settings.SelectedProfile;
+        var folder = running is not null ? running.OutputDir : app.Settings.FindProfile(profile)?.OutputDir ?? "";
         var done = title == L.T("Gimbo Konverter – fertig", "Gimbo Converter – done");
         var pass = title == L.T("Gimbo Konverter – Durchlauf beendet", "Gimbo Converter – pass finished");
         if ((!done && !pass) || run.Done == 0) return Notice.From(title, text, warn) with { Folder = warn ? folder : "" };
-        var compress = AppTrayHost.IsCompress(run.RunTitle);
+        var compress = run.Kind is Core.Jobs.RunKind.Library or Core.Jobs.RunKind.Queue;
         var line = profile + " · " + Core.Jobs.RunTexts.Files(run.Done) + (done && run.ElapsedText.Length > 0 ? L.T(" in ", " in ") + run.ElapsedText : "");
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         // Beim Komprimieren stehen die Zahlen im Bild; sonst (z. B. Prüflauf) die Zusammenfassung als Text.

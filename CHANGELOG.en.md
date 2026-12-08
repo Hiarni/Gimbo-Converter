@@ -12,6 +12,64 @@
 
 </div>
 
+## 3.2.2
+
+- Thorough bug hunt: network dropouts and a hanging NAS no longer count as failed attempts, and files that have just arrived reliably wait
+- After an update via winget or the setup, Gimbo starts again on its own, and uninstalling leaves a portable copy alone
+- Progress in the notification area is now correct for verify, touch-up and test mode as well
+- Note: on the first run after the update, Gimbo reads the library once again (for the additional track flags)
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-41.svg" alt="41 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A small file that has only just arrived now counts as “too new” instead of “too small” even without a visible write lock (Linux NAS) |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Time comparisons on shares now follow the server’s clock: if it was ahead or behind, files counted as “too new” too early or for too long |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A timestamp far in the future held a file back as “too new” forever; if the ready time is on another day, the date is now shown |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If a larger version of the same film was still being written, the target went to the smaller one; now the whole group waits |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A context-menu job whose source was still changing while encoding vanished from the queue instead of coming up again |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Queue run: the total only grew when a file was picked up and the progress jumped back; now all episodes of a folder count right away |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A file deleted during the run counted as an error and in the statistics; now it is skipped quietly |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | With several slots, idle slots ended, so a new context-menu job waited for a busy slot |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Missing read permissions or a path that is too long counted as “still being written”, so the file never came up |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Right-clicking a file on a mapped drive (Z:\) did not find the profile that uses the network path (\\SERVER) |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | The hang watchdog considered ffmpeg alive when the NAS hung, because ffmpeg 7 keeps writing identical progress lines |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | A hang while encoding counted as a failed attempt and, with the GPU pipeline, restarted the whole file without the GPU |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Network dropouts (“Invalid argument”) and write errors in the target counted as a failed attempt of the file |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Audio-only rebuild was discarded if the original already had picture errors (for example a DVB recording); now it is compared with the original |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Blocked files left a half-finished .part.mkv in the target |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Early abort extrapolated fonts and cover pictures and wrongly aborted anime episodes |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | NVIDIA and Intel GPUs without 10-bit support failed on every 10-bit source; now SDR is encoded in 8 bit and HDR is skipped |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Videos with odd width or height (for example 720×405) failed to encode |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Flags such as “original”, “dub” or “descriptions” were lost when encoding |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | BMP or WebP cover pictures counted as “missing” afterwards and the result was discarded; now they are carried over as PNG |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Frame rate limit with NTSC sources: 59.94 fps became 30 instead of 29.97 fps (judder) |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Videos with odd width or height failed to convert |
+| <picture><img src="https://img.shields.io/badge/Store_per_target-0EA5E9?style=flat-square" alt="Store per target"></picture> | If the first run created the target folder itself, it briefly used the shared store and then switched in the middle of the run |
+| <picture><img src="https://img.shields.io/badge/Store_per_target-0EA5E9?style=flat-square" alt="Store per target"></picture> | Simultaneous access could replace a settled store assignment with an unsettled one |
+| <picture><img src="https://img.shields.io/badge/Store_per_target-0EA5E9?style=flat-square" alt="Store per target"></picture> | An empty ID file (interrupted while being created) never healed; now it is recreated after 5 minutes |
+| <picture><img src="https://img.shields.io/badge/Store_per_target-0EA5E9?style=flat-square" alt="Store per target"></picture> | With a read-only source, all targets shared the same local store |
+| <picture><img src="https://img.shields.io/badge/Store_per_target-0EA5E9?style=flat-square" alt="Store per target"></picture> | Renaming moved the skip list, failed attempts and check marks only in the store of one target |
+| <picture><img src="https://img.shields.io/badge/Store_per_target-0EA5E9?style=flat-square" alt="Store per target"></picture> | Turning data sharing on or off made one target end up in another target’s local folder |
+| <picture><img src="https://img.shields.io/badge/Store_per_target-0EA5E9?style=flat-square" alt="Store per target"></picture> | If the hidden .gimbo ID in the target was deleted, the target got a new store and the old one was orphaned |
+| <picture><img src="https://img.shields.io/badge/Store_per_target-0EA5E9?style=flat-square" alt="Store per target"></picture> | The one-time takeover of marks repeated on every run after network errors or a single file that could not be copied |
+| <picture><img src="https://img.shields.io/badge/Notification_area_and_start_page-F59E0B?style=flat-square" alt="Notification area and start page"></picture> | Verify, touch-up and test mode showed 0 % in the ring |
+| <picture><img src="https://img.shields.io/badge/Notification_area_and_start_page-F59E0B?style=flat-square" alt="Notification area and start page"></picture> | A cancelled file counted as done |
+| <picture><img src="https://img.shields.io/badge/Notification_area_and_start_page-F59E0B?style=flat-square" alt="Notification area and start page"></picture> | The remaining time included waiting periods (time window, NAS), and a single paused file still showed “Encoding” |
+| <picture><img src="https://img.shields.io/badge/Notification_area_and_start_page-F59E0B?style=flat-square" alt="Notification area and start page"></picture> | A run that could not start reported nothing and the card showed “Ready” with old text |
+| <picture><img src="https://img.shields.io/badge/Notification_area_and_start_page-F59E0B?style=flat-square" alt="Notification area and start page"></picture> | Notification area menu without “Waiting”; at start the numbers and profile of the previous run were still shown |
+| <picture><img src="https://img.shields.io/badge/Notification_area_and_start_page-F59E0B?style=flat-square" alt="Notification area and start page"></picture> | The start page rounded 99.5 % up to “100 %” |
+| <picture><img src="https://img.shields.io/badge/Notification_area_and_start_page-F59E0B?style=flat-square" alt="Notification area and start page"></picture> | Continuous mode switched off while waiting: double completion message, and the action after the run still started |
+| <picture><img src="https://img.shields.io/badge/Setup_and_program-D946EF?style=flat-square" alt="Setup and program"></picture> | Uninstalling also closed a portable copy of Gimbo; now only the installed one, and cleanly (saved) |
+| <picture><img src="https://img.shields.io/badge/Setup_and_program-D946EF?style=flat-square" alt="Setup and program"></picture> | After winget upgrade or a silent setup, Gimbo did not start again |
+| <picture><img src="https://img.shields.io/badge/Setup_and_program-D946EF?style=flat-square" alt="Setup and program"></picture> | Switching from portable to setup: autostart and context menu still pointed to the portable EXE |
+| <picture><img src="https://img.shields.io/badge/Setup_and_program-D946EF?style=flat-square" alt="Setup and program"></picture> | Uninstalling left the notification registration and update leftovers behind |
+
+</details>
+
 ## 3.2.1
 
 - Freshly copied films are no longer left out as “too small”, and the progress in the notification area includes the running file

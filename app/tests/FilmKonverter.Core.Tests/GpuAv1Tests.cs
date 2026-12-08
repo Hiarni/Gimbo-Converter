@@ -436,11 +436,13 @@ public sealed class EncodeCapsCacheTests(TestMedia m)
         var tools = (await FfmpegTools.TryLoadAsync(m.Tools.Folder))!;
         var now = new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
         tools.Clock = () => now;
-        // HEVC mit NVENC prüft nur die Filterliste: nichts kann scheitern, bleibt gemerkt.
+        // HEVC mit NVENC prüft die Filterliste und 10 Bit: mit 10-Bit-Karte oder ganz ohne NVIDIA-Karte (dann scheitert auch
+        // 8 Bit, es bleibt beim alten Verhalten) ist das Ergebnis endgültig und bleibt gemerkt.
         var nv = Profile.Nvidia();
         var first = await tools.EncodeCapsAsync(nv);
         now += TimeSpan.FromHours(1);
-        Assert.Same(first, await tools.EncodeCapsAsync(nv));
+        // NVIDIA-Karte ohne 10 Bit: wird nach CapsRetryAfter neu geprüft (wie AMF unten).
+        if (first.HwTenBit) Assert.Same(first, await tools.EncodeCapsAsync(nv));
 
         // AMF ohne AMD-Karte: der 10-Bit-Test scheitert, das Ergebnis gilt nur bis CapsRetryAfter.
         if (!tools.Encoders.Contains("hevc_amf")) return;

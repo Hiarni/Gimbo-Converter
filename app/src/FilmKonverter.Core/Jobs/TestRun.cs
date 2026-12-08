@@ -126,8 +126,9 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
             var plans = new Dictionary<string, EncodePlan>(StringComparer.OrdinalIgnoreCase);
             string? skipped = null;
             var values = ParseValues(profile);
-            foreach (var value in values)
+            for (var clipIndex = 0; clipIndex < values.Count; clipIndex++)
             {
+                var value = values[clipIndex];
                 ct.ThrowIfCancellationRequested();
                 var p = profile.Clone();
                 string clipName;
@@ -146,14 +147,14 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                 var enc = p.AdjustedFor(plan.Video.DisplayWidth, plan.Video.DisplayHeight);
                 if (enc.QualityText != p.QualityText)
                     observer.Line(new InfoLine(clipName, L.T($"mit der Anpassung nach Auflösung: {enc.QualityText}", $"with the per-resolution adjustment: {enc.QualityText}"), LineKind.Dim));
-                var res = await EncodeClipAsync(enc, plan, source, output, ss, tt, len, media.Fps, clipName, ct);
+                var res = await EncodeClipAsync(enc, plan, source, output, ss, tt, len, media.Fps, clipName, ct, clipIndex, values.Count);
                 // Wie in der Bibliothek: scheitert die GPU-Kette, einmal mit der normalen Kette.
                 if (!res.Success && !res.Cancelled && !res.Aborted && res.Started && plan.HwFrames is not null && Planner.DecideWithoutGpu(media, p, caps).Plan is { } cpuPlan)
                 {
                     observer.Line(new InfoLine(clipName, L.T("GPU-Kette nicht möglich, normale Kette.", "GPU pipeline not possible, normal pipeline."), LineKind.Warn));
                     TryDelete(output);
                     plan = cpuPlan;
-                    res = await EncodeClipAsync(enc, plan, source, output, ss, tt, len, media.Fps, clipName, ct);
+                    res = await EncodeClipAsync(enc, plan, source, output, ss, tt, len, media.Fps, clipName, ct, clipIndex, values.Count);
                 }
                 if (res.Cancelled) { TryDelete(output); cancelled = true; break; }
                 if (!res.Success)
@@ -212,11 +213,13 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
         return rows;
     }
 
-    private async Task<RunResult> EncodeClipAsync(Profile enc, EncodePlan plan, string source, string output, string ss, string tt, double len, double fps, string clipName, CancellationToken ct)
+    private async Task<RunResult> EncodeClipAsync(Profile enc, EncodePlan plan, string source, string output, string ss, string tt, double len, double fps, string clipName, CancellationToken ct,
+        int clipIndex = 0, int clipCount = 1)
     {
         var args = ArgsBuilder.BuildEncode(enc, plan, source, output, ["-ss", ss, "-t", tt]);
         var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = len, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : fps, Priority = Priority });
-        return await RunTrackedAsync(run, new SyncProgress<ProgressInfo>(pi => observer.Progress(clipName, pi)), ct);
+        // Anteil der ganzen Datei mitgeben: Ring, Karte und Taskleiste liefen sonst je Ausschnitt von 0 auf 100 % und wieder zurück.
+        return await RunTrackedAsync(run, new SyncProgress<ProgressInfo>(pi => observer.Progress(clipName, pi with { FileFraction = RunProgress.ClipFraction(clipIndex, clipCount, pi.Fraction) })), ct);
     }
 
     private async Task<bool> CutReferenceAsync(string source, string reference, string ss, string tt, CancellationToken ct)

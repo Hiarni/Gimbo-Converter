@@ -622,12 +622,31 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         catch { return (-2, default); }
     }
 
+    /// <summary>
+    /// Bildformate, die der Matroska-Demuxer als Titelbild (attached_pic) zeigt. Andere (BMP, WebP …) blieben nach dem Anhängen
+    /// ein gewöhnlicher Anhang: die Ausgabeprüfung meldete „Titelbild fehlt“. Solche Bilder werden vorher nach PNG umgewandelt.
+    /// </summary>
+    public static readonly HashSet<string> MkvCoverMimes = new(StringComparer.OrdinalIgnoreCase) { "image/jpeg", "image/png", "image/gif", "image/tiff" };
+
     internal static async Task<CoverFile?> ExtractCoverAsync(FfmpegTools tools, string file, StreamInfo pic, string target, CancellationToken ct)
     {
+        var (mime, ext) = CoverType(pic);
+        var fileName = pic.Tags.TryGetValue("filename", out var fn) && fn.Trim().Length > 0 ? fn.Trim() : "cover" + ext;
+        var toPng = !MkvCoverMimes.Contains(mime);
+        string[] output = toPng
+            ? ["-frames:v", "1", "-c:v", "png", "-f", "image2", "-update", "1", target]
+            : ["-c", "copy", "-f", "data", target];
         var r = await ProcessRunner.RunAsync(tools.FfmpegPath,
-            ["-hide_banner", "-v", "error", "-nostdin", "-y", "-i", file, "-map", "0:" + pic.Index.ToString(Fmt.Inv), "-c", "copy", "-f", "data", target],
+            ["-hide_banner", "-v", "error", "-nostdin", "-y", "-i", file, "-map", "0:" + pic.Index.ToString(Fmt.Inv), .. output],
             TimeSpan.FromMinutes(10), ct);
         if (r.ExitCode != 0 || !File.Exists(target) || new FileInfo(target).Length == 0) return null;
+        if (toPng) return new CoverFile(target, "image/png", Path.ChangeExtension(fileName, ".png"), pic.Title);
+        return new CoverFile(target, mime, fileName, pic.Title);
+    }
+
+    /// <summary>MIME-Typ und Endung eines Titelbilds (Angabe der Spur vor dem Codec); ("", "") = unbekannt.</summary>
+    internal static (string Mime, string Ext) CoverType(StreamInfo pic)
+    {
         var (mime, ext) = pic.CodecName.ToLowerInvariant() switch
         {
             "mjpeg" => ("image/jpeg", ".jpg"),
@@ -639,9 +658,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             _ => ("", ""),
         };
         if (pic.MimeType.Length > 0) mime = pic.MimeType;
-        if (mime.Length == 0) return null;
-        var fileName = pic.Tags.TryGetValue("filename", out var fn) && fn.Trim().Length > 0 ? fn.Trim() : "cover" + ext;
-        return new CoverFile(target, mime, fileName, pic.Title);
+        return (mime, ext);
     }
 
     // Über FfmpegRun: angemeldet (Pause hält die Prüfung an) und mit der eingestellten Priorität.

@@ -69,7 +69,8 @@ public static class ExplorerMenu
         if (enabled.Count == 0) return;
         // Zeigt das Menü auf eine andere, noch vorhandene Kopie (z. B. die winget-Installation, gestartet wurde eine
         // Testkopie aus dem Download-Ordner), bleibt es dort: wie beim Autostart, sonst wechselte es mit jedem Start.
-        if (CurrentIcon() is { } icon && Autostart.IsOtherCopy(icon)) return;
+        // Die installierte Kopie übernimmt dagegen ein Menü der portablen (Umstieg auf das Setup), siehe Autostart.KeepOtherCopy.
+        if (CurrentIcon() is { } icon && Autostart.KeepOtherCopy(icon)) return;
         var err = Apply(enabled);
         if (err is not null) log?.Invoke("Rechtsklickmenü konnte nicht eingetragen werden: " + err);
     }

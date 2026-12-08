@@ -1,0 +1,336 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using FilmKonverter.Core.Jobs;
+using FilmKonverter.Core.Library;
+using FilmKonverter.Core.Media;
+using FilmKonverter.Core.Settings;
+
+namespace FilmKonverter.Core.Tests;
+
+// Prüfbefunde Runde 8 (Lauf und Scanner): wachsende Quelle in der Warteschlange, junge kleine Dateien ohne Sperre,
+// gleichnamige Quellen mit einer noch entstehenden, Gesamtzahl bei Ordner-Einträgen, verschwundene Dateien, freie Plätze,
+// Zeitstempel in der Zukunft, „wird geschrieben“ nur bei echter Sperre.
+[Collection("media")]
+public sealed class Runde8LaufTests(TestMedia m) : TempDirs
+{
+    private sealed class Obs : IRunObserver
+    {
+        public ConcurrentQueue<string> Statuses { get; } = new();
+        public ConcurrentQueue<FileStart> Starts { get; } = new();
+        public ConcurrentQueue<(FileStart Start, FileEnd End)> Files { get; } = new();
+        public RunCounters? Counters { get; private set; }
+        public bool? Cancelled { get; private set; }
+        public Action<FileStart>? OnStart { get; set; }
+        public Action<InfoLine>? OnLine { get; set; }
+        public void ScanStarted(string folder) { }
+        public void ScanDone(int total) { }
+        public void FileStarted(FileStart start)
+        {
+            Starts.Enqueue(start);
+            OnStart?.Invoke(start);
+        }
+        public void Line(InfoLine line) => OnLine?.Invoke(line);
+        public void Progress(string stage, ProgressInfo info) { }
+        public void FileFinished(FileStart start, FileEnd end) => Files.Enqueue((start, end));
+        public void RunFinished(RunCounters counters, bool cancelled)
+        {
+            Counters = counters;
+            Cancelled = cancelled;
+        }
+        public void Status(string text) => Statuses.Enqueue(text);
+        public bool Said(string part) => Statuses.Any(s => s.Contains(part, StringComparison.Ordinal));
+    }
+
+    private (Profile P, string Input, string Output) Library(params string[] rels)
+    {
+        var root = NewTempDir("r8-lib-");
+        var input = Path.Combine(root, "Downloads");
+        foreach (var r in rels)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(input, r))!);
+            File.Copy(m.Sdr8, Path.Combine(input, r));
+            File.SetLastWriteTimeUtc(Path.Combine(input, r), DateTime.UtcNow.AddDays(-2));
+            File.SetCreationTimeUtc(Path.Combine(input, r), DateTime.UtcNow.AddDays(-2));
+        }
+        Directory.CreateDirectory(input);
+        var p = Profile.Nvidia();
+        p.InputDir = input;
+        p.OutputDir = Path.Combine(root, "Komprimiert");
+        p.Encoder = EncoderKind.Cpu; p.CpuPreset = "ultrafast";
+        p.MinSizeMb = 0; p.MinFreeSpaceGb = 0;
+        p.SkipNewerThanMinutes = 30;
+        return (p, input, p.OutputDir);
+    }
+
+    private static string NewDir()
+    {
+        var d = Path.Combine(TestTemp.Root, "r8-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(d);
+        return d;
+    }
+
+    private static string Make(string root, string rel, int bytes, DateTime? writtenUtc = null, DateTime? createdUtc = null)
+    {
+        var f = Path.Combine(root, rel);
+        Directory.CreateDirectory(Path.GetDirectoryName(f)!);
+        File.WriteAllBytes(f, new byte[bytes]);
+        File.SetLastWriteTimeUtc(f, writtenUtc ?? DateTime.UtcNow.AddDays(-2));
+        File.SetCreationTimeUtc(f, createdUtc ?? writtenUtc ?? DateTime.UtcNow.AddDays(-2));
+        return f;
+    }
+
+    private static async Task Until(Func<bool> condition, int seconds = 60)
+    {
+        var sw = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (sw.Elapsed > TimeSpan.FromSeconds(seconds)) throw new TimeoutException("Bedingung nicht erreicht");
+            await Task.Delay(50);
+        }
+    }
+
+    // ---------------- S1: Quelle wächst beim Kodieren ----------------
+
+    [Fact]
+    public async Task Waechst_die_Quelle_beim_Kodieren_bleibt_der_Eintrag_und_kommt_erneut_dran()
+    {
+        var (p, input, output) = Library("Film.mkv");
+        var src = Path.Combine(input, "Film.mkv");
+        Assert.Equal(1, WorkQueue.Add(output, input, [src], "PC1"));
+        var obs = new Obs();
+        var grown = 0;
+        // Nach dem Einlesen (Größe gemerkt), vor dem Kodieren: die Quelle wächst noch (wird weiter kopiert).
+        obs.OnLine = line =>
+        {
+            if (line.Label is "Quelle" or "Source" && Interlocked.Exchange(ref grown, 1) == 0)
+                using (var fs = new FileStream(src, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                    fs.Write(new byte[4096]);
+        };
+        await new LibraryRun(p, m.Tools, obs) { Cache = null, QueueOnly = true, WriteStatsLog = false, QueueRetryInterval = TimeSpan.FromMilliseconds(300) }
+            .RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
+        var ends = obs.Files.Select(f => f.End).ToList();
+        Assert.True(ends.Count == 2, string.Join(" | ", ends.Select(e => e.Message)));
+        Assert.Equal(Outcome.Skipped, ends[0].Outcome);
+        Assert.Contains("Quelle hat sich", ends[0].Message);
+        // Früher wurde der Eintrag hier als erledigt ausgetragen, die Datei kam erst beim nächsten Rechtsklick dran.
+        Assert.Equal(Outcome.Encoded, ends[1].Outcome);
+        Assert.Empty(WorkQueue.Read(output));
+        // Dieselbe Datei zählt in der Gesamtzahl nur einmal.
+        Assert.Equal(1, obs.Counters!.Total);
+    }
+
+    // ---------------- S2: junge kleine Datei ohne Sperre, Uhr des Servers ----------------
+
+    [Fact]
+    public void Eine_junge_kleine_Datei_ist_auch_ohne_Sperre_zu_neu()
+    {
+        var root = NewDir();
+        // Eben fertig kopiert (Erstellzeit jetzt, Änderungszeit übernommen), aber keine Sperre sichtbar (Linux-Samba).
+        Make(root, "Film/film.mkv", 1000, DateTime.UtcNow.AddDays(-3), DateTime.UtcNow.AddMinutes(-2));
+        var r = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], MinBytes = 10_000 });
+        Assert.Equal((1, 0), (r.TooNew, r.TooSmall));
+        // Kommt nach dem Fenster für junge Dateien wieder dran (dann als "zu klein", wenn sie klein bleibt).
+        Assert.NotNull(r.FreshFirstReadyUtc);
+        Assert.InRange(r.FreshFirstReadyUtc!.Value, DateTime.UtcNow.AddMinutes(12), DateTime.UtcNow.AddMinutes(14));
+    }
+
+    [Fact]
+    public void Zeiten_zaehlen_nach_der_Uhr_des_Servers()
+    {
+        var root = NewDir();
+        // Der Server geht eine Stunde nach: eine eben geschriebene Datei trägt eine Zeit von vor einer Stunde (PC-Uhr).
+        var f = Make(root, "Film.mkv", 50_000, DateTime.UtcNow.AddMinutes(-61));
+        var filter = new ScanFilter { Extensions = [".mkv"], SkipNewerThan = TimeSpan.FromMinutes(30) };
+        Assert.Single(Scanner.Find(root, filter).Files);
+        Scanner.SkewForTests = d => d.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromMinutes(-60) : null;
+        try
+        {
+            var r = Scanner.Find(root, filter);
+            Assert.Empty(r.Files);
+            Assert.Equal(1, r.TooNew);
+            Assert.True(Scanner.IsFresh(f, filter.SkipNewerThan));
+            // Bereit in etwa 29 Minuten, in PC-Zeit zurückgerechnet.
+            Assert.InRange(r.FreshFirstReadyUtc!.Value, DateTime.UtcNow.AddMinutes(28), DateTime.UtcNow.AddMinutes(30));
+        }
+        finally
+        {
+            Scanner.SkewForTests = null;
+        }
+    }
+
+    // ---------------- S3: gleichnamige Quellen, eine entsteht gerade ----------------
+
+    [Fact]
+    public void Gleichnamige_Gruppe_wartet_wenn_eine_Quelle_noch_zu_neu_ist()
+    {
+        var root = NewDir();
+        Make(root, "Film/Film.mp4", 50_000);
+        var mkv = Make(root, "Film/Film.mkv", 10_000, DateTime.UtcNow);
+        var filter = new ScanFilter { Extensions = [".mkv", ".mp4"], SkipNewerThan = TimeSpan.FromMinutes(30) };
+        var r = Scanner.Find(root, filter);
+        // Früher wurde Film.mp4 kodiert und belegte das Ziel, bevor die (größere) Film.mkv fertig war.
+        Assert.Empty(r.Files);
+        Assert.Equal((2, 0), (r.TooNew, r.Duplicates));
+
+        // Ohne Wartezeit im Profil: entsteht die Film.mkv gerade (jung und offen), wartet die Gruppe ebenso.
+        File.SetLastWriteTimeUtc(mkv, DateTime.UtcNow.AddDays(-3));
+        File.SetCreationTimeUtc(mkv, DateTime.UtcNow);
+        var none = new ScanFilter { Extensions = [".mkv", ".mp4"] };
+        using (new FileStream(mkv, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+        {
+            var open = Scanner.Find(root, none);
+            Assert.Empty(open.Files);
+            Assert.Equal(2, open.TooNew);
+        }
+
+        // Beide fertig und alt: nur die größte zählt.
+        File.SetCreationTimeUtc(mkv, DateTime.UtcNow.AddDays(-3));
+        var done = Scanner.Find(root, filter);
+        Assert.Equal(new[] { "Film.mp4" }, done.Files.Select(Path.GetFileName).ToArray());
+        Assert.Equal((0, 1), (done.TooNew, done.Duplicates));
+    }
+
+    [Fact]
+    public async Task Gezielt_gewaehlte_Datei_wartet_auf_einen_noch_zu_neuen_Zwilling()
+    {
+        var (p, input, _) = Library("Film.mp4");
+        var mp4 = Path.Combine(input, "Film.mp4");
+        Make(input, "Film.mkv", 10_000, DateTime.UtcNow);
+        var obs = new Obs();
+        await new LibraryRun(p, m.Tools, obs) { Cache = null, Sources = [mp4], WriteStatsLog = false }
+            .RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(1));
+        Assert.Empty(obs.Files);
+        Assert.Equal(1, obs.Counters!.TooNew);
+        Assert.True(obs.Said("Film.mp4 wartet"), string.Join(" | ", obs.Statuses));
+    }
+
+    // ---------------- S4: Gesamtzahl bei einem Ordner-Eintrag ----------------
+
+    [Fact]
+    public async Task Ordner_Eintrag_zaehlt_alle_Folgen_gleich_in_die_Gesamtzahl()
+    {
+        var (p, input, output) = Library(Path.Combine("Serie", "S01E01.mkv"), Path.Combine("Serie", "S01E02.mkv"), Path.Combine("Serie", "S01E03.mkv"));
+        Assert.Equal(1, WorkQueue.Add(output, input, [Path.Combine(input, "Serie")], "PC1"));
+        var obs = new Obs();
+        await new LibraryRun(p, m.Tools, obs) { Cache = null, QueueOnly = true, WriteStatsLog = false }
+            .RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
+        Assert.Equal(3, obs.Files.Count(f => f.End.Outcome == Outcome.Encoded));
+        // Früher: 1 von 1, 2 von 2, 3 von 3 (100 %, 50 %, 67 % …).
+        Assert.Equal(new[] { 3, 3, 3 }, obs.Starts.Select(s => s.Total).ToArray());
+        Assert.Equal(3, obs.Counters!.Total);
+    }
+
+    // ---------------- S5: Datei verschwindet während des Laufs ----------------
+
+    [Fact]
+    public async Task Verschwundene_Datei_ist_uebersprungen_und_kein_Fehler()
+    {
+        var (p, input, output) = Library("Da.mkv");
+        var gone = Path.Combine(input, "Weg.mkv");
+        var run = new LibraryRun(p, m.Tools, new Obs()) { Cache = null, WriteStatsLog = true };
+        var (end, reason) = await run.ProcessFileAsync(gone, CancellationToken.None);
+        Assert.Equal(Outcome.Skipped, end.Outcome);
+        Assert.Equal("nicht mehr vorhanden", reason);
+        Assert.Contains("Nicht mehr vorhanden", end.Message);
+        Assert.Null(ErrorMarks.Get(new LibraryPaths(input, output, gone), 0));
+    }
+
+    // ---------------- S6: freie Plätze warten, solange ein anderer arbeitet ----------------
+
+    [SkippableFact]
+    public async Task Freier_Platz_nimmt_einen_neuen_Auftrag_waehrend_der_andere_noch_arbeitet()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Anhalten einzelner Dateien nur unter Windows.");
+        var (p, input, output) = Library("Lang.mkv", "Neu.mkv");
+        Assert.Equal(1, WorkQueue.Add(output, input, [Path.Combine(input, "Lang.mkv")], "PC1"));
+        var obs = new Obs();
+        LibraryRun? run = null;
+        var longSlot = -1;
+        obs.OnStart = s =>
+        {
+            if (!s.RelativePath.Contains("Lang")) return;
+            longSlot = s.Slot;
+            // Die lange Datei hält ihren Platz: einzeln angehalten, sobald der Platz sie führt.
+            _ = Task.Run(async () =>
+            {
+                while (!run!.PauseFile(s.Slot)) await Task.Delay(2);
+            });
+        };
+        run = new LibraryRun(p, m.Tools, obs) { Cache = null, QueueOnly = true, Parallel = 2, WriteStatsLog = false, QueueIdlePoll = TimeSpan.FromMilliseconds(200) };
+        var task = run.RunAsync(CancellationToken.None);
+        try
+        {
+            await Until(() => longSlot >= 0 && run.IsFilePaused(longSlot));
+            await Task.Delay(500);
+            // Der Rechtsklick-Auftrag kommt erst, nachdem der zweite Platz nichts mehr zu tun hatte.
+            Assert.Equal(1, WorkQueue.Add(output, input, [Path.Combine(input, "Neu.mkv")], "PC1"));
+            await Until(() => obs.Files.Any(f => f.Start.RelativePath.Contains("Neu")));
+            Assert.Equal(Outcome.Encoded, obs.Files.Single(f => f.Start.RelativePath.Contains("Neu")).End.Outcome);
+            Assert.DoesNotContain(obs.Files, f => f.Start.RelativePath.Contains("Lang"));
+            Assert.False(task.IsCompleted);
+        }
+        finally
+        {
+            run.ResumeFile(longSlot);
+        }
+        await task.WaitAsync(TimeSpan.FromMinutes(3));
+        Assert.Equal(2, obs.Files.Count(f => f.End.Outcome == Outcome.Encoded));
+        Assert.Empty(WorkQueue.Read(output));
+        Assert.False(obs.Cancelled);
+    }
+
+    [Fact]
+    public async Task Ohne_Arbeit_endet_ein_Lauf_mit_mehreren_Plaetzen_trotzdem()
+    {
+        var (p, input, output) = Library("Film.mkv");
+        Assert.Equal(1, WorkQueue.Add(output, input, [Path.Combine(input, "Film.mkv")], "PC1"));
+        var obs = new Obs();
+        await new LibraryRun(p, m.Tools, obs) { Cache = null, QueueOnly = true, Parallel = 3, WriteStatsLog = false, QueueIdlePoll = TimeSpan.FromMilliseconds(100) }
+            .RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(2));
+        Assert.Equal(Outcome.Encoded, Assert.Single(obs.Files).End.Outcome);
+        Assert.False(obs.Cancelled);
+    }
+
+    // ---------------- S7: Zeitstempel in der Zukunft, Datum in der Meldung ----------------
+
+    [Fact]
+    public void Zeitstempel_weit_in_der_Zukunft_halten_eine_Datei_nicht_tagelang_zurueck()
+    {
+        var root = NewDir();
+        Make(root, "Zukunft.mkv", 50_000, DateTime.UtcNow.AddDays(3));
+        var r = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = TimeSpan.FromMinutes(30) });
+        Assert.Equal(new[] { "Zukunft.mkv" }, r.Files.Select(Path.GetFileName).ToArray());
+        Assert.Equal(0, r.TooNew);
+
+        // Wenige Minuten voraus (Uhren nicht ganz gleich): zählt weiter als frisch.
+        var root2 = NewDir();
+        Make(root2, "Bald.mkv", 50_000, DateTime.UtcNow.AddMinutes(3));
+        Assert.Equal(1, Scanner.Find(root2, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = TimeSpan.FromMinutes(30) }).TooNew);
+    }
+
+    [Fact]
+    public void Bereitzeit_an_einem_anderen_Tag_nennt_das_Datum()
+    {
+        var now = new DateTime(2026, 12, 8, 22, 0, 0);
+        Assert.Equal("gegen 23:30", LibraryRun.Around(new DateTime(2026, 12, 8, 23, 30, 0), now).De);
+        var (de, en) = LibraryRun.Around(new DateTime(2026, 12, 9, 0, 30, 0), now);
+        Assert.Equal("am 09.12. gegen 00:30", de);
+        Assert.Equal("on 09.12. around 00:30", en);
+    }
+
+    // ---------------- S9: „wird geschrieben“ nur bei echter Sperre ----------------
+
+    [SkippableFact]
+    public void Nur_eine_Sperre_gilt_als_wird_geschrieben()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Freigabe-Sperren nur unter Windows.");
+        var root = NewDir();
+        var f = Make(root, "Film.mkv", 1000);
+        Assert.False(Scanner.StillBeingWritten(f));
+        using (new FileStream(f, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            Assert.True(Scanner.StillBeingWritten(f));
+        // Fehlende Datei oder ein Ordner (Zugriff verweigert): kein "wird geschrieben", sonst bliebe der Auftrag Stunden "zu neu".
+        Assert.False(Scanner.StillBeingWritten(Path.Combine(root, "fehlt.mkv")));
+        Assert.False(Scanner.StillBeingWritten(root));
+    }
+}

@@ -177,14 +177,31 @@ public sealed partial class FfmpegTools
         var final = filters.Count > 0;
         var caps = new Encoding.EncodeCaps { CudaFilters = filters.Contains("scale_cuda") && filters.Contains("bwdif_cuda") };
         var name = EncoderName(kind, codec);
+        bool? eightBitOk = null;
         if (codec == VideoCodec.Av1)
         {
             // Kennt dieses ffmpeg den Encoder nicht, ändert sich das bis zum nächsten ffmpeg nicht: endgültig.
             if (!Encoders.Contains(name))
                 caps = caps with { Av1 = false, Av1Message = Av1Text(kind, L.T($"Dieses ffmpeg ({Version}) kennt {name} nicht.", $"This ffmpeg ({Version}) does not know {name}.")) };
-            else if ((await TestCodecAsync(name, tenBit: kind == EncoderKind.Cpu).ConfigureAwait(false)) is { Ok: false } t)
+            else
             {
-                caps = caps with { Av1 = false, Av1Message = Av1Text(kind, t.Message) };
+                var t = await TestCodecAsync(name, tenBit: kind == EncoderKind.Cpu).ConfigureAwait(false);
+                if (kind != EncoderKind.Cpu) eightBitOk = t.Ok;
+                if (!t.Ok)
+                {
+                    caps = caps with { Av1 = false, Av1Message = Av1Text(kind, t.Message) };
+                    final = false;
+                }
+            }
+        }
+        if (kind is EncoderKind.Nvenc or EncoderKind.Qsv && Encoders.Contains(name))
+        {
+            // 10 Bit zuerst; scheitert es, entscheidet der 8-Bit-Test: läuft 8 Bit, kann die Karte kein 10 Bit (neu prüfen nach
+            // CapsRetryAfter, falls nur kurz alle Sitzungen belegt waren). Scheitert auch 8 Bit, ist nichts bekannt: wie früher 10 Bit.
+            if (!(await TestCodecAsync(name, tenBit: true).ConfigureAwait(false)).Ok
+                && (eightBitOk ?? (await TestCodecAsync(name).ConfigureAwait(false)).Ok))
+            {
+                caps = caps with { HwTenBit = false };
                 final = false;
             }
         }

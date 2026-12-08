@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Microsoft.Toolkit.Uwp.Notifications;
 using Microsoft.Win32;
 
 namespace FilmKonverter.App.Services;
@@ -71,7 +74,105 @@ public static class InstallInfo
         if (string.IsNullOrEmpty(dir)) return;
         try { Autostart.RemoveIfIn(dir); } catch { }
         try { ExplorerMenu.RemoveIfIn(dir); } catch { }
+        // Anmeldung für Windows-Benachrichtigungen (AppUserModelId und COM-Eintrag mit dem Pfad dieser EXE) entfernen, sonst
+        // blieben Einträge auf eine gelöschte EXE. Die Kennung bildet das Toolkit aus dem Pfad der EXE: eine portable Kopie
+        // an anderem Ort hat ihre eigene und behält sie.
+        try { ToastNotificationManagerCompat.Uninstall(); } catch { }
     }
+
+    /// <summary>
+    /// Vom Deinstallieren aufgerufen, bevor aufgeräumt und gelöscht wird: läuft diese Installation noch (anderer Prozess derselben
+    /// EXE), sie beenden wie Windows beim Abmelden bzw. das Setup über den Restart Manager (WM_QUERYENDSESSION): Gimbo speichert
+    /// und bricht laufende Arbeiten sauber ab. Das Fenster zu schließen (taskkill ohne /F) reichte nicht, es ginge nur in den
+    /// Infobereich oder fragte nach. Eine portable Kopie an anderem Ort (gleicher Name, gleicher Mutex) bleibt unberührt.
+    /// Hart beendet wird nur als Rückfall (das Setup prüft danach noch einmal, siehe installer\GimboConverter.iss).
+    /// </summary>
+    public static void CloseRunning(string? exePath)
+    {
+        if (string.IsNullOrEmpty(exePath)) return;
+        var running = new List<Process>();
+        try
+        {
+            foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exePath)))
+            {
+                if (p.Id != Environment.ProcessId && SameExe(p, exePath)) running.Add(p);
+                else p.Dispose();
+            }
+            foreach (var p in running)
+            {
+                try
+                {
+                    if (AskToEnd(p.Id) && p.WaitForExit(TimeSpan.FromSeconds(20))) continue;
+                    if (p.HasExited) continue;
+                    p.Kill(entireProcessTree: true);
+                    p.WaitForExit(TimeSpan.FromSeconds(5));
+                }
+                catch
+                {
+                    // z. B. mit Administratorrechten gestartet: dann bleibt es beim Hinweis des Setups, dass Dateien übrig sind
+                }
+            }
+        }
+        catch
+        {
+        }
+        finally
+        {
+            foreach (var p in running) p.Dispose();
+        }
+    }
+
+    private static bool SameExe(Process p, string exePath)
+    {
+        try
+        {
+            return p.MainModule?.FileName is { } file
+                && string.Equals(Path.GetFullPath(file), Path.GetFullPath(exePath), StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Schickt allen Fenstern des Prozesses „Sitzung endet“ (wie der Restart Manager). WPF beendet sich darauf
+    /// selbst (App.SessionEnding speichert vorher). false, wenn kein Fenster die Nachricht annahm.</summary>
+    private static bool AskToEnd(int pid)
+    {
+        var windows = new List<IntPtr>();
+        EnumWindows((hwnd, _) =>
+        {
+            if (GetWindowThreadProcessId(hwnd, out var owner) != 0 && owner == (uint)pid) windows.Add(hwnd);
+            return true;
+        }, IntPtr.Zero);
+        var asked = false;
+        foreach (var hwnd in windows)
+            if (SendMessageTimeout(hwnd, WmQueryEndSession, IntPtr.Zero, EndSessionCloseApp, SmtoAbortIfHung, 20000, out _) != IntPtr.Zero)
+                asked = true;
+        // Wie der Restart Manager danach "Sitzung endet jetzt": erst darauf beendet sich WPF (Shutdown). Auf die Rückfrage allein
+        // speichert Gimbo nur und bliebe offen, bis es nach der Wartezeit hart beendet würde.
+        if (asked)
+            foreach (var hwnd in windows)
+                SendMessageTimeout(hwnd, WmEndSession, (IntPtr)1, EndSessionCloseApp, SmtoAbortIfHung, 10000, out _);
+        return asked;
+    }
+
+    private const uint WmQueryEndSession = 0x0011;
+    private const uint WmEndSession = 0x0016;
+    private const uint SmtoAbortIfHung = 0x0002;
+    private static readonly IntPtr EndSessionCloseApp = 1;
+
+    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeoutMs, out IntPtr result);
 
     internal static bool SameFolder(string dir, string? exePath)
     {

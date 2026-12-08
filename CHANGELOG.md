@@ -12,6 +12,64 @@
 
 </div>
 
+## 3.2.2
+
+- Gründliche Fehlersuche: Netzaussetzer und hängende NAS zählen nicht mehr als Fehlversuch, und frisch angekommene Dateien warten zuverlässig
+- Nach einem Update über winget oder das Setup startet Gimbo wieder von selbst, und Deinstallieren lässt eine portable Kopie in Ruhe
+- Der Fortschritt im Infobereich stimmt jetzt auch bei Prüflauf, Nachbessern und Testmodus
+- Hinweis: Beim ersten Lauf nach dem Update liest Gimbo die Bibliothek einmal neu ein (für die zusätzlichen Spur-Kennzeichen)
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-41.svg" alt="41 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine kleine Datei, die gerade erst angekommen ist, gilt jetzt auch ohne erkennbare Schreibsperre (Linux-NAS) als „zu neu“ statt als „zu klein“ |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Zeitvergleiche auf Freigaben richten sich nach der Uhr des Servers: Geht sie vor oder nach, galten Dateien zu früh oder zu lange als „zu neu“ |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein Zeitstempel weit in der Zukunft hielt eine Datei für immer als „zu neu“ zurück; liegt die Bereitzeit an einem anderen Tag, steht jetzt das Datum dabei |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Entstand gerade eine größere Fassung desselben Films, ging das Ziel an die kleinere; jetzt wartet die ganze Gruppe |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Rechtsklick-Auftrag, dessen Quelle sich beim Kodieren noch änderte, verschwand aus der Warteschlange statt erneut dranzukommen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Warteschlangen-Lauf: Die Gesamtzahl wuchs erst beim Abholen, der Fortschritt sprang zurück; jetzt zählen alle Folgen eines Ordners sofort |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine während des Laufs gelöschte Datei zählte als Fehler und in der Statistik; jetzt wird sie still übersprungen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Mit mehreren Plätzen beendeten sich freie Plätze, ein neuer Rechtsklick-Auftrag wartete dann auf einen belegten Platz |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Fehlende Leserechte oder ein zu langer Pfad galten als „wird noch geschrieben“, die Datei kam nie dran |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Rechtsklick auf eine Datei unter einem verbundenen Laufwerk (Z:\) fand das Profil mit dem Netzpfad (\\SERVER) nicht |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Der Hänger-Wächter hielt ffmpeg bei hängendem NAS für lebendig, weil ffmpeg 7 weiter gleiche Fortschrittszeilen schreibt |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Ein Hänger beim Kodieren zählte als Fehlversuch und startete mit GPU-Kette die ganze Datei ohne GPU neu |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Netzaussetzer („Invalid argument“) und Schreibfehler im Ziel zählten als Fehlversuch der Datei |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Nur-Ton-Umbau wurde verworfen, wenn schon das Original Bildfehler hatte (z. B. DVB-Aufnahme); jetzt wird mit dem Original verglichen |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Gesperrte Dateien ließen eine halbfertige .part.mkv im Ziel liegen |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Der Frühabbruch rechnete Schriften und Titelbilder mit hoch und brach Anime-Folgen zu Unrecht ab |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | NVIDIA- und Intel-Grafikkarten ohne 10 Bit scheiterten an jeder 10-Bit-Quelle; jetzt wird SDR in 8 Bit kodiert und HDR übersprungen |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Videos mit ungerader Breite oder Höhe (z. B. 720×405) brachen beim Kodieren ab |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Kennzeichen wie „Originalton“, „Synchronisation“ oder „Hörfilm“ gingen beim Kodieren verloren |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Titelbilder als BMP oder WebP galten danach als „fehlt“, das Ergebnis wurde verworfen; jetzt werden sie als PNG übernommen |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Bildratengrenze bei NTSC-Quellen: 59,94 fps wurde zu 30 statt 29,97 fps (Ruckler) |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Videos mit ungerader Breite oder Höhe brachen beim Konvertieren ab |
+| <picture><img src="https://img.shields.io/badge/Ablage_je_Ziel-0EA5E9?style=flat-square" alt="Ablage je Ziel"></picture> | Legte der erste Lauf den Zielordner erst an, nutzte er kurz die gemeinsame Ablage und wechselte dann mitten im Lauf |
+| <picture><img src="https://img.shields.io/badge/Ablage_je_Ziel-0EA5E9?style=flat-square" alt="Ablage je Ziel"></picture> | Gleichzeitige Zugriffe konnten eine sichere Zuordnung der Ablage durch eine unsichere ersetzen |
+| <picture><img src="https://img.shields.io/badge/Ablage_je_Ziel-0EA5E9?style=flat-square" alt="Ablage je Ziel"></picture> | Eine leere Kennungsdatei (Abbruch beim Anlegen) heilte nie; jetzt wird sie nach 5 Minuten neu angelegt |
+| <picture><img src="https://img.shields.io/badge/Ablage_je_Ziel-0EA5E9?style=flat-square" alt="Ablage je Ziel"></picture> | Bei schreibgeschützter Quelle teilten sich alle Ziele dieselbe lokale Ablage |
+| <picture><img src="https://img.shields.io/badge/Ablage_je_Ziel-0EA5E9?style=flat-square" alt="Ablage je Ziel"></picture> | Umbenennen verschob Merkliste, Fehlversuche und Prüfvermerke nur in der Ablage eines Ziels |
+| <picture><img src="https://img.shields.io/badge/Ablage_je_Ziel-0EA5E9?style=flat-square" alt="Ablage je Ziel"></picture> | Daten teilen ein- oder ausgeschaltet: Ein Ziel landete im lokalen Ordner eines anderen |
+| <picture><img src="https://img.shields.io/badge/Ablage_je_Ziel-0EA5E9?style=flat-square" alt="Ablage je Ziel"></picture> | Wurde die versteckte Kennung .gimbo im Ziel gelöscht, bekam das Ziel eine neue Ablage und die alte blieb verwaist |
+| <picture><img src="https://img.shields.io/badge/Ablage_je_Ziel-0EA5E9?style=flat-square" alt="Ablage je Ziel"></picture> | Die einmalige Übernahme der Vermerke wiederholte sich bei Netzfehlern oder einer einzelnen nicht kopierbaren Datei bei jedem Lauf |
+| <picture><img src="https://img.shields.io/badge/Infobereich_und_Startseite-F59E0B?style=flat-square" alt="Infobereich und Startseite"></picture> | Prüflauf, Nachbessern und Testmodus zeigten im Ring 0 % |
+| <picture><img src="https://img.shields.io/badge/Infobereich_und_Startseite-F59E0B?style=flat-square" alt="Infobereich und Startseite"></picture> | Eine abgebrochene Datei zählte als erledigt |
+| <picture><img src="https://img.shields.io/badge/Infobereich_und_Startseite-F59E0B?style=flat-square" alt="Infobereich und Startseite"></picture> | Die Restzeit zählte Wartezeiten (Zeitfenster, NAS) mit, eine einzeln angehaltene Datei zeigte weiter „Kodieren“ |
+| <picture><img src="https://img.shields.io/badge/Infobereich_und_Startseite-F59E0B?style=flat-square" alt="Infobereich und Startseite"></picture> | Ein Lauf, der nicht starten konnte, meldete nichts und die Karte zeigte „Bereit“ mit altem Text |
+| <picture><img src="https://img.shields.io/badge/Infobereich_und_Startseite-F59E0B?style=flat-square" alt="Infobereich und Startseite"></picture> | Menü am Infobereich ohne „Wartet“; beim Start standen noch Zahlen und Profil des vorigen Laufs |
+| <picture><img src="https://img.shields.io/badge/Infobereich_und_Startseite-F59E0B?style=flat-square" alt="Infobereich und Startseite"></picture> | Die Startseite rundete 99,5 % auf „100 %“ |
+| <picture><img src="https://img.shields.io/badge/Infobereich_und_Startseite-F59E0B?style=flat-square" alt="Infobereich und Startseite"></picture> | Dauerbetrieb während des Wartens ausgeschaltet: doppelte Fertig-Meldung, die Aktion nach dem Lauf startete trotzdem |
+| <picture><img src="https://img.shields.io/badge/Setup_und_Programm-D946EF?style=flat-square" alt="Setup und Programm"></picture> | Deinstallieren beendete auch eine portable Kopie von Gimbo; jetzt nur noch die installierte, und zwar sauber (gespeichert) |
+| <picture><img src="https://img.shields.io/badge/Setup_und_Programm-D946EF?style=flat-square" alt="Setup und Programm"></picture> | Nach winget upgrade oder einem stillen Setup startete Gimbo nicht wieder |
+| <picture><img src="https://img.shields.io/badge/Setup_und_Programm-D946EF?style=flat-square" alt="Setup und Programm"></picture> | Umstieg von portabel auf Setup: Autostart und Rechtsklickmenü zeigten weiter auf die portable EXE |
+| <picture><img src="https://img.shields.io/badge/Setup_und_Programm-D946EF?style=flat-square" alt="Setup und Programm"></picture> | Deinstallieren ließ die Anmeldung für Benachrichtigungen und Reste von Updates zurück |
+
+</details>
+
 ## 3.2.1
 
 - Frisch kopierte Filme werden nicht mehr als „zu klein“ ausgelassen, und der Fortschritt im Infobereich zählt die laufende Datei mit

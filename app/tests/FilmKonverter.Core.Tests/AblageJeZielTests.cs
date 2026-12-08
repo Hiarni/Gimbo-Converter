@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using FilmKonverter.Core.Jobs;
 using FilmKonverter.Core.Library;
+using FilmKonverter.Core.Rename;
 
 namespace FilmKonverter.Core.Tests;
 
@@ -181,5 +182,265 @@ public sealed class AblageJeZielTests
             DataStore.Share = true;
             DataStore.ResetUsable();
         }
+    }
+
+    private static string Others(Lib lib) => Path.Combine(lib.Source, DataStore.SharedFolder, "ziele") + Path.DirectorySeparatorChar;
+
+    private static string TargetIdFile(string target) => Path.Combine(target, DataStore.SharedFolder, DataStore.TargetIdName);
+
+    // D1: Fehlt der Zielordner beim ersten Zugriff, ist die Zuordnung ungeklärt (vorläufig die bisherige Ablage). Legt der
+    // Lauf ihn an, gilt sofort die richtige Ablage, nicht erst nach zwei Minuten mitten im Lauf.
+    [Fact]
+    public void Legt_der_Lauf_den_Zielordner_an_gilt_sofort_die_eigene_Ablage()
+    {
+        var lib = NewLib();
+        Directory.Delete(lib.Second);
+        DataStore.Link(lib.First, lib.Source);
+        DataStore.Sync(lib.First, force: true);
+        DataStore.Link(lib.Second, lib.Source);
+        Assert.Equal(Main(lib), DataStore.Root(lib.Second));
+
+        Directory.CreateDirectory(lib.Second);
+        using (DataStore.KeepLinked(lib.Second, lib.Source))
+        {
+            Assert.StartsWith(Others(lib), DataStore.Root(lib.Second));
+            Assert.Equal(Main(lib), DataStore.Root(lib.First));
+        }
+    }
+
+    // D1: Bleibt die Zuordnung zu Beginn eines Laufs ungeklärt, wechselt die Ablage nicht mitten im Lauf, sondern danach.
+    [Fact]
+    public void Eine_ungeklaerte_Zuordnung_wechselt_nicht_mitten_im_Lauf()
+    {
+        var lib = NewLib();
+        Directory.Delete(lib.Second);
+        DataStore.Link(lib.First, lib.Source);
+        DataStore.Sync(lib.First, force: true);
+        var retry = DataStore.RetryAfter;
+        DataStore.RetryAfter = TimeSpan.Zero;
+        try
+        {
+            using (DataStore.KeepLinked(lib.Second, lib.Source))
+            {
+                var during = DataStore.Root(lib.Second);
+                Directory.CreateDirectory(lib.Second);
+                Assert.Equal(during, DataStore.Root(lib.Second));
+            }
+            // Das Ende des Laufs wendet die Profilliste eines früheren Relink an (in der App alle Profile): neu verknüpfen.
+            DataStore.Link(lib.Second, lib.Source);
+            Assert.StartsWith(Others(lib), DataStore.Root(lib.Second));
+        }
+        finally
+        {
+            DataStore.RetryAfter = retry;
+            DataStore.ResetUsable();
+        }
+    }
+
+    // D2: Viele Zugriffe gleichzeitig entscheiden einmal und alle gleich.
+    [Fact]
+    public void Gleichzeitige_Zugriffe_bekommen_dieselbe_Ablage()
+    {
+        var lib = NewLib();
+        DataStore.Link(lib.First, lib.Source);
+        DataStore.Link(lib.Second, lib.Source);
+        DataStore.Sync(lib.First, force: true);
+        DataStore.ResetUsable();
+        var roots = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(0, 16, _ => roots.Add(DataStore.Root(lib.Second)));
+        Assert.Single(roots.Distinct());
+        Assert.StartsWith(Others(lib), roots.First());
+    }
+
+    // D3: Eine leere Kennungsdatei (Aussetzer beim Anlegen) heilt nach einer Weile, im Ziel wie in der bisherigen Ablage.
+    [Fact]
+    public void Leere_Kennungsdateien_heilen()
+    {
+        var lib = NewLib();
+        var idFile = TargetIdFile(lib.First);
+        Directory.CreateDirectory(Path.GetDirectoryName(idFile)!);
+        File.WriteAllText(idFile, "");
+        File.SetLastWriteTimeUtc(idFile, DateTime.UtcNow.AddMinutes(-10));
+        Directory.CreateDirectory(Main(lib));
+        var owner = Path.Combine(Main(lib), DataStore.TargetIdName);
+        File.WriteAllText(owner, "");
+        File.SetLastWriteTimeUtc(owner, DateTime.UtcNow.AddMinutes(-10));
+
+        DataStore.Link(lib.First, lib.Source);
+        DataStore.Link(lib.Second, lib.Source);
+        DataStore.Sync(lib.First, force: true);
+        DataStore.Sync(lib.Second, force: true);
+        var id = File.ReadAllText(idFile).Trim();
+        Assert.Equal(32, id.Length);
+        Assert.Equal(id, File.ReadAllText(owner).Trim());
+        Assert.Equal(Main(lib), DataStore.Root(lib.First));
+        Assert.StartsWith(Others(lib), DataStore.Root(lib.Second));
+        // Keine Hilfsdateien vom Anlegen übrig.
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(idFile)!, "*.tmp"));
+    }
+
+    // D4: Ist die Quelle nicht beschreibbar (hier: .gimbo ist eine Datei), entscheidet dieser PC lokal; die Ziele teilen
+    // sich trotzdem keine Ablage.
+    [Fact]
+    public void Schreibgeschuetzte_Quelle_die_Ziele_bekommen_trotzdem_getrennte_lokale_Ablagen()
+    {
+        var lib = NewLib();
+        File.WriteAllText(Path.Combine(lib.Source, DataStore.SharedFolder), "");
+        DataStore.Link(lib.First, lib.Source);
+        DataStore.Link(lib.Second, lib.Source);
+        DataStore.Sync(lib.First, force: true);
+        DataStore.Sync(lib.Second, force: true);
+
+        Assert.Equal(DataStore.LocalRoot(lib.First), DataStore.Root(lib.First));
+        Assert.Equal(DataStore.LocalRoot(lib.Second), DataStore.Root(lib.Second));
+        Assert.NotEqual(DataStore.LocalRoot(lib.First), DataStore.LocalRoot(lib.Second));
+        Assert.Equal(1, ErrorMarks.Add(Paths(lib.Source, lib.First), 1234, "Kodieren fehlgeschlagen"));
+        Assert.Null(ErrorMarks.Get(Paths(lib.Source, lib.Second), 1234));
+    }
+
+    // D5: Umbenennen zieht die Vermerke in den Ablagen aller Ziele derselben Quelle mit.
+    [Fact]
+    public void Umbenennen_zieht_die_Vermerke_aller_Ziele_derselben_Quelle_mit()
+    {
+        var lib = NewLib();
+        DataStore.Link(lib.First, lib.Source);
+        DataStore.Link(lib.Second, lib.Source);
+        DataStore.Sync(lib.First, force: true);
+        DataStore.Sync(lib.Second, force: true);
+        var file = Path.Combine(lib.Source, "Insel", "Staffel 1", "Insel.S01E04.German.DL.720p.mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "x");
+        foreach (var target in new[] { lib.First, lib.Second })
+            Assert.True(MarkList.Mark(new LibraryPaths(lib.Source, target, file), "G95", "ueber der Grenze", "CQ 27", 95));
+        Assert.Equal(1, ErrorMarks.Add(new LibraryPaths(lib.Source, lib.Second, file), 1234, "Kodieren fehlgeschlagen"));
+
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(lib.Root, "_lokal"),
+            Libraries = [new RenameLibrary(lib.Source, lib.First), new RenameLibrary(lib.Source, lib.Second)],
+        };
+        var item = Assert.Single(RenamePlanner.Analyze([lib.Source], opt));
+        Assert.Single(item.SameSource);
+        item.Selected = true;
+        Assert.Equal(1, RenamePlanner.Execute([item], opt).Renamed);
+
+        var renamed = Path.Combine(Path.GetDirectoryName(file)!, item.NewName + ".mkv");
+        Assert.True(File.Exists(renamed));
+        foreach (var target in new[] { lib.First, lib.Second })
+        {
+            Assert.True(MarkList.IsMarked(new LibraryPaths(lib.Source, target, renamed), "G95"));
+            Assert.False(MarkList.IsMarked(new LibraryPaths(lib.Source, target, file), "G95"));
+        }
+        Assert.NotNull(ErrorMarks.Get(new LibraryPaths(lib.Source, lib.Second, renamed), 1234));
+
+        // Rückgängig zieht sie in beiden Ablagen zurück.
+        var journal = Assert.Single(RenamePlanner.Journals([opt.LocalJournalDir])).File;
+        Assert.Empty(RenamePlanner.Undo(journal).Errors);
+        foreach (var target in new[] { lib.First, lib.Second })
+            Assert.True(MarkList.IsMarked(new LibraryPaths(lib.Source, target, file), "G95"));
+    }
+
+    // D6: Das Ziel mit der bisherigen Ablage behält ihren lokalen Spiegel auch ohne gemeinsame Ablage, auch wenn zuerst
+    // ein anderes Ziel fragt; jedes Ziel behält beim Umschalten seinen lokalen Ordner.
+    [Fact]
+    public void Umschalten_von_Daten_teilen_laesst_jedem_Ziel_seinen_lokalen_Ordner()
+    {
+        var lib = NewLib();
+        DataStore.Link(lib.Second, lib.Source);
+        DataStore.Link(lib.First, lib.Source);
+        DataStore.Sync(lib.Second, force: true);
+        DataStore.Sync(lib.First, force: true);
+        var ownerLocal = DataStore.LocalRoot(lib.Second);
+        var otherLocal = DataStore.LocalRoot(lib.First);
+        Assert.Equal(Path.Combine(DataStore.LocalBase, DataStore.Key(lib.Source)), ownerLocal);
+
+        DataStore.Share = false;
+        DataStore.ResetUsable();
+        try
+        {
+            Assert.Equal(otherLocal, DataStore.LocalRoot(lib.First));
+            Assert.Equal(ownerLocal, DataStore.LocalRoot(lib.Second));
+            // Ein neues Ziel bekommt eine eigene lokale Ablage, nicht den Spiegel.
+            var third = Path.Combine(lib.Root, "H264");
+            Directory.CreateDirectory(third);
+            DataStore.Link(third, lib.Source);
+            Assert.NotEqual(ownerLocal, DataStore.LocalRoot(third));
+            Assert.False(Directory.Exists(Path.Combine(third, DataStore.SharedFolder)));
+        }
+        finally
+        {
+            DataStore.Share = true;
+            DataStore.ResetUsable();
+        }
+        Assert.Equal(otherLocal, DataStore.LocalRoot(lib.First));
+        Assert.Equal(ownerLocal, DataStore.LocalRoot(lib.Second));
+    }
+
+    // D7: Fehlt .gimbo im Ziel (gelöscht), stellt dieser PC die bekannte Kennung wieder her, statt die Ablage verwaisen zu
+    // lassen; auch mit einer Zuordnung aus 3.2.0, die nur das Kürzel kennt.
+    [Fact]
+    public void Geloeschte_Kennung_im_Ziel_wird_wiederhergestellt()
+    {
+        var lib = NewLib();
+        DataStore.Link(lib.First, lib.Source);
+        DataStore.Link(lib.Second, lib.Source);
+        DataStore.Sync(lib.First, force: true);
+        DataStore.Sync(lib.Second, force: true);
+        var first = DataStore.Root(lib.First);
+        var second = DataStore.Root(lib.Second);
+        var id1 = File.ReadAllText(TargetIdFile(lib.First)).Trim();
+
+        Directory.Delete(Path.Combine(lib.First, DataStore.SharedFolder), recursive: true);
+        Directory.Delete(Path.Combine(lib.Second, DataStore.SharedFolder), recursive: true);
+        DataStore.ResetUsable();
+        Assert.Equal(first, DataStore.Root(lib.First));
+        Assert.Equal(second, DataStore.Root(lib.Second));
+        Assert.Equal(id1, File.ReadAllText(TargetIdFile(lib.First)).Trim());
+
+        // Wie nach 3.2.0: die volle Kennung ist auf diesem PC nicht gemerkt.
+        var places = Path.Combine(DataStore.LocalBase, "ablage-ziele.txt");
+        File.WriteAllLines(places, File.ReadAllLines(places).Where(l => !l.StartsWith("kennung|", StringComparison.Ordinal)));
+        Directory.Delete(Path.Combine(lib.First, DataStore.SharedFolder), recursive: true);
+        Directory.Delete(Path.Combine(lib.Second, DataStore.SharedFolder), recursive: true);
+        DataStore.ResetUsable();
+        Assert.Equal(first, DataStore.Root(lib.First));
+        Assert.Equal(second, DataStore.Root(lib.Second));
+        Assert.Equal(id1, File.ReadAllText(TargetIdFile(lib.First)).Trim());
+    }
+
+    // D8: Die Übernahme gilt auch lokal als erledigt (ein gerade nicht lesbarer Vermerk in der gemeinsamen Ablage bringt
+    // gelöschte Vermerke nicht zurück), und eine dauerhaft nicht kopierbare Datei hält sie nicht für immer offen.
+    [Fact]
+    public void Uebernahme_auch_lokal_erledigt_und_nicht_endlos_wiederholt()
+    {
+        var lib = NewLib();
+        DataStore.Link(lib.First, lib.Source);
+        DataStore.Sync(lib.First, force: true);
+        Assert.True(MarkList.Mark(Paths(lib.Source, lib.First), "G95", "ueber der Grenze", "CQ 27", 95));
+        var other = Paths(lib.Source, lib.First);
+        var stuckFile = Path.Combine(lib.Source, "Serie", "Andere.mkv");
+        Assert.True(MarkList.Mark(new LibraryPaths(lib.Source, lib.First, stuckFile), "G95", "ueber der Grenze", "CQ 27", 95));
+        var stuck = MarkList.MarkFile(new LibraryPaths(lib.Source, lib.First, stuckFile), "G95");
+
+        DataStore.Link(lib.Second, lib.Source);
+        var second = Paths(lib.Source, lib.Second);
+        using (new FileStream(stuck, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            DataStore.Sync(lib.Second, force: true);
+            Assert.True(MarkList.IsMarked(second, "G95"));
+            var done = Path.Combine(DataStore.Root(lib.Second), "uebernommen.txt");
+            Assert.False(File.Exists(done));
+            DataStore.Sync(lib.Second, force: true);
+            DataStore.Sync(lib.Second, force: true);
+            Assert.True(File.Exists(done));
+        }
+        Assert.True(File.Exists(Path.Combine(DataStore.LocalRoot(lib.Second), "uebernommen.txt")));
+
+        // Der Vermerk in der gemeinsamen Ablage fehlt (hier gelöscht, sonst ein Lesefehler): kein zweiter Durchgang.
+        File.Delete(Path.Combine(DataStore.Root(lib.Second), "uebernommen.txt"));
+        Assert.Equal(1, MarkList.Clear(lib.Second, Path.Combine(lib.Second, "Serie", "Folge.mkv")));
+        DataStore.Sync(lib.Second, force: true);
+        Assert.False(MarkList.IsMarked(second, "G95"));
+        Assert.True(MarkList.IsMarked(other, "G95"));
     }
 }

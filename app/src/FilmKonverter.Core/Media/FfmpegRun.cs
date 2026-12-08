@@ -14,7 +14,19 @@ public sealed record ProgressInfo(
     double ElapsedSeconds,
     double EtaSeconds,
     double EstimatedFinalBytes,
-    bool Final);
+    bool Final)
+{
+    /// <summary>Anteil der ganzen Datei (0…1), wenn sie aus mehreren ffmpeg-Läufen besteht (Testmodus: ein Ausschnitt je Wert).
+    /// -1: unbekannt, dann gilt <see cref="Fraction"/> der laufenden Stufe.</summary>
+    public double FileFraction { get; init; } = -1;
+
+    /// <summary>
+    /// Der Block zeigt Fortschritt: frame, out_time_us oder total_size hat sich seit dem letzten Block geändert (oder progress=end).
+    /// ffmpeg ab 7 schreibt den Block jede Sekunde auch dann, wenn Lesen oder Schreiben (NAS) hängt; nur solche Blöcke sind
+    /// ein Lebenszeichen für die Stall-Wächter.
+    /// </summary>
+    public bool Advanced { get; init; } = true;
+}
 
 public sealed class RunOptions
 {
@@ -25,9 +37,15 @@ public sealed class RunOptions
     public int EarlyAbortPercent { get; init; }
     public int EarlyAbortFromPercent { get; init; } = 10;
 
+    // Bytes, die nicht mit der Laufzeit wachsen: übernommene MKV-Anhänge (Schriften, siehe EncodePlan.AttachmentBytes), die
+    // gleich am Anfang im Kopf stehen. Mit -attach angehängte Dateien (Titelbilder) zählt FfmpegRun selbst dazu.
+    // Die Prognose rechnet (Größe − fest) / Anteil + fest, sonst vervielfachte sie den Kopf.
+    public long FixedBytes { get; init; }
+
     public ProcessPriorityClass Priority { get; init; } = ProcessPriorityClass.Normal;
 
-    // Stall-Wächter: kommt so lange (ohne Pause gerechnet) keine Fortschrittszeile und ändert sich StallWatchFile nicht
+    // Stall-Wächter: kommt so lange (ohne Pause gerechnet) kein Fortschrittsblock mit neuem Stand (frame, out_time_us oder
+    // total_size geändert; gleichbleibende Blöcke schreibt ffmpeg ab 7 auch bei hängendem NAS) und ändert sich StallWatchFile nicht
     // (Länge, Schreibzeit; +faststart schreibt am Ende ohne Meldung um), wird ffmpeg samt Unterprozessen beendet. null = aus.
     public TimeSpan? StallTimeout { get; init; }
     public string? StallWatchFile { get; init; }
@@ -137,7 +155,10 @@ public sealed class FfmpegRun
         });
 
         // Lebenszeichen in aktiver Laufzeit (die Stoppuhr steht während einer Pause): Ticks, damit Interlocked genügt.
+        // Zählt nur ein Block mit neuem Stand (ProgressSign); nach einer Pause läuft die Uhr dort weiter, wo sie stand.
         long lastSign = 0;
+        var sign = new ProgressSign();
+        var fixedBytes = Math.Max(0, _opt.FixedBytes) + AttachedFileBytes(_args);
         var stalled = false;
         using var stallStop = new CancellationTokenSource();
         var stallWatch = _opt.StallTimeout is { } limit && limit > TimeSpan.Zero
@@ -150,7 +171,6 @@ public sealed class FfmpegRun
             {
                 var line = await proc.StandardOutput.ReadLineAsync(CancellationToken.None).ConfigureAwait(false);
                 if (line is null) break;
-                Interlocked.Exchange(ref lastSign, sw.Elapsed.Ticks);
                 var k = line.IndexOf('=');
                 if (k < 1) continue;
                 var key = line[..k].Trim();
@@ -158,7 +178,9 @@ public sealed class FfmpegRun
                 if (key != "progress") continue;
 
                 var final = values[key] == "end";
-                var info = Compute(values, sw.Elapsed.TotalSeconds, final, _opt.DurationSeconds, _opt.SourceFps);
+                var advanced = sign.Next(values, final);
+                if (advanced) Interlocked.Exchange(ref lastSign, sw.Elapsed.Ticks);
+                var info = Compute(values, sw.Elapsed.TotalSeconds, final, _opt.DurationSeconds, _opt.SourceFps, fixedBytes) with { Advanced = advanced };
                 progress?.Report(info);
 
                 if (!final && _opt.EarlyAbortPercent > 0 && _opt.SourceBytes > 0
@@ -262,11 +284,48 @@ public sealed class FfmpegRun
     }
 
     /// <summary>
+    /// Merkt sich den Stand des letzten -progress-Blocks (frame, out_time_us, total_size). Next sagt, ob ein Block
+    /// Fortschritt zeigt; der erste Block und progress=end zählen immer.
+    /// </summary>
+    public sealed class ProgressSign
+    {
+        private string? _last;
+
+        public bool Next(IReadOnlyDictionary<string, string> v, bool final)
+        {
+            var now = v.GetValueOrDefault("frame") + "|" + v.GetValueOrDefault("out_time_us") + "|" + v.GetValueOrDefault("total_size");
+            var changed = final || !string.Equals(now, _last, StringComparison.Ordinal);
+            _last = now;
+            return changed;
+        }
+    }
+
+    /// <summary>Summe der Größen aller mit -attach angehängten Dateien (Titelbilder): sie stehen fest im MKV-Kopf.</summary>
+    public static long AttachedFileBytes(IReadOnlyList<string> args)
+    {
+        long sum = 0;
+        for (var i = 0; i + 1 < args.Count; i++)
+        {
+            if (args[i] != "-attach") continue;
+            try
+            {
+                var fi = new FileInfo(args[i + 1]);
+                if (fi.Exists) sum += fi.Length;
+            }
+            catch
+            {
+            }
+        }
+        return sum;
+    }
+
+    /// <summary>
     /// Fortschritt aus einem Block von -progress. Maßgeblich ist out_time (Zeitstempel der Ausgabe); Bilder ÷ mittlere Bildrate
     /// nur, solange ffmpeg noch keine Zeit meldet (N/A, 0): bei variabler Bildrate liefe der Fortschritt damit zu schnell oder zu langsam.
-    /// progress=end ist immer fertig (1).
+    /// progress=end ist immer fertig (1). <paramref name="fixedBytes"/> (Anhänge, Titelbilder im Kopf) wächst nicht mit und wird
+    /// für die Prognose nicht hochgerechnet.
     /// </summary>
-    public static ProgressInfo Compute(IReadOnlyDictionary<string, string> v, double elapsed, bool final, double durationSeconds, double sourceFps)
+    public static ProgressInfo Compute(IReadOnlyDictionary<string, string> v, double elapsed, bool final, double durationSeconds, double sourceFps, long fixedBytes = 0)
     {
         var t = Fmt.ParseDouble(v.GetValueOrDefault("out_time_us"), 0) / 1_000_000d;
         if (!(t > 0)) t = 0;
@@ -280,7 +339,8 @@ public sealed class FfmpegRun
         var size = (long)Fmt.ParseDouble(v.GetValueOrDefault("total_size"), 0);
         var eta = frac > 0.005 && elapsed > 3 ? elapsed * (1 - frac) / frac : -1;
         if (final) eta = 0;
-        var est = frac > 0.02 && size > 0 && !final ? size / frac : 0;
+        var fix = Math.Clamp(fixedBytes, 0, Math.Max(0, size));
+        var est = frac > 0.02 && size > 0 && !final ? (size - fix) / frac + fix : 0;
         return new ProgressInfo(
             Fraction: frac,
             PositionSeconds: t,

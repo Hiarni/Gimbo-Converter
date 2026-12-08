@@ -59,6 +59,14 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     private CleanupRun? _cleanup;
     private TestRun? _test;
     private Profile? _runProfile;
+    // Profil des Laufs schon in der Startphase (Encoder-Test, Abgleich), bevor _runProfile gesetzt ist.
+    private Profile? _startProfile;
+
+    /// <summary>Profil des laufenden (oder gerade startenden) Laufs, so wie der Lauf es verwendet; null ohne Lauf.</summary>
+    public Profile? RunProfile => _runProfile ?? _startProfile;
+
+    /// <summary>Art des laufenden oder letzten Laufs.</summary>
+    public RunKind Kind => _kind;
     private readonly DispatcherTimer _timer;
     private DateTime _lastStatusWrite;
     private DateTime _lastPeerRead;
@@ -119,6 +127,16 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     [ObservableProperty] private double _activeFraction;
     [ObservableProperty] private bool _autoPaused;
 
+    /// <summary>Gerade wird wirklich eine Datei bearbeitet: Lauf aktiv, nicht pausiert und mindestens eine Datei läuft, die nicht
+    /// einzeln angehalten ist. Nicht bei Warten auf Zeitfenster oder NAS, Suche und zwischen zwei Durchläufen.</summary>
+    [ObservableProperty] private bool _working;
+
+    private void UpdateWorking()
+    {
+        var busy = Slots.Where(x => x.Busy).ToList();
+        Working = TrayState.PhaseOf(IsBusy, IsRunning, IsPaused, busy.Count, busy.Count(x => x.Paused)) == TrayPhase.Running;
+    }
+
     // ---------------- Zaehler ----------------
     private readonly RunTally _tally = new();
 
@@ -176,10 +194,18 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     [ObservableProperty] private string _chipSkippedText = "";
     [ObservableProperty] private string _chipErrorsText = "";
 
-    partial void OnIsRunningChanged(bool value) => RefreshWelcome();
+    partial void OnIsRunningChanged(bool value)
+    {
+        RefreshWelcome();
+        UpdateWorking();
+    }
+
     partial void OnStartingChanged(bool value) => RefreshWelcome();
     partial void OnTotalChanged(int value) => RefreshWelcome();
-    partial void OnListPercentChanged(double value) => ListPercentText = Fmt.Percent(Math.Clamp(value, 0, 100) / 100, 0);
+
+    // Abrunden wie Karte und Menü am Infobereich: gerundet stand bei 99,5 % schon „100 %“, obwohl noch eine Datei lief.
+    partial void OnListPercentChanged(double value) =>
+        ListPercentText = Fmt.Percent(Math.Floor(double.IsNaN(value) ? 0 : Math.Clamp(value, 0, 100)) / 100, 0);
 
     /// <summary>Begrüßung und Gesamtzahlen dieses PCs auffrischen (auch beim Öffnen der Startseite).</summary>
     public void RefreshWelcome()
@@ -235,6 +261,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     private bool _waitingIdle;
 
     private volatile bool _betweenPasses;
+
+    // Dauerbetrieb zwischen zwei Durchläufen ausgeschaltet: Lauf endet ohne neue Arbeit.
+    private volatile bool _endedWhileWaiting;
 
     /// <summary>Dauerbetrieb wartet auf die nächste Suche: Es wird gerade nichts bearbeitet (z. B. für automatische Updates).</summary>
     public bool BetweenPasses => IsRunning && _betweenPasses;
@@ -311,7 +340,14 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                     if (now.Any(e => !known.Contains(e.Id))) break;
                 }
             }
-            if (ct.IsCancellationRequested || StopRequested || !await OnUiAsync(() => _app.Settings.ContinuousMode)) break;
+            if (ct.IsCancellationRequested || StopRequested) break;
+            if (!await OnUiAsync(() => _app.Settings.ContinuousMode))
+            {
+                // Dauerbetrieb beim Warten ausgeschaltet: Der letzte Durchlauf ist schon gemeldet, es endet nur das Warten.
+                // Kein zweites „fertig“ und keine Aktion danach (siehe FinishRun).
+                _endedWhileWaiting = true;
+                break;
+            }
             pass++;
             var (name, inDir, outDirNow) = (p.Name, p.InputDir, p.OutputDir);
             // Umbenannt, während der Lauf wartet: über die Ordner wiederfinden, sonst kämen Änderungen nie mehr an.
@@ -380,26 +416,45 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private int Parallel => Math.Clamp(_app.Settings.ParallelFiles, 1, 3);
 
-    public Profile? ProfileFor(IReadOnlyList<string> sources)
+    /// <summary>Profil, in dessen Quellordner die Auswahl liegt (das gewählte zuerst), auch bei anderer Schreibweise
+    /// (Laufwerksbuchstabe gegen UNC). null: keins, dann gehört die Auswahl nicht zur Bibliothek.</summary>
+    public async Task<Profile?> ProfileForAsync(IReadOnlyList<string> sources) => (await MatchAsync(sources))?.Profile;
+
+    // Nachsehen bei anderer Schreibweise legt Markierungsdateien im Quellordner an (Netz): nicht auf dem UI-Thread.
+    private async Task<(Profile Profile, List<string> Sources, List<string> InOutput)?> MatchAsync(IReadOnlyList<string> sources)
     {
-        bool Contains(Profile p) => !string.IsNullOrWhiteSpace(p.InputDir) && sources.All(s => Scanner.IsInside(s, p.InputDir));
+        if (sources.Count == 0) return null;
         var sel = SelectedProfile;
-        if (sel is not null && Contains(sel)) return sel;
-        return _app.Settings.Profiles.FirstOrDefault(Contains);
+        var profiles = _app.Settings.Profiles.Where(p => p != sel).Prepend(sel).OfType<Profile>().ToList();
+        var roots = profiles.Select(p => (p.InputDir, p.OutputDir)).ToList();
+        var list = sources.ToList();
+        var m = await Task.Run(() => QueueSelection.Match(list, roots));
+        return m is null ? null : (profiles[m.Index], m.Sources, m.InOutput);
     }
 
     public async Task<bool> StartSelectionAsync(IReadOnlyList<string> sources, bool fullRun = false)
     {
         if (sources.Count == 0) return false;
         ErrorText = "";
-        var profile = ProfileFor(sources);
-        if (profile is null)
+        if (await MatchAsync(sources) is not { } match)
         {
             ErrorText = L.T("Die Auswahl liegt in keinem Quellordner eines Profils. Gezielt kodiert werden kann nur, was zur Bibliothek gehört (Ziel und Sperren müssen passen).",
                             "The selection is not inside any profile's source folder. Only items belonging to the library can be encoded (target and locks must match).");
             return false;
         }
-        var added = await Task.Run(() => WorkQueue.Add(profile.OutputDir, profile.InputDir, sources, FileLock.ComputerName));
+        var (profile, inSource, inOutput) = match;
+        if (inOutput.Count > 0)
+        {
+            // Liegt im Zielordner (der im Quellordner liegt): Das ist schon ein Ergebnis. Der Scanner lässt es aus, eingereiht
+            // verschwände es still aus der Warteschlange, obwohl „kommt als Nächstes dran“ gemeldet wurde.
+            var what = inOutput.Count == 1 ? $"„{Path.GetFileName(PathText.TrimEnd(inOutput[0]))}“" : L.T($"{inOutput.Count.ToString("N0", Fmt.De)} Einträge", $"{inOutput.Count.ToString("N0", Fmt.De)} entries");
+            var whatEn = inOutput.Count == 1 ? $"“{Path.GetFileName(PathText.TrimEnd(inOutput[0]))}”" : what;
+            ErrorText = L.T($"{what} {(inOutput.Count == 1 ? "liegt" : "liegen")} im Zielordner {profile.OutputDir} und {(inOutput.Count == 1 ? "ist" : "sind")} schon fertig komprimiert: nicht in die Warteschlange aufgenommen.",
+                            $"{whatEn} {(inOutput.Count == 1 ? "is" : "are")} in the target folder {profile.OutputDir} and already compressed: not added to the queue.");
+            _app.WriteLog("Nicht eingereiht (liegt im Zielordner): " + string.Join(", ", inOutput));
+            if (inSource.Count == 0) return false;
+        }
+        var added = await Task.Run(() => WorkQueue.Add(profile.OutputDir, profile.InputDir, inSource, FileLock.ComputerName));
         if (added < 0)
         {
             ErrorText = L.T("Die Warteschlange im Zielordner ist gerade nicht erreichbar. Bitte gleich noch einmal versuchen.", "The queue in the target folder is not reachable right now. Please try again shortly.");
@@ -496,13 +551,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         {
             // Fehler in der Startphase (ffmpeg laden, Abgleich, Encoder-Test): melden, statt sie unbeobachtet
             // in der Task verschwinden zu lassen und „Prüfe den Encoder …“ stehen zu lassen.
-            ErrorText = L.T("Der Lauf konnte nicht starten: ", "The run could not start: ") + ex.Message;
-            StatusText = L.T("Bereit", "Ready");
             _app.WriteLog("FEHLER beim Start: " + ex);
+            StartFailed(L.T("Der Lauf konnte nicht starten: ", "The run could not start: ") + ex.Message);
         }
         finally
         {
             Starting = false;
+            _startProfile = null;
             _activeFolders = [];
             if (_cts == cts) _cts = null;
             cts.Dispose();
@@ -515,13 +570,14 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         var startCt = cts.Token;
         if (_app.Rename.IsExecuting)
         {
-            ErrorText = L.T("Gerade wird umbenannt. Der Lauf startet danach von Hand oder beim nächsten automatischen Start.", "Renaming is in progress. Start the run afterwards manually or at the next automatic start.");
+            StartFailed(L.T("Gerade wird umbenannt. Der Lauf startet danach von Hand oder beim nächsten automatischen Start.", "Renaming is in progress. Start the run afterwards manually or at the next automatic start."));
             return;
         }
         CancelPending();
         ErrorText = "";
         _lastCancelled = false;
         _lastDiskFull = false;
+        _endedWhileWaiting = false;
         _lastCounters = null;
         _queueLeft = 0;
         _passWindow = null;
@@ -529,16 +585,19 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         _autoPause.Reset();
         AutoPaused = false;
         var profile = (profileOverride ?? SelectedProfile)?.Clone();
-        if (profile is null) { ErrorText = L.T("Kein Profil vorhanden.", "No profile available."); return; }
+        if (profile is null) { StartFailed(L.T("Kein Profil vorhanden.", "No profile available.")); return; }
+        // Karte und Menü am Infobereich zeigen schon in der Startphase das Profil des neuen Laufs, nicht den alten Status.
+        _startProfile = profile;
+        StatusText = L.T("Bereite den Lauf vor …", "Preparing the run …");
         _activeFolders = folders?.Invoke(profile) ?? [profile.InputDir, profile.OutputDir];
         var tools = await _app.EnsureToolsAsync(encoder: needsEncoder ? profile.Encoder : null).WaitAsync(startCt);
-        if (tools is null) { ErrorText = L.T("ffmpeg nicht gefunden. Auf der Seite \"ffmpeg\" den Ordner wählen.", "ffmpeg not found. Choose the folder on the \"ffmpeg\" page."); return; }
+        if (tools is null) { StartFailed(L.T("ffmpeg nicht gefunden. Auf der Seite \"ffmpeg\" den Ordner wählen.", "ffmpeg not found. Choose the folder on the \"ffmpeg\" page.")); return; }
         if (needsEncoder && !tools.HasEncoder(profile.Encoder))
         {
-            ErrorText = L.T($"Dieses ffmpeg kennt den Encoder {FfmpegTools.EncoderName(profile.Encoder)} nicht. Profil oder ffmpeg prüfen.", $"This ffmpeg does not know the encoder {FfmpegTools.EncoderName(profile.Encoder)}. Check the profile or ffmpeg.");
+            StartFailed(L.T($"Dieses ffmpeg kennt den Encoder {FfmpegTools.EncoderName(profile.Encoder)} nicht. Profil oder ffmpeg prüfen.", $"This ffmpeg does not know the encoder {FfmpegTools.EncoderName(profile.Encoder)}. Check the profile or ffmpeg."));
             return;
         }
-        if (needsInput && !await Io.DirExistsAsync(profile.InputDir, 8000).WaitAsync(startCt)) { ErrorText = L.T($"Quellordner nicht erreichbar: {profile.InputDir}", $"Source folder not reachable: {profile.InputDir}"); return; }
+        if (needsInput && !await Io.DirExistsAsync(profile.InputDir, 8000).WaitAsync(startCt)) { StartFailed(L.T($"Quellordner nicht erreichbar: {profile.InputDir}", $"Source folder not reachable: {profile.InputDir}")); return; }
         if (needsEncoder)
         {
             StatusText = L.T("Prüfe den Encoder …", "Checking the encoder …");
@@ -546,8 +605,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             startCt.ThrowIfCancellationRequested();
             if (!works)
             {
-                ErrorText = L.T($"Der Encoder lässt sich mit diesem Profil nicht starten: {msg}", $"The encoder cannot be started with this profile: {msg}");
-                StatusText = L.T("Bereit", "Ready");
+                StartFailed(L.T($"Der Encoder lässt sich mit diesem Profil nicht starten: {msg}", $"The encoder cannot be started with this profile: {msg}"));
                 return;
             }
         }
@@ -596,6 +654,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             // Kam für eine Datei kein „fertig“ mehr (Abbruch mitten in ffprobe, ffmpeg startet nicht), stünde ihre Karte sonst
             // bis zum nächsten Lauf da, mit weiterlaufender Zeit und Knöpfen, die nichts mehr tun.
             foreach (var s in Slots) if (s.Busy) s.Finish();
+            // Ohne die eben beendeten Dateien neu rechnen: sonst blieb ihr Anteil im Ring stehen.
+            UpdateListPercent();
             ElapsedText = Fmt.Time((DateTime.UtcNow - started).TotalSeconds);
             _library = null;
             _verify = null;
@@ -617,7 +677,19 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             UpdateKeepAwake();
             RefreshTargetViews();
         }
-        if (afterRun && error is null && !_lastCancelled && !StopRequested) StartAfterRunAction();
+        // Dauerbetrieb beim Warten ausgeschaltet: keine Aktion danach. Wer ihn ausschaltet, ist gerade am PC; Herunterfahren o. Ä.
+        // gehört zum Ende der Arbeit (Lauf fertig), nicht zum Abschalten des Wartens.
+        if (afterRun && error is null && !_lastCancelled && !StopRequested && !_endedWhileWaiting) StartAfterRunAction();
+    }
+
+    /// <summary>Lauf konnte nicht starten: melden wie ein Fehler im Lauf (Hinweis, Karte am Infobereich) statt nur im Fenster.</summary>
+    private void StartFailed(string message)
+    {
+        ErrorText = message;
+        // „Prüfe den Encoder …“ oder der Status des vorigen Laufs stünden sonst weiter da.
+        StatusText = L.T("Bereit", "Ready");
+        _app.WriteLog("Start nicht moeglich: " + message);
+        Notify?.Invoke(L.T("Gimbo Konverter – Fehler", "Gimbo Converter – error"), message, true);
     }
 
     private void FinishRun(string? error)
@@ -628,6 +700,14 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         {
             StatusText = L.T("Mit einem Fehler beendet, siehe Meldung.", "Ended with an error, see the message.");
             RunTitle = L.T("Fehler", "Error") + " · " + _runName;
+        }
+        else if (_endedWhileWaiting && !stopped)
+        {
+            // Der letzte Durchlauf ist schon mit „Durchlauf beendet“ gemeldet; seine Zahlen stehen noch da. Kein zweites „fertig“.
+            StatusText = L.T("Dauerbetrieb ausgeschaltet, der Lauf ist beendet.", "Continuous mode switched off, the run has ended.");
+            RunTitle = L.T("Beendet", "Ended") + " · " + _runName;
+            _app.WriteLog($"=== Ende ({StatusText})");
+            return;
         }
         else
         {
@@ -849,6 +929,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     {
         foreach (var s in Slots) s.Paused = value && s.Busy;
         if (IsRunning) UpdateSummary();
+        else UpdateWorking();
     }
 
     private bool PauseWork() => (_library?.Pause() ?? false) | (_verify?.Pause() ?? false) | (_test?.Pause() ?? false) | (_cleanup?.Pause() ?? false);
@@ -977,7 +1058,10 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                 IsPaused = false;
                 AutoPaused = false;
                 if (_library is { } lib)
+                {
                     foreach (var card in Slots) card.Paused = card.Busy && lib.IsFilePaused(card.Slot);
+                    UpdateSummary();
+                }
                 StatusText = L.T("Automatische Pause beendet, es geht weiter.", "Automatic pause ended, continuing.");
                 _app.WriteLog(StatusText);
                 break;
@@ -1007,7 +1091,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     {
         Machine = FileLock.ComputerName,
         UpdatedUtc = DateTime.UtcNow,
-        State = !running ? PeerState.Idle : IsPaused ? PeerState.Paused : Slots.Any(x => x.Busy) ? PeerState.Running : PeerState.Waiting,
+        State = !running ? PeerState.Idle
+            : TrayState.PhaseOf(true, true, IsPaused, Slots.Count(x => x.Busy), Slots.Count(x => x.Busy && x.Paused)) switch
+            {
+                TrayPhase.Paused => PeerState.Paused,
+                TrayPhase.Running => PeerState.Running,
+                _ => PeerState.Waiting,
+            },
         Profile = _runProfile?.Name ?? "",
         Note = !running ? idleNote : AutoPaused ? StatusText : BannerText,
         Done = Done,
@@ -1422,7 +1512,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     public void Progress(int slot, string stage, ProgressInfo pi) => Ui(() =>
     {
         if (!IsRunning) return;
-        SlotFor(slot).Progress(stage, pi);
+        SlotFor(slot).Progress(stage, pi, _kind);
         UpdateSummary();
     });
 
@@ -1455,6 +1545,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
         ActiveFraction = busy.Sum(x => x.Fraction);
         UpdateListPercent();
+        UpdateWorking();
         // Angehaltene Dateien haben keine Restzeit: „gegen 21:40 Uhr“ bliebe sonst in der Pause stehen und stimmte danach nicht mehr.
         var eta = IsPaused ? -1 : busy.Where(x => !x.Paused && x.HasStage && x.EtaSeconds > 0 && !double.IsNaN(x.EtaSeconds)).Select(x => x.EtaSeconds).DefaultIfEmpty(-1).Max();
         OverallEtaText = eta <= 0 || eta > 359999 ? ""

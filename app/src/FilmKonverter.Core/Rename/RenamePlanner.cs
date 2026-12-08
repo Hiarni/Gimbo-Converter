@@ -34,6 +34,11 @@ public sealed class RenameItem
     public required string RelativeSource { get; init; }
     public required EpisodeInfo Info { get; set; }
     public RenameLibrary? Library { get; init; }
+
+    // Weitere Bibliotheken mit derselben Quelle, aber anderem Ziel: jedes Ziel hat seine eigene Ablage, deren Vermerke
+    // (Merkliste, Fehlversuche, Prüfvermerke, Warteschlange) ebenfalls mitziehen.
+    public IReadOnlyList<RenameLibrary> SameSource { get; init; } = [];
+
     public string OldName => Path.GetFileNameWithoutExtension(Source);
 
     public string NewName { get; set; } = "";
@@ -68,7 +73,7 @@ public sealed class RenameItem
     {
         var c = new RenameItem
         {
-            Source = Source, RelativeSource = RelativeSource, Info = Info, Library = Library,
+            Source = Source, RelativeSource = RelativeSource, Info = Info, Library = Library, SameSource = SameSource,
             NewName = NewName, Edited = Edited, Status = Status, Selected = Selected,
             OtherKind = OtherKind, SeriesFromName = SeriesFromName, MixedSeries = MixedSeries, MovableOrphans = MovableOrphans,
         };
@@ -263,7 +268,7 @@ public static partial class RenamePlanner
 
             var library = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
             var display = Path.GetRelativePath(Path.GetDirectoryName(seriesDir) is { Length: > 0 } p ? p : seriesDir, f);
-            var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library, SeriesFromName = seriesFromName };
+            var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library, SameSource = SameSourceAs(library, opt.Libraries), SeriesFromName = seriesFromName };
             item.AnalysisNotes.AddRange(notes);
             items.Add(item);
         }
@@ -412,7 +417,7 @@ public static partial class RenamePlanner
             var nfoPath = opt.UseNfo ? Sibling(f, ".nfo") : null;
             if (EpisodeHint(f, stem, nfoPath) is { Length: > 0 } why)
             {
-                var ep = new RenameItem { Source = f, RelativeSource = display, Info = info with { Title = "" }, Library = library, OtherKind = true };
+                var ep = new RenameItem { Source = f, RelativeSource = display, Info = info with { Title = "" }, Library = library, SameSource = SameSourceAs(library, opt.Libraries), OtherKind = true };
                 ep.AnalysisNotes.Add(L.T($"sieht nach Serienfolge aus ({why}): Modus Serien verwenden", $"looks like a TV episode ({why}): use the Series mode"));
                 items.Add(ep);
                 continue;
@@ -457,7 +462,7 @@ public static partial class RenamePlanner
                 notes.Add(SampleText);
             }
 
-            var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library };
+            var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library, SameSource = SameSourceAs(library, opt.Libraries) };
             item.AnalysisNotes.AddRange(notes);
             if (sample) { items.Add(item); continue; }
             if (!info.Recognized) item.AnalysisNotes.Add(L.T("Titel nicht erkennbar", "Title not recognised"));
@@ -819,12 +824,17 @@ public static partial class RenamePlanner
                 moves.Add(new FileMove(paths.Output, Path.Combine(paths.TargetDir, newName + ".mkv")));
                 foreach (var c in Companions(paths.Output)) moves.Add(new FileMove(c, Swap(c)));
             }
-            // Merkliste und Prüfvermerke liegen im .gimbo der Quelle, nicht im Zielordner: auch ohne Zielordner mitziehen.
-            foreach (var f in MarkList.OwnMarks(paths.MarkDir, oldName)) moves.Add(new FileMove(f, Swap(f)));
-            var verifyDir = paths.RelativeDir.Length == 0
-                ? DataStore.VerifyMarks(paths.OutputRoot)
-                : Path.Combine(DataStore.VerifyMarks(paths.OutputRoot), paths.RelativeDir);
-            foreach (var f in SafeEnum(verifyDir, $"{oldName}.mkv.*.ok")) moves.Add(new FileMove(f, Swap(f)));
+            // Merkliste und Prüfvermerke liegen im .gimbo der Quelle, nicht im Zielordner: auch ohne Zielordner mitziehen,
+            // ebenso in den Ablagen weiterer Ziele derselben Quelle.
+            foreach (var store in StoresOf(item))
+            {
+                var p = new LibraryPaths(store.InputRoot, store.OutputRoot, item.Source);
+                foreach (var f in MarkList.OwnMarks(p.MarkDir, oldName)) moves.Add(new FileMove(f, Swap(f)));
+                var verifyDir = p.RelativeDir.Length == 0
+                    ? DataStore.VerifyMarks(p.OutputRoot)
+                    : Path.Combine(DataStore.VerifyMarks(p.OutputRoot), p.RelativeDir);
+                foreach (var f in SafeEnum(verifyDir, $"{oldName}.mkv.*.ok")) moves.Add(new FileMove(f, Swap(f)));
+            }
         }
 
         foreach (var o in item.Orphans)
@@ -845,6 +855,25 @@ public static partial class RenamePlanner
 
     public static RenameLibrary? LibraryFor(string file, IEnumerable<RenameLibrary> libraries) =>
         libraries.Where(l => Scanner.IsInside(file, l.InputRoot)).OrderByDescending(l => l.InputRoot.TrimEnd('\\', '/').Length).FirstOrDefault();
+
+    // Die übrigen Bibliotheken mit derselben Quelle wie lib (andere Ziele, also andere Ablagen der Vermerke).
+    public static IReadOnlyList<RenameLibrary> SameSourceAs(RenameLibrary? lib, IEnumerable<RenameLibrary> libraries)
+    {
+        if (lib is null) return [];
+        static string Full(string p)
+        {
+            try { return Path.GetFullPath(p).TrimEnd('\\', '/'); }
+            catch { return p.TrimEnd('\\', '/'); }
+        }
+        var src = Full(lib.InputRoot);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Full(lib.OutputRoot) };
+        return libraries.Where(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && string.Equals(Full(l.InputRoot), src, StringComparison.OrdinalIgnoreCase)
+                                    && seen.Add(Full(l.OutputRoot))).ToList();
+    }
+
+    // Alle Bibliotheken, in deren Ablagen Vermerke dieser Datei liegen können: die gewählte zuerst.
+    private static IEnumerable<RenameLibrary> StoresOf(RenameItem item) =>
+        item.Library is { } lib ? [lib, .. item.SameSource] : [];
 
     /// <summary>
     /// Zielordner erreichbar? Fehlt nur der Ordner selbst, sein Elternordner ist aber da und lesbar, wurde noch nichts komprimiert:
@@ -1041,7 +1070,7 @@ public static partial class RenamePlanner
         w.WriteLine(JsonSerializer.Serialize(new JournalHeader(lib0?.InputRoot ?? ResolveFolders(list[0].Source).SeriesDir, lib0?.OutputRoot ?? "", FileLock.ComputerName, DateTime.Now, list.Count)
         {
             Roots = JournalRoots(list),
-            Libraries = list.Select(i => i.Library).OfType<RenameLibrary>().Distinct().ToList(),
+            Libraries = list.SelectMany(StoresOf).Distinct().ToList(),
         }));
 
         int renamed = 0, files = 0, failed = 0, done = 0;
@@ -1122,7 +1151,7 @@ public static partial class RenamePlanner
                     throw new IOException(L.T($"{moveError.Message}; teilweise umbenannt, bitte Rückgängig: nicht zurückbenannt {string.Join(", ", stuck)}",
                         $"{moveError.Message}; partly renamed, please undo: not renamed back {string.Join(", ", stuck)}"), moveError);
                 }
-                if (item.Library is { } store)
+                foreach (var store in StoresOf(item))
                 {
                     StoreMoved(store.OutputRoot, doneMoves);
                     if (doneMoves.FirstOrDefault(m => string.Equals(m.From, item.Source, StringComparison.OrdinalIgnoreCase)) is { } srcMove)
@@ -1206,12 +1235,15 @@ public static partial class RenamePlanner
             if (it.Library is not { } lib) continue;
             Add(lib.InputRoot);
             Add(lib.OutputRoot);
-            try
+            foreach (var store in StoresOf(it))
             {
-                Add(DataStore.Root(lib.OutputRoot));
-                Add(DataStore.LocalRoot(lib.OutputRoot));
+                try
+                {
+                    Add(DataStore.Root(store.OutputRoot));
+                    Add(DataStore.LocalRoot(store.OutputRoot));
+                }
+                catch { }
             }
-            catch { }
         }
         return roots;
     }

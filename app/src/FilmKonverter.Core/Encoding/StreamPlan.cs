@@ -200,10 +200,10 @@ public static partial class AudioPlanner
         return text;
     }
 
-    public static string CurrentDisposition(StreamInfo s) => Disposition(s.IsDefault, s.IsForced, s.IsComment, s.IsVisualImpaired, s.IsHearingImpaired);
+    public static string CurrentDisposition(StreamInfo s) => Disposition(s, s.IsDefault, s.IsForced);
 
     /// <summary>Kennzeichen der Quelle mit gesetztem oder gelöschtem „default“.</summary>
-    public static string DispositionWith(StreamInfo s, bool isDefault) => Disposition(isDefault, s.IsForced, s.IsComment, s.IsVisualImpaired, s.IsHearingImpaired);
+    public static string DispositionWith(StreamInfo s, bool isDefault) => Disposition(s, isDefault, s.IsForced);
 
     /// <summary>
     /// Kennzeichen der behaltenen Tonspuren ohne gewollte Änderung: die der Quelle. Ist keine davon Standard (Standardspur vom
@@ -218,14 +218,20 @@ public static partial class AudioPlanner
     /// <summary>AAC-LATM (DVB-T2) landet beim Kopieren in MKV als A_MS/ACM, das viele Abspieler nicht kennen: dort nach AAC kodieren.</summary>
     public static bool IsLatm(StreamInfo s) => s.CodecName.Equals("aac_latm", StringComparison.OrdinalIgnoreCase);
 
-    private static string Disposition(bool isDefault, bool forced, bool comment, bool visual, bool hearing)
+    /// <summary>
+    /// Vollständige Kennzeichen für -disposition (ohne +/- ersetzt der Wert alle Kennzeichen der Spur): default und forced wie
+    /// gewünscht, alles andere wie in der Quelle – auch original, dub, captions, descriptions … (StreamInfo.OtherDispositions).
+    /// </summary>
+    private static string Disposition(StreamInfo s, bool isDefault, bool forced)
     {
         var p = new List<string>();
         if (isDefault) p.Add("default");
         if (forced) p.Add("forced");
-        if (comment) p.Add("comment");
-        if (visual) p.Add("visual_impaired");
-        if (hearing) p.Add("hearing_impaired");
+        if (s.IsComment) p.Add("comment");
+        if (s.IsVisualImpaired) p.Add("visual_impaired");
+        if (s.IsHearingImpaired) p.Add("hearing_impaired");
+        foreach (var d in s.OtherDispositions)
+            if (StreamInfo.KeptDispositions.Contains(d) && !p.Contains(d)) p.Add(d);
         return p.Count == 0 ? "0" : string.Join("+", p);
     }
 
@@ -282,7 +288,7 @@ public static partial class AudioPlanner
             var lossless = IsLossless(a);
             var convert = ShouldConvert(a, profile);
             string? disp = def is null ? null
-                : Disposition(a == def, a.IsForced, a.IsComment, a.IsVisualImpaired, a.IsHearingImpaired);
+                : Disposition(a, a == def, a.IsForced);
             if (convert)
             {
                 var br = c switch
@@ -368,18 +374,18 @@ public static partial class AudioPlanner
             if (profile.ForcedSubtitles == ForcedSubtitleMode.First)
             {
                 forced = image ? s.IsForced : s == firstText;
-                disp = Disposition(false, forced, s.IsComment, s.IsVisualImpaired, s.IsHearingImpaired);
+                disp = Disposition(s, false, forced);
             }
             else if (auto)
             {
                 forced = IsForcedSubtitle(s);
                 var isDefault = !image && (forced ? profile.ForcedSubtitlesDefault || s.IsDefault : !profile.ForcedSubtitlesDefault && s.IsDefault);
-                disp = Disposition(isDefault, forced, s.IsComment, s.IsVisualImpaired, s.IsHearingImpaired);
+                disp = Disposition(s, isDefault, forced);
             }
             else
             {
                 forced = s.IsForced;
-                if (image && s.IsDefault) disp = Disposition(false, s.IsForced, s.IsComment, s.IsVisualImpaired, s.IsHearingImpaired);
+                if (image && s.IsDefault) disp = Disposition(s, false, s.IsForced);
             }
             tracks.Add(new SubtitleTrackPlan(i, s.Index, Describe(s))
             {

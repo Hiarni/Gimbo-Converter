@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text.RegularExpressions;
 using FilmKonverter.App.ViewModels;
+using FilmKonverter.Core.Jobs;
 using FilmKonverter.Core.Settings;
 using FilmKonverter.Core.Util;
 
@@ -11,7 +12,7 @@ internal sealed class AppTrayHost : ITrayHost
 {
     private readonly App _app;
     private readonly AppState _state;
-    // Laufzeit des aktuellen Durchlaufs ohne Pausen (im Dauerbetrieb je Durchlauf neu), für die Restzeit.
+    // Laufzeit des aktuellen Durchlaufs, in der wirklich eine Datei lief (im Dauerbetrieb je Durchlauf neu), für die Restzeit.
     private readonly RunClock _clock = new();
 
     public AppTrayHost(App app, AppState state)
@@ -29,15 +30,16 @@ internal sealed class AppTrayHost : ITrayHost
         switch (e.PropertyName)
         {
             case nameof(RunViewModel.IsRunning):
-                if (run.IsRunning) _clock.Restart(Now, run.IsPaused);
+                if (run.IsRunning) _clock.Restart(Now, !run.Working);
                 else _clock.Stop();
                 break;
             case nameof(RunViewModel.RunTitle):
                 // Neuer Durchlauf (Dauerbetrieb): Zähler beginnen bei null, also auch die Uhr.
-                if (run.IsRunning) _clock.Restart(Now, run.IsPaused);
+                if (run.IsRunning) _clock.Restart(Now, !run.Working);
                 break;
-            case nameof(RunViewModel.IsPaused):
-                _clock.SetPaused(Now, run.IsPaused);
+            case nameof(RunViewModel.Working):
+                // Steht still bei Pause und solange keine Datei läuft (Zeitfenster, NAS, Suche, Warten auf den nächsten Durchlauf).
+                _clock.SetPaused(Now, !run.Working);
                 break;
         }
     }
@@ -51,31 +53,34 @@ internal sealed class AppTrayHost : ITrayHost
         var run = app.Run;
         var s = app.Settings;
         var busy = run.Slots.Where(x => x.Busy).ToList();
-        var phase = !run.IsBusy ? TrayPhase.Ready
-            : !run.IsRunning ? TrayPhase.Starting
-            : run.IsPaused ? TrayPhase.Paused
-            : busy.Count == 0 ? TrayPhase.Waiting
-            : TrayPhase.Running;
-        var compress = IsCompress(run.RunTitle);
-        var profile = run.IsBusy ? ProfileOf(run.RunTitle, s) : s.SelectedProfile;
-        var target = (run.IsBusy ? s.FindProfile(profile) : null) ?? s.FindProfile(s.SelectedProfile);
+        var phase = TrayState.PhaseOf(run.IsBusy, run.IsRunning, run.IsPaused, busy.Count, busy.Count(x => x.Paused));
+        var compress = run.Kind is RunKind.Library or RunKind.Queue;
+        // Profil und Ziel des Laufs selbst (nicht aus dem Titel gelesen: ein Profilname mit „ · “ passte dort nicht).
+        var runProfile = run.IsBusy ? run.RunProfile : null;
+        var profile = runProfile?.Name ?? s.SelectedProfile;
+        var target = runProfile?.OutputDir is { Length: > 0 } o ? o : s.FindProfile(s.SelectedProfile)?.OutputDir;
         var other = app.Convert.IsRunning ? L.T("Konvertieren läuft gerade.", "Converting is in progress.")
             : app.Repair.IsRunning ? L.T("Reparieren läuft gerade.", "Repairing is in progress.")
             : "";
         var last = !run.IsBusy && run.RunTitle != L.T("Bereit", "Ready") ? run.RunTitle : "";
+        // Ohne Lauf eine Fehlermeldung zeigen (z. B. Start nicht möglich: ffmpeg fehlt, Encoder-Test gescheitert), sonst den Status.
+        var status = run.IsBusy ? (busy.Count > 0 ? "" : run.StatusText) : run.ErrorText.Length > 0 ? run.ErrorText : run.StatusText;
         return new TrayState
         {
             Phase = phase,
-            Stage = busy.FirstOrDefault(x => x.HasStage)?.StageName ?? "",
+            Stage = (busy.FirstOrDefault(x => x.HasStage && !x.Paused) ?? busy.FirstOrDefault(x => x.HasStage))?.StageName ?? "",
             AutoPaused = run.AutoPaused,
             Profile = profile,
             ListPercent = run.ListPercent,
             Done = run.Done,
             Total = run.Total,
-            RemainingSeconds = phase == TrayPhase.Running ? TrayEstimate.Remaining(run.Total, run.Done, busy.Select(x => (x.Fraction, x.EtaSeconds)).ToList(), elapsed) : null,
-            Slots = busy.Select(x => new TraySlot(x.CurrentName, x.StagePercent, x.StageIndeterminate || !x.HasStage, x.Speed, x.FpsText, x.EtaSeconds)).ToList(),
+            // Einzeln angehaltene Dateien ohne eigene Restzeit: sie werden nicht von selbst fertig.
+            RemainingSeconds = phase == TrayPhase.Running
+                ? TrayEstimate.Remaining(run.Total, run.Done, busy.Select(x => (x.Fraction, x.Paused ? -1 : x.EtaSeconds)).ToList(), elapsed)
+                : null,
+            Slots = busy.Select(x => new TraySlot(x.CurrentName, x.StagePercent, x.StageIndeterminate || !x.HasStage, x.Speed, x.FpsText, x.Paused ? -1 : x.EtaSeconds, x.Paused)).ToList(),
             Counts = new RunCounts(run.CountNew, run.CountOk, run.CountSkipped, run.CountErrors, run.GainText, compress),
-            Status = run.IsBusy && busy.Count > 0 ? "" : run.StatusText,
+            Status = status,
             LastRun = last,
             Update = ShortUpdate(run.UpdateNotice),
             OtherWork = other,
@@ -87,24 +92,8 @@ internal sealed class AppTrayHost : ITrayHost
             AfterRun = s.AfterRun,
             Profiles = s.Profiles.Select(p => p.Name).ToList(),
             CanSwitchProfile = !run.IsBusy,
-            HasTarget = !string.IsNullOrWhiteSpace(target?.OutputDir),
-        };
-    }
-
-    private static string[] Parts(string title) => title.Split(" · ", StringSplitOptions.TrimEntries);
-
-    /// <summary>Laufender Lauf ist Komprimieren (oder Warteschlange), nicht z. B. ein Prüflauf.</summary>
-    public static bool IsCompress(string runTitle)
-    {
-        var parts = Parts(runTitle);
-        return parts.Contains(L.T("Komprimieren", "Compressing")) || parts.Contains(L.T("Warteschlange", "Queue"));
-    }
-
-    /// <summary>Profil des Laufs aus dem Titel („Komprimieren · NVIDIA · Durchlauf 2“).</summary>
-    public static string ProfileOf(string runTitle, AppSettings s)
-    {
-        var parts = Parts(runTitle);
-        return s.Profiles.Select(p => p.Name).FirstOrDefault(n => parts.Contains(n, StringComparer.OrdinalIgnoreCase)) ?? s.SelectedProfile;
+            HasTarget = !string.IsNullOrWhiteSpace(target),
+        }.WithoutOldRun();
     }
 
     /// <summary>„Neue Version verfügbar: Gimbo 2.6.0 (Einstellungen → …) · ffmpeg 8.1 (…). Installiert …“ → ohne Klammern und Nachsatz.</summary>
@@ -119,8 +108,8 @@ internal sealed class AppTrayHost : ITrayHost
     public string TargetFolder()
     {
         var s = _state.Settings;
-        var name = _state.Run.IsBusy ? ProfileOf(_state.Run.RunTitle, s) : s.SelectedProfile;
-        return (s.FindProfile(name) ?? s.FindProfile(s.SelectedProfile))?.OutputDir ?? "";
+        if (_state.Run.IsBusy && _state.Run.RunProfile?.OutputDir is { Length: > 0 } running) return running;
+        return s.FindProfile(s.SelectedProfile)?.OutputDir ?? "";
     }
 
     public void Open() => _app.ShowMainWindow();
@@ -132,7 +121,20 @@ internal sealed class AppTrayHost : ITrayHost
 
     public void Start() => Exec(_state.Run.StartCommand);
 
-    public void PauseResume() => Exec(_state.Run.PauseCommand);
+    public void PauseResume()
+    {
+        var run = _state.Run;
+        // Alle laufenden Dateien einzeln angehalten (die Karte zeigt „Pausiert“): „Fortsetzen“ setzt sie fort, statt den Lauf
+        // zusätzlich anzuhalten.
+        var busy = run.Slots.Where(x => x.Busy).ToList();
+        if (!run.IsPaused && busy.Count > 0 && busy.All(x => x.Paused))
+        {
+            foreach (var slot in busy)
+                if (run.PauseFileCommand.CanExecute(slot)) run.PauseFileCommand.Execute(slot);
+            return;
+        }
+        Exec(run.PauseCommand);
+    }
 
     public void StopAfterCurrent() => Exec(_state.Run.StopAfterCurrentCommand);
 

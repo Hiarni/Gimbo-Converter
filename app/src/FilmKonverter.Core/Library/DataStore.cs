@@ -83,7 +83,11 @@ public static class DataStore
         lock (ActiveLock)
         {
             Link(outputRoot, inputRoot);
-            Active[key] = Active.TryGetValue(key, out var a) ? (a.Input, a.Count + 1) : (Norm(inputRoot), 1);
+            var first = !Active.TryGetValue(key, out var a);
+            Active[key] = first ? (Norm(inputRoot), 1) : (a.Input, a.Count + 1);
+            // Der Lauf legt den Zielordner kurz vorher an: eine ohne ihn ungeklärte Zuordnung jetzt neu bestimmen, nicht
+            // erst nach Ablauf der Wartezeit mitten im Lauf. Danach bleibt sie bis zum Ende des Laufs fest.
+            if (first) ForgetUnsettled(outputRoot);
         }
         return new Holder(key);
     }
@@ -209,51 +213,103 @@ public static class DataStore
     private sealed record Place(string? Own, bool Settled, DateTime CheckedUtc);
 
     private static readonly ConcurrentDictionary<string, Place> Places = new(PathCmp);
+    // Je Ziel und Quelle entscheidet nur ein Thread zur Zeit: sonst überschriebe ein paralleler, unsicherer Ausgang (Zeitlimit)
+    // einen eben sicher entschiedenen.
+    private static readonly ConcurrentDictionary<string, object> DecideGates = new(PathCmp);
     private static readonly object PlacesFileLock = new();
+
+    // Zeilen in ablage-ziele.txt (je PC): "teilen|<Ziel>|<Quelle>" bzw. "lokal|…" mit dem Kürzel der Ablage ("-" für die
+    // bisherige), "kennung|<Ziel>" mit der vollen Kennung des Ziels, "besitzer|<Quelle>" mit dem Ziel, dem die lokale
+    // Ablage LocalBase\Key(src) gehört (Kennung oder Pfad-Prüfsumme).
+    private static string PlaceKey(bool share, string outputRoot, string src) => (share ? "teilen|" : "lokal|") + Norm(outputRoot) + "|" + Key(src);
+
+    private static string IdKey(string outputRoot) => "kennung|" + Norm(outputRoot);
+
+    private static string OwnerKey(string src) => "besitzer|" + Key(src);
 
     // Kürzel der eigenen Ablage dieses Ziels, oder null für die bisherige (metadata). Einmal sicher entschieden, bleibt es
     // für die Laufzeit fest; solange Ziel oder Quelle nicht erreichbar sind, gilt der zuletzt auf diesem PC entschiedene Stand.
     private static string? OwnStore(string outputRoot, string src)
     {
-        var key = (Share ? "teilen|" : "lokal|") + Norm(outputRoot) + "|" + Key(src);
-        var now = DateTime.UtcNow;
-        if (Places.TryGetValue(key, out var known) && (known.Settled || now - known.CheckedUtc < RetryAfter)) return known.Own;
-        var remembered = ReadPlace(key);
-        // Auf eigenem Thread mit Zeitlimit wie bei der Prüfung des gemeinsamen Ordners: ein hängendes Netzlaufwerk darf
-        // Zugriffe auf die Ablage nicht blockieren.
-        var probe = Util.NetPath.OnOwnThread(() => Decide(outputRoot, src, remembered));
-        var (own, settled) = probe.Wait(TimeSpan.FromSeconds(4)) ? probe.Result : (remembered?.Own, false);
-        if (settled && (remembered is null || remembered.Own != own)) WritePlace(key, own);
-        Places[key] = new Place(own, settled, DateTime.UtcNow);
-        return own;
+        var key = PlaceKey(Share, outputRoot, src);
+        if (Known(key, outputRoot) is { } hit) return hit.Own;
+        lock (DecideGates.GetOrAdd(key, _ => new object()))
+        {
+            // Ein anderer Thread hat inzwischen entschieden.
+            if (Known(key, outputRoot) is { } again) return again.Own;
+            // Ohne gemeinsame Ablage gilt, solange nichts eigenes gemerkt ist, der zuletzt gemeinsam entschiedene Stand.
+            var remembered = ReadPlace(key) ?? (Share ? null : ReadPlace(PlaceKey(true, outputRoot, src)));
+            // Auf eigenem Thread mit Zeitlimit wie bei der Prüfung des gemeinsamen Ordners: ein hängendes Netzlaufwerk darf
+            // Zugriffe auf die Ablage nicht blockieren.
+            var probe = Util.NetPath.OnOwnThread(() => Decide(outputRoot, src, remembered));
+            var (own, settled) = probe.Wait(TimeSpan.FromSeconds(4)) ? probe.Result : (remembered?.Own, false);
+            if (settled && (remembered is null || remembered.Own != own)) WritePlace(key, own);
+            var fresh = new Place(own, settled, DateTime.UtcNow);
+            // Nie eine sichere Entscheidung durch eine unsichere ersetzen.
+            return Places.AddOrUpdate(key, fresh, (_, old) => old.Settled && !settled ? old : fresh).Own;
+        }
+    }
+
+    // Gilt die gemerkte Zuordnung noch? Sicher entschiedene für die Laufzeit, unsichere eine Weile. Hält ein Lauf das Ziel,
+    // bleibt auch eine unsichere bis zu seinem Ende: sonst wechselte die Ablage mitten im Lauf (Warteschlange, Vermerke der
+    // gerade bearbeiteten Datei an zwei Orten).
+    private static Place? Known(string key, string outputRoot)
+    {
+        if (!Places.TryGetValue(key, out var known)) return null;
+        if (known.Settled || DateTime.UtcNow - known.CheckedUtc < RetryAfter) return known;
+        lock (ActiveLock) return Active.ContainsKey(Norm(outputRoot)) ? known : null;
+    }
+
+    // Ungeklärte Zuordnungen dieses Ziels verwerfen, z. B. wenn ein Lauf den Zielordner eben erst angelegt hat: ohne
+    // Zielordner galt vorläufig die bisherige Ablage, die womöglich einem anderen Ziel gehört.
+    private static void ForgetUnsettled(string outputRoot)
+    {
+        var norm = Norm(outputRoot);
+        foreach (var entry in Places)
+        {
+            if (entry.Value.Settled) continue;
+            var parts = entry.Key.Split('|');
+            if (parts.Length == 3 && PathCmp.Equals(parts[1], norm)) Places.TryRemove(entry);
+        }
     }
 
     private static (string? Own, bool Settled) Decide(string outputRoot, string src, Place? remembered)
     {
         try
         {
-            // Ohne gemeinsame Ablage gibt es nur diesen PC: dann reicht der Pfad, und ins Ziel wird nichts geschrieben.
-            var id = Share ? TargetId(outputRoot) : PathId(outputRoot);
+            var id = TargetId(outputRoot, src, remembered);
             if (id is null) return (remembered?.Own, false);
             var own = id[..OwnIdLength];
-            // Wer die bisherige Ablage hat, steht in ihr selbst (gemeinsam), ohne gemeinsamen Ordner im lokalen Spiegel.
-            string? marker;
-            if (Share)
+            // Ohne gemeinsame Ablage gibt es nur diesen PC: dann entscheidet die lokale Zuordnung, ins Ziel wird nichts geschrieben.
+            if (!Share) return (LocalOwns(src, id, outputRoot) ? null : own, true);
+            if (!Directory.Exists(src)) return (remembered?.Own, false);
+            // Wer die bisherige Ablage hat, steht in ihr selbst (metadata\ziel.txt).
+            var main = Path.Combine(src, SharedFolder, InnerFolder);
+            if (!Directory.Exists(main) && !Prepare(main))
             {
-                var main = Path.Combine(src, SharedFolder, InnerFolder);
-                marker = Directory.Exists(main) || Prepare(main) ? main : null;
+                // Quelle nicht beschreibbar: lokal entscheiden wie ohne gemeinsame Ablage, sonst teilten sich alle Ziele die
+                // lokale Ablage. Unsicher (wird wieder geprüft), damit ein kurzer Netzfehler nicht über die Zuordnung in der
+                // Quelle hinweggeht; ein auf diesem PC schon entschiedener Stand geht vor.
+                return (remembered is not null ? remembered.Own : LocalOwns(src, id, outputRoot) ? null : own, false);
             }
-            else
-            {
-                marker = Path.Combine(LocalBase, Key(src));
-                Directory.CreateDirectory(marker);
-            }
-            if (marker is null) return (remembered?.Own, false);
-            var file = Path.Combine(marker, TargetIdName);
+            var file = Path.Combine(main, TargetIdName);
             var state = ReadId(file, folderMustExist: true, out var owner);
-            if (state == IdState.Missing) owner = CreateId(file, id);
+            if (state == IdState.Empty && HealEmpty(file)) state = IdState.Missing;
+            if (state == IdState.Missing)
+            {
+                // Noch frei: die bisherige Ablage bekommt das Ziel, dem auf diesem PC ihr lokaler Spiegel schon gehört (ohne
+                // gemeinsame Ablage oder bei schreibgeschützter Quelle entschieden), sonst dieses. Sonst landeten die lokal
+                // gesammelten Vermerke und die Statistik jenes Ziels in der gemeinsamen Ablage eines anderen.
+                var local = LocalOwner(src);
+                if (local is null || SameTarget(local, id, outputRoot)) owner = CreateId(file, id);
+                else if (Guid.TryParseExact(local, "N", out _)) owner = CreateId(file, local);
+                // Der lokale Besitzer kennt nur seinen Pfad: er beansprucht sie selbst, sobald er an der Reihe ist.
+                else return (own, true);
+            }
             else if (state != IdState.Ok) return (remembered?.Own, false);
             if (owner is null) return (remembered?.Own, false);
+            // Auch ohne gemeinsame Ablage behält das Ziel mit der bisherigen Ablage deren lokalen Spiegel.
+            SetLocalOwner(src, owner);
             return (string.Equals(owner, id, StringComparison.OrdinalIgnoreCase) ? null : own, true);
         }
         catch
@@ -262,18 +318,44 @@ public static class DataStore
         }
     }
 
-    // Kennung des Ziels aus <Ziel>\.gimbo\ziel.txt; fehlt sie, wird sie angelegt (nur in einem vorhandenen Zielordner).
-    private static string? TargetId(string outputRoot)
+    // Kennung des Ziels aus <Ziel>\.gimbo\ziel.txt. Mit gemeinsamer Ablage wird sie angelegt, wenn sie fehlt (nur in einem
+    // vorhandenen Zielordner); kennt dieser PC das Ziel schon, mit der bisherigen Kennung, sonst verwaiste nach einem
+    // gelöschten .gimbo im Ziel dessen Ablage. Ohne gemeinsame Ablage wird ins Ziel nichts geschrieben: dann gilt die
+    // vorhandene oder auf diesem PC bekannte Kennung, sonst der Pfad.
+    private static string? TargetId(string outputRoot, string src, Place? remembered)
     {
         if (!Directory.Exists(outputRoot)) return null;
         var hidden = Path.Combine(outputRoot, SharedFolder);
         var file = Path.Combine(hidden, TargetIdName);
         var state = ReadId(file, folderMustExist: false, out var id);
-        if (state == IdState.Ok) return id;
-        if (state != IdState.Missing || File.Exists(file)) return null;
+        if (state == IdState.Ok)
+        {
+            if (id!.Length < OwnIdLength) return null;
+            RememberId(outputRoot, id);
+            return id;
+        }
+        if (state != IdState.Missing) return null;
+        if (!Share) return RememberedId(outputRoot) ?? PathId(outputRoot);
+        // Leer (Aussetzer zwischen Anlegen und Schreiben): erst nach einer Weile neu anlegen.
+        if (File.Exists(file) && !HealEmpty(file)) return null;
+        var restore = RememberedId(outputRoot);
+        if (restore is null && remembered is not null)
+        {
+            // Zugeordnet, bevor die volle Kennung gemerkt wurde: der Besitzer der bisherigen Ablage nimmt die Kennung aus
+            // ihr, jedes andere Ziel eine mit denselben ersten Zeichen (dieselbe eigene Ablage).
+            if (remembered.Own is { } short12) restore = short12 + Guid.NewGuid().ToString("N")[OwnIdLength..];
+            else
+            {
+                var mainState = ReadId(Path.Combine(src, SharedFolder, InnerFolder, TargetIdName), folderMustExist: true, out var mainId);
+                if (mainState == IdState.Ok) restore = mainId;
+                else if (mainState != IdState.Missing) return null;
+            }
+        }
         Directory.CreateDirectory(hidden);
         MarkHidden(hidden);
-        return CreateId(file);
+        var made = CreateId(file, restore);
+        if (made is not null) RememberId(outputRoot, made);
+        return made;
     }
 
     private static string PathId(string outputRoot)
@@ -285,62 +367,133 @@ public static class DataStore
         return Convert.ToHexString(SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(full))).ToLowerInvariant();
     }
 
-    private static Place? ReadPlace(string key)
+    private static bool SameTarget(string owner, string id, string outputRoot) =>
+        string.Equals(owner, id, StringComparison.OrdinalIgnoreCase) || string.Equals(owner, PathId(outputRoot), StringComparison.OrdinalIgnoreCase);
+
+    // Wem gehört auf diesem PC die lokale Ablage LocalBase\Key(src) (zugleich Spiegel der bisherigen gemeinsamen Ablage)?
+    // Steht nicht im Spiegel selbst, damit beim Umschalten von "Daten teilen" nicht ein anderes Ziel dessen Daten bekommt.
+    private static string? LocalOwner(string src)
+    {
+        if (ReadLine(OwnerKey(src)) is { } owner) return owner;
+        // Bisher gemeinsam entschieden: das Ziel mit der bisherigen Ablage behält auch ihren Spiegel.
+        var tail = "|" + Key(src);
+        foreach (var (key, value) in ReadLines())
+            if (value == "-" && key.StartsWith("teilen|", StringComparison.Ordinal) && key.EndsWith(tail, StringComparison.OrdinalIgnoreCase)
+                && key.Length > "teilen|".Length + tail.Length)
+                return PathId(key["teilen|".Length..^tail.Length]);
+        // Version 3.2.0 merkte ihn ohne gemeinsame Ablage im Spiegel selbst.
+        return ReadId(Path.Combine(LocalBase, Key(src), TargetIdName), folderMustExist: false, out var old) == IdState.Ok ? old : null;
+    }
+
+    private static bool LocalOwns(string src, string id, string outputRoot)
+    {
+        lock (PlacesFileLock)
+        {
+            var owner = LocalOwner(src);
+            if (owner is null) WriteLine(OwnerKey(src), owner = id);
+            return SameTarget(owner, id, outputRoot);
+        }
+    }
+
+    private static void SetLocalOwner(string src, string owner)
+    {
+        lock (PlacesFileLock)
+            if (!string.Equals(ReadLine(OwnerKey(src)), owner, StringComparison.OrdinalIgnoreCase)) WriteLine(OwnerKey(src), owner);
+    }
+
+    private static string? RememberedId(string outputRoot) => ReadLine(IdKey(outputRoot)) is { Length: >= OwnIdLength } id ? id : null;
+
+    private static void RememberId(string outputRoot, string id)
+    {
+        lock (PlacesFileLock)
+            if (!string.Equals(ReadLine(IdKey(outputRoot)), id, StringComparison.Ordinal)) WriteLine(IdKey(outputRoot), id);
+    }
+
+    private static Place? ReadPlace(string key) =>
+        ReadLine(key) is { } v ? new Place(v.Length == OwnIdLength ? v : null, false, DateTime.MinValue) : null;
+
+    private static void WritePlace(string key, string? own) => WriteLine(key, own ?? "-");
+
+    private static List<(string Key, string Value)> ReadLines()
     {
         var t = ReadText(Path.Combine(LocalBase, PlacesFile));
-        if (t is null) return null;
-        foreach (var line in t.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var parts = line.Split('\t');
-            if (parts.Length == 2 && PathCmp.Equals(parts[0], key))
-                return new Place(parts[1].Length == OwnIdLength ? parts[1] : null, false, DateTime.MinValue);
-        }
+        if (t is null) return [];
+        return t.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(l => l.Split('\t')).Where(p => p.Length == 2).Select(p => (p[0], p[1])).ToList();
+    }
+
+    private static string? ReadLine(string key)
+    {
+        foreach (var (k, v) in ReadLines())
+            if (PathCmp.Equals(k, key)) return v;
         return null;
     }
 
-    private static void WritePlace(string key, string? own)
+    private static void WriteLine(string key, string value)
     {
         lock (PlacesFileLock)
         {
             var file = Path.Combine(LocalBase, PlacesFile);
             var lines = (ReadText(file) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Where(l => l.Split('\t') is { Length: 2 } p && !PathCmp.Equals(p[0], key)).ToList();
-            lines.Add(key + "\t" + (own ?? "-"));
+            lines.Add(key + "\t" + value);
             WriteText(file, string.Join("\n", lines) + "\n");
         }
     }
 
     // Eigene Ablage eines weiteren Ziels: beim ersten Abgleich die Vermerke der bisherigen Ablage übernehmen (ohne
     // Überschreiben), damit Prüf- und Erledigt-Vermerke dieses Ziels, die bisher dort lagen, nicht verloren gehen.
+    private static readonly ConcurrentDictionary<string, int> TakeOverTries = new(PathCmp);
+
     private static void TakeOverFromMain(string outputRoot)
     {
         if (SourceOf(outputRoot) is not { } src || OwnStore(outputRoot, src) is null) return;
         var target = Share ? UsableSharedRoot(outputRoot) : LocalRoot(outputRoot);
         if (target is null) return;
+        // Erledigt wird auch lokal vermerkt: läse sich der Vermerk in der gemeinsamen Ablage nur gerade nicht, liefe die
+        // Übernahme sonst erneut und brächte inzwischen gelöschte Vermerke zurück.
+        var local = LocalRoot(outputRoot);
+        var localDone = Path.Combine(local, CopiedFile);
+        if (File.Exists(localDone)) return;
         var done = Path.Combine(target, CopiedFile);
-        if (File.Exists(done)) return;
+        switch (FileThere(done))
+        {
+            case true:
+                WriteText(localDone, DateTime.UtcNow.Ticks.ToString());
+                return;
+            case null:
+                return;
+        }
         var main = Share ? Path.Combine(src, SharedFolder, InnerFolder) : Path.Combine(LocalBase, Key(src));
-        var ok = CopyTree(Path.Combine(main, MarksName), Path.Combine(target, MarksName),
-                     f => !Path.GetFileName(f).Contains(".fehler_", StringComparison.OrdinalIgnoreCase))
-                 & CopyTree(Path.Combine(main, VerifyName), Path.Combine(target, VerifyName), _ => true);
-        // Hat etwas nicht geklappt, versucht es der nächste Abgleich erneut (vorhandene Dateien bleiben unangetastet).
-        if (ok) WriteText(done, DateTime.UtcNow.Ticks.ToString());
+        var top = Share ? src : LocalBase;
+        var marks = CopyTree(Path.Combine(main, MarksName), Path.Combine(target, MarksName), top, local,
+            f => !Path.GetFileName(f).Contains(".fehler_", StringComparison.OrdinalIgnoreCase));
+        var verify = CopyTree(Path.Combine(main, VerifyName), Path.Combine(target, VerifyName), top, local, _ => true);
+        // Nicht erreichbar: der nächste Abgleich versucht es erneut (vorhandene Dateien bleiben unangetastet).
+        if (!marks.Listed || !verify.Listed) return;
+        // Einzelne Dateien lassen sich nicht kopieren: noch zwei weitere Durchgänge, dann gilt die Übernahme als erledigt.
+        // Sonst liefe sie bei jedem Abgleich und brächte jedes Mal inzwischen gelöschte Vermerke zurück.
+        if (marks.Failed + verify.Failed > 0 && TakeOverTries.AddOrUpdate(target, 1, (_, n) => n + 1) < 3) return;
+        TakeOverTries.TryRemove(target, out _);
+        var stamp = DateTime.UtcNow.Ticks.ToString();
+        WriteText(done, stamp);
+        WriteText(localDone, stamp);
     }
 
-    private static bool CopyTree(string from, string to, Func<string, bool> take)
+    // Listed: der Ordner liess sich auflisten oder fehlt wirklich (ein Ordner darüber bis zur Quelle ist erreichbar).
+    private static (bool Listed, int Failed) CopyTree(string from, string to, string top, string log, Func<string, bool> take)
     {
+        List<string> files;
         try
         {
-            if (!Directory.Exists(from)) return true;
+            if (!Directory.Exists(from)) return (Absent(from, top), 0);
+            files = Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories).ToList();
         }
         catch
         {
-            return false;
+            return (false, 0);
         }
-        var ok = true;
-        IEnumerable<string> files;
-        try { files = Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories).ToList(); }
-        catch { return false; }
+        var failed = 0;
         foreach (var f in files)
         {
             if (!take(f)) continue;
@@ -356,12 +509,49 @@ public static class DataStore
             {
                 // Gleichzeitig von einem anderen PC übernommen.
             }
-            catch
+            catch (Exception ex)
             {
-                ok = false;
+                failed++;
+                LogSyncError(log, $"{f}: {ex.Message} (Übernahme)");
             }
         }
-        return ok;
+        return (true, failed);
+    }
+
+    // Fehlt ein Ordner, gilt er nur als leer, wenn ein Ordner darüber (bis zur Quelle) da ist: eine weggefallene Freigabe
+    // sähe sonst wie eine leere Ablage aus.
+    private static bool Absent(string dir, string top)
+    {
+        try
+        {
+            var stop = Norm(top);
+            for (var d = Path.GetDirectoryName(dir); !string.IsNullOrEmpty(d); d = Path.GetDirectoryName(d))
+            {
+                if (Directory.Exists(d)) return true;
+                if (PathCmp.Equals(Norm(d), stop)) return false;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    // true: da. false: fehlt (der Ordner ist da). null: nicht feststellbar (Netzfehler).
+    private static bool? FileThere(string file)
+    {
+        try
+        {
+            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return true;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            try { return Directory.Exists(Path.GetDirectoryName(file)) ? false : null; }
+            catch { return null; }
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public static string? UsableSharedRoot(string outputRoot) =>
@@ -937,16 +1127,16 @@ public static class DataStore
         }
     }
 
+    // Erst vollständig in eine Hilfsdatei schreiben, dann ohne Überschreiben an ihren Platz: ein Aussetzer beim Schreiben
+    // hinterlässt so keine leere Kennungsdatei.
     private static string? CreateId(string file, string? id = null)
     {
         id ??= Guid.NewGuid().ToString("N");
+        var tmp = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
-            using (var fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
-            {
-                var bytes = System.Text.Encoding.UTF8.GetBytes(id);
-                fs.Write(bytes, 0, bytes.Length);
-            }
+            File.WriteAllText(tmp, id);
+            File.Move(tmp, file, overwrite: false);
             return id;
         }
         catch (IOException) when (File.Exists(file))
@@ -957,6 +1147,29 @@ public static class DataStore
         catch
         {
             return null;
+        }
+        finally
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+        }
+    }
+
+    // Eine leere Kennungsdatei (Aussetzer zwischen Anlegen und Schreiben bei älteren Versionen) heilt nach einer Weile,
+    // sonst bliebe die Zuordnung für immer offen. Gelöscht wird sie nur, solange sie noch leer ist.
+    private static bool HealEmpty(string file)
+    {
+        try
+        {
+            var fi = new FileInfo(file);
+            if (!fi.Exists || fi.Length != 0) return false;
+            if (EmptyFor(file) < EmptyIdHeal && DateTime.UtcNow - fi.LastWriteTimeUtc < EmptyIdHeal) return false;
+            fi.Delete();
+            EmptySince.TryRemove(file, out _);
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
