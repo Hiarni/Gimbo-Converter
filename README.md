@@ -12,7 +12,7 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 
 [Download](../../releases/latest) · [Schnellstart](#schnellstart) · [Funktionen](#funktionen) · [Änderungen](CHANGELOG.md)
 
-<sub>Windows 10/11 (64 Bit) · ZIP oder winget · ffmpeg eingebaut · Deutsch und Englisch</sub>
+<sub>Windows 10/11 (64 Bit) · Setup, portable ZIP oder winget · ffmpeg eingebaut · Deutsch und Englisch</sub>
 
 </div>
 
@@ -20,8 +20,9 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 
 ## Schnellstart
 
-1. ZIP aus [Releases](../../releases/latest) entpacken und `Gimbo Converter.exe` starten.
-   Oder mit winget: `winget install Hiarni.GimboConverter`, dann `gimbo-converter` starten (Win+R); beim ersten Start entsteht ein Startmenü-Eintrag. Updates kommen dann über winget. Das Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist.
+1. **Setup** (empfohlen): `Gimbo-Converter-Setup-….exe` aus [Releases](../../releases/latest) ausführen. Es installiert für den angemeldeten Benutzer ohne Administratorrechte, legt einen Startmenü-Eintrag an und lässt sich unter „Apps“ wieder entfernen (dabei verschwinden auch Autostart und Explorer-Menü; Einstellungen und Statistik bleiben).
+   **Portabel**: die ZIP entpacken und `Gimbo Converter.exe` starten, ohne Installation.
+   Oder mit winget: `winget install Hiarni.GimboConverter` (installiert das Setup). Das Paket wird bei Microsoft eingereicht und ist verfügbar, sobald es freigegeben ist.
 2. **Profil** wählen (*NVIDIA*, *AMD*, *Intel* oder *Prozessor*), Quell- und Zielordner eintragen.
 3. Optional unter **Werkzeuge → Testmodus** den passenden Qualitätswert ermitteln.
 4. **Start** drücken. Der Rest läuft von allein, auch über Nacht und im Hintergrund.
@@ -44,7 +45,7 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 | **Rechtsklickmenü** | Untermenü „Gimbo Konverter“ im Explorer an Videodateien und Ordnern: Komprimieren, Konvertieren, Umbenennen, Reparieren, Prüfen, Nachbessern, Analysieren, Testkodierung, jede Funktion einzeln einschaltbar, ohne Adminrechte |
 | **Infobereich** | Karte mit Fortschritt per Klick, Doppelklick öffnet das Fenster, Menü mit Pause, Stopp, „Danach“ (Standby, Ruhezustand, Herunterfahren), Profilwechsel und Ordnern, Windows-Benachrichtigungen mit Ergebnis und Knöpfen |
 | **Hintergrund** | Start mit Windows, Dauerbetrieb, Zeitfenster, Pause bei Spielen und Filmen im Vollbild oder solange jemand am PC arbeitet, wartet bei kurz fehlendem Netzlaufwerk, Benachrichtigung aufs Handy (ntfy oder Discord) |
-| **Updates** | Sucht täglich nach neuen Versionen von Gimbo und vom eingebauten ffmpeg (von GitHub, mit Prüfsumme und Versionsprüfung). Installiert auf Knopfdruck oder auf Wunsch automatisch, sobald gerade nichts bearbeitet wird, im Dauerbetrieb in der Pause zwischen zwei Durchläufen; danach geht es von selbst weiter. Über winget installiert, läuft das Update über winget. Für mehrere PCs zusätzlich ein Update-Ordner im Netzwerk, ffmpeg lässt sich auf die vorherige Version zurückstellen |
+| **Updates** | Sucht täglich nach neuen Versionen von Gimbo und vom eingebauten ffmpeg (von GitHub, mit Prüfsumme und Versionsprüfung). Installiert auf Knopfdruck oder auf Wunsch automatisch, sobald gerade nichts bearbeitet wird, im Dauerbetrieb in der Pause zwischen zwei Durchläufen; danach geht es von selbst weiter. Als Setup oder über winget installiert, hält Gimbo dabei auch den Eintrag unter „Apps“ aktuell. Für mehrere PCs zusätzlich ein Update-Ordner im Netzwerk, ffmpeg lässt sich auf die vorherige Version zurückstellen |
 
 ## Darauf ist Verlass
 

@@ -6,6 +6,7 @@ on:
     tags: ['v*']
     paths:
       - 'app/**'
+      - 'installer/**'
       - '.github/workflows/build.yml'
       - '.github/scripts/**'
   workflow_dispatch:
@@ -141,6 +142,21 @@ jobs:
           Compress-Archive -Path 'publish\Gimbo Converter.exe', 'publish\LICENSE.txt', 'publish\THIRD-PARTY-NOTICES.txt', 'publish\FFmpeg-GPL-3.0.txt' -DestinationPath 'Gimbo-Converter.zip' -CompressionLevel Optimal
           Get-Item 'publish\Gimbo Converter.exe', 'Gimbo-Converter.zip' | Format-Table Name, Length
 
+      - name: Setup bauen (Inno Setup, Installation je Benutzer ohne Administratorrechte)
+        shell: pwsh
+        run: |
+          $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup --no-progress -y | Out-Null
+            $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          if (-not $iscc) { throw 'Inno Setup (ISCC.exe) nicht gefunden' }
+          [xml]$proj = Get-Content 'app/src/FilmKonverter.App/FilmKonverter.App.csproj' -Raw -Encoding utf8
+          $ver = @($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
+          & $iscc "/DAppVersion=$ver" "/DSourceDir=..\publish" 'installer\GimboConverter.iss'
+          if ($LASTEXITCODE -ne 0) { throw "ISCC scheiterte (Exit-Code $LASTEXITCODE)" }
+          Get-Item 'setup-out\Gimbo-Converter-Setup.exe' | Format-Table Name, Length
+
       - name: Programm starten und alle Seiten abfotografieren (Deutsch und Englisch)
         timeout-minutes: 15
         shell: pwsh
@@ -164,12 +180,14 @@ jobs:
             }
           }
 
-      # Fuer ein Release muss die ZIP ankommen (der Release-Job holt sie hier ab), sonst darf das Hochladen scheitern.
+      # Fuer ein Release muessen Setup und ZIP ankommen (der Release-Job holt sie hier ab), sonst darf das Hochladen scheitern.
       - uses: actions/upload-artifact@v7
         continue-on-error: ${{ steps.version.outputs.version == '' }}
         with:
           name: Gimbo-Converter
-          path: Gimbo-Converter.zip
+          path: |
+            Gimbo-Converter.zip
+            setup-out/Gimbo-Converter-Setup.exe
           if-no-files-found: error
           retention-days: 7
 
@@ -242,27 +260,29 @@ jobs:
             $de
             ''
             Get-Fixes $defix
-            'ZIP entpacken, `Gimbo Converter.exe` starten. Oder mit winget: `winget install Hiarni.GimboConverter` (sobald Microsoft die Version freigegeben hat).', ''
+            "**Setup** (empfohlen): ``Gimbo-Converter-Setup-$env:VERSION.exe`` ausführen, installiert für den angemeldeten Benutzer ohne Administratorrechte, mit Startmenü-Eintrag und Deinstallation. **Portabel**: ``Gimbo-Converter-$env:VERSION.zip`` entpacken und ``Gimbo Converter.exe`` starten. Oder mit winget: ``winget install Hiarni.GimboConverter`` (installiert das Setup, sobald Microsoft die Version freigegeben hat).", ''
             '### <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> English', ''
             $en
             ''
             Get-Fixes $enfix
-            'Unzip and run `Gimbo Converter.exe`. Or with winget: `winget install Hiarni.GimboConverter` (once Microsoft has approved the version).', ''
+            "**Setup** (recommended): run ``Gimbo-Converter-Setup-$env:VERSION.exe``, installs for the signed-in user without administrator rights, with a Start menu entry and uninstaller. **Portable**: unzip ``Gimbo-Converter-$env:VERSION.zip`` and run ``Gimbo Converter.exe``. Or with winget: ``winget install Hiarni.GimboConverter`` (installs the setup, once Microsoft has approved the version).", ''
             '---', ''
             "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg' width='18' alt='DE'> [Einrichtung]($url/README.md) · [Alle Änderungen]($url/CHANGELOG.md) &nbsp;·&nbsp; <img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg' width='18' alt='GB'> [Setup]($url/README.en.md) · [Changelog]($url/CHANGELOG.en.md)"
           ) -join "`n"
           [IO.File]::WriteAllText((Join-Path $PWD 'notes.md'), $notes, [Text.UTF8Encoding]::new($false))
           $zip = "Gimbo-Converter-$env:VERSION.zip"
           Copy-Item 'Gimbo-Converter.zip' $zip
+          $setup = "Gimbo-Converter-Setup-$env:VERSION.exe"
+          Copy-Item 'setup-out/Gimbo-Converter-Setup.exe' $setup
           # Gibt es das Release schon (z. B. erneuter Lauf), nur die Datei ersetzen; Text und Tag bleiben unverändert.
           $PSNativeCommandUseErrorActionPreference = $false
           gh release view "$env:VERSION" --json tagName 2>&1 | Out-Null
           if ($LASTEXITCODE -eq 0) {
-            "Release $env:VERSION gibt es schon: ersetze $zip"
-            gh release upload "$env:VERSION" $zip --clobber
+            "Release $env:VERSION gibt es schon: ersetze $setup und $zip"
+            gh release upload "$env:VERSION" $setup $zip --clobber
           } else {
             $extra = @()
             if ($env:PRERELEASE -eq 'true') { $extra += '--prerelease' }
-            gh release create "$env:VERSION" $zip --target "${{ github.sha }}" --title "Gimbo Converter $env:VERSION" --notes-file notes.md @extra
+            gh release create "$env:VERSION" $setup $zip --target "${{ github.sha }}" --title "Gimbo Converter $env:VERSION" --notes-file notes.md @extra
           }
           if ($LASTEXITCODE -ne 0) { throw "gh release scheiterte (Exit-Code $LASTEXITCODE)" }

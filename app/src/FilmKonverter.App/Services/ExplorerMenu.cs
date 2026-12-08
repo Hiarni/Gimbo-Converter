@@ -42,6 +42,17 @@ public static class ExplorerMenu
         }
     }
 
+    /// <summary>Beim Deinstallieren: das Menü nur entfernen, wenn es auf eine EXE in diesem Ordner zeigt.</summary>
+    public static void RemoveIfIn(string dir)
+    {
+        if (CurrentIcon() is not { } icon) return;
+        var exe = icon.Trim();
+        var comma = exe.LastIndexOf(',');
+        if (comma > 0 && int.TryParse(exe[(comma + 1)..], out _)) exe = exe[..comma];
+        exe = exe.Trim().Trim('"');
+        if (InstallInfo.SameFolder(dir, exe)) Remove();
+    }
+
     public static void Remove()
     {
         foreach (var key in ShellMenu.AllKeys())

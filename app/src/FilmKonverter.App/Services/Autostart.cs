@@ -77,6 +77,15 @@ public static class Autostart
         }
     }
 
+    /// <summary>Beim Deinstallieren: den Eintrag (auch unter alten Namen) nur entfernen, wenn er in diesen Ordner zeigt.</summary>
+    public static void RemoveIfIn(string dir)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+        if (key is null) return;
+        foreach (var name in OldValueNames.Append(ValueName))
+            if (key.GetValue(name) is string cmd && ExeOf(cmd) is { } exe && InstallInfo.SameFolder(dir, exe)) key.DeleteValue(name);
+    }
+
     private static void RemoveOldNames()
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKey, writable: true);

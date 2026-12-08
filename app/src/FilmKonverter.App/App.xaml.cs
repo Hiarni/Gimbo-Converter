@@ -50,6 +50,13 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.Contains(InstallInfo.UninstallArg))
+        {
+            // Vom Setup beim Entfernen gestartet: ohne Fenster und ohne Einstellungen zu laden aufräumen.
+            InstallInfo.Cleanup(ExePath);
+            Shutdown(0);
+            return;
+        }
         var i = Array.IndexOf(e.Args, "--screenshots");
         if (i >= 0 && i + 1 < e.Args.Length) ScreenshotFolder = e.Args[i + 1];
         StartedByAutostart = e.Args.Contains(Autostart.Argument);
@@ -157,6 +164,8 @@ public partial class App : Application
         app.Store.CleanLogs(s.LogRetentionDays);
         if (trusted) Autostart.Sync(s.StartWithWindows);
         if (trusted) ExplorerMenu.Sync(s.ShellMenu, app.WriteLog);
+        // Installierte Fassung: nach einem Update aus dem Programm die Version unter „Apps“ nachziehen (sieht auch winget).
+        if (ScreenshotFolder is null) _ = Task.Run(() => InstallInfo.RefreshVersion(ExePath, SettingsViewModel_Version()));
 
         var window = new MainWindow();
         MainWindow = window;

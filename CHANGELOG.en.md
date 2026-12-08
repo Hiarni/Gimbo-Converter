@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.1.0
+
+- New setup as the main download: installs for the signed-in user without administrator rights, with a Start menu entry and uninstalling under “Apps” (also removes autostart and the Explorer menu, settings and statistics are kept). The portable ZIP is still available, `winget install Hiarni.GimboConverter` will install the setup from now on
+
 ## 3.0.6
 
 - Thorough bug hunt: renaming keeps the list up to date after renaming and assigns companion files correctly, also in folders with several series. Automatic updates run through in continuous mode without getting stuck, and several PCs no longer lose marks or statistics during network outages

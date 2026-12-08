@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.1.0
+
+- Neu als Setup und Hauptdownload: installiert für den angemeldeten Benutzer ohne Administratorrechte, mit Startmenü-Eintrag und Deinstallation unter „Apps“ (entfernt auch Autostart und Explorer-Menü, Einstellungen und Statistik bleiben). Die portable ZIP gibt es weiterhin, `winget install Hiarni.GimboConverter` installiert künftig das Setup
+
 ## 3.0.6
 
 - Gründliche Fehlersuche: Umbenennen hält die Liste nach dem Umbenennen aktuell und ordnet Begleitdateien auch in Ordnern mit mehreren Serien richtig zu. Automatische Updates laufen im Dauerbetrieb ohne Hänger durch, und mehrere PCs verlieren bei Netzaussetzern keine Vermerke und keine Statistik mehr
