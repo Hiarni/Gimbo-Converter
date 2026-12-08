@@ -329,6 +329,14 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
                 added.Add(row);
             }
         });
+        // Schon in der Liste, aber damals nicht lesbar (NAS weg, Datei noch im Schreiben): neu einlesen statt „Schon in der Liste“.
+        var foundSet = new HashSet<string>(found.Select(f => f.File), StringComparer.OrdinalIgnoreCase);
+        foreach (var r in Rows.Where(r => r.Probed && r.Media is null && r.State == ConvertRowState.NotPossible && foundSet.Contains(r.Source) && !added.Contains(r)).ToList())
+        {
+            r.Probed = false;
+            r.WarnText = "";
+            added.Add(r);
+        }
         if (added.Count == 0)
         {
             Message = found.Count == 0 ? L.T("Keine Video- oder Tondateien gefunden.", "No video or audio files found.") : L.T("Schon in der Liste.", "Already in the list.");

@@ -38,7 +38,8 @@ public sealed class FileSkipper
         lock (_lock)
         {
             if (_cts is null || _cts.IsCancellationRequested || _committed || number != _number) return false;
-            _cts.Cancel();
+            // Gilt sofort (IsCancellationRequested), die Fortsetzungen laufen aber im Hintergrund statt im Lock und auf dem UI-Thread.
+            _ = _cts.CancelAsync();
             return true;
         }
     }

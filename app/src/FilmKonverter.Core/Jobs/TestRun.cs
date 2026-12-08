@@ -18,6 +18,9 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
     private FfmpegRun? _current;
     private volatile bool _paused;
 
+    /// <summary>Priorität von ffmpeg (Einstellung „ffmpeg-Priorität“), auch für SSIM-Messung und Referenzschnitt.</summary>
+    public System.Diagnostics.ProcessPriorityClass Priority { get; init; } = System.Diagnostics.ProcessPriorityClass.Normal;
+
     public double ClipStart { get; private set; }
     public double ClipLength { get; private set; }
 
@@ -71,7 +74,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
     // SSIM-Messläufe angemeldet wie die Ausschnitte: Pause hält sie an.
     private async Task<string> MeasureRunAsync(IReadOnlyList<string> args, CancellationToken ct)
     {
-        var res = await RunTrackedAsync(new FfmpegRun(tools.FfmpegPath, args, new RunOptions()), null, ct).ConfigureAwait(false);
+        var res = await RunTrackedAsync(new FfmpegRun(tools.FfmpegPath, args, new RunOptions { Priority = Priority }), null, ct).ConfigureAwait(false);
         if (res.Cancelled) throw new OperationCanceledException(ct);
         return string.Join('\n', res.ErrorLines);
     }
@@ -212,7 +215,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
     private async Task<RunResult> EncodeClipAsync(Profile enc, EncodePlan plan, string source, string output, string ss, string tt, double len, double fps, string clipName, CancellationToken ct)
     {
         var args = ArgsBuilder.BuildEncode(enc, plan, source, output, ["-ss", ss, "-t", tt]);
-        var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = len, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : fps });
+        var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = len, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : fps, Priority = Priority });
         return await RunTrackedAsync(run, new SyncProgress<ProgressInfo>(pi => observer.Progress(clipName, pi)), ct);
     }
 
@@ -224,7 +227,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
             TryDelete(reference);
             var r = await ProcessRunner.RunAsync(tools.FfmpegPath,
                 ["-hide_banner", "-v", "error", "-nostdin", "-y", "-ss", ss, "-t", tt, "-i", source, "-map", "0:v:0", "-map", "0:a?", .. subs ? new[] { "-map", "0:s?" } : [], "-c", "copy", reference],
-                TimeSpan.FromMinutes(10), ct);
+                TimeSpan.FromMinutes(10), ct, Priority);
             if (r.ExitCode == 0 && File.Exists(reference)) return true;
         }
         TryDelete(reference);

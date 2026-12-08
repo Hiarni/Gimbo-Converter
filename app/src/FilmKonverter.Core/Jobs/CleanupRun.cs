@@ -382,6 +382,15 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         static FileResult Plain(FileEnd end) => new(end, []);
         try
         {
+            // Arbeitsordner (_Defekt, _Test, _Originale …) werden nie nachgebessert, auch nicht bei anderer Schreibweise des Pfads
+            // (Laufwerksbuchstabe statt Netzwerkpfad) oder wenn der Arbeitsordner selbst gewählt wurde. Wie im Prüflauf über den
+            // Pfad relativ zum Zielordner, der von der Schreibweise nicht abhängt.
+            var relCheck = targetRel is not null ? Path.Combine(targetRel, Path.GetRelativePath(root, file))
+                : Scanner.IsInside(file, profile.OutputDir) ? Path.GetRelativePath(profile.OutputDir, file)
+                : null;
+            if (relCheck is not null && Scanner.ExcludedFolderOf(relCheck) is { } work)
+                return Plain(new FileEnd(Outcome.Skipped, L.T($"Liegt im Arbeitsordner {work}, dort wird nichts nachgebessert.", $"Lies in the work folder {work}, nothing is touched up there.")));
+
             var seen = new FileInfo(file);
             seen.Refresh();
             if (Scanner.IsFresh(seen, window)) return Plain(TooNew(opt.SkipNewerThanMinutes));

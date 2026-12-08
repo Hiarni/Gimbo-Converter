@@ -418,7 +418,7 @@
                                 <Ellipse Fill="{Binding Path=(l:ThemeColors.Ok), Converter={StaticResource Tint}, ConverterParameter=0.16}" />
                                 <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="30" Foreground="{Binding Path=(l:ThemeColors.Ok)}" Symbol="ShieldCheckmark24" />
                             </Grid>
-                            <TextBlock Style="{StaticResource EmptyTitle}" Text="{l:T 'Keine Probleme', 'No problems'}" />
+                            <TextBlock Style="{StaticResource EmptyTitle}" Text="{Binding ProblemsEmptyTitle}" />
                             <TextBlock Style="{StaticResource EmptyText}" Text="{Binding ProblemsSummary}" />
                         </StackPanel>
                     </Border>

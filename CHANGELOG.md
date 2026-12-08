@@ -12,6 +12,73 @@
 
 </div>
 
+## 3.0.6
+
+- Gründliche Fehlersuche: Umbenennen hält die Liste nach dem Umbenennen aktuell und ordnet Begleitdateien auch in Ordnern mit mehreren Serien richtig zu. Automatische Updates laufen im Dauerbetrieb ohne Hänger durch, und mehrere PCs verlieren bei Netzaussetzern keine Vermerke und keine Statistik mehr
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-53.svg" alt="53 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | „Überspringen“ wirkte in der zweiten Runde eines Warteschlangen-Laufs nicht |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Prüflauf und Nachbessern: Die Kennzahlkarten hießen „komprimiert“ und „bereits vorhanden“; jetzt stehen dort „in Ordnung“, „nachgebessert“, „würde ändern“ usw. |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | „Gegen 21:40 Uhr“ blieb in der Pause stehen und stimmte danach nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Dauerbetrieb: Der Nachtest eines geänderten Encoders ließ sich nicht abbrechen |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Dauerbetrieb: Nach dem Umbenennen des Profils kamen weitere Änderungen am Profil nicht mehr im Lauf an |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Abbrechen und Überspringen ließen das Fenster bei langsamem Netzlaufwerk kurz hängen |
+| <picture><img src="https://img.shields.io/badge/Startseite-F59E0B?style=flat-square" alt="Startseite"></picture> | Die automatische Pause rechnete in Ortszeit und verschob sich bei der Zeitumstellung um eine Stunde |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Die Platzprognose zog auch ersetzte Dateien als schon geschrieben ab, die Warnung „Speicherplatz wird knapp“ blieb dann aus |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | „Kodieren“ an einer Gruppe nach der Analyse eines Ordners außerhalb der Profile endete mit einem Fehler; jetzt gehen die offenen Dateien an Konvertieren |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Die Prognose der Statistik verwendete auch die Analyse eines Unterordners oder fremden Ordners |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Den Quellordner des Profils selbst gewählt: Die Analyse galt als Teilanalyse, ohne Platzvorschau |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Probleme: Fand ein Filter nichts, stand dort „Keine Probleme“, obwohl es andere gab |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Englische Oberfläche: Probleme, Statistik und Einstellungen zeigten deutsche Datumsformate |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Statistik: Die Punkte der Summenkurve trugen bei langen Zeiträumen das Datum vom Anfang ihres Abschnitts statt vom Ende |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Prüf-Dekodierung, SSIM-Messung und Zielqualitäts-Proben hatten keinen Wächter gegen ein hängendes ffmpeg |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Eine unlesbare Quelle mit vorhandener Zieldatei wurde je Lauf bis zu elfmal versucht und nie vermerkt |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | AAC-LATM mit 4 Kanälen (DVB-T2) wurde als 4.0 statt wie angezeigt als 5.1 kodiert |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Zu niedrige Datenrate mit „Dann nur den Ton umwandeln“: Überzählige Tonspuren wurden nicht entfernt, die Datei wurde übersprungen |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Umgewandelte Tonspuren behielten veraltete Statistik-Angaben der Quelle (z. B. eine falsche Bildzahl) |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Im Netzaussetzer gelöschte Vermerke (etwa „Zurücksetzen“ unter Probleme) kamen nach dem Abgleich zurück |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ein Fehlversuch im Netzaussetzer zählte nicht, wenn die Uhr des NAS vorging |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Statistik im Netzaussetzer zurückgesetzt: Die danach geschriebenen Datensätze gingen beim Abgleich verloren |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Zwei PCs konnten gleichzeitig dieselbe verwaiste Sperre übernehmen und dieselbe Datei kodieren |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Eine neue Analyse mit geänderter Quelle leitete die Vermerke eines laufenden Laufs in eine andere Ablage um |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Mischbetrieb mit alten Versionen ohne gemeinsame Ablage: Später angehängte Statistik ging verloren |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-8B5CF6?style=flat-square" alt="Umbenennen"></picture> | Die Schalter für nfo-Dateien und Zieldateien sowie der Serienfilter wirkten erst nach einer neuen Analyse |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-8B5CF6?style=flat-square" alt="Umbenennen"></picture> | Nach dem Umbenennen oder Rückgängigmachen einzelner Dateien zeigte die Liste noch die alten Namen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-8B5CF6?style=flat-square" alt="Umbenennen"></picture> | Eine liegengebliebene Begleitdatei, deren neuer Name schon belegt ist, ließ die Folge als Änderung erscheinen, obwohl nichts passierte; jetzt steht ein Hinweis da |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-8B5CF6?style=flat-square" alt="Umbenennen"></picture> | Rückgängig machen über mehrere Profile zog die Vermerke nur im ersten Profil mit |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-8B5CF6?style=flat-square" alt="Umbenennen"></picture> | In Ordnern mit mehreren Serien konnten liegengebliebene Begleitdateien der falschen Serie zugeordnet werden |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-8B5CF6?style=flat-square" alt="Umbenennen"></picture> | Ein Jahr direkt nach der Folgenkennung („S01E01.2019.1080p“) wurde zum Folgentitel |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Rechtsklick „Konvertieren“ und „Reparieren“ wechselten erst nach dem Einlesen aller Dateien auf die Seite |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Als „nicht lesbar“ markierte Dateien ließen sich nicht erneut hinzufügen; jetzt werden sie neu eingelesen |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Reste abgebrochener Umwandlungen (.gimbo-tmp) blieben im Zielordner liegen |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Reparieren von MP4: Der erste Untertitel wurde ungewollt zum Standard-Untertitel |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Reparieren hatte keinen Wächter gegen ein hängendes ffmpeg |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Prüflauf und Testmodus liefen nicht mit der eingestellten ffmpeg-Priorität |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Nachbessern nahm in einzelnen Fällen Dateien aus den Arbeitsordnern des Programms |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Bildvergleich: Der Regler reichte bis hinter das Ende des Ausschnitts, dort gab es kein Bild |
+| <picture><img src="https://img.shields.io/badge/Profile-EC4899?style=flat-square" alt="Profile"></picture> | Qualität, QP, AQ-Stärke und Lookahead nahmen eingetippte Werte außerhalb des gültigen Bereichs an, ffmpeg scheiterte dann an jeder Datei |
+| <picture><img src="https://img.shields.io/badge/Profile-EC4899?style=flat-square" alt="Profile"></picture> | „Neu aus Vorlage“ verwarf eine gerade getippte, noch nicht übernommene Eingabe |
+| <picture><img src="https://img.shields.io/badge/Profile-EC4899?style=flat-square" alt="Profile"></picture> | Dateitypen als „*.mkv“ oder ein leeres Feld ließen die Bibliothek still leer bleiben |
+| <picture><img src="https://img.shields.io/badge/Profile-EC4899?style=flat-square" alt="Profile"></picture> | Englische Oberfläche: Neue Profile hießen „Prozessor“ oder „Neues Profil“ |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Automatisches Update im Dauerbetrieb blieb an der Rückfrage „Wirklich beenden?“ hängen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Wurde ein Lauf beim Beenden oder für ein Update abgebrochen, konnte trotzdem die Aktion nach dem Lauf (etwa Energiesparen) starten |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | „Jetzt aktualisieren“ in der Benachrichtigung tat nach einem Neustart von Gimbo nichts |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Das Vorbereiten eines Updates ließ das Fenster kurz einfrieren |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | War der Download fertig, während die Rückfrage zum Beenden offen war, wurde das Update zurückgenommen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein Programm-Update übersah ein gerade laufendes ffmpeg-Update |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Nach einem automatischen Update kam ein minimiertes Fenster versteckt im Infobereich zurück |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein zweites automatisches ffmpeg-Update löschte das ffmpeg, mit dem der Dauerbetrieb gerade lief |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | „Ansehen“ bei einem reinen ffmpeg-Update öffnete die Einstellungen statt der ffmpeg-Seite |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Zeitfenster: „24:00“ als Ende wurde abgelehnt |
+
+</details>
+
 ## 3.0.5
 
 - Programm-Update ohne Rückfrage am Ende: Nach einem Klick auf „Jetzt aktualisieren“ lädt und prüft Gimbo die neue Version, setzt sie ein und startet von selbst neu, wie Gimbo Defragger und Gimbo Backup. Beginnt während des Ladens eine Arbeit, bleibt alles beim Alten

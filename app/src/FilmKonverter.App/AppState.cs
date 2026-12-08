@@ -209,7 +209,23 @@ public sealed class AppState
         Save();
         BundledFolder = null;
         await EnsureToolsAsync(reload: true);
-        FfmpegUpdate.Prune(FfmpegUpdateRoot, Settings.FfmpegUpdateDir, Settings.FfmpegPreviousDir);
+        FfmpegUpdate.Prune(FfmpegUpdateRoot, Settings.FfmpegUpdateDir, Settings.FfmpegPreviousDir, UpdateFolderOf(Run.RunningFfmpeg));
+    }
+
+    // Ordner direkt unter dem ffmpeg-Update-Ordner, in dem die Datei liegt (sonst null).
+    private static string? UpdateFolderOf(string? file)
+    {
+        if (string.IsNullOrEmpty(file)) return null;
+        try
+        {
+            var root = Path.GetFullPath(FfmpegUpdateRoot).TrimEnd('\\', '/');
+            for (var d = Path.GetDirectoryName(Path.GetFullPath(file)); !string.IsNullOrEmpty(d); d = Path.GetDirectoryName(d))
+                if (string.Equals(Path.GetDirectoryName(d)?.TrimEnd('\\', '/'), root, StringComparison.OrdinalIgnoreCase)) return d;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+        }
+        return null;
     }
 
     private bool _toolsPickedAutomatically;

@@ -46,7 +46,8 @@ public sealed class CompareWindow : Window
         SetResourceReference(BackgroundProperty, "ApplicationBackgroundBrush");
         SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
 
-        _time.Maximum = _clipLength;
+        // Ganz am Ende des Ausschnitts gibt es kein Bild mehr (der letzte Frame endet davor): einen halben Takt Abstand halten.
+        _time.Maximum = Math.Max(0, _clipLength - 0.5);
         _time.Value = _clipLength / 2;
         _time.SmallChange = 1;
         _time.LargeChange = 5;
@@ -210,6 +211,8 @@ public sealed class CompareWindow : Window
                 var v = info?.Video;
                 _w = v is null ? 0 : v.DisplayWidth;
                 _h = v is null ? 0 : v.DisplayHeight;
+                // Der fertige Ausschnitt kann kürzer sein als geplant (Quelle endet früher): den Regler auf seine echte Länge kürzen.
+                if (info?.DurationSeconds is > 0 and var real && real - 0.5 < _time.Maximum) _time.Maximum = Math.Max(0, real - 0.5);
             }
             var dir = Path.Combine(Path.GetTempPath(), "GimboKonverter", "Vergleich", _id);
             Directory.CreateDirectory(dir);

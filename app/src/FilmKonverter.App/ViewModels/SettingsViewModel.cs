@@ -347,7 +347,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     public string TotalFiles => (app.Stats.FilesEncoded + app.Stats.FilesReplaced).ToString("N0", Fmt.De);
     public string TotalReplaced => app.Stats.FilesReplaced.ToString("N0", Fmt.De);
     public string TotalTime => TimeSpan.FromSeconds(app.Stats.EncodeSeconds).TotalHours.ToString("N1", Fmt.De) + " h";
-    public string Since => app.Stats.FirstRun?.ToString("dd.MM.yyyy") ?? "-";
+    public string Since => app.Stats.FirstRun?.ToString(L.German ? "dd.MM.yyyy" : "d", L.Culture) ?? "-";
 
     public void RefreshStats()
     {
@@ -555,8 +555,13 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     private string AutoRestartArgs()
     {
         var args = "";
-        if (System.Windows.Application.Current?.MainWindow is { } w && (!w.IsVisible || w.WindowState == System.Windows.WindowState.Minimized))
-            args += " --versteckt";
+        // Versteckt (Infobereich) und in der Taskleiste minimiert getrennt: sonst verschwände ein minimiertes Fenster nach dem
+        // Neustart im Infobereich, auch wenn Minimieren dort nicht hinführt.
+        if (System.Windows.Application.Current?.MainWindow is { } w)
+        {
+            if (!w.IsVisible) args += " --versteckt";
+            else if (w.WindowState == System.Windows.WindowState.Minimized) args += " --minimiert";
+        }
         if (app.Run.IsRunning)
         {
             app.WriteLog("Programm-Update: Dauerbetrieb wird fuer den Neustart beendet und danach fortgesetzt");
@@ -566,7 +571,9 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         return args.Trim();
     }
 
-    private bool AppBlocked(bool auto) => auto ? !app.MayAutoUpdate(ignoreUpdateBusy: true) : app.WorkInProgress;
+    // Ein laufendes ffmpeg-Update zählt immer: der Neustart bräche es mitten im Entpacken ab (das eigene Programm-Update nimmt
+    // ignoreUpdateBusy beim automatischen Update aus, nicht das von ffmpeg).
+    private bool AppBlocked(bool auto) => (auto ? !app.MayAutoUpdate(ignoreUpdateBusy: true) : app.WorkInProgress) || app.Ffmpeg.Updating;
 
     private CancellationTokenSource? _appUpdateCts;
 
@@ -591,6 +598,22 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     [RelayCommand]
     private Task InstallAppUpdateAsync() => InstallAppCoreAsync(auto: false);
+
+    /// <summary>Knopf „Jetzt aktualisieren“ in der Benachrichtigung. Die bleibt Tage im Infocenter; nach einem Neustart (oder wenn
+    /// Windows Gimbo erst für den Klick startet) ist das gefundene Update nicht mehr im Speicher: dann erst suchen.</summary>
+    public async Task InstallFromNoticeAsync()
+    {
+        try
+        {
+            if (AppUpdating) return;
+            if (_appOffer is null) await CheckAppUpdateAsync();
+            if (_appOffer is not null && InstallAppUpdateCommand.CanExecute(null)) await InstallAppUpdateCommand.ExecuteAsync(null);
+        }
+        catch (Exception ex)
+        {
+            app.WriteLog("Programm-Update aus der Benachrichtigung: " + ex.Message);
+        }
+    }
 
     private async Task InstallAppCoreAsync(bool auto)
     {
@@ -625,8 +648,15 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         {
             using var http = AppUpdate.CreateClient();
             var loading = AppUpdateText;
-            newExe = await AppUpdate.PrepareAsync(http, offer, exe, new Progress<double>(p => AppUpdateProgress = p * 100),
-                cts.Token, new Progress<string>(d => AppUpdateText = loading + " " + d));
+            var progress = new Progress<double>(p => AppUpdateProgress = p * 100);
+            var detail = new Progress<string>(d => AppUpdateText = loading + " " + d);
+            // Im Hintergrund: aus dem Update-Ordner (ohne .sha256) gäbe es sonst kein echtes await, und Kopieren bzw. Entpacken
+            // der großen EXE vom Netzlaufwerk liefe auf dem UI-Thread (Fenster hängt, „Abbrechen“ geht nicht).
+            newExe = await Task.Run(() => AppUpdate.PrepareAsync(http, offer, exe, progress, cts.Token, detail));
+            // Ist gerade die Beenden-Rückfrage offen („Gerade wird ein Update geladen …“), deren Antwort abwarten: „Ja“ bricht das
+            // Update ab (nichts geändert), „Nein“ lässt es weiterlaufen. Ein Neustart jetzt würde scheitern und das Update verwerfen.
+            while (System.Windows.Application.Current?.MainWindow is MainWindow { IsClosing: true } && !cts.IsCancellationRequested)
+                await Task.Delay(200);
             // Wie bei Defragger und Backup: geladen und geprüft wird ohne weitere Rückfrage eingesetzt und neu gestartet
             // (der Klick auf „Jetzt aktualisieren“ war die Zustimmung). Hat inzwischen eine Arbeit begonnen, bleibt alles beim Alten.
             if (cts.IsCancellationRequested)
@@ -647,7 +677,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             swapped = true;
             app.WriteLog($"Programm-Update: {CurrentVersion.ToString(3)} -> {offer.VersionText} ({SourceText(offer)})");
             var extra = auto ? AutoRestartArgs() : "";
-            if ((System.Windows.Application.Current as App)?.Restart(("--nach-update " + extra).Trim()) == false)
+            if ((System.Windows.Application.Current as App)?.Restart(("--nach-update " + extra).Trim(), quiet: auto) == false)
             {
                 // Beenden wurde abgelehnt: alte Version zurücklegen, damit der nächste Versuch sauber startet.
                 AppUpdate.Unswap(exe);
@@ -714,7 +744,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         psi.Environment["GIMBO_PID"] = Environment.ProcessId.ToString();
         psi.Environment["GIMBO_ARGS"] = auto ? AutoRestartArgs() : "";
         app.WriteLog($"Programm-Update über winget: {CurrentVersion.ToString(3)} -> {offer.VersionText}");
-        if ((System.Windows.Application.Current as App)?.ExitAndStart(psi) == false)
+        if ((System.Windows.Application.Current as App)?.ExitAndStart(psi, quiet: auto) == false)
         {
             try { File.Delete(script); } catch { }
             AppUpdateText = L.T("Update abgebrochen, es wurde nichts geändert.", "Update cancelled, nothing was changed.");

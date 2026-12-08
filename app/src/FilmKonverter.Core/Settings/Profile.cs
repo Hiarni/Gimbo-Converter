@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Settings;
 
@@ -54,7 +55,7 @@ public enum FileOrder
 
 public sealed class Profile : IJsonOnDeserialized
 {
-    public string Name { get; set; } = "Neues Profil";
+    public string Name { get; set; } = L.T("Neues Profil", "New profile");
     public string InputDir { get; set; } = "";
     public string OutputDir { get; set; } = "";
 
@@ -349,7 +350,7 @@ public sealed class Profile : IJsonOnDeserialized
 
     public static Profile Cpu() => new()
     {
-        Name = "Prozessor",
+        Name = L.T("Prozessor", "CPU"),
         Encoder = EncoderKind.Cpu,
         Quality = 24,
         CpuPreset = "medium",

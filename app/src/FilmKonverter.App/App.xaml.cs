@@ -203,9 +203,10 @@ public partial class App : Application
             app.Repair.Notify += Notify;
         }
 
-        // Neustart nach einem automatischen Update: war das Fenster versteckt oder minimiert, bleibt es so.
+        // Neustart nach einem automatischen Update: war das Fenster versteckt (Infobereich) oder in der Taskleiste minimiert, bleibt es so.
         var keepHidden = e.Args.Contains("--versteckt");
-        var hidden = shellRequest is null && ((StartedByAutostart && s.AutostartMinimized) || s.StartMinimized || toastStart || keepHidden);
+        var keepMinimized = e.Args.Contains("--minimiert");
+        var hidden = shellRequest is null && ((StartedByAutostart && s.AutostartMinimized) || s.StartMinimized || toastStart || keepHidden || keepMinimized);
         if (shellRequest is not null) window.Loaded += (_, _) => ScheduleShellRequests();
         if (hidden && ScreenshotFolder is null)
         {
@@ -321,9 +322,11 @@ public partial class App : Application
                 break;
             case Notifier.ActionUpdate:
             case Notifier.ActionInstall:
-                (MainWindow as MainWindow)?.ShowPageFromTray(typeof(Pages.SettingsPage));
                 var vm = AppState.Instance.SettingsPage;
-                if (action == Notifier.ActionInstall && vm.InstallAppUpdateCommand.CanExecute(null)) vm.InstallAppUpdateCommand.Execute(null);
+                // Nur ffmpeg ist neu: das steht auf der ffmpeg-Seite, nicht in den Einstellungen.
+                var ffmpegOnly = action == Notifier.ActionUpdate && !vm.AppUpdateAvailable && AppState.Instance.Ffmpeg.UpdateAvailable;
+                (MainWindow as MainWindow)?.ShowPageFromTray(ffmpegOnly ? typeof(Pages.FfmpegPage) : typeof(Pages.SettingsPage));
+                if (action == Notifier.ActionInstall) _ = vm.InstallFromNoticeAsync();
                 break;
             default:
                 ShowMainWindow();
@@ -362,11 +365,12 @@ public partial class App : Application
 
     /// <summary>Schließt das Hauptfenster zum Beenden. false, wenn das Schließen abgelehnt wurde oder schon eine
     /// Beenden-Rückfrage offen ist (die entscheidet dann; ein zweites Close() würde mitten im Schließen werfen).</summary>
-    private bool CloseMainWindowForExit()
+    private bool CloseMainWindowForExit(bool quiet = false)
     {
         if (MainWindow is not MainWindow w || w.ClosedForReal) { ExitRequested = true; return true; }
         if (w.IsClosing) return false;
         ExitRequested = true;
+        w.QuietExit = quiet;
         var closed = false;
         try
         {
@@ -375,21 +379,26 @@ public partial class App : Application
         finally
         {
             // Sonst schlösse später ein Klick auf X das Programm ganz statt in den Infobereich.
-            if (!closed) ExitRequested = false;
+            if (!closed)
+            {
+                ExitRequested = false;
+                w.QuietExit = false;
+            }
         }
         return closed;
     }
 
     public void Restart() => Restart(null);
 
-    /// <summary>Schließt das Fenster und startet neu. Gibt false zurück, wenn das Schließen abgebrochen wurde.</summary>
-    public bool Restart(string? extra) =>
-        ExitAndStart(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart" + (extra is null ? "" : " " + extra)) { UseShellExecute = false });
+    /// <summary>Schließt das Fenster und startet neu. Gibt false zurück, wenn das Schließen abgebrochen wurde.
+    /// quiet: ohne Rückfrage wegen eines (dafür schon abgebrochenen) Laufs, siehe <see cref="MainWindow.QuietExit"/>.</summary>
+    public bool Restart(string? extra, bool quiet = false) =>
+        ExitAndStart(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart" + (extra is null ? "" : " " + extra)) { UseShellExecute = false }, quiet);
 
     /// <summary>Schließt das Fenster, startet <paramref name="next"/> und beendet. false, wenn das Schließen abgebrochen wurde.</summary>
-    public bool ExitAndStart(System.Diagnostics.ProcessStartInfo next)
+    public bool ExitAndStart(System.Diagnostics.ProcessStartInfo next, bool quiet = false)
     {
-        if (!CloseMainWindowForExit()) return false;
+        if (!CloseMainWindowForExit(quiet)) return false;
         try
         {
             System.Diagnostics.Process.Start(next);

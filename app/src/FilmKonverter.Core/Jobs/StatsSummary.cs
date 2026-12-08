@@ -52,6 +52,8 @@ public sealed class StatsSummary
 
     public List<StatsDay> Buckets { get; init; } = [];
     public List<StatsDay> Cumulative { get; init; } = [];
+    /// <summary>Erster Tag der Summenkurve (ihre Punkte tragen den letzten Tag ihres Schritts).</summary>
+    public DateTime? CumulativeStart { get; init; }
 
     public List<StatsBucket> Machines { get; init; } = [];
     public List<StatsBucket> Codecs { get; init; } = [];
@@ -132,7 +134,9 @@ public sealed class StatsSummary
             {
                 var until = d.AddDays(step);
                 while (idx < ordered.Count && ordered[idx].TimeUtc.ToLocalTime() < until) { sum += ordered[idx].GainBytes; idx++; }
-                cumulative.Add(new StatsDay(d, 0, sum));
+                // Der Punkt zählt alles bis zum letzten Tag seines Schritts: mit diesem Tag beschriften, nicht mit dem ersten.
+                var last = until.AddDays(-1);
+                cumulative.Add(new StatsDay(last > today ? today : last, 0, sum));
             }
         }
 
@@ -170,6 +174,7 @@ public sealed class StatsSummary
             Last = records.Count > 0 ? records.Max(r => r.TimeUtc).ToLocalTime() : null,
             Buckets = buckets,
             Cumulative = cumulative,
+            CumulativeStart = ok.Count > 0 ? (from ?? firstData).Date : null,
             Machines = records.GroupBy(r => r.Machine, StringComparer.OrdinalIgnoreCase).Select(g => Bucket(g.Key, g)).OrderByDescending(b => b.GainBytes).ToList(),
             Codecs = records.Where(r => !r.AudioOnly).GroupBy(r => LibraryAnalyzer.CodecName(r.SourceCodec), StringComparer.OrdinalIgnoreCase)
                 .Select(g => Bucket(g.Key, g)).Where(b => b.Files > 0).OrderByDescending(b => b.GainBytes).ToList(),

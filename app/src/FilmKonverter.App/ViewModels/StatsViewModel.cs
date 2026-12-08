@@ -249,9 +249,10 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
             CumulativeAxisMax = cAxis;
             CumulativeTicks = cTicks;
             foreach (var c in s.Cumulative)
-                CumulativePoints.Add(new ChartPoint(c.Date.ToString(L.German ? "dd.MM." : "M/d", L.Culture), c.GainBytes,
+                CumulativePoints.Add(new ChartPoint(c.Date.ToString(L.German ? "dd.MM." : "d MMM", L.Culture), c.GainBytes,
                     L.T($"bis {c.Date:dd.MM.yyyy}: {Fmt.Size(c.GainBytes)} gewonnen", $"until {c.Date:d}: {Fmt.Size(c.GainBytes)} saved")));
-            CumulativeText = L.T($"{s.Cumulative[0].Date:dd.MM.yyyy} bis heute · zusammen {Fmt.Size(cmax)}", $"{s.Cumulative[0].Date:d} until today · {Fmt.Size(cmax)} in total");
+            var cStart = s.CumulativeStart ?? s.Cumulative[0].Date;
+            CumulativeText = L.T($"{cStart:dd.MM.yyyy} bis heute · zusammen {Fmt.Size(cmax)}", $"{cStart:d} until today · {Fmt.Size(cmax)} in total");
         }
         else CumulativeText = "";
 
@@ -308,7 +309,7 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         TopSavings.Clear();
         var topMax = Math.Max(1, s.TopSavings.FirstOrDefault()?.GainBytes ?? 1);
         foreach (var r in s.TopSavings)
-            TopSavings.Add(new RankRow(Path.GetFileName(r.File), $"{Fmt.Size(r.SourceBytes)} » {Fmt.Size(r.OutputBytes)} · {r.TimeUtc.ToLocalTime():dd.MM.yyyy} · {r.Machine}", r.GainBytes * 100d / topMax, Fmt.Size(r.GainBytes), Tones.Green));
+            TopSavings.Add(new RankRow(Path.GetFileName(r.File), $"{Fmt.Size(r.SourceBytes)} » {Fmt.Size(r.OutputBytes)} · {r.TimeUtc.ToLocalTime().ToString(L.German ? "dd.MM.yyyy" : "d", L.Culture)} · {r.Machine}", r.GainBytes * 100d / topMax, Fmt.Size(r.GainBytes), Tones.Green));
         WorstRatios.Clear();
         foreach (var r in s.WorstRatios)
             WorstRatios.Add(new RankRow(Path.GetFileName(r.File), $"{Fmt.Size(r.SourceBytes)} » {Fmt.Size(r.OutputBytes)} · {LibraryCodec(r.SourceCodec)} · {r.Profile}", r.Ratio * 100, Fmt.Percent(r.Ratio, 0), Tones.Amber));

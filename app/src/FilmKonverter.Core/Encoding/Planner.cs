@@ -164,7 +164,8 @@ public static class Planner
         {
             var rate = profile.RateBasis == RateBasis.Total ? totalKbit : videoKbit;
             var rateOk = rate is double r && r > profile.MinRateMbit * 1000d;
-            if (!rateOk && audio.Converted > 0 && profile.AudioOnlyForSkipped)
+            // Wie bei den anderen Überspringen-Gründen: auch nur entfernte Spuren lohnen „nur den Ton“ (Remux ohne sie).
+            if (!rateOk && (audio.Converted > 0 || audio.Removed.Count > 0) && profile.AudioOnlyForSkipped)
                 return SkipOrAudioOnly(SkipReason.RateTooLow, L.T($"{rateText}: Video nicht über {profile.MinRateMbit} Mbit/s.", $"{rateText}: video not above {profile.MinRateMbit} Mbit/s."));
             var pass = rateOk || audio.Converted > 0;
             if (!pass)

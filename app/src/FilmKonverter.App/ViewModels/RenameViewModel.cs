@@ -325,13 +325,38 @@ public sealed partial class RenameViewModel : ObservableObject
     public bool UseNfo
     {
         get => _app.Settings.RenameUseNfo;
-        set { _app.Settings.RenameUseNfo = value; _app.Save(); OnPropertyChanged(); }
+        set
+        {
+            if (_app.Settings.RenameUseNfo == value) return;
+            _app.Settings.RenameUseNfo = value;
+            _app.Save();
+            OnPropertyChanged();
+            Reanalyze();
+        }
     }
 
     public bool IncludeTarget
     {
         get => _app.Settings.RenameIncludeTarget;
-        set { _app.Settings.RenameIncludeTarget = value; _app.Save(); OnPropertyChanged(); }
+        set
+        {
+            if (_app.Settings.RenameIncludeTarget == value) return;
+            _app.Settings.RenameIncludeTarget = value;
+            _app.Save();
+            OnPropertyChanged();
+            Reanalyze();
+        }
+    }
+
+    partial void OnSeriesFilterChanged(string value) => Reanalyze();
+
+    // Schalter und Serienfilter wirken schon beim Analysieren (welche Dateien, .nfo-Titel, ob das Ziel mitgezogen wird):
+    // die gezeigte Liste, die umbenannt würde, muss danach neu entstehen. Sonst gälte beim Umbenennen der alte Stand.
+    private void Reanalyze()
+    {
+        if (Sources.Count == 0) return;
+        if (Working) _reanalyze = true;
+        else _ = AnalyzeAsync();
     }
 
     private RenameOptions Options() => new()
@@ -422,6 +447,23 @@ public sealed partial class RenameViewModel : ObservableObject
         SourcesChanged();
         if (AnalyzeCommand.CanExecute(null)) AnalyzeCommand.Execute(null);
         else if (Working) _reanalyze = true;
+    }
+
+    // Gewählte Dateien (Rechtsklick, Ziehen, „Dateien …“) heißen nach dem Umbenennen oder Rückgängig anders: die Quellen auf den
+    // neuen Namen umschreiben, sonst fände die Analyse danach nichts mehr (oder bei Groß/Klein den alten Namen) und die alte
+    // Liste bliebe mit „Umbenennen“ stehen.
+    private void FollowSources(IReadOnlyCollection<(string From, string To)> moved)
+    {
+        if (moved.Count == 0) return;
+        var changed = false;
+        for (var i = 0; i < Sources.Count; i++)
+        {
+            var to = moved.LastOrDefault(m => string.Equals(m.From, Sources[i], StringComparison.OrdinalIgnoreCase)).To;
+            if (to is null || string.Equals(to, Sources[i], StringComparison.Ordinal)) continue;
+            Sources[i] = to;
+            changed = true;
+        }
+        if (changed) SourcesChanged();
     }
 
     private void SourcesChanged()
@@ -773,6 +815,7 @@ public sealed partial class RenameViewModel : ObservableObject
             var opt = Options();
             var prog = new Progress<(int Done, int Total)>(x => Progress = x.Total > 0 ? x.Done * 100d / x.Total : 0);
             var res = await Task.Run(() => RenamePlanner.Execute(run, opt, prog));
+            FollowSources(res.Moved);
             _app.WriteLog($"Umbenennen: {res.Renamed} Folgen, {res.Files} Dateien, {res.Failed} Fehler, {skipped} seit der Bestaetigung geaendert, Protokoll {res.Journal}");
             foreach (var e in res.Errors) _app.WriteLog("Umbenennen FEHLER " + e);
             msg = res.Failed == 0
@@ -896,6 +939,7 @@ public sealed partial class RenameViewModel : ObservableObject
         try
         {
             var res = await Task.Run(() => RenamePlanner.Undo(j.File));
+            FollowSources(res.Moved);
             _app.WriteLog($"Umbenennen rueckgaengig: {res.Renamed} Dateien, {res.Failed} uebersprungen ({j.File})");
             msg = res.Failed == 0
                 ? L.T($"{RunTexts.Files(res.Renamed)} zurückbenannt.", $"{RunTexts.Files(res.Renamed)} renamed back.")

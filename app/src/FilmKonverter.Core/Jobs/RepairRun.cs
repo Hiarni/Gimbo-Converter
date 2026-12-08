@@ -122,7 +122,7 @@ public static class RepairPlanner
             a.AddRange(["-c:a:" + o, t.Codec, "-b:a:" + o, I(t.BitrateKbit) + "k"]);
             var src = media.Streams.FirstOrDefault(s => s.Index == t.SourceIndex);
             if (src is not null && src.Channels > 0 && src.Channels != t.OutChannels) a.AddRange(["-ac:a:" + o, I(t.OutChannels)]);
-            foreach (var tag in ArgsBuilder.StatsTags.Take(4)) a.AddRange(["-metadata:s:a:" + o, tag + "="]);
+            foreach (var tag in ArgsBuilder.StatsTags) a.AddRange(["-metadata:s:a:" + o, tag + "="]);
             if (t.NewTitle is not null) a.AddRange(["-metadata:s:a:" + o, "title=" + t.NewTitle]);
         }
         // Kennzeichen ausdrücklich übernehmen: ohne ein einziges -disposition macht ffmpeg bei mehreren Spuren ohne Standard
@@ -149,6 +149,10 @@ public static class RepairPlanner
 
 public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
 {
+    // Wie Prüflauf und Nachbessern: hängt ffmpeg (z. B. NAS hängt beim Lesen), wird es beendet und das Original bleibt.
+    // Sonst stünde die Reparatur ewig, und der Herzschlag hielte die Sperre für alle anderen PCs frisch.
+    public TimeSpan? StallTimeout { get; init; } = TimeSpan.FromMinutes(15);
+
     private readonly object _pauseLock = new();
     private FfmpegRun? _current;
     private volatile bool _paused;
@@ -259,7 +263,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
 
             TryDelete(temp);
             var args = RepairPlanner.BuildArgs(media, plan, file, temp, covers, media.Attachments.Count());
-            var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = opt.Priority });
+            var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = opt.Priority, StallTimeout = StallTimeout, StallWatchFile = temp });
             await WaitWhilePausedAsync(ct);
             lock (_pauseLock)
             {
@@ -281,6 +285,11 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
                 return new RepairResult(RepairOutcome.Failed, L.T($"Verworfen: Lesefehler, die Datei wurde nicht vollständig gelesen ({readErrors[0]}). Original bleibt.",
                                                                    $"Discarded: read error, the file was not read completely ({readErrors[0]}). The original stays."));
             }
+
+            // MP4: der Muxer schaltet die erste Untertitelspur ein, wenn keine Standard ist (-disposition hilft dort nicht). Wie beim
+            // Konvertieren die Kennzeichen des Originals nachziehen, sonst blendeten Player nach der Reparatur Untertitel ein.
+            if (RepairPlanner.IsMp4(file) && media.Subtitles.Select(s => s.IsDefault).ToList() is { Count: > 0 } subDefaults && subDefaults.Any(d => !d))
+                Converting.Mp4TrackFlags.ApplySubtitleEnabled(temp, subDefaults);
 
             var own = Stamp(temp);
             var problem = await CheckAsync(media, plan, file, temp, pictures.Count, opt.Priority, ct);
@@ -376,7 +385,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
     private async Task<bool> DecodesCleanAsync(string file, System.Diagnostics.ProcessPriorityClass priority, CancellationToken ct)
     {
         await WaitWhilePausedAsync(ct);
-        var run = new FfmpegRun(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), new RunOptions { Priority = priority });
+        var run = new FfmpegRun(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), new RunOptions { Priority = priority, StallTimeout = StallTimeout });
         lock (_pauseLock)
         {
             _current = run;

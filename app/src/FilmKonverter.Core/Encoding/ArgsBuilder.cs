@@ -121,7 +121,7 @@ public static class ArgsBuilder
 
         if (!plan.VideoCopy) foreach (var tag in StatsTags) a.AddRange(["-metadata:s:v:0", tag + "="]);
         foreach (var t in plan.Audio.Tracks.Where(t => t.Convert))
-            foreach (var tag in StatsTags.Take(4)) a.AddRange([$"-metadata:s:a:{t.OutputIndex}", tag + "="]);
+            foreach (var tag in StatsTags) a.AddRange([$"-metadata:s:a:{t.OutputIndex}", tag + "="]);
 
         a.AddRange(["-c:a", "copy"]);
         a.AddRange(plan.Audio.Args());

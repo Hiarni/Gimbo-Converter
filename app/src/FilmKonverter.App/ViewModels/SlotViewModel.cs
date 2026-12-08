@@ -69,6 +69,10 @@ public sealed partial class SlotViewModel : ObservableObject
 
     public FileStart? Current { get; private set; }
 
+    /// <summary>Nummer der Datei im laufenden Durchgang, wie der Lauf sie kennt (Überspringen/Anhalten gehen damit an den Lauf).
+    /// <see cref="Current"/> zählt in einem Warteschlangen-Lauf ab der zweiten Runde für die Anzeige weiter.</summary>
+    public int RunNumber { get; private set; }
+
     [ObservableProperty] private bool _busy;
     [ObservableProperty] private string _currentName = "";
     [ObservableProperty] private string _currentPosition = "";
@@ -106,10 +110,11 @@ public sealed partial class SlotViewModel : ObservableObject
     public double Speed { get; private set; }
     public double EtaSeconds { get; private set; } = -1;
 
-    public void Start(FileStart start)
+    public void Start(FileStart start, int? runNumber = null)
     {
         _generation++;
         Current = start;
+        RunNumber = runNumber ?? start.Number;
         Lines.Clear();
         ClearProgress();
         Busy = true;

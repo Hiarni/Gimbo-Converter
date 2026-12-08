@@ -30,7 +30,7 @@
         <DockPanel Grid.Row="1" Margin="0,0,20,0">
             <StackPanel Margin="0,12,0,0" DockPanel.Dock="Bottom">
                 <Menu Margin="0,0,0,8" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-                    <MenuItem Header="{l:T 'Neu aus Vorlage', 'New from template'}" ToolTip="{l:T 'Neues Profil mit den empfohlenen Werten für einen Encoder anlegen', 'Create a new profile with the recommended values for an encoder'}">
+                    <MenuItem Header="{l:T 'Neu aus Vorlage', 'New from template'}" SubmenuOpened="CommitPendingInput" ToolTip="{l:T 'Neues Profil mit den empfohlenen Werten für einen Encoder anlegen', 'Create a new profile with the recommended values for an encoder'}">
                         <MenuItem.Icon>
                             <ui:SymbolIcon Symbol="Add24" />
                         </MenuItem.Icon>
@@ -158,10 +158,10 @@
                                 <ComboBox Width="120" ItemsSource="{Binding NvencPresets}" SelectedItem="{Binding Selected.NvencPreset}" />
                             </c:SettingCard>
                             <c:SettingCard Header="{l:T 'AQ-Stärke', 'AQ strength'}" Description="{l:T 'Adaptive Quantisierung, 1–15', 'Adaptive quantisation, 1–15'}" Icon="Options24">
-                                <TextBox Width="100" Text="{Binding Selected.AqStrength, UpdateSourceTrigger=LostFocus}" />
+                                <TextBox Width="100" Text="{Binding AqStrength, UpdateSourceTrigger=LostFocus}" />
                             </c:SettingCard>
                             <c:SettingCard Header="{l:T 'Lookahead', 'Lookahead'}" Description="{l:T 'Frames, die NVENC vorausschaut', 'Frames NVENC looks ahead'}" Icon="Options24">
-                                <TextBox Width="100" Text="{Binding Selected.Lookahead, UpdateSourceTrigger=LostFocus}" />
+                                <TextBox Width="100" Text="{Binding Lookahead, UpdateSourceTrigger=LostFocus}" />
                             </c:SettingCard>
                         </c:SettingGroup>
                         </StackPanel>

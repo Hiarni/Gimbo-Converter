@@ -60,7 +60,8 @@ public static class SpaceForecast
 
     public static SpaceVerdict Evaluate(AnalysisSnapshot snap, long freeBytes, long reserveBytes, IEnumerable<StatsRecord> stats)
     {
-        var written = stats.Where(r => r.TimeUtc > snap.CreatedUtc && r.IsSuccess).Sum(r => r.OutputBytes);
+        // Nur neu Kodiertes war in der Analyse offen (Schätzung); „Replaced“ ersetzt eine schon vorhandene Ausgabe und braucht keinen neuen Platz.
+        var written = stats.Where(r => r.TimeUtc > snap.CreatedUtc && r.Outcome == "Encoded").Sum(r => r.OutputBytes);
         var needed = Math.Max(0, snap.EstimatedOutputBytes - written);
         var usable = Math.Max(0, freeBytes - reserveBytes);
         if (freeBytes < 0 || needed == 0) return new SpaceVerdict(false, freeBytes, needed, 1, "");

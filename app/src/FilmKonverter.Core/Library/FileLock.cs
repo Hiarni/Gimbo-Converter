@@ -298,10 +298,13 @@ public sealed class FileLock : IDisposable
         owner = "";
         if (Native.TryCreateDirectoryExclusive(lockFolder)) return Take(lockFolder, purpose, token, out owner);
 
-        owner = ReadOwner(lockFolder);
-        if (IsStale(lockFolder, owner, staleHours))
+        // info.txt genau einmal lesen und Prüfung wie Vergleich darauf stützen: las man sie erst nach der (langsamen,
+        // NAS-gestützten) Prüfung, konnte das schon die frische Sperre eines anderen PCs sein, der die verwaiste Sperre
+        // inzwischen übernommen hat, und dessen lebende Sperre würde verschoben und gelöscht.
+        var seen = ReadShared(InfoFile(lockFolder)) ?? "";
+        owner = OwnerOf(seen);
+        if (IsStale(lockFolder, owner, staleHours, seen))
         {
-            var seen = ReadShared(InfoFile(lockFolder)) ?? "";
             var grave = lockFolder + ".alt-" + Guid.NewGuid().ToString("N")[..8];
             try
             {
@@ -402,10 +405,11 @@ public sealed class FileLock : IDisposable
     private static string InfoText(string token, string purpose) =>
         $"{ComputerName} {DateTime.Now:yyyy-MM-dd HH:mm}" + (purpose.Length > 0 ? " " + purpose : "") + " " + token + " " + ProcessTag + " mid=" + MachineId;
 
-    public static string ReadOwner(string folder)
+    public static string ReadOwner(string folder) => OwnerOf(ReadShared(InfoFile(folder)));
+
+    private static string OwnerOf(string? text)
     {
-        var text = ReadShared(InfoFile(folder));
-        if (text is null) return "";
+        if (string.IsNullOrEmpty(text)) return "";
         var first = text.Split('\n').FirstOrDefault() ?? "";
         return first.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
     }
@@ -441,9 +445,8 @@ public sealed class FileLock : IDisposable
         }
     }
 
-    private static bool IsStale(string folder, string owner, int staleHours)
+    private static bool IsStale(string folder, string owner, int staleHours, string info)
     {
-        var info = ReadShared(InfoFile(folder)) ?? "";
         // Nachweislich dieser Prozess (PID und Startzeit stimmen, gleicher Rechnername): auch ohne Kennung entscheidet,
         // ob er die Sperre noch haelt.
         if (SameName(owner) && info.Contains(ProcessTag, StringComparison.Ordinal)) return !HeldByThisProcess(info);

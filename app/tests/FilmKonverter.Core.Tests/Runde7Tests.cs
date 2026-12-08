@@ -1,0 +1,315 @@
+using FilmKonverter.Core.Converting;
+using FilmKonverter.Core.Encoding;
+using FilmKonverter.Core.Jobs;
+using FilmKonverter.Core.Library;
+using FilmKonverter.Core.Media;
+using FilmKonverter.Core.Rename;
+using FilmKonverter.Core.Settings;
+using FilmKonverter.Core.Util;
+
+namespace FilmKonverter.Core.Tests;
+
+// Bugsuche Runde 7 (ohne Medien): Ton, Zeitfenster, Platz- und Statistikrechnung, Umbenennen, Konvertieren-Reste.
+public sealed class Runde7Tests
+{
+    private static string NewDir(string tag)
+    {
+        var d = Path.Combine(TestTemp.Root, "r7-" + tag + "-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(d);
+        return d;
+    }
+
+    private static string Touch(string path, string content = "x")
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, content);
+        return path;
+    }
+
+    private static StreamInfo Video(long bitRate = 0) =>
+        new() { Index = 0, CodecType = "video", CodecName = "h264", Width = 1920, Height = 1080, PixFmt = "yuv420p", AvgFrameRate = "25/1", BitRate = bitRate };
+
+    private static StreamInfo Audio(int index, string codec, int ch, string lang = "") =>
+        new() { Index = index, CodecType = "audio", CodecName = codec, Channels = ch, Tags = new(StringComparer.OrdinalIgnoreCase) { ["language"] = lang } };
+
+    private static MediaInfo Media(params StreamInfo[] streams) => new() { Path = "x.mkv", DurationSeconds = 100, Streams = [.. streams] };
+
+    private static string? After(IList<string> args, string key) => args.IndexOf(key) is var i and >= 0 ? args[i + 1] : null;
+
+    // ---------------- Ton ----------------
+
+    [Fact]
+    public void Latm_mit_4_Kanaelen_wird_wie_geplant_als_5_1_kodiert()
+    {
+        var p = Profile.Cpu();
+        p.ConvertDts = false;
+        var four = AudioPlanner.Plan(Media(Video(), Audio(1, "aac_latm", 4)), p);
+        Assert.Equal(6, four.Tracks[0].OutChannels);
+        Assert.Equal("6", After(four.Args().ToList(), "-ac:a:0"));
+        // Schon 5.1 oder Stereo: kein -ac nötig.
+        Assert.Null(After(AudioPlanner.Plan(Media(Video(), Audio(1, "aac_latm", 6)), p).Args().ToList(), "-ac:a:0"));
+        Assert.Null(After(AudioPlanner.Plan(Media(Video(), Audio(1, "aac_latm", 2)), p).Args().ToList(), "-ac:a:0"));
+    }
+
+    [Fact]
+    public void Zu_niedrige_Datenrate_entfernt_trotzdem_Spuren_wenn_nur_Ton_gewuenscht()
+    {
+        var p = Profile.Cpu();
+        p.MinRateMbit = 8;
+        p.AudioOnlyForSkipped = true;
+        p.ConvertDts = false;
+        p.AudioLanguages = "de";
+        var d = Planner.Decide(Media(Video(5_000_000), Audio(1, "ac3", 6, "de"), Audio(2, "ac3", 6, "fr")), p);
+        Assert.True(d.Encode, d.Message);
+        Assert.True(d.Plan!.VideoCopy);
+
+        // Ohne zu entfernende Spur bleibt es beim Überspringen.
+        var none = Planner.Decide(Media(Video(5_000_000), Audio(1, "ac3", 6, "de")), p);
+        Assert.Equal(SkipReason.RateTooLow, none.Skip);
+    }
+
+    // ---------------- Zeitfenster ----------------
+
+    [Theory]
+    [InlineData("24:00")]
+    [InlineData("24.00")]
+    [InlineData("24")]
+    public void Vierundzwanzig_Uhr_ist_Mitternacht(string text)
+    {
+        Assert.True(TimeWindow.TryParseTime(text, out var t));
+        Assert.Equal(TimeSpan.Zero, t);
+        Assert.False(TimeWindow.TryParseTime("24:30", out _));
+    }
+
+    // ---------------- Platzprognose und Statistik ----------------
+
+    [Fact]
+    public void Platzprognose_zieht_nur_neu_kodierte_Dateien_ab()
+    {
+        var snap = new AnalysisSnapshot { CreatedUtc = DateTime.UtcNow.AddHours(-1), EstimatedOutputBytes = 300L << 30 };
+        var later = DateTime.UtcNow;
+        var stats = new[]
+        {
+            new StatsRecord { TimeUtc = later, Outcome = "Replaced", OutputBytes = 200L << 30 },
+            new StatsRecord { TimeUtc = later, Outcome = "Encoded", OutputBytes = 10L << 30 },
+        };
+        var v = SpaceForecast.Evaluate(snap, freeBytes: 100L << 30, reserveBytes: 0, stats);
+        Assert.Equal(290L << 30, v.NeededBytes);
+        Assert.True(v.Warn);
+    }
+
+    [Fact]
+    public void Summenkurve_traegt_den_letzten_Tag_ihres_Schritts()
+    {
+        var today = new DateTime(2026, 6, 30);
+        var first = today.AddDays(-120);
+        var records = new List<StatsRecord>
+        {
+            new() { TimeUtc = first.AddHours(12).ToUniversalTime(), Outcome = "Encoded", GainBytes = 100, SourceBytes = 200, OutputBytes = 100, Machine = "A" },
+            new() { TimeUtc = first.AddDays(2).AddHours(12).ToUniversalTime(), Outcome = "Encoded", GainBytes = 50, SourceBytes = 100, OutputBytes = 50, Machine = "A" },
+        };
+        var s = StatsSummary.Build(records, today.AddHours(20), StatsPeriod.All);
+        Assert.Equal(first, s.CumulativeStart);
+        // 121 Tage auf höchstens 60 Punkte: Schritt 3. Der erste Punkt zählt die Tage 0 bis 2 und heißt deshalb wie Tag 2.
+        Assert.Equal(first.AddDays(2), s.Cumulative[0].Date);
+        Assert.Equal(150, s.Cumulative[0].GainBytes);
+        Assert.Equal(today, s.Cumulative[^1].Date);
+        Assert.All(s.Cumulative, c => Assert.True(c.Date <= today));
+    }
+
+    // ---------------- Konvertieren ----------------
+
+    [Fact]
+    public void Alte_Konvertieren_Reste_werden_entfernt_frische_und_fremde_bleiben()
+    {
+        var dir = NewDir("tmp");
+        var output = Path.Combine(dir, "Film.mkv");
+        var old = Touch(output + ".ab12cd.gimbo-tmp");
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-2));
+        var fresh = Touch(output + ".ef34ab.gimbo-tmp");
+        var other = Touch(Path.Combine(dir, "Film2.mkv.ab12cd.gimbo-tmp"));
+        File.SetLastWriteTimeUtc(other, DateTime.UtcNow.AddDays(-2));
+        var odd = Touch(output + ".nicht-hex.gimbo-tmp");
+        File.SetLastWriteTimeUtc(odd, DateTime.UtcNow.AddDays(-2));
+
+        FileConverter.RemoveStaleTemps(output);
+        Assert.False(File.Exists(old));
+        Assert.True(File.Exists(fresh));
+        Assert.True(File.Exists(other));
+        Assert.True(File.Exists(odd));
+    }
+
+    // ---------------- Umbenennen ----------------
+
+    [Theory]
+    [InlineData("S01E01.2019.1080p.WEB", "")]
+    [InlineData("1984", "1984")]
+    [InlineData("2012 Revisited", "2012 Revisited")]
+    [InlineData("Der Anfang.2019.German.DL", "Der Anfang")]
+    public void Jahr_vor_Release_Angaben_ist_kein_Titel(string rest, string title)
+    {
+        var cut = rest.StartsWith("S01E01.", StringComparison.Ordinal) ? rest["S01E01.".Length..] : rest;
+        Assert.Equal(title, EpisodeParser.CleanTitle(cut));
+    }
+
+    [Fact]
+    public void Begleitdatei_mit_belegtem_Ziel_zaehlt_nicht_als_Aenderung()
+    {
+        var root = NewDir("ren");
+        var dir = Path.Combine(root, "Die Mustermanns", "Staffel 7");
+        var video = Touch(Path.Combine(dir, "S07E03 - Bei Mustermanns stimmt was nicht.mkv"));
+        Touch(Path.Combine(dir, "S07E03 - Bei Mustermanns stimmt was nicht.nfo"), "<episodedetails><title>Bei Mustermanns stimmt was nicht</title></episodedetails>");
+        Touch(Path.Combine(dir, "Die.Mustermanns.S07E03.Bei.Mustermanns.stimmt.was.nicht.GERMAN.xml"));
+        Touch(Path.Combine(dir, "S07E03 - Bei Mustermanns stimmt was nicht.xml"), "neu");
+
+        var opt = new RenameOptions { LocalJournalDir = Path.Combine(root, "_lokal") };
+        var item = RenamePlanner.Analyze([dir], opt).Single(i => i.Source == video);
+        Assert.Single(item.Orphans);
+        Assert.Equal(0, item.MovableOrphans);
+        Assert.False(item.Changes);
+        Assert.Contains(item.Notes, n => n.Contains("bleibt liegen") || n.Contains("stays"));
+    }
+
+    [Fact]
+    public void Umbenennen_meldet_die_Verschiebungen_auch_beim_Rueckgaengigmachen()
+    {
+        var root = NewDir("mv");
+        var dir = Path.Combine(root, "Testserie", "Staffel 1");
+        var video = Touch(Path.Combine(dir, "testserie.s01e01.pilot.german.1080p.mkv"));
+        var opt = new RenameOptions { Kind = RenameKind.Series, Template = RenameOptions.DefaultFor(RenameKind.Series), LocalJournalDir = Path.Combine(root, "_lokal") };
+        var items = RenamePlanner.Analyze([dir], opt);
+        var item = items.Single(i => i.Source == video);
+        Assert.True(item.Changes);
+        item.Selected = true;
+
+        var r = RenamePlanner.Execute([item], opt);
+        Assert.Equal(0, r.Failed);
+        var moved = Assert.Single(r.Moved, m => PathText.Same(m.From, video));
+        Assert.True(File.Exists(moved.To));
+        Assert.False(File.Exists(video));
+
+        var undo = RenamePlanner.Undo(Assert.Single(RenamePlanner.Journals([opt.LocalJournalDir])).File);
+        Assert.Contains(undo.Moved, m => PathText.Same(m.From, moved.To) && PathText.Same(m.To, video));
+        Assert.True(File.Exists(video));
+    }
+}
+
+// Datenablage: Aussetzer des gemeinsamen Ordners (Löschen, Fehlvermerke, Statistik), festgehaltene Quelle.
+[Collection("DataStoreLocal")]
+public sealed class Runde7AblageTests
+{
+    private static (string Source, string Target) NewLib()
+    {
+        var root = Path.Combine(TestTemp.Root, "r7-ds-" + Guid.NewGuid().ToString("N")[..8]);
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(root, "Komprimiert");
+        Directory.CreateDirectory(source);
+        Directory.CreateDirectory(target);
+        DataStore.Link(target, source);
+        return (source, target);
+    }
+
+    private static LibraryPaths Paths((string Source, string Target) lib, params string[] rel) =>
+        new(lib.Source, lib.Target, Path.Combine([lib.Source, .. rel]));
+
+    private static string Shared((string Source, string Target) lib, params string[] rel) =>
+        Path.Combine([lib.Source, DataStore.SharedFolder, DataStore.InnerFolder, .. rel]);
+
+    // Gemeinsamen Ordner wegnehmen (beiseite schieben, eine Datei sperrt den Namen), danach zurückgeben.
+    private static string Offline((string Source, string Target) lib)
+    {
+        var hidden = Path.Combine(lib.Source, DataStore.SharedFolder);
+        var away = hidden + "-weg";
+        Directory.Move(hidden, away);
+        File.WriteAllText(hidden, "gesperrt");
+        DataStore.ResetUsable();
+        return away;
+    }
+
+    private static void Online((string Source, string Target) lib, string away)
+    {
+        var hidden = Path.Combine(lib.Source, DataStore.SharedFolder);
+        File.Delete(hidden);
+        Directory.Move(away, hidden);
+        DataStore.ResetUsable();
+    }
+
+    [Fact]
+    public void Im_Aussetzer_geloeschter_Fehlvermerk_kommt_nicht_zurueck()
+    {
+        var lib = NewLib();
+        var p = Paths(lib, "Serie", "Folge.mkv");
+        DataStore.Sync(lib.Target, force: true);
+        Assert.Equal(1, ErrorMarks.Add(p, 1234, "Kodieren fehlgeschlagen"));
+        Assert.Equal(2, ErrorMarks.Add(p, 1234, "Kodieren fehlgeschlagen"));
+        DataStore.Sync(lib.Target, force: true);
+        var shared = Shared(lib, "Merkliste", "Serie", "Folge.fehler_1234.txt");
+        Assert.True(File.Exists(shared));
+
+        var away = Offline(lib);
+        Assert.Equal(1, ErrorMarks.Clear(Paths(lib, "Serie", "Folge.mkv")));
+        Online(lib, away);
+        DataStore.Sync(lib.Target);
+
+        Assert.False(File.Exists(shared));
+        Assert.Null(ErrorMarks.Get(Paths(lib, "Serie", "Folge.mkv"), 1234));
+        Assert.False(File.Exists(Path.Combine(DataStore.LocalRoot(lib.Target), "Merkliste", "Serie", "Folge.fehler_1234.txt")));
+    }
+
+    [Fact]
+    public void Fehlversuch_im_Aussetzer_zaehlt_auch_wenn_die_NAS_Uhr_vorgeht()
+    {
+        var lib = NewLib();
+        var p = Paths(lib, "Serie", "Folge.mkv");
+        DataStore.Sync(lib.Target, force: true);
+        Assert.Equal(1, ErrorMarks.Add(p, 1234, "erster Versuch"));
+        DataStore.Sync(lib.Target, force: true);
+
+        var away = Offline(lib);
+        Assert.Equal(2, ErrorMarks.Add(Paths(lib, "Serie", "Folge.mkv"), 1234, "zweiter Versuch"));
+        // Die NAS-Uhr geht vor: die gemeinsame Datei wirkt jünger als der lokale Vermerk.
+        File.SetLastWriteTimeUtc(Path.Combine(away, DataStore.InnerFolder, "Merkliste", "Serie", "Folge.fehler_1234.txt"), DateTime.UtcNow.AddMinutes(10));
+        Online(lib, away);
+        DataStore.Sync(lib.Target);
+
+        var mark = ErrorMarks.Get(Paths(lib, "Serie", "Folge.mkv"), 1234);
+        Assert.NotNull(mark);
+        Assert.Equal(2, mark.Count);
+        Assert.True(mark.Blocks);
+    }
+
+    [Fact]
+    public void Statistik_zurueckgesetzt_im_Aussetzer_behaelt_die_neuen_Datensaetze()
+    {
+        var lib = NewLib();
+        DataStore.Sync(lib.Target, force: true);
+        for (var i = 0; i < 3; i++)
+            Assert.True(StatsLog.Append(lib.Target, new StatsRecord { TimeUtc = DateTime.UtcNow.AddDays(-1), Machine = FileLock.ComputerName, File = $"alt{i}.mkv", Outcome = "Encoded" }));
+        DataStore.Sync(lib.Target, force: true);
+
+        var away = Offline(lib);
+        StatsLog.Archive([lib.Target]);
+        Assert.True(StatsLog.Append(lib.Target, new StatsRecord { TimeUtc = DateTime.UtcNow, Machine = FileLock.ComputerName, File = "neu.mkv", Outcome = "Encoded" }));
+        Online(lib, away);
+        DataStore.Sync(lib.Target, force: true);
+
+        var all = StatsLog.ReadAll([lib.Target]);
+        var only = Assert.Single(all);
+        Assert.Equal("neu.mkv", only.File);
+    }
+
+    [Fact]
+    public void Laufender_Lauf_behaelt_seine_Quelle_auch_wenn_eine_Analyse_eine_neue_verknuepft()
+    {
+        var root = Path.Combine(TestTemp.Root, "r7-link-" + Guid.NewGuid().ToString("N")[..8]);
+        var output = Path.Combine(root, "Ziel");
+        var serien = Path.Combine(root, "Serien");
+        var alle = Path.Combine(root, "Alle Serien");
+        using (DataStore.KeepLinked(output, serien))
+        {
+            // Eine Analyse mit geänderter Quelle verknüpft sie; „Alle Serien“ käme alphabetisch zuerst.
+            DataStore.Link(output, alle);
+            Assert.Equal(serien, DataStore.SourceOf(output));
+        }
+    }
+}

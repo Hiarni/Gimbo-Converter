@@ -145,6 +145,27 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     [ObservableProperty] private string _totalFilesText = "–";
     [ObservableProperty] private string _lastRunText = "–";
     [ObservableProperty] private string _overallEtaText = "";
+
+    // Beschriftung der Kennzahlkarten je Laufart: ein Prüflauf „komprimiert“ nichts, ein Probelauf zählt „würde ändern“ als übersprungen.
+    [ObservableProperty] private string _captionNew = L.T("komprimiert", "compressed");
+    [ObservableProperty] private string _captionOk = L.T("bereits vorhanden", "already done");
+    [ObservableProperty] private string _captionSkipped = L.T("übersprungen", "skipped");
+    [ObservableProperty] private string _tipOk = L.T("Zieldatei existiert schon und erfüllt die Vorgaben", "Target file already exists and meets the requirements");
+
+    private void SetCaptions(RunKind kind)
+    {
+        (CaptionNew, CaptionOk, CaptionSkipped, TipOk) = kind switch
+        {
+            RunKind.Verify => (L.T("in Ordnung", "fine"), L.T("schon geprüft", "checked earlier"), L.T("übersprungen", "skipped"),
+                L.T("Schon früher geprüft und seitdem unverändert", "Checked earlier and unchanged since")),
+            RunKind.TouchUp => (L.T("nachgebessert", "touched up"), L.T("ohne Änderung", "unchanged"), L.T("übersprungen", "skipped"),
+                L.T("Nichts nachzubessern", "Nothing to touch up")),
+            RunKind.TouchUpDryRun => (L.T("nachgebessert", "touched up"), L.T("ohne Änderung", "unchanged"), L.T("würde ändern", "would change"),
+                L.T("Nichts nachzubessern", "Nothing to touch up")),
+            _ => (L.T("komprimiert", "compressed"), L.T("bereits vorhanden", "already done"), L.T("übersprungen", "skipped"),
+                L.T("Zieldatei existiert schon und erfüllt die Vorgaben", "Target file already exists and meets the requirements")),
+        };
+    }
     [ObservableProperty] private string _listPercentText = "0 %";
     [ObservableProperty] private double _shareNew = double.NaN;
     [ObservableProperty] private double _shareOk = double.NaN;
@@ -292,16 +313,19 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             }
             if (ct.IsCancellationRequested || StopRequested || !await OnUiAsync(() => _app.Settings.ContinuousMode)) break;
             pass++;
-            var name = p.Name;
-            var changed = await OnUiAsync(() => _app.Settings.FindProfile(name)?.Clone());
+            var (name, inDir, outDirNow) = (p.Name, p.InputDir, p.OutputDir);
+            // Umbenannt, während der Lauf wartet: über die Ordner wiederfinden, sonst kämen Änderungen nie mehr an.
+            var changed = await OnUiAsync(() => (_app.Settings.FindProfile(name)
+                ?? _app.Settings.Profiles.FirstOrDefault(x => PathText.Same(x.InputDir, inDir) && PathText.Same(x.OutputDir, outDirNow)))?.Clone());
             string? notice = null;
-            if (changed is not null && changed.Encoder != p.Encoder && !(tools.HasEncoder(changed.Encoder) && (await TestEncoderAsync(changed, tools)).Ok))
+            if (changed is not null && changed.Encoder != p.Encoder && !(tools.HasEncoder(changed.Encoder) && (await TestEncoderAsync(changed, tools, ct)).Ok))
             {
                 _app.WriteLog($"Dauerbetrieb: Encoder {changed.Encoder} laeuft hier nicht, bleibe bei {p.Encoder}");
                 notice = L.T($"Das Profil steht jetzt auf {FfmpegTools.EncoderName(changed.Encoder)}. Dieser Encoder läuft auf diesem PC nicht: der Lauf arbeitet mit {FfmpegTools.EncoderName(p.Encoder)} und den bisherigen Einstellungen weiter.",
                              $"The profile now uses {FfmpegTools.EncoderName(changed.Encoder)}. This encoder does not work on this PC: the run continues with {FfmpegTools.EncoderName(p.Encoder)} and the previous settings.");
                 changed = null;
             }
+            if (ct.IsCancellationRequested || StopRequested) break;
             p = changed ?? p;
             var (current, newPass) = (p, pass);
             Ui(() => BeginPass(current, newPass, notice));
@@ -430,7 +454,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     public Task StartVerifyAsync(VerifyOptions opt) => RunGuardedAsync(RunKind.Verify, L.T("Prüflauf", "Verification"), async (p, tools, ct) =>
     {
-        _verify = new VerifyRun(p, tools, this);
+        _verify = new VerifyRun(p, tools, this) { Priority = _app.FfmpegPriority };
         await _verify.RunAsync(opt, ct);
     }, needsInput: false, needsEncoder: false, folders: p => opt.Files is { Count: > 0 } files ? [p.OutputDir, .. FoldersOf(files)] : [p.OutputDir]);
 
@@ -443,7 +467,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         var result = new List<TestRow>();
         var task = RunGuardedAsync(RunKind.Test, L.T("Testmodus", "Test mode"), async (p, tools, ct) =>
         {
-            _test = new TestRun(p, tools, this);
+            _test = new TestRun(p, tools, this) { Priority = _app.FfmpegPriority };
             LastTestFolder = _test.TestFolder(file);
             result.AddRange(await _test.RunAsync(file, ct));
             LastTestClip = (_test.ClipStart, _test.ClipLength);
@@ -532,6 +556,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         startCt.ThrowIfCancellationRequested();
         ResetCounters();
         _kind = kind;
+        SetCaptions(kind);
         _runProfile = profile;
         while (Slots.Count > slots) Slots.RemoveAt(Slots.Count - 1);
         while (Slots.Count < slots) Slots.Add(new SlotViewModel(Slots.Count));
@@ -541,6 +566,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         IsRunning = true;
         IsPaused = false;
         StopRequested = false;
+        RunningFfmpeg = tools.FfmpegPath;
         var started = DateTime.UtcNow;
         string? error = null;
         try
@@ -587,6 +613,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             WriteOwnStatus();
             _betweenPasses = false;
             _runProfile = null;
+            RunningFfmpeg = null;
             UpdateKeepAwake();
             RefreshTargetViews();
         }
@@ -656,6 +683,10 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     });
 
     private bool _lastCancelled;
+
+    /// <summary>ffmpeg, mit dem der laufende Lauf arbeitet (der Dauerbetrieb behält es über alle Durchläufe). Ein ffmpeg-Update
+    /// darf diesen Ordner nicht wegräumen.</summary>
+    public string? RunningFfmpeg { get; private set; }
     private string _runName = "";
     private bool _lastDiskFull;
 
@@ -765,13 +796,14 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     [RelayCommand]
     private void SkipFile(SlotViewModel? slot)
     {
-        if (slot is not { Busy: true, Skipping: false, Current: { } current } || Skipper is not { } skipper) return;
+        if (slot is not { Busy: true, Skipping: false, Current: not null } || Skipper is not { } skipper) return;
+        var number = slot.RunNumber;
         var name = Path.GetFileName(slot.CurrentName);
         var lost = slot.Fraction > 0.02 ? L.T($" Der bisherige Fortschritt ({Fmt.Percent(slot.Fraction)}) geht verloren.", $" The progress so far ({Fmt.Percent(slot.Fraction)}) is lost.") : "";
         if (!Dialog.Ask(L.T($"„{name}“ überspringen?{lost} Die Datei bleibt unverändert und kommt im nächsten Lauf wieder dran, der Lauf geht mit der nächsten Datei weiter.",
                              $"Skip “{name}”?{lost} The file stays unchanged and comes up again in the next run; the run carries on with the next file."))) return;
         // Nur die Datei, nach der gefragt wurde: während der Rückfrage kann sie fertig geworden und die nächste nachgerückt sein.
-        if (!slot.Busy || !skipper.SkipFile(slot.Slot, current.Number)) return;
+        if (!slot.Busy || !skipper.SkipFile(slot.Slot, number)) return;
         slot.Skipping = true;
         StatusText = L.T($"Überspringe {name} …", $"Skipping {name} …");
         _app.WriteLog("Von Hand uebersprungen: " + slot.CurrentName);
@@ -796,6 +828,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                 // Lauf steht nicht: hält die Bibliothek die Datei nicht (mehr) an, war die Anzeige nur veraltet.
                 _library?.ResumeFile(slot.Slot);
                 slot.Paused = false;
+                UpdateSummary();
             }
             return;
         }
@@ -807,6 +840,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         if (_library.PauseFile(slot.Slot))
         {
             slot.Paused = true;
+            UpdateSummary();
             StatusText = L.T($"{Path.GetFileName(slot.CurrentName)} angehalten, die anderen Dateien laufen weiter.", $"{Path.GetFileName(slot.CurrentName)} paused, the other files carry on.");
         }
     }
@@ -814,6 +848,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     partial void OnIsPausedChanged(bool value)
     {
         foreach (var s in Slots) s.Paused = value && s.Busy;
+        if (IsRunning) UpdateSummary();
     }
 
     private bool PauseWork() => (_library?.Pause() ?? false) | (_verify?.Pause() ?? false) | (_test?.Pause() ?? false) | (_cleanup?.Pause() ?? false);
@@ -859,7 +894,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     private void Cancel()
     {
         if (IsPaused) Pause();
-        _cts?.Cancel();
+        // Im Hintergrund: sonst liefen wartende Fortsetzungen des Laufs (NAS-Zugriffe, Abschluss) auf dem UI-Thread.
+        _ = _cts?.CancelAsync();
         _lastCancelled = true;
         StatusText = L.T("Wird abgebrochen ...", "Cancelling ...");
     }
@@ -869,6 +905,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     public void CancelAndWait(TimeSpan wait)
     {
         if (IsPaused) Pause();
+        // Wie Cancel(): sonst gälte ein zwischen zwei Durchläufen abgebrochener Dauerbetrieb als normal fertig („fertig“-Hinweis,
+        // Aktion danach wie Herunterfahren), sobald der Abschluss auf dem UI-Thread nachläuft.
+        if (_cts is not null) _lastCancelled = true;
         try { _cts?.Cancel(); } catch { }
         try { _work?.Wait(wait); } catch { }
         if (!_app.Settings.ShareData || !_app.Settings.ShareStatus || App.ScreenshotFolder is not null || StatusTarget is not { } target) return;
@@ -916,7 +955,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         var reason = enabled && (IsRunning || conv.IsRunning || _app.Repair.IsRunning)
             ? UserPresence.BusyReason(s.PauseWhenFullscreen, s.PauseWhenUserActive, s.UserIdleMinutes, s.FullscreenIgnore)
             : null;
-        var now = DateTime.Now;
+        // Nur für die Wartezeit vor dem Fortsetzen (Abstand zweier Zeitpunkte): in UTC, sonst verlängerte bzw. übersprang die
+        // Zeitumstellung sie um eine Stunde.
+        var now = DateTime.UtcNow;
         switch (_autoPause.Decide(enabled, IsRunning, IsPaused, reason is not null, now))
         {
             case AutoPauseAction.Pause:
@@ -1360,7 +1401,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     {
         if (_doneBase + start.Total > Total) Total = _doneBase + start.Total;
         var slotVm = SlotFor(start.Slot);
-        slotVm.Start(_doneBase > 0 ? start with { Number = _doneBase + start.Number, Total = Total } : start);
+        slotVm.Start(_doneBase > 0 ? start with { Number = _doneBase + start.Number, Total = Total } : start, start.Number);
         slotVm.CanSkip = Skipper is not null;
         slotVm.CanPause = _library is not null || _verify is not null || _cleanup is not null || _test is not null;
         slotVm.Paused = IsPaused;
@@ -1408,7 +1449,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             StagePercent = busy.Average(x => x.StagePercent);
         }
         ActiveFraction = busy.Sum(x => x.Fraction);
-        var eta = busy.Where(x => x.HasStage && x.EtaSeconds > 0 && !double.IsNaN(x.EtaSeconds)).Select(x => x.EtaSeconds).DefaultIfEmpty(-1).Max();
+        // Angehaltene Dateien haben keine Restzeit: „gegen 21:40 Uhr“ bliebe sonst in der Pause stehen und stimmte danach nicht mehr.
+        var eta = IsPaused ? -1 : busy.Where(x => !x.Paused && x.HasStage && x.EtaSeconds > 0 && !double.IsNaN(x.EtaSeconds)).Select(x => x.EtaSeconds).DefaultIfEmpty(-1).Max();
         OverallEtaText = eta <= 0 || eta > 359999 ? ""
             : (busy.Count > 1 ? L.T("Laufende Dateien fertig in ", "Current files done in ") : L.T("Aktuelle Datei fertig in ", "Current file done in "))
               + Fmt.Time(eta) + L.T($" · gegen {DateTime.Now.AddSeconds(eta):HH:mm} Uhr", $" · around {DateTime.Now.AddSeconds(eta).ToString("t", L.Culture)}");

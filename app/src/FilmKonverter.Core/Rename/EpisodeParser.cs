@@ -242,11 +242,15 @@ public static partial class EpisodeParser
         var s = rest.Trim(TitleTrim);
         var tokens = s.Split(new[] { '.', ' ', '_' }, StringSplitOptions.RemoveEmptyEntries);
         var kept = new List<string>();
-        foreach (var t in tokens)
+        for (var i = 0; i < tokens.Length; i++)
         {
+            var t = tokens[i];
             var bare = t.Trim('-', '[', ']', '(', ')');
             var core = bare.Contains('-') ? bare[..bare.IndexOf('-')] : bare;
             if (ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare)) break;
+            // Ein Jahr direkt vor Release-Angaben gehört zum Release, nicht zum Titel ("S01E01.2019.1080p.WEB").
+            // Allein oder vor weiteren Wörtern bleibt es Titel ("1984", "2012 Revisited").
+            if (YearToken().IsMatch(bare) && i + 1 < tokens.Length && IsReleaseToken(tokens[i + 1])) break;
             var tail = bare.Contains('-') ? bare[(bare.IndexOf('-') + 1)..] : "";
             if (tail.Length > 0 && (ReleaseTags.Contains(tail) || IsYearOrResolution(tail)))
             {
@@ -314,6 +318,13 @@ public static partial class EpisodeParser
     }
 
     private static bool IsYearOrResolution(string t) => Regex.IsMatch(t, @"^[0-9]{3,4}[pi]$", RegexOptions.IgnoreCase);
+
+    private static bool IsReleaseToken(string token)
+    {
+        var bare = token.Trim('-', '[', ']', '(', ')');
+        var core = bare.Contains('-') ? bare[..bare.IndexOf('-')] : bare;
+        return ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare);
+    }
 
     // ---------------- Filme ----------------
 

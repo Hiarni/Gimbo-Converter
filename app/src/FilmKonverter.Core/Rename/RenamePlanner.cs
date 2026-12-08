@@ -54,8 +54,12 @@ public sealed class RenameItem
     // Im selben Ordner liegen Folgen verschiedener Serien.
     public bool MixedSeries { get; set; }
 
+    // Verwaiste Begleitdateien, die beim jetzigen neuen Namen wirklich verschoben würden (Render zählt sie; ist ihr Zielname
+    // schon belegt, überspringt das Umbenennen sie). null: noch nicht gezählt, dann zählen alle.
+    public int? MovableOrphans { get; set; }
+
     public bool NameChanges => !string.Equals(OldName, NewName, StringComparison.Ordinal) && NewName.Length > 0;
-    public bool Changes => NewName.Length > 0 && (NameChanges || Orphans.Count > 0);
+    public bool Changes => NewName.Length > 0 && (NameChanges || (MovableOrphans ?? Orphans.Count) > 0);
     public bool CanRename => Status is RenameStatus.Ready or RenameStatus.Check && Changes;
 
     // Arbeitskopie fuer Hintergrund-Aufgaben (Vorschau, Pruefen, Umbenennen): die Oberflaeche darf das Original derweil
@@ -66,7 +70,7 @@ public sealed class RenameItem
         {
             Source = Source, RelativeSource = RelativeSource, Info = Info, Library = Library,
             NewName = NewName, Edited = Edited, Status = Status, Selected = Selected,
-            OtherKind = OtherKind, SeriesFromName = SeriesFromName, MixedSeries = MixedSeries,
+            OtherKind = OtherKind, SeriesFromName = SeriesFromName, MixedSeries = MixedSeries, MovableOrphans = MovableOrphans,
         };
         c.AnalysisNotes.AddRange(AnalysisNotes);
         c.Notes.AddRange(Notes);
@@ -506,10 +510,23 @@ public static partial class RenamePlanner
             else
             {
                 if (!it.Edited) it.NewName = BuildName(template, it.Info);
+                it.MovableOrphans = null;
                 if (it.Orphans.Count > 0)
-                    it.Notes.Add(it.Orphans.Count == 1
-                        ? L.T($"1 Begleitdatei mit altem Namen wird mit umbenannt ({Path.GetFileName(it.Orphans[0].File)})", $"1 companion file with an old name is renamed as well ({Path.GetFileName(it.Orphans[0].File)})")
-                        : L.T($"{it.Orphans.Count} Begleitdateien mit altem Namen werden mit umbenannt", $"{it.Orphans.Count} companion files with an old name are renamed as well"));
+                {
+                    // Wie beim Umbenennen (Moves): ist der Zielname schon belegt, bleibt die Begleitdatei liegen. Nur was wirklich
+                    // verschoben wird, zählt als Änderung, sonst stünde der Eintrag nach jedem Lauf wieder als „sicher“ da.
+                    var movable = MovableOrphanFiles(it);
+                    it.MovableOrphans = movable.Count;
+                    if (movable.Count > 0)
+                        it.Notes.Add(movable.Count == 1
+                            ? L.T($"1 Begleitdatei mit altem Namen wird mit umbenannt ({Path.GetFileName(movable[0])})", $"1 companion file with an old name is renamed as well ({Path.GetFileName(movable[0])})")
+                            : L.T($"{movable.Count} Begleitdateien mit altem Namen werden mit umbenannt", $"{movable.Count} companion files with an old name are renamed as well"));
+                    var stays = it.Orphans.Select(o => o.File).Where(f => !movable.Contains(f, StringComparer.OrdinalIgnoreCase)).ToList();
+                    if (stays.Count > 0)
+                        it.Notes.Add(stays.Count == 1
+                            ? L.T($"1 Begleitdatei mit altem Namen bleibt liegen, ihr neuer Name ist schon belegt ({Path.GetFileName(stays[0])})", $"1 companion file with an old name stays, its new name is already taken ({Path.GetFileName(stays[0])})")
+                            : L.T($"{stays.Count} Begleitdateien mit altem Namen bleiben liegen, ihr neuer Name ist schon belegt", $"{stays.Count} companion files with an old name stay, their new name is already taken"));
+                }
                 // Hängt von der Vorlage ab: ohne {Serie} gehen bei gemischten Ordnern die Seriennamen verloren, mit {Serie}
                 // stammt der Name aus dem Dateinamen statt aus dem Ordner.
                 var seriesNote = it.Info.Movie ? null
@@ -755,10 +772,32 @@ public static partial class RenamePlanner
                 if (videos.Any(v => StartsWithName(own, v))) continue;
                 var info = EpisodeParser.Parse(Path.GetFileNameWithoutExtension(f), null);
                 if (info.Season is null || info.Episode is null) continue;
-                var match = group.Where(i => i.Info.Season == info.Season && i.Info.Episode == info.Episode).ToList();
+                // Nennt die Begleitdatei eine andere Serie als das Video (Sammelordner wie „Downloads“), gehört sie nicht dazu,
+                // auch wenn Staffel und Folge passen. Ohne Seriennamen auf einer Seite zählt wie bisher nur die Kennung.
+                var orphanKey = DuplicateNames.Episode(Path.GetFileNameWithoutExtension(f)).SeriesKey;
+                var match = group.Where(i => i.Info.Season == info.Season && i.Info.Episode == info.Episode && SameSeries(orphanKey, i)).ToList();
                 if (match.Count != 1) continue;
                 match[0].Orphans.Add(new OrphanFile(f, OrphanSuffix(f)));
             }
+        }
+    }
+
+    private static bool SameSeries(string orphanKey, RenameItem item)
+    {
+        if (orphanKey.Length == 0) return true;
+        var videoKey = DuplicateNames.Episode(item.OldName).SeriesKey;
+        return videoKey.Length == 0 || videoKey.Contains(orphanKey, StringComparison.Ordinal) || orphanKey.Contains(videoKey, StringComparison.Ordinal);
+    }
+
+    private static List<string> MovableOrphanFiles(RenameItem item)
+    {
+        try
+        {
+            return Moves(item).Select(m => m.From).Where(f => item.Orphans.Any(o => string.Equals(o.File, f, StringComparison.OrdinalIgnoreCase))).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return item.Orphans.Select(o => o.File).ToList();
         }
     }
 
@@ -955,7 +994,11 @@ public static partial class RenamePlanner
 
     private static string SourceBusyText => L.T("wird im Quellordner gerade bearbeitet (Reparatur oder Aufräumen)", "being processed in the source folder right now (repair or cleanup)");
 
-    public sealed record RenameResult(int Renamed, int Files, int Failed, List<string> Errors, string? Journal);
+    public sealed record RenameResult(int Renamed, int Files, int Failed, List<string> Errors, string? Journal)
+    {
+        /// <summary>Ausgeführte Verschiebungen (alt → neu): die Oberfläche zieht damit gewählte Dateien auf ihren neuen Namen nach.</summary>
+        public List<(string From, string To)> Moved { get; init; } = [];
+    }
 
     public static string JournalDirFor(IEnumerable<RenameItem> items, RenameOptions opt)
     {
@@ -998,10 +1041,12 @@ public static partial class RenamePlanner
         w.WriteLine(JsonSerializer.Serialize(new JournalHeader(lib0?.InputRoot ?? ResolveFolders(list[0].Source).SeriesDir, lib0?.OutputRoot ?? "", FileLock.ComputerName, DateTime.Now, list.Count)
         {
             Roots = JournalRoots(list),
+            Libraries = list.Select(i => i.Library).OfType<RenameLibrary>().Distinct().ToList(),
         }));
 
         int renamed = 0, files = 0, failed = 0, done = 0;
         var errors = new List<string>();
+        var moved = new List<(string From, string To)>();
         // Umbenannte Quellen je Bibliothek: vorgezogene Einträge der Warteschlange ziehen am Ende mit (ein Schreibvorgang je Ziel).
         var queueMoves = new Dictionary<RenameLibrary, List<(string From, string To)>>();
         void FollowQueue()
@@ -1088,6 +1133,7 @@ public static partial class RenamePlanner
                 }
                 renamed++;
                 files += moves.Count;
+                moved.AddRange(doneMoves.Select(m => (m.From, m.To)));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -1102,7 +1148,7 @@ public static partial class RenamePlanner
             }
         }
         FollowQueue();
-        return new RenameResult(renamed, files, failed, errors, journal);
+        return new RenameResult(renamed, files, failed, errors, journal) { Moved = moved };
     }
 
     // Verschobene Vermerke der Ablage: im gemeinsamen Ordner die lokale Sicherung nachziehen, im lokalen Spiegel (Aussetzer)
@@ -1129,6 +1175,19 @@ public static partial class RenamePlanner
         // Ordner, unter denen der Lauf umbenannt hat (Quell- und Zielordner, Ablage der Vermerke). Rückgängig verschiebt nur
         // dort. Fehlt bei Protokollen älterer Versionen.
         public List<string>? Roots { get; init; }
+
+        // Alle Bibliotheken (Quell- und Zielordner der Profile) des Laufs. InputRoot/OutputRoot nennen nur die erste; ein Lauf
+        // über mehrere Profile muss beim Rückgängig je Datei die passende nachziehen. Fehlt bei Protokollen älterer Versionen.
+        public List<RenameLibrary>? Libraries { get; init; }
+    }
+
+    // Bibliotheken aus dem Protokollkopf; ältere Protokolle kennen nur die erste.
+    private static List<RenameLibrary> HeaderLibraries(JournalHeader? h)
+    {
+        if (h is null) return [];
+        if (h.Libraries is { Count: > 0 } libs)
+            return libs.Where(l => !string.IsNullOrWhiteSpace(l.InputRoot) && !string.IsNullOrWhiteSpace(l.OutputRoot)).Distinct().ToList();
+        return string.IsNullOrWhiteSpace(h.InputRoot) || string.IsNullOrWhiteSpace(h.OutputRoot) ? [] : [new RenameLibrary(h.InputRoot, h.OutputRoot)];
     }
 
     private static List<string> JournalRoots(IEnumerable<RenameItem> items)
@@ -1260,8 +1319,9 @@ public static partial class RenamePlanner
         var locks = new List<FileLock>();
         try
         {
-            if (LockTargets(header, moves, locks) is { } busy) return new RenameResult(0, 0, moves.Count, [busy], journalFile);
-            return UndoMoves(journalFile, lines, moves, header, kept, ct);
+            var libs = HeaderLibraries(header);
+            if (LockTargets(libs, moves, locks) is { } busy) return new RenameResult(0, 0, moves.Count, [busy], journalFile);
+            return UndoMoves(journalFile, lines, moves, libs, kept, ct);
         }
         finally
         {
@@ -1281,9 +1341,16 @@ public static partial class RenamePlanner
     // Wie Execute: fuer jede zurueckzubenennende Quelle die Sperren im Zielordner nehmen (aktueller und kuenftiger Name),
     // damit dort waehrenddessen niemand unter einem der beiden Namen zu kodieren beginnt. Der Zielordner ergibt sich aus
     // Quell- und Zielordner im Protokollkopf, nicht aus dem Ordner der Datei.
-    private static string? LockTargets(JournalHeader? h, List<FileMove> moves, List<FileLock> locks)
+    private static string? LockTargets(List<RenameLibrary> libs, List<FileMove> moves, List<FileLock> locks)
     {
-        if (h is null || string.IsNullOrWhiteSpace(h.InputRoot) || string.IsNullOrWhiteSpace(h.OutputRoot)) return null;
+        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var h in libs)
+            if (LockTargets(h, libs, moves, locks, held) is { } busy) return busy;
+        return null;
+    }
+
+    private static string? LockTargets(RenameLibrary h, List<RenameLibrary> libs, List<FileMove> moves, List<FileLock> locks, HashSet<string> held)
+    {
         bool sameRoots;
         try
         {
@@ -1294,10 +1361,11 @@ public static partial class RenamePlanner
         {
             return null;
         }
-        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var m in moves)
         {
             if (!VideoExtensions.Contains(Path.GetExtension(m.To), StringComparer.OrdinalIgnoreCase)) continue;
+            // Jede Quelle gehört zur Bibliothek mit dem genauesten Quellordner (wie beim Umbenennen).
+            if (!Equals(LibraryFor(m.To, libs), h)) continue;
             if (!Scanner.IsInside(m.To, h.InputRoot) || !sameRoots && Scanner.IsInside(m.To, h.OutputRoot) || DataStore.InStore(h.OutputRoot, m.To)) continue;
             var paths = new LibraryPaths(h.InputRoot, h.OutputRoot, m.To);
             if (!Directory.Exists(paths.TargetDir)) continue;
@@ -1317,19 +1385,23 @@ public static partial class RenamePlanner
         return null;
     }
 
-    private static RenameResult UndoMoves(string journalFile, string[] lines, List<FileMove> moves, JournalHeader? header,
+    private static RenameResult UndoMoves(string journalFile, string[] lines, List<FileMove> moves, List<RenameLibrary> libs,
         List<(string Line, string Error)> kept, CancellationToken ct)
     {
         var ok = 0;
         var open = new List<FileMove>();
         var errors = kept.Select(k => k.Error).ToList();
         var back = new List<(string From, string To)>();
+        var moved = new List<(string From, string To)>();
         void FollowQueue()
         {
             // Vorgezogene Einträge der Warteschlange zeigen wieder auf den alten Namen (Follow nimmt nur Quellen unter InputRoot).
-            if (back.Count == 0 || header is null || string.IsNullOrWhiteSpace(header.OutputRoot) || string.IsNullOrWhiteSpace(header.InputRoot)) return;
-            try { WorkQueue.Follow(header.OutputRoot, header.InputRoot, back); }
-            catch { }
+            if (back.Count == 0) return;
+            foreach (var lib in libs)
+            {
+                try { WorkQueue.Follow(lib.OutputRoot, lib.InputRoot, back); }
+                catch { }
+            }
             back.Clear();
         }
         for (var i = moves.Count - 1; i >= 0; i--)
@@ -1359,8 +1431,9 @@ public static partial class RenamePlanner
             {
                 File.Move(m.To, m.From);
                 ok++;
-                if (header is not null) StoreMoved(header.OutputRoot, [new FileMove(m.To, m.From)]);
+                foreach (var lib in libs) StoreMoved(lib.OutputRoot, [new FileMove(m.To, m.From)]);
                 back.Add((m.To, m.From));
+                moved.Add((m.To, m.From));
             }
             catch (Exception ex) { open.Insert(0, m); errors.Add($"{Path.GetFileName(m.To)}: {ex.Message}"); }
         }
@@ -1380,7 +1453,7 @@ public static partial class RenamePlanner
             }
             catch (Exception ex) { errors.Add(L.T($"Protokoll nicht aktualisiert: {ex.Message}", $"journal not updated: {ex.Message}")); }
         }
-        return new RenameResult(ok, ok, open.Count + kept.Count, errors, journalFile);
+        return new RenameResult(ok, ok, open.Count + kept.Count, errors, journalFile) { Moved = moved };
     }
 
     /// <summary>

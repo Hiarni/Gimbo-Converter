@@ -80,6 +80,8 @@ public sealed record AudioPlan(IReadOnlyList<AudioTrackPlan> Tracks)
             {
                 yield return $"-c:a:{i}"; yield return "aac";
                 yield return $"-b:a:{i}"; yield return $"{t.BitrateKbit}k";
+                // Wie im Konverter: geplant sind 2.0 oder 5.1 (die Bitrate ist danach gewählt), ohne -ac behielte ffmpeg z. B. 4.0.
+                if (t.OutChannels != t.SourceChannels) { yield return $"-ac:a:{i}"; yield return t.OutChannels.ToString(System.Globalization.CultureInfo.InvariantCulture); }
             }
             else if (t.Convert)
             {

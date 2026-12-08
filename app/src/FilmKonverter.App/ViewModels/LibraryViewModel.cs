@@ -106,7 +106,8 @@ public sealed partial class LibraryViewModel : ObservableObject
     [RelayCommand]
     private void ClearSource() => CustomSource = "";
 
-    public long? LastOpenBytes => _analysis?.OpenBytes;
+    // Nur eine Analyse des ganzen Quellordners sagt, was im Profil noch offen ist (Statistik-Karte).
+    public long? LastOpenBytes => _analysisPartial || _analysisOutside ? null : _analysis?.OpenBytes;
 
     public ObservableCollection<GroupRow> Groups { get; } = [];
     public ObservableCollection<ChartSlice> CodecSlices { get; } = [];
@@ -124,6 +125,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     [ObservableProperty] private string _duplicatesSummary = L.T("Erst analysieren.", "Analyse first.");
     [ObservableProperty] private string _missingSummary = L.T("Erst analysieren.", "Analyse first.");
     [ObservableProperty] private string _problemsSummary = "";
+    [ObservableProperty] private string _problemsEmptyTitle = L.T("Keine Probleme", "No problems");
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RefreshProblemsCommand))] private bool _problemsBusy;
     [ObservableProperty] private string _problemFilter = "all";
     partial void OnProblemFilterChanged(string value) => FillProblems();
@@ -210,7 +212,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         if (src.Length > 0)
         {
             if (!await Io.DirExistsAsync(src, 8000)) { Message = L.T($"Ordner nicht erreichbar: {src}", $"Folder not reachable: {src}"); return; }
-            if (Scanner.IsInside(src, p.InputDir)) scanRoot = src;
+            // Der Quellordner des Profils selbst ist keine Teilanalyse (sonst fehlten Platzvorschau und Prognose).
+            if (Scanner.IsInside(src, p.InputDir)) scanRoot = PathText.Same(src, p.InputDir) ? null : src;
             // Derselbe Ordner, nur anders geschrieben (M:\Filme\Neu gegen \\nas\filme\Neu): in der Schreibweise des Profils lesen,
             // sonst gälte er als fremder Ordner ohne Ziel, ohne Abgleich und „kodieren“ ginge an Konvertieren.
             else if (await Io.RunAsync(() => Scanner.RelativeInside(src, p.InputDir), null, 15000) is { } rel)
@@ -473,12 +476,14 @@ public sealed partial class LibraryViewModel : ObservableObject
         if (gen != _generation) await RefreshProblemsAsync();
     }
 
+    private static string When(DateTime? t) => t?.ToString(L.German ? "dd.MM.yy HH:mm" : "g", L.Culture) ?? "";
+
     private static ProblemRow ToRow(ProblemItem i) => i.Kind switch
     {
-        ProblemKind.SkipList => new ProblemRow(i, L.T("AUSNAHME", "SKIP LIST"), ThemeColors.Warn, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", true, i.SourcePath is not null),
-        ProblemKind.Error => new ProblemRow(i, L.T("FEHLER", "ERROR"), ThemeColors.Err, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", i.MarkFile is not null, i.SourcePath is not null),
-        ProblemKind.Quality => new ProblemRow(i, L.T("QUALITÄT", "QUALITY"), ThemeColors.Purple, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", false, false),
-        _ => new ProblemRow(i, L.T("DEFEKT", "DAMAGED"), ThemeColors.Neutral, i.Time?.ToString("dd.MM.yy HH:mm") ?? "", false, i.SourcePath is not null),
+        ProblemKind.SkipList => new ProblemRow(i, L.T("AUSNAHME", "SKIP LIST"), ThemeColors.Warn, When(i.Time), true, i.SourcePath is not null),
+        ProblemKind.Error => new ProblemRow(i, L.T("FEHLER", "ERROR"), ThemeColors.Err, When(i.Time), i.MarkFile is not null, i.SourcePath is not null),
+        ProblemKind.Quality => new ProblemRow(i, L.T("QUALITÄT", "QUALITY"), ThemeColors.Purple, When(i.Time), false, false),
+        _ => new ProblemRow(i, L.T("DEFEKT", "DAMAGED"), ThemeColors.Neutral, When(i.Time), false, i.SourcePath is not null),
     };
 
     private void FillProblems()
@@ -486,6 +491,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         Problems.Clear();
         foreach (var r in _allProblems.Where(r => ProblemFilter == "all" || r.Item.Kind.ToString() == ProblemFilter)) Problems.Add(r);
         ProblemsHeader = L.T($"Probleme ({_allProblems.Count})", $"Problems ({_allProblems.Count})");
+        // Leer nur wegen des Filters: nicht „Keine Probleme“ melden, die übrigen Arten stehen in der Zeile darunter.
+        ProblemsEmptyTitle = _allProblems.Count == 0 ? L.T("Keine Probleme", "No problems") : L.T("Keine Einträge für diesen Filter", "No entries for this filter");
         int C(ProblemKind k) => _allProblems.Count(r => r.Item.Kind == k);
         ProblemsSummary = _allProblems.Count == 0
             ? L.T("Keine Probleme. Ausnahmeliste, Fehler, Qualitäts-Ausreißer und aussortierte Dateien würden hier stehen.", "No problems. Skip list, errors, quality outliers and files moved aside would show up here.")
@@ -573,6 +580,18 @@ public sealed partial class LibraryViewModel : ObservableObject
     private async Task EncodeGroupAsync(GroupRow? row)
     {
         if (row is null) return;
+        if (_analysisOutside && _analysis is { } analysis)
+        {
+            // Wie „Alles Offene kodieren“: außerhalb jedes Profils geht kein Bibliothekslauf, die offenen Dateien gehen an Konvertieren.
+            var path = row.Data.SourcePath;
+            var open = analysis.Files.Where(f => f.State == AnalysisState.Open && (PathText.Same(f.Path, path) || Scanner.IsInside(f.Path, path)))
+                .OrderByDescending(f => f.EstimatedSaving).Select(f => f.Path).ToList();
+            if (open.Count == 0) { Message = L.T("Nichts offen.", "Nothing open."); return; }
+            var adding = _app.Convert.AddSourcesAsync(open);
+            NavigateToConvert?.Invoke();
+            await adding;
+            return;
+        }
         var run = _app.Run.StartSelectionAsync([row.Data.SourcePath]);
         NavigateToDashboard?.Invoke();
         await run;
@@ -725,8 +744,9 @@ public sealed partial class LibraryViewModel : ObservableObject
         if (_analysisOutside)
         {
             // Liegt in keinem Profil: kein Bibliothekslauf möglich, also über Konvertieren (eigenes Ziel wählbar).
-            await _app.Convert.AddSourcesAsync(_analysis.Files.Where(f => f.State == AnalysisState.Open).OrderByDescending(f => f.EstimatedSaving).Select(f => f.Path));
+            var adding = _app.Convert.AddSourcesAsync(_analysis.Files.Where(f => f.State == AnalysisState.Open).OrderByDescending(f => f.EstimatedSaving).Select(f => f.Path));
             NavigateToConvert?.Invoke();
+            await adding;
             return;
         }
         var run = _app.Run.StartSelectionAsync(sources, fullRun: !_analysisPartial);

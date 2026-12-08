@@ -197,7 +197,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection), nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc),
         nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice), nameof(QualityLabel), nameof(QualityHint), nameof(Basis), nameof(Order), nameof(ExtensionsText),
-        nameof(Quality), nameof(QpI), nameof(QpP), nameof(SelectedSummary), nameof(EarlyAbortPercent), nameof(EarlyAbortText), nameof(HdrHint),
+        nameof(Quality), nameof(QpI), nameof(QpP), nameof(AqStrength), nameof(Lookahead), nameof(SelectedSummary), nameof(EarlyAbortPercent), nameof(EarlyAbortText), nameof(HdrHint),
         nameof(ForcedMode), nameof(Target), nameof(ForcedHint), nameof(Name), nameof(Resolution), nameof(IsCustomResolution), nameof(CustomWidth),
         nameof(CustomHeight), nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(SsimMinText), nameof(TargetSsimText),
         nameof(TargetCodec), nameof(CodecHint),
@@ -296,19 +296,33 @@ public sealed partial class ProfilesViewModel : ObservableObject
     public int Quality
     {
         get => Selected?.Quality ?? 27;
-        set { if (Selected is null || Selected.Quality == value) return; Selected.Quality = value; Changed(nameof(Quality)); }
+        // Eingetippte Werte in den Bereich des Encoders holen: 0 oder 99 im Textfeld ließe ffmpeg später an jeder Datei scheitern.
+        set { if (Selected is null) return; value = Math.Clamp(value, 1, Profile.MaxQuality(Selected.Encoder, Selected.TargetCodec)); if (Selected.Quality == value) { OnPropertyChanged(nameof(Quality)); return; } Selected.Quality = value; Changed(nameof(Quality)); }
     }
 
     public int QpI
     {
         get => Selected?.QpI ?? 23;
-        set { if (Selected is null || Selected.QpI == value) return; Selected.QpI = value; Changed(nameof(QpI)); }
+        set { if (Selected is null) return; value = Math.Clamp(value, 0, Profile.MaxQp); if (Selected.QpI == value) { OnPropertyChanged(nameof(QpI)); return; } Selected.QpI = value; Changed(nameof(QpI)); }
     }
 
     public int QpP
     {
         get => Selected?.QpP ?? 25;
-        set { if (Selected is null || Selected.QpP == value) return; Selected.QpP = value; Changed(nameof(QpP)); }
+        set { if (Selected is null) return; value = Math.Clamp(value, 0, Profile.MaxQp); if (Selected.QpP == value) { OnPropertyChanged(nameof(QpP)); return; } Selected.QpP = value; Changed(nameof(QpP)); }
+    }
+
+    // NVENC: -aq-strength 1–15, -rc-lookahead höchstens 32 (mehr lehnt der Treiber ab).
+    public int AqStrength
+    {
+        get => Selected?.AqStrength ?? 8;
+        set { if (Selected is null) return; value = Math.Clamp(value, 1, 15); if (Selected.AqStrength == value) { OnPropertyChanged(nameof(AqStrength)); return; } Selected.AqStrength = value; Changed(nameof(AqStrength)); }
+    }
+
+    public int Lookahead
+    {
+        get => Selected?.Lookahead ?? 32;
+        set { if (Selected is null) return; value = Math.Clamp(value, 0, 32); if (Selected.Lookahead == value) { OnPropertyChanged(nameof(Lookahead)); return; } Selected.Lookahead = value; Changed(nameof(Lookahead)); }
     }
 
     private void Changed(string name)
@@ -418,8 +432,11 @@ public sealed partial class ProfilesViewModel : ObservableObject
         set
         {
             if (Selected is null) return;
-            Selected.Extensions = value.Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+            // „*.mkv“ wie im Explorer-Filter: Stern weg. Ein leeres Feld hieße „keine Datei passt“ und die Bibliothek bliebe still leer.
+            var list = value.Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(e => e.TrimStart('*').Trim()).Where(e => e.Trim('.').Length > 0)
                 .Select(e => e.StartsWith('.') ? e : "." + e).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            Selected.Extensions = list.Count > 0 ? list : [.. Profile.DefaultExtensions];
             OnPropertyChanged();
         }
     }
@@ -691,7 +708,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         OnPropertyChanged(nameof(Selected));
         _selected = p;
         OnPropertyChanged(nameof(Selected));
-        foreach (var n in new[] { nameof(SelectedSummary), nameof(ExtensionsText), nameof(Quality), nameof(QpI), nameof(QpP), nameof(Order), nameof(Basis), nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc), nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice), nameof(QualityLabel), nameof(QualityHint), nameof(ForcedMode), nameof(Target), nameof(Resolution), nameof(IsCustomResolution),
+        foreach (var n in new[] { nameof(SelectedSummary), nameof(ExtensionsText), nameof(Quality), nameof(QpI), nameof(QpP), nameof(AqStrength), nameof(Lookahead), nameof(Order), nameof(Basis), nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc), nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice), nameof(QualityLabel), nameof(QualityHint), nameof(ForcedMode), nameof(Target), nameof(Resolution), nameof(IsCustomResolution),
                      nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(InputDir), nameof(OutputDir),
                      nameof(TargetCodec), nameof(CodecHint), nameof(EarlyAbortPercent), nameof(EarlyAbortText) })
             OnPropertyChanged(n);

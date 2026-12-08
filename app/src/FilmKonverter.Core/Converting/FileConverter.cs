@@ -86,6 +86,28 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
     public static bool IsTempName(string file) =>
         System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(file), @"\.[0-9a-f]{6}\.gimbo-tmp$|\.[0-9a-f]{6}\.part\.[A-Za-z0-9]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
+    /// <summary>Reste eines abgestürzten oder abgewürgten Laufs für diese Ausgabe („Film.mkv.ab12cd.gimbo-tmp“) entfernen. Der Name
+    /// hat einen Zufallsteil, sonst fände sie nie wieder jemand. Nur älter als einen Tag: eine gerade laufende Umwandlung (auch eines
+    /// anderen PCs) schreibt laufend; eine noch geöffnete Datei lässt sich ohnehin nicht löschen.</summary>
+    public static void RemoveStaleTemps(string output, TimeSpan? olderThan = null)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(output);
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+            var cut = DateTime.UtcNow - (olderThan ?? TimeSpan.FromDays(1));
+            var prefix = Path.GetFileName(output) + ".";
+            foreach (var f in Directory.EnumerateFiles(dir, prefix + "*.gimbo-tmp"))
+            {
+                var name = Path.GetFileName(f);
+                if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || name.Length != prefix.Length + 6 + ".gimbo-tmp".Length || !IsTempName(f)) continue;
+                try { if (File.GetLastWriteTimeUtc(f) < cut) File.Delete(f); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+    }
+
     public static string Muxer(string extension) => extension.ToLowerInvariant() switch
     {
         ".mkv" => "matroska",
@@ -131,6 +153,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         if (File.Exists(output)) return new ConvertResult(Outcome.AlreadyOk, L.T("Gibt es schon, nichts überschrieben.", "Already exists, nothing overwritten."), output);
         var dir = Path.GetDirectoryName(output)!;
         Directory.CreateDirectory(dir);
+        RemoveStaleTemps(output);
         var temp = output + "." + Guid.NewGuid().ToString("N")[..6] + ".gimbo-tmp";
         var srcBytes = new FileInfo(src).Length;
         observer?.Started(job, output);

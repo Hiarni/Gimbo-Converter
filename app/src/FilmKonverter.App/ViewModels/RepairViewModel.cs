@@ -201,6 +201,9 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
                 added.Add(row);
             }
         });
+        // Schon in der Liste, aber damals nicht lesbar: neu einlesen statt „Schon in der Liste“.
+        var foundSet = new HashSet<string>(found, StringComparer.OrdinalIgnoreCase);
+        added.AddRange(Rows.Where(r => r.Media is null && r.State == RepairRowState.NotPossible && foundSet.Contains(r.Source) && !added.Contains(r)).ToList());
         if (added.Count == 0)
         {
             Message = found.Count == 0 ? L.T("Keine MKV- oder MP4-Dateien gefunden.", "No MKV or MP4 files found.") : L.T("Schon in der Liste.", "Already in the list.");

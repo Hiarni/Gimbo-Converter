@@ -372,9 +372,9 @@
 
         <StackPanel Grid.Row="3">
             <c:AdaptiveGrid Margin="0,0,0,12" MinItemWidth="160" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
-                <c:KpiCard Caption="{l:T 'komprimiert', 'compressed'}" Share="{Binding ShareNew}" Symbol="CheckmarkCircle24" Tone="{Binding Path=(l:ThemeColors.Ok)}" Value="{Binding CountNew}" />
-                <c:KpiCard Caption="{l:T 'bereits vorhanden', 'already done'}" Share="{Binding ShareOk}" Symbol="DocumentCheckmark24" Tone="{Binding Path=(c:Tones.Neutral)}" ToolTip="{l:T 'Zieldatei existiert schon und erfüllt die Vorgaben', 'Target file already exists and meets the requirements'}" Value="{Binding CountOk}" />
-                <c:KpiCard Caption="{l:T 'übersprungen', 'skipped'}" Share="{Binding ShareSkipped}" Symbol="Next24" Tone="{Binding Path=(l:ThemeColors.Warn)}" Value="{Binding CountSkipped}" />
+                <c:KpiCard Caption="{Binding CaptionNew}" Share="{Binding ShareNew}" Symbol="CheckmarkCircle24" Tone="{Binding Path=(l:ThemeColors.Ok)}" Value="{Binding CountNew}" />
+                <c:KpiCard Caption="{Binding CaptionOk}" Share="{Binding ShareOk}" Symbol="DocumentCheckmark24" Tone="{Binding Path=(c:Tones.Neutral)}" ToolTip="{Binding TipOk}" Value="{Binding CountOk}" />
+                <c:KpiCard Caption="{Binding CaptionSkipped}" Share="{Binding ShareSkipped}" Symbol="Next24" Tone="{Binding Path=(l:ThemeColors.Warn)}" Value="{Binding CountSkipped}" />
                 <c:KpiCard Caption="{l:T 'auf anderen PCs', 'on other PCs'}" Share="{Binding ShareOther}" Symbol="Desktop24" Tone="{Binding Path=(c:Tones.Purple)}" ToolTip="{l:T 'Gerade von einem anderen PC bearbeitet', 'Currently being processed by another PC'}" Value="{Binding CountOther}" />
                 <c:KpiCard Caption="{l:T 'Fehler', 'errors'}" Share="{Binding ShareErrors}" Symbol="ErrorCircle24" Tone="{Binding Path=(l:ThemeColors.Err)}" Value="{Binding CountErrors}" />
             </c:AdaptiveGrid>

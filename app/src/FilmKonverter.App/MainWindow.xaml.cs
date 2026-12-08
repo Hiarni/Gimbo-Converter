@@ -69,17 +69,22 @@ public partial class MainWindow
                     if (app.Run.ProfileFor(paths) is null)
                     {
                         // Liegt in keinem Quellordner eines Profils: über Konvertieren (Ziel frei wählbar).
-                        await app.Convert.AddSourcesAsync(paths);
+                        // Erst die Seite zeigen, dann einlesen: bei vielen Dateien sah man sonst lange nichts.
+                        var adding = app.Convert.AddSourcesAsync(paths);
                         RootNavigation.Navigate(typeof(ConvertPage));
+                        await adding;
                         break;
                     }
                     RootNavigation.Navigate(typeof(DashboardPage));
                     await app.Run.StartSelectionAsync(paths);
                     break;
                 case "konvertieren":
-                    await app.Convert.AddSourcesAsync(paths);
+                {
+                    var adding = app.Convert.AddSourcesAsync(paths);
                     RootNavigation.Navigate(typeof(ConvertPage));
+                    await adding;
                     break;
+                }
                 case "umbenennen":
                     // Mehrere Aufträge kurz hintereinander (große Auswahl) ergänzen sich, ein späterer ersetzt die Auswahl.
                     app.Rename.AddSources(paths, add: DateTime.UtcNow - _lastRenameShell < TimeSpan.FromSeconds(10));
@@ -87,9 +92,12 @@ public partial class MainWindow
                     RootNavigation.Navigate(typeof(RenamePage));
                     break;
                 case "reparieren":
-                    await app.Repair.AddSourcesAsync(paths);
+                {
+                    var adding = app.Repair.AddSourcesAsync(paths);
                     RootNavigation.Navigate(typeof(RepairPage));
+                    await adding;
                     break;
+                }
                 case "analysieren":
                     RootNavigation.Navigate(typeof(LibraryPage));
                     // Läuft schon eine Analyse, nicht den Ordner darunter austauschen: die Anzeige gehörte sonst nicht zum Ergebnis.
@@ -404,10 +412,14 @@ public partial class MainWindow
     /// WPF wirft dann bei Close() und Show().</summary>
     public bool IsClosing { get; private set; }
 
-    private static bool NeedsExitPrompt()
+    /// <summary>Beenden für den Neustart nach einem automatischen Update: der Lauf ist dafür schon bewusst abgebrochen (und wird
+    /// danach fortgesetzt), „Es wird gerade gearbeitet … Trotzdem beenden?“ wäre hier falsch und holte das Fenster aus dem Infobereich.</summary>
+    public bool QuietExit { get; set; }
+
+    private bool NeedsExitPrompt()
     {
         var app = AppState.Instance;
-        return app.Rename.IsExecuting || app.UpdateInProgress || ((app.Run.IsRunning || app.Convert.IsRunning || app.Repair.IsRunning) && app.Settings.ConfirmExit);
+        return app.Rename.IsExecuting || app.UpdateInProgress || ((app.Run.IsRunning || app.Convert.IsRunning || app.Repair.IsRunning) && app.Settings.ConfirmExit && !QuietExit);
     }
 
     /// <summary>Schließt das Fenster zum Beenden. Gibt zurück, ob es wirklich geschlossen wurde.</summary>
@@ -488,7 +500,7 @@ public partial class MainWindow
             }
             app.SettingsPage.CancelAppUpdateLoading();
         }
-        else if ((run.IsRunning || converting || repairing) && s.ConfirmExit)
+        else if ((run.IsRunning || converting || repairing) && s.ConfirmExit && !QuietExit)
         {
             var answer = Dialog.Ask(L.T("Es wird gerade gearbeitet. Beim Beenden wird die laufende Arbeit abgebrochen (Temp-Dateien werden gelöscht, nichts geht verloren).\n\nTrotzdem beenden?", "Work is in progress. Exiting cancels the running work (temp files are deleted, nothing is lost).\n\nExit anyway?"), DialogKind.Warning);
             if (!answer)

@@ -449,7 +449,7 @@ public static class ConvertPlanner
             if (ch != a.Channels) audioArgs.AddRange([$"-ac:a:{I(i)}", I(ch)]);
             converted.Add($"{CodecName(a.CodecName)} → AAC{(ch != a.Channels ? " " + Channels(ch) : "")}"
                           + (!mp4 && AudioPlanner.IsLatm(a) ? L.T(" (LATM ist in MKV nicht standardgemäß)", " (LATM is not standard in MKV)") : ""));
-            foreach (var tag in ArgsBuilder.StatsTags.Take(4)) audioArgs.AddRange([$"-metadata:s:a:{I(i)}", tag + "="]);
+            foreach (var tag in ArgsBuilder.StatsTags) audioArgs.AddRange([$"-metadata:s:a:{I(i)}", tag + "="]);
             i++;
         }
         var audioOut = i;

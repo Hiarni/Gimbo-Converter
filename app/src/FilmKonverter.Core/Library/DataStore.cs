@@ -128,7 +128,12 @@ public static class DataStore
 
     public static string? SourceOf(string outputRoot)
     {
-        if (string.IsNullOrWhiteSpace(outputRoot) || !Sources.TryGetValue(Norm(outputRoot), out var list) || list.Length == 0) return null;
+        if (string.IsNullOrWhiteSpace(outputRoot)) return null;
+        // Ein laufender Lauf hält seine Quelle fest: eine neue Analyse mit geänderter Quelle (Link hängt sie an) darf seine
+        // Vermerke nicht in eine andere Ablage umleiten, deren relative Pfade nicht zu ihm passen.
+        lock (ActiveLock)
+            if (Active.TryGetValue(Norm(outputRoot), out var held)) return held.Input;
+        if (!Sources.TryGetValue(Norm(outputRoot), out var list) || list.Length == 0) return null;
         return list.Length == 1
             ? list[0]
             : list.OrderBy(Leaf, StringComparer.OrdinalIgnoreCase).ThenBy(x => x, StringComparer.OrdinalIgnoreCase).First();
@@ -185,6 +190,9 @@ public static class DataStore
 
     private const string OfflineFile = "offline-seit.txt";
     private const string PendingFile = "abgleich-offen.txt";
+    // Im Aussetzer gelöschte Vermerke ("rel<TAB>UTC-Ticks" je Zeile): der Abgleich löscht sie danach auch gemeinsam,
+    // sonst spielte er den alten Vermerk aus der gemeinsamen Ablage in den Spiegel zurück.
+    private const string DeletedFile = "loeschen-offen.txt";
     private const string SyncErrorFile = "abgleich-fehler.log";
     private static readonly ConcurrentDictionary<string, byte> OfflineNoted = new(PathCmp);
     private static readonly ConcurrentDictionary<string, byte> OnlineNoted = new(PathCmp);
@@ -474,6 +482,9 @@ public static class DataStore
         {
             var set = ReadPending(local);
             if (set.Add(rel)) WriteText(Path.Combine(local, PendingFile), string.Join("\n", set.OrderBy(f => f, StringComparer.Ordinal)));
+            // Nach dem Löschen im selben Aussetzer neu geschrieben: nicht mehr gemeinsam löschen.
+            var deleted = ReadDeleted(local);
+            if (deleted.Remove(rel)) WriteDeleted(local, deleted);
         }
     }
 
@@ -482,9 +493,92 @@ public static class DataStore
         try
         {
             var target = LocalTwin(outputRoot, sharedFile);
-            if (target is not null && File.Exists(target)) File.Delete(target);
+            if (target is null)
+            {
+                // Gelöscht wurde im lokalen Spiegel (Aussetzer): für den nächsten Abgleich vormerken.
+                NoteDeleted(outputRoot, sharedFile);
+                return;
+            }
+            if (File.Exists(target)) File.Delete(target);
         }
         catch { }
+    }
+
+    private static void NoteDeleted(string outputRoot, string file)
+    {
+        if (SharedRoot(outputRoot) is null) return;
+        var local = LocalRoot(outputRoot);
+        var rel = Path.GetRelativePath(local, file);
+        if (rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel)) return;
+        if (!rel.StartsWith(MarksName + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            && !rel.StartsWith(VerifyName + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return;
+        lock (PendingLock)
+        {
+            var deleted = ReadDeleted(local);
+            deleted[rel] = DateTime.UtcNow;
+            WriteDeleted(local, deleted);
+            // Im Aussetzer geschrieben und wieder gelöscht: nichts mehr hochzuspielen.
+            var pending = ReadPending(local);
+            if (pending.Remove(rel)) WritePending(local, pending);
+        }
+    }
+
+    private static Dictionary<string, DateTime> ReadDeleted(string local)
+    {
+        var map = new Dictionary<string, DateTime>(PathCmp);
+        var t = ReadText(Path.Combine(local, DeletedFile));
+        if (t is null) return map;
+        foreach (var line in t.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = line.Split('\t');
+            if (parts.Length != 2 || Path.IsPathRooted(parts[0]) || parts[0].StartsWith("..", StringComparison.Ordinal)) continue;
+            if (long.TryParse(parts[1], out var ticks) && ticks > 0 && ticks < DateTime.MaxValue.Ticks) map[parts[0]] = new DateTime(ticks, DateTimeKind.Utc);
+        }
+        return map;
+    }
+
+    private static void WriteDeleted(string local, Dictionary<string, DateTime> map)
+    {
+        var file = Path.Combine(local, DeletedFile);
+        if (map.Count == 0)
+        {
+            try { File.Delete(file); } catch { }
+            return;
+        }
+        WriteText(file, string.Join("\n", map.OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => m.Key + "\t" + m.Value.Ticks)));
+    }
+
+    // Vorgemerkte Löschungen in der gemeinsamen Ablage nachholen. Zurück kommen die, die nicht gingen (bleiben vorgemerkt).
+    private static HashSet<string> ApplyDeleted(string local, string shared)
+    {
+        Dictionary<string, DateTime> deleted;
+        lock (PendingLock) deleted = ReadDeleted(local);
+        var failed = new HashSet<string>(PathCmp);
+        if (deleted.Count == 0) return failed;
+        foreach (var (rel, when) in deleted)
+        {
+            var target = Path.Combine(shared, rel);
+            try
+            {
+                var fi = new FileInfo(target);
+                // Lange nach dem Löschen neu geschrieben (ein anderer PC, Uhren dürfen etwas abweichen): stehen lassen.
+                if (fi.Exists && fi.LastWriteTimeUtc <= when + TimeSpan.FromMinutes(2)) fi.Delete();
+            }
+            catch (Exception ex)
+            {
+                failed.Add(rel);
+                LogSyncError(local, $"{target}: {ex.Message} (Löschen nachholen)");
+            }
+        }
+        lock (PendingLock)
+        {
+            // Während des Abgleichs neu Vorgemerktes (oder erneut Gelöschtes) bleibt stehen.
+            var now = ReadDeleted(local);
+            foreach (var (rel, when) in deleted)
+                if (!failed.Contains(rel) && now.TryGetValue(rel, out var w) && w == when) now.Remove(rel);
+            WriteDeleted(local, now);
+        }
+        return failed;
     }
 
     private static string? LocalTwin(string outputRoot, string sharedFile)
@@ -569,6 +663,7 @@ public static class DataStore
             PushNewer(local, MarksName, shared, windows, pending, failed);
             PushNewer(local, VerifyName, shared, windows, pending, failed);
         }
+        var deleteFailed = ApplyDeleted(local, shared);
 
         var due = force || restore || outages.Count > 0 || !LastMirror.TryGetValue(shared, out var last) || DateTime.UtcNow - last >= MirrorEvery;
         // Liess sich der lokale Spiegel beim Zurueckspielen nicht einmal auflisten, ist unbekannt, was fehlt: nicht angleichen.
@@ -585,6 +680,8 @@ public static class DataStore
                 .Where(f => f.StartsWith(MarksName + Path.DirectorySeparatorChar, cmp))
                 .Select(f => f[(MarksName.Length + 1)..]).ToHashSet(PathCmp);
             keep.UnionWith(restoreFailed);
+            // Nicht gemeinsam löschbar: auch nicht aus der gemeinsamen Ablage in den Spiegel zurückholen.
+            keep.UnionWith(deleteFailed.Where(f => f.StartsWith(MarksName + Path.DirectorySeparatorChar, cmp)).Select(f => f[(MarksName.Length + 1)..]));
             Mirror(sharedMarks, localMarks, keep);
             LastMirror[shared] = DateTime.UtcNow;
             if (outages.Count > 0) ClearOffline(local, outages);
@@ -683,6 +780,10 @@ public static class DataStore
         }
         else if (resetLocal > resetShared)
         {
+            // Im Aussetzer zurückgesetzt: die gemeinsamen Protokolle sind noch die alten. Wie beim Zurücksetzen mit Ablage
+            // archivieren, sonst wäre die alte gemeinsame Datei länger als die neue lokale und überschriebe sie samt den
+            // seither geschriebenen Datensätzen.
+            ArchiveLogs(sharedStats, resetLocal.ToLocalTime().ToString("yyyy-MM-dd_HH-mm-ss"));
             WriteReset(sharedStats, resetLocal);
         }
 
@@ -816,11 +917,28 @@ public static class DataStore
                     }
                     File.Delete(f);
                 }
+                else if (append && f.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) && AppendTail(f, t))
+                {
+                    // Ohne gemeinsame Ablage bleibt der alte Ordner stehen, solange ein PC mit alter Version dort weiterschreibt:
+                    // dessen später angehängte Zeilen nachziehen, bevor der Ordner irgendwann gelöscht wird.
+                    n++;
+                }
             }
             catch { }
         }
         if (move) RemoveEmptyDirs(from);
         return n;
+    }
+
+    // Hängt an, was die Quelle über die schon übernommene Kopie hinaus hat, nur wenn die Kopie ihr unveränderter Anfang ist.
+    private static bool AppendTail(string from, string to)
+    {
+        var src = File.ReadAllBytes(from);
+        var dst = File.ReadAllBytes(to);
+        if (src.Length <= dst.Length || !src.AsSpan(0, dst.Length).SequenceEqual(dst)) return false;
+        using var fs = new FileStream(to, FileMode.Append, FileAccess.Write, FileShare.Read);
+        fs.Write(src, dst.Length, src.Length - dst.Length);
+        return true;
     }
 
     private static void AppendFile(string from, string to)
@@ -906,6 +1024,13 @@ public static class DataStore
                 var inOutage = windows.Any(o => w >= o.Since - slack && w <= o.Until);
                 if (!inOutage && !pending.Contains(rel)) continue;
                 var t = new FileInfo(Path.Combine(to, Path.GetRelativePath(from, fi.FullName)));
+                // Fehlvermerke zeilenweise zusammenführen statt nach Zeit zu entscheiden: die Schreibzeiten stammen von
+                // zwei Uhren (NAS und PC), und ein im Aussetzer dazugekommener Fehlversuch darf nicht verloren gehen.
+                if (t.Exists && ErrorMarks.TryParseName(fi.Name, out _, out _))
+                {
+                    MergeMarkLines(fi.FullName, t.FullName);
+                    continue;
+                }
                 if (t.Exists && t.LastWriteTimeUtc >= w) continue;
                 Directory.CreateDirectory(t.DirectoryName!);
                 File.Copy(fi.FullName, t.FullName, overwrite: true);
@@ -916,6 +1041,21 @@ public static class DataStore
                 LogSyncError(local, $"{fi.FullName}: {ex.Message}");
             }
         }
+    }
+
+    // Zeilen "n - Zeit - PC - Grund": gemeinsame behalten, lokale ohne Gegenstück anhängen, neu durchnummerieren.
+    private static void MergeMarkLines(string localFile, string sharedFile)
+    {
+        static string Body(string line)
+        {
+            var parts = line.Split(" - ", 2);
+            return parts.Length == 2 && int.TryParse(parts[0].Trim(), out _) ? parts[1].Trim() : line.Trim();
+        }
+        var shared = File.ReadAllLines(sharedFile).Where(l => l.Trim().Length > 0).Select(Body).ToList();
+        var have = new HashSet<string>(shared, StringComparer.Ordinal);
+        var add = File.ReadAllLines(localFile).Where(l => l.Trim().Length > 0).Select(Body).Where(have.Add).ToList();
+        if (add.Count == 0) return;
+        File.WriteAllLines(sharedFile, shared.Concat(add).Select((b, i) => $"{i + 1} - {b}"));
     }
 
     private static HashSet<string> ReadPending(string local)

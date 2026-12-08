@@ -12,6 +12,73 @@
 
 </div>
 
+## 3.0.6
+
+- Thorough bug hunt: renaming keeps the list up to date after renaming and assigns companion files correctly, also in folders with several series. Automatic updates run through in continuous mode without getting stuck, and several PCs no longer lose marks or statistics during network outages
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-53.svg" alt="53 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | “Skip” had no effect in the second round of a queue run |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | Verify and touch-up: the KPI cards said “compressed” and “already done”; they now say “fine”, “touched up”, “would change” and so on |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | “Around 21:40” stayed on screen during a pause and was wrong afterwards |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | Continuous mode: the re-test of a changed encoder could not be cancelled |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | Continuous mode: after renaming the profile, further changes to it no longer reached the run |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | Cancel and skip briefly froze the window on a slow network drive |
+| <picture><img src="https://img.shields.io/badge/Start_page-F59E0B?style=flat-square" alt="Start page"></picture> | The automatic pause calculated in local time and shifted by an hour when the clocks changed |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The space forecast also deducted replaced files as already written, so the “disk space is getting tight” warning did not appear |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | “Encode” on a group after analysing a folder outside the profiles ended with an error; now the open files go to Convert |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The statistics forecast also used the analysis of a subfolder or a foreign folder |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Choosing the profile’s own source folder made the analysis count as partial, without space preview |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Problems: when a filter found nothing, it said “No problems” although there were others |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | English interface: problems, statistics and settings showed German date formats |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Statistics: over long periods, the points of the cumulative curve carried the date from the start of their section instead of the end |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Check decoding, SSIM measurement and target quality samples had no watchdog against a hanging ffmpeg |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | An unreadable source with an existing target file was tried up to eleven times per run and never recorded |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | AAC-LATM with 4 channels (DVB-T2) was encoded as 4.0 instead of 5.1 as shown |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Bitrate too low with “Then only convert the audio”: surplus audio tracks were not removed, the file was skipped |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Converted audio tracks kept outdated statistics tags from the source (for example a wrong frame count) |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Marks deleted during a network outage (for example “Reset” under Problems) came back after the sync |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | A failed attempt during a network outage did not count if the NAS clock was ahead |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Statistics reset during a network outage: records written afterwards were lost at the sync |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Two PCs could take over the same orphaned lock at the same time and encode the same file |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | A new analysis with a changed source redirected the marks of a running run to another store |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Mixed operation with old versions without a shared store: statistics appended later were lost |
+| <picture><img src="https://img.shields.io/badge/Renaming-8B5CF6?style=flat-square" alt="Renaming"></picture> | The switches for nfo files and target files and the series filter only took effect after a new analysis |
+| <picture><img src="https://img.shields.io/badge/Renaming-8B5CF6?style=flat-square" alt="Renaming"></picture> | After renaming or undoing single files, the list still showed the old names |
+| <picture><img src="https://img.shields.io/badge/Renaming-8B5CF6?style=flat-square" alt="Renaming"></picture> | A leftover companion file whose new name was already taken made the episode look like a change although nothing happened; now a note explains it |
+| <picture><img src="https://img.shields.io/badge/Renaming-8B5CF6?style=flat-square" alt="Renaming"></picture> | Undo across several profiles only moved the marks back in the first profile |
+| <picture><img src="https://img.shields.io/badge/Renaming-8B5CF6?style=flat-square" alt="Renaming"></picture> | In folders with several series, leftover companion files could be assigned to the wrong series |
+| <picture><img src="https://img.shields.io/badge/Renaming-8B5CF6?style=flat-square" alt="Renaming"></picture> | A year right after the episode marker (“S01E01.2019.1080p”) became the episode title |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Context menu “Convert” and “Repair” only switched to the page after all files had been read |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Files marked “not readable” could not be added again; now they are read again |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Leftovers of cancelled conversions (.gimbo-tmp) stayed in the target folder |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Repairing MP4: the first subtitle unintentionally became the default subtitle |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Repair had no watchdog against a hanging ffmpeg |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Verify and test mode did not run with the configured ffmpeg priority |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Touch-up occasionally picked up files from the program’s work folders |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Picture comparison: the slider went past the end of the clip, where there was no frame |
+| <picture><img src="https://img.shields.io/badge/Profiles-EC4899?style=flat-square" alt="Profiles"></picture> | Quality, QP, AQ strength and lookahead accepted typed values outside the valid range, then ffmpeg failed on every file |
+| <picture><img src="https://img.shields.io/badge/Profiles-EC4899?style=flat-square" alt="Profiles"></picture> | “New from template” discarded input that had just been typed but not yet applied |
+| <picture><img src="https://img.shields.io/badge/Profiles-EC4899?style=flat-square" alt="Profiles"></picture> | File types given as “*.mkv” or an empty field silently left the library empty |
+| <picture><img src="https://img.shields.io/badge/Profiles-EC4899?style=flat-square" alt="Profiles"></picture> | English interface: new profiles were called “Prozessor” or “Neues Profil” |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Automatic update in continuous mode got stuck at the “Really exit?” prompt |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | If a run was cancelled on exit or for an update, the action after the run (such as sleep) could still start |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | “Update now” in the notification did nothing after Gimbo had been restarted |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Preparing an update briefly froze the window |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | If the download finished while the exit prompt was open, the update was withdrawn |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A program update overlooked an ffmpeg update that was running |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | After an automatic update a minimised window came back hidden in the notification area |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A second automatic ffmpeg update deleted the ffmpeg the continuous run was using |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | “View” for an ffmpeg-only update opened the settings instead of the ffmpeg page |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Time window: “24:00” was rejected as the end |
+
+</details>
+
 ## 3.0.5
 
 - Program update without a final prompt: after a click on “Update now” Gimbo downloads and checks the new version, puts it in place and restarts by itself, like Gimbo Defragger and Gimbo Backup. If work starts during the download, everything stays as it was

@@ -85,7 +85,9 @@ public sealed class LibraryRun : IFileSkip
             if (!_fileCts.TryGetValue(slot, out cts) || _fileNo.GetValueOrDefault(slot) != number) return false;
             _slotPaused.TryRemove(slot, out _);
         }
-        try { cts.Cancel(); }
+        // CancelAsync: die Fortsetzungen der wartenden Datei (Sperre prüfen, Temp löschen auf dem NAS) laufen im Hintergrund,
+        // nicht auf dem aufrufenden UI-Thread. Sonst fröre das Fenster genau dann ein, wenn das NAS hängt.
+        try { _ = cts.CancelAsync(); }
         catch (ObjectDisposedException) { return false; }
         return true;
     }
@@ -230,6 +232,7 @@ public sealed class LibraryRun : IFileSkip
                     FileEnd end;
                     string? reason;
                     var netRetries = 0;
+                    var transientRetries = 0;
                     Attempt attempt;
                     using var fileCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     lock (_pauseLock)
@@ -259,6 +262,9 @@ public sealed class LibraryRun : IFileSkip
                         catch (OperationCanceledException) { break; }
                         // Transient: ein kurzer Aussetzer (z. B. Sperre nicht prüfbar), der beim Nachsehen schon vorbei sein kann.
                         if (missing is null && !attempt.State.Transient) break;
+                        // Sind Quelle und Ziel erreichbar, ist der Aussetzer nach wenigen Versuchen kein Aussetzer mehr (z. B. eine
+                        // dauerhaft unlesbare Quelle): nicht zehnmal je Lauf wiederholen, beim nächsten Lauf erneut.
+                        if (missing is null && transientRetries++ >= MaxTransientRetries) break;
                         attempt.Release();
                         if (missing is null)
                         {
@@ -266,7 +272,10 @@ public sealed class LibraryRun : IFileSkip
                             catch (OperationCanceledException) { end = new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")); reason = null; break; }
                         }
                         netRetries++;
-                        Info(L.T("Netzwerk", "Network"), L.T($"{end.Message} · Quelle oder Ziel nicht erreichbar: warte und versuche die Datei danach erneut.", $"{end.Message} · Source or target not reachable: waiting, then trying the file again."), LineKind.Warn, slot);
+                        if (missing is not null)
+                            Info(L.T("Netzwerk", "Network"), L.T($"{end.Message} · Quelle oder Ziel nicht erreichbar: warte und versuche die Datei danach erneut.", $"{end.Message} · Source or target not reachable: waiting, then trying the file again."), LineKind.Warn, slot);
+                        else
+                            Info(L.T("Erneut", "Retry"), L.T($"{end.Message} · Versuche die Datei gleich noch einmal.", $"{end.Message} · Trying the file again shortly."), LineKind.Warn, slot);
                         string? stop = null;
                         if (!await WaitForRootsAsync(fct).ConfigureAwait(false))
                             stop = L.T("Angehalten, während auf Quelle oder Ziel gewartet wurde.", "Stopped while waiting for the source or target.");
@@ -787,6 +796,9 @@ public sealed class LibraryRun : IFileSkip
 
     public const int MaxNetworkRetries = 10;
 
+    /// <summary>Wiederholungen bei einem kurzen Aussetzer (Quelle und Ziel erreichbar, z. B. Sperre nicht prüfbar, Quelle nicht lesbar).</summary>
+    public const int MaxTransientRetries = 2;
+
     public TimeSpan RootRetryInterval { get; init; } = TimeSpan.FromMinutes(1);
 
     public TimeSpan RootTimeout { get; init; } = NetPath.DefaultTimeout;
@@ -883,7 +895,7 @@ public sealed class LibraryRun : IFileSkip
     // SSIM-Messläufe wie jedes andere ffmpeg dieses Laufs: angemeldet (Pause hält sie an) und mit der eingestellten Priorität.
     private QualityCheck.FfmpegRunner MeasureRunner(int slot) => async (args, token) =>
     {
-        var res = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, args, new RunOptions { Priority = Priority }), "SSIM", false, token).ConfigureAwait(false);
+        var res = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, args, new RunOptions { Priority = Priority, StallTimeout = StallTimeout }), "SSIM", false, token).ConfigureAwait(false);
         if (res.Cancelled) throw new OperationCanceledException(token);
         return string.Join('\n', res.ErrorLines);
     };
@@ -1254,7 +1266,8 @@ public sealed class LibraryRun : IFileSkip
             if (check is not null) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Error, check), null); }
             if (!plan.VideoCopy && media.Hdr != HdrKind.None) await CheckHdrMetadataAsync(source, paths.Temp, ct).ConfigureAwait(false);
 
-            var decodeOptions = new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps, Priority = Priority };
+            // Mit Hänger-Schutz wie das Kodieren: hängt ffmpeg beim Lesen der .part.mkv (NAS), stünde der Platz sonst für immer.
+            var decodeOptions = new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps, Priority = Priority, StallTimeout = StallTimeout };
             if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             // Die Prüfung dekodiert bewusst mit dem Prozessor: NVDEC war zwar rund 1,6- bis 3,7-mal schneller, hat aber in Tests
             // manche Fehler mitten in den Bilddaten nicht gemeldet (z. B. 0 statt 4). Vor dem Übernehmen zählt Sicherheit.
@@ -1270,6 +1283,14 @@ public sealed class LibraryRun : IFileSkip
             }
             if (dres.Cancelled) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             if (!dres.Started) { DeleteTempIfOwned(fileLock, paths); return FfmpegNotStarted(dres, state); }
+            if (dres.Stalled)
+            {
+                // Hängen sagt nichts über die Datei: kein Fehlversuch, beim nächsten Lauf erneut.
+                ShowErrors(dres.ErrorLines, true);
+                DeleteTempIfOwned(fileLock, paths);
+                state.NotTheFile = true;
+                return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Prüfen (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "ffmpeg hung while checking (network or disk?). Discarded, tried again next run.")), null);
+            }
             if (FfmpegErrors.ReadErrors(dres.ErrorLines) is { Count: > 0 } readErrors)
             {
                 ShowErrors(readErrors, true);
@@ -1637,6 +1658,7 @@ public sealed class LibraryRun : IFileSkip
             DurationSeconds = clip.Length,
             SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps,
             Priority = Priority,
+            StallTimeout = StallTimeout,
         });
         return await RunFfmpegAsync(slot, run, stage, true, ct).ConfigureAwait(false);
     }
