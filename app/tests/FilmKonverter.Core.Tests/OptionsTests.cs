@@ -66,6 +66,55 @@ public sealed class OptionsTests
         Assert.Equal("neu.mkv", Path.GetFileName(byDate.Files[0]));
     }
 
+    // Fehler aus der Praxis (3.2.0): Ein Film wurde gerade auf die Freigabe kopiert, der Lauf sah ihn noch fast leer und
+    // meldete "1 zu klein" statt "zu neu". Damit fiel er endgültig weg, statt beim nächsten Lauf dranzukommen.
+    [Fact]
+    public void Eine_noch_entstehende_Datei_ist_zu_neu_und_nicht_zu_klein()
+    {
+        var root = NewDir();
+        var film = Path.Combine(root, "Film", "film.mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(film)!);
+        var old = Make(root, "alt/klein.mkv", 1000);
+        var filter = new ScanFilter { Extensions = [".mkv"], MinBytes = 10_000, SkipNewerThan = TimeSpan.FromMinutes(30) };
+
+        using (var writing = new FileStream(film, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+        {
+            writing.Write(new byte[100]);
+            writing.Flush();
+            var r = Scanner.Find(root, filter);
+            Assert.Empty(r.Files);
+            Assert.Equal((1, 1), (r.TooNew, r.TooSmall)); // klein.mkv ist alt und wirklich zu klein
+
+            // Auch ohne Wartezeit im Profil: noch offen und eben erst angelegt heißt warten. Die Änderungszeit kann dabei
+            // schon die alte sein (Kopieren übernimmt sie), die Erstellzeit ist neu.
+            File.SetLastWriteTime(film, DateTime.Now.AddDays(-3));
+            var none = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], MinBytes = 10_000 });
+            Assert.Equal((1, 1), (none.TooNew, none.TooSmall));
+        }
+
+        // Fertig, aber wirklich klein: jetzt "zu klein".
+        File.SetLastWriteTime(film, DateTime.Now.AddDays(-3));
+        var done = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], MinBytes = 10_000 });
+        Assert.Equal((0, 2), (done.TooNew, done.TooSmall));
+
+        // Groß genug und fertig kopiert: kommt dran (Erstellzeit neu, Änderungszeit alt, nicht mehr offen).
+        File.WriteAllBytes(film, new byte[20_000]);
+        File.SetLastWriteTime(film, DateTime.Now.AddDays(-3));
+        var ready = Scanner.Find(root, filter);
+        Assert.Equal(new[] { film }, ready.Files.ToArray());
+        Assert.True(File.Exists(old));
+    }
+
+    [Fact]
+    public void Eine_alte_kleine_Datei_die_offen_ist_bleibt_zu_klein()
+    {
+        var root = NewDir();
+        var f = Make(root, "klein.mkv", 1000);
+        using var open = new FileStream(f, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+        var r = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], MinBytes = 10_000 });
+        Assert.Equal((0, 1), (r.TooNew, r.TooSmall));
+    }
+
     [Fact]
     public void Ordner_enthalten()
     {

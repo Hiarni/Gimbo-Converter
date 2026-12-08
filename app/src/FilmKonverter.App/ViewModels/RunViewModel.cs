@@ -1342,7 +1342,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         CountOther = _tally.Other;
         CountErrors = _tally.Errors;
         GainText = RunTexts.Gain(_tally.GainBytes);
-        ListPercent = Total > 0 ? Math.Min(100, Done * 100d / Total) : 0;
+        UpdateListPercent();
         SinceStartText = RunTexts.PassNote(_tally);
         UpdateShares();
     }
@@ -1426,6 +1426,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         UpdateSummary();
     });
 
+    // Fortschritt der ganzen Liste mit dem Anteil der laufenden Dateien: Nur fertige zu zählen ließ Ring, Karte und Menü
+    // am Infobereich bei einer einzelnen Datei bis zum Schluss auf 0 % stehen.
+    private void UpdateListPercent() =>
+        ListPercent = RunTexts.ListPercent(Done, Slots.Where(x => x.Busy).Sum(x => x.Fraction), Total);
+
     private void UpdateSummary()
     {
         var busy = Slots.Where(x => x.Busy).ToList();
@@ -1449,6 +1454,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             StagePercent = busy.Average(x => x.StagePercent);
         }
         ActiveFraction = busy.Sum(x => x.Fraction);
+        UpdateListPercent();
         // Angehaltene Dateien haben keine Restzeit: „gegen 21:40 Uhr“ bliebe sonst in der Pause stehen und stimmte danach nicht mehr.
         var eta = IsPaused ? -1 : busy.Where(x => !x.Paused && x.HasStage && x.EtaSeconds > 0 && !double.IsNaN(x.EtaSeconds)).Select(x => x.EtaSeconds).DefaultIfEmpty(-1).Max();
         OverallEtaText = eta <= 0 || eta > 359999 ? ""

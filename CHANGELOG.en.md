@@ -12,6 +12,22 @@
 
 </div>
 
+## 3.2.1
+
+- Freshly copied films are no longer left out as “too small”, and the progress in the notification area includes the running file
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A film that was still being copied or extracted to the share when the run started counted as “too small” and was left out. It now counts as “too new” and is processed in the next run |
+| <picture><img src="https://img.shields.io/badge/Notification_area-F59E0B?style=flat-square" alt="Notification area"></picture> | The notification area card and menu only counted finished files: with a single file the progress stayed at 0 % until the end. The running file now counts too, also in the ring on the start page |
+
+</details>
+
 ## 3.2.0
 
 - New app icon: its own colour and a large motif, clearly distinguishable in the taskbar and notification area

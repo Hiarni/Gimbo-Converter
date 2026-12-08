@@ -12,6 +12,22 @@
 
 </div>
 
+## 3.2.1
+
+- Frisch kopierte Filme werden nicht mehr als „zu klein“ ausgelassen, und der Fortschritt im Infobereich zählt die laufende Datei mit
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein Film, der beim Start gerade erst auf die Freigabe kopiert oder entpackt wurde, galt als „zu klein“ und blieb liegen. Jetzt zählt er als „zu neu“ und kommt beim nächsten Lauf dran |
+| <picture><img src="https://img.shields.io/badge/Infobereich-F59E0B?style=flat-square" alt="Infobereich"></picture> | Karte und Menü am Infobereich zählten nur fertige Dateien: Bei einer einzelnen Datei blieb der Fortschritt bis zum Schluss bei 0 %. Jetzt zählt die laufende Datei mit, auch im Ring auf der Startseite |
+
+</details>
+
 ## 3.2.0
 
 - Neues App-Icon: eigene Farbe und großes Motiv, in Taskleiste und Infobereich klar zu unterscheiden

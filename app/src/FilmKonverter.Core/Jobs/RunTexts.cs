@@ -119,6 +119,19 @@ public static class RunTexts
         L.T(" „Zu neu“ = erst vor Kurzem geändert oder noch nicht fertig kopiert. Diese Dateien kommen dran, sobald die Wartezeit um ist (Profil → Auswahl → Neue Dateien abwarten).",
             " “Too new” = changed only recently or not completely copied yet. These files are processed once the waiting time has passed (profile → Selection → Wait for new files).");
 
+    /// <summary>Fortschritt der ganzen Liste in Prozent: fertige Dateien plus der Anteil der laufenden (je höchstens eine
+    /// ganze Datei). Ohne den Anteil stünde eine einzelne Datei bis zum Schluss auf 0 %.</summary>
+    public static double ListPercent(int done, double activeFraction, int total)
+    {
+        if (total <= 0) return 0;
+        if (double.IsNaN(activeFraction) || activeFraction < 0) activeFraction = 0;
+        // Laufende Dateien zählen nie mehr, als noch offen ist (sonst über 100 % oder ein Sprung zurück beim Fertigwerden).
+        // 100 % erst, wenn wirklich alles fertig ist.
+        var open = Math.Max(0, total - done);
+        var value = (done + Math.Min(activeFraction, open > 0 ? open - 0.001 : 0)) * 100d / total;
+        return Math.Clamp(value, 0, 100);
+    }
+
     public static string FinishStatus(RunKind kind, bool cancelled, RunTally t, RunCounters? last, int queueLeft = 0)
     {
         var text = cancelled ? L.T("Angehalten.", "Stopped.") : L.T("Fertig.", "Done.");

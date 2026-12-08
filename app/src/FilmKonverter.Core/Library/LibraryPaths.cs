@@ -191,6 +191,16 @@ public static class Scanner
 
     public static DateTime ChangedAt(string file) => ChangedAt(new FileInfo(file));
 
+    // Wird gerade erst angelegt (kopiert, entpackt): vor Kurzem entstanden oder geändert und noch zum Schreiben offen.
+    // Nur für junge Dateien: eine alte, die ein Player offen hält, soll nicht ewig als "zu neu" gelten.
+    internal static readonly TimeSpan ArrivingWindow = TimeSpan.FromMinutes(15);
+
+    public static bool Arriving(FileInfo fi)
+    {
+        var since = DateTime.UtcNow - ArrivingWindow;
+        return (fi.CreationTimeUtc > since || fi.LastWriteTimeUtc > since) && StillBeingWritten(fi.FullName);
+    }
+
     public static bool IsFresh(FileInfo fi, TimeSpan window)
     {
         if (window <= TimeSpan.Zero) return false;
@@ -246,9 +256,12 @@ public static class Scanner
             var fi = new FileInfo(f);
             long len;
             try { len = fi.Length; } catch { continue; }
-            if (filter.MinBytes > 0 && len < filter.MinBytes) { small++; continue; }
+            var tooSmall = filter.MinBytes > 0 && len < filter.MinBytes;
+            // Erst "zu neu", dann "zu klein": Eine Datei, die gerade kopiert oder entpackt wird, ist anfangs klein (über eine
+            // Freigabe meldet Windows während des Schreibens oft noch fast 0 Byte). Als "zu klein" fiele sie endgültig weg,
+            // als "zu neu" kommt sie beim nächsten Lauf dran. Auch ohne Wartezeit im Profil: was noch offen ist, wartet.
             bool isFresh;
-            try { isFresh = IsFresh(fi, filter.SkipNewerThan); } catch { continue; }
+            try { isFresh = IsFresh(fi, filter.SkipNewerThan) || (tooSmall && Arriving(fi)); } catch { continue; }
             if (isFresh)
             {
                 fresh++;
@@ -267,6 +280,7 @@ public static class Scanner
                 }
                 continue;
             }
+            if (tooSmall) { small++; continue; }
             list.Add(fi);
         }
 
