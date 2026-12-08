@@ -12,6 +12,22 @@
 
 </div>
 
+## 3.2.0
+
+- Neues App-Icon: eigene Farbe und großes Motiv, in Taskleiste und Infobereich klar zu unterscheiden
+- Mehrere Profile mit derselben Quelle, aber verschiedenen Zielordnern haben jetzt je eine eigene Ablage: Fehlversuche, Warteschlange, Prüfvermerke und Statistik des einen Ziels gelten nicht mehr für das andere. Dafür liegt im Zielordner ein kleiner versteckter Ordner `.gimbo` mit einer Kennung, an der jeder PC das Ziel erkennt
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-1.svg" alt="1 Fehlerbehebung – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Mehrere Dateien gleichzeitig per Rechtsklick übergeben: Sie kamen manchmal in anderer Reihenfolge an als ausgewählt |
+
+</details>
+
 ## 3.1.0
 
 - Neu als Setup und Hauptdownload: installiert für den angemeldeten Benutzer ohne Administratorrechte, mit Startmenü-Eintrag und Deinstallation unter „Apps“ (entfernt auch Autostart und Explorer-Menü, Einstellungen und Statistik bleiben). Die portable ZIP gibt es weiterhin, `winget install Hiarni.GimboConverter` installiert künftig das Setup

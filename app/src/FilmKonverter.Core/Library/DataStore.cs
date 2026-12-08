@@ -164,12 +164,205 @@ public static class DataStore
         return leaf.Length == 0 ? hash : leaf + "-" + hash;
     });
 
-    public static string LocalRoot(string outputRoot) => Path.Combine(LocalBase, Key(SourceOf(outputRoot) ?? outputRoot));
+    public static string LocalRoot(string outputRoot)
+    {
+        var src = SourceOf(outputRoot);
+        var key = Key(src ?? outputRoot);
+        return src is not null && OwnStore(outputRoot, src) is { } own ? Path.Combine(LocalBase, key + "~" + own) : Path.Combine(LocalBase, key);
+    }
 
-    public static string? SharedRoot(string outputRoot) =>
-        Share && SourceOf(outputRoot) is { } src ? Path.Combine(src, SharedFolder, InnerFolder) : null;
+    public static string? SharedRoot(string outputRoot)
+    {
+        if (!Share || SourceOf(outputRoot) is not { } src) return null;
+        return OwnStore(outputRoot, src) is { } own
+            ? Path.Combine(src, SharedFolder, OtherTargets, own)
+            : Path.Combine(src, SharedFolder, InnerFolder);
+    }
 
-    private static string? SourceOfShared(string shared) => Path.GetDirectoryName(Path.GetDirectoryName(shared));
+    // Der versteckte Ordner (.gimbo) zu einer gemeinsamen Ablage: metadata liegt direkt darin, eigene Ablagen weiterer
+    // Ziele unter ziele\<Kennung>.
+    private static string? HiddenOfShared(string shared)
+    {
+        var parent = Path.GetDirectoryName(shared);
+        if (parent is not null && string.Equals(Path.GetFileName(parent), OtherTargets, StringComparison.OrdinalIgnoreCase))
+            parent = Path.GetDirectoryName(parent);
+        return parent;
+    }
+
+    private static string? SourceOfShared(string shared) => HiddenOfShared(shared) is { } hidden ? Path.GetDirectoryName(hidden) : null;
+
+    // ---------------- Mehrere Ziele derselben Quelle ----------------
+
+    // Die Ablage liegt in der Quelle. Teilen sich Profile (auf einem oder mehreren PCs) eine Quelle, schreiben aber in
+    // verschiedene Ziele, bekommt jedes Ziel eine eigene Ablage: sonst gälten Fehlversuche, Warteschlange, Prüfvermerke und
+    // Statistik des einen Ziels auch für das andere. Ein Ziel erkennt sich über alle PCs an seiner Kennung
+    // (<Ziel>\.gimbo\ziel.txt), denn jeder PC darf es unter einem anderen Pfad sehen (\\nas\Filme, Z:\Filme).
+    // Die bisherige Ablage (metadata) behält das Ziel, das sie zuerst beansprucht (metadata\ziel.txt); jedes weitere Ziel
+    // bekommt .gimbo\ziele\<Kennung> und übernimmt beim ersten Abgleich einmal die Vermerke der bisherigen Ablage, ohne die
+    // Fehlversuche (die gehörten zu einem anderen Ziel, oft einem anderen Encoder). Ältere Versionen schreiben weiter in metadata.
+    public const string TargetIdName = "ziel.txt";
+    private const string OtherTargets = "ziele";
+    private const string CopiedFile = "uebernommen.txt";
+    private const string PlacesFile = "ablage-ziele.txt";
+    private const int OwnIdLength = 12;
+
+    private sealed record Place(string? Own, bool Settled, DateTime CheckedUtc);
+
+    private static readonly ConcurrentDictionary<string, Place> Places = new(PathCmp);
+    private static readonly object PlacesFileLock = new();
+
+    // Kürzel der eigenen Ablage dieses Ziels, oder null für die bisherige (metadata). Einmal sicher entschieden, bleibt es
+    // für die Laufzeit fest; solange Ziel oder Quelle nicht erreichbar sind, gilt der zuletzt auf diesem PC entschiedene Stand.
+    private static string? OwnStore(string outputRoot, string src)
+    {
+        var key = (Share ? "teilen|" : "lokal|") + Norm(outputRoot) + "|" + Key(src);
+        var now = DateTime.UtcNow;
+        if (Places.TryGetValue(key, out var known) && (known.Settled || now - known.CheckedUtc < RetryAfter)) return known.Own;
+        var remembered = ReadPlace(key);
+        // Auf eigenem Thread mit Zeitlimit wie bei der Prüfung des gemeinsamen Ordners: ein hängendes Netzlaufwerk darf
+        // Zugriffe auf die Ablage nicht blockieren.
+        var probe = Util.NetPath.OnOwnThread(() => Decide(outputRoot, src, remembered));
+        var (own, settled) = probe.Wait(TimeSpan.FromSeconds(4)) ? probe.Result : (remembered?.Own, false);
+        if (settled && (remembered is null || remembered.Own != own)) WritePlace(key, own);
+        Places[key] = new Place(own, settled, DateTime.UtcNow);
+        return own;
+    }
+
+    private static (string? Own, bool Settled) Decide(string outputRoot, string src, Place? remembered)
+    {
+        try
+        {
+            // Ohne gemeinsame Ablage gibt es nur diesen PC: dann reicht der Pfad, und ins Ziel wird nichts geschrieben.
+            var id = Share ? TargetId(outputRoot) : PathId(outputRoot);
+            if (id is null) return (remembered?.Own, false);
+            var own = id[..OwnIdLength];
+            // Wer die bisherige Ablage hat, steht in ihr selbst (gemeinsam), ohne gemeinsamen Ordner im lokalen Spiegel.
+            string? marker;
+            if (Share)
+            {
+                var main = Path.Combine(src, SharedFolder, InnerFolder);
+                marker = Directory.Exists(main) || Prepare(main) ? main : null;
+            }
+            else
+            {
+                marker = Path.Combine(LocalBase, Key(src));
+                Directory.CreateDirectory(marker);
+            }
+            if (marker is null) return (remembered?.Own, false);
+            var file = Path.Combine(marker, TargetIdName);
+            var state = ReadId(file, folderMustExist: true, out var owner);
+            if (state == IdState.Missing) owner = CreateId(file, id);
+            else if (state != IdState.Ok) return (remembered?.Own, false);
+            if (owner is null) return (remembered?.Own, false);
+            return (string.Equals(owner, id, StringComparison.OrdinalIgnoreCase) ? null : own, true);
+        }
+        catch
+        {
+            return (remembered?.Own, false);
+        }
+    }
+
+    // Kennung des Ziels aus <Ziel>\.gimbo\ziel.txt; fehlt sie, wird sie angelegt (nur in einem vorhandenen Zielordner).
+    private static string? TargetId(string outputRoot)
+    {
+        if (!Directory.Exists(outputRoot)) return null;
+        var hidden = Path.Combine(outputRoot, SharedFolder);
+        var file = Path.Combine(hidden, TargetIdName);
+        var state = ReadId(file, folderMustExist: false, out var id);
+        if (state == IdState.Ok) return id;
+        if (state != IdState.Missing || File.Exists(file)) return null;
+        Directory.CreateDirectory(hidden);
+        MarkHidden(hidden);
+        return CreateId(file);
+    }
+
+    private static string PathId(string outputRoot)
+    {
+        string full;
+        try { full = Path.GetFullPath(outputRoot); } catch { full = outputRoot; }
+        full = full.TrimEnd('\\', '/');
+        if (OperatingSystem.IsWindows()) full = full.ToUpperInvariant();
+        return Convert.ToHexString(SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(full))).ToLowerInvariant();
+    }
+
+    private static Place? ReadPlace(string key)
+    {
+        var t = ReadText(Path.Combine(LocalBase, PlacesFile));
+        if (t is null) return null;
+        foreach (var line in t.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var parts = line.Split('\t');
+            if (parts.Length == 2 && PathCmp.Equals(parts[0], key))
+                return new Place(parts[1].Length == OwnIdLength ? parts[1] : null, false, DateTime.MinValue);
+        }
+        return null;
+    }
+
+    private static void WritePlace(string key, string? own)
+    {
+        lock (PlacesFileLock)
+        {
+            var file = Path.Combine(LocalBase, PlacesFile);
+            var lines = (ReadText(file) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(l => l.Split('\t') is { Length: 2 } p && !PathCmp.Equals(p[0], key)).ToList();
+            lines.Add(key + "\t" + (own ?? "-"));
+            WriteText(file, string.Join("\n", lines) + "\n");
+        }
+    }
+
+    // Eigene Ablage eines weiteren Ziels: beim ersten Abgleich die Vermerke der bisherigen Ablage übernehmen (ohne
+    // Überschreiben), damit Prüf- und Erledigt-Vermerke dieses Ziels, die bisher dort lagen, nicht verloren gehen.
+    private static void TakeOverFromMain(string outputRoot)
+    {
+        if (SourceOf(outputRoot) is not { } src || OwnStore(outputRoot, src) is null) return;
+        var target = Share ? UsableSharedRoot(outputRoot) : LocalRoot(outputRoot);
+        if (target is null) return;
+        var done = Path.Combine(target, CopiedFile);
+        if (File.Exists(done)) return;
+        var main = Share ? Path.Combine(src, SharedFolder, InnerFolder) : Path.Combine(LocalBase, Key(src));
+        var ok = CopyTree(Path.Combine(main, MarksName), Path.Combine(target, MarksName),
+                     f => !Path.GetFileName(f).Contains(".fehler_", StringComparison.OrdinalIgnoreCase))
+                 & CopyTree(Path.Combine(main, VerifyName), Path.Combine(target, VerifyName), _ => true);
+        // Hat etwas nicht geklappt, versucht es der nächste Abgleich erneut (vorhandene Dateien bleiben unangetastet).
+        if (ok) WriteText(done, DateTime.UtcNow.Ticks.ToString());
+    }
+
+    private static bool CopyTree(string from, string to, Func<string, bool> take)
+    {
+        try
+        {
+            if (!Directory.Exists(from)) return true;
+        }
+        catch
+        {
+            return false;
+        }
+        var ok = true;
+        IEnumerable<string> files;
+        try { files = Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories).ToList(); }
+        catch { return false; }
+        foreach (var f in files)
+        {
+            if (!take(f)) continue;
+            try
+            {
+                var dest = Path.Combine(to, Path.GetRelativePath(from, f));
+                if (File.Exists(dest)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Copy(f, dest);
+                File.SetLastWriteTimeUtc(dest, File.GetLastWriteTimeUtc(f));
+            }
+            catch (IOException) when (File.Exists(Path.Combine(to, Path.GetRelativePath(from, f))))
+            {
+                // Gleichzeitig von einem anderen PC übernommen.
+            }
+            catch
+            {
+                ok = false;
+            }
+        }
+        return ok;
+    }
 
     public static string? UsableSharedRoot(string outputRoot) =>
         SharedRoot(outputRoot) is { } shared && Usable(shared) ? shared : null;
@@ -340,7 +533,12 @@ public static class DataStore
         return ok;
     }
 
-    public static void ResetUsable() => UsableCache.Clear();
+    public static void ResetUsable()
+    {
+        UsableCache.Clear();
+        // Auch die Zuordnung Ziel/Ablage neu bestimmen (z. B. nach dem Umschalten von "Daten teilen").
+        Places.Clear();
+    }
 
     // Beim naechsten Zugriff erneut pruefen, ob der gemeinsame Ordner dieses Ziels (wieder) da ist (z. B. am Laufende,
     // damit waehrend eines Aussetzers lokal Geschriebenes gleich uebernommen wird).
@@ -409,25 +607,31 @@ public static class DataStore
         try
         {
             var source = SourceOfShared(shared);
-            var hidden = Path.GetDirectoryName(shared);
+            var hidden = HiddenOfShared(shared);
             if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(hidden) || !Directory.Exists(source)) return false;
             Directory.CreateDirectory(shared);
             var test = Path.Combine(shared, ".schreibtest-" + Guid.NewGuid().ToString("N")[..8]);
             File.WriteAllText(test, "");
             File.Delete(test);
-            if (!File.Exists(Path.Combine(hidden, ".ignore")))
-            {
-                WriteText(Path.Combine(hidden, ".ignore"), "");
-                WriteText(Path.Combine(hidden, ".plexignore"), "*\n");
-                WriteText(Path.Combine(hidden, ".nomedia"), "");
-            }
-            Hide(hidden);
+            MarkHidden(hidden);
             return true;
         }
         catch
         {
             return false;
         }
+    }
+
+    // Versteckt den Ordner .gimbo und lässt Mediaserver (Plex, Jellyfin/Kodi, Android) ihn auslassen.
+    private static void MarkHidden(string hidden)
+    {
+        if (!File.Exists(Path.Combine(hidden, ".ignore")))
+        {
+            WriteText(Path.Combine(hidden, ".ignore"), "");
+            WriteText(Path.Combine(hidden, ".plexignore"), "*\n");
+            WriteText(Path.Combine(hidden, ".nomedia"), "");
+        }
+        Hide(hidden);
     }
 
     // ---------------- Sicherung einzelner Dateien ----------------
@@ -604,6 +808,7 @@ public static class DataStore
             try
             {
                 var shared = UsableSharedRoot(outputRoot);
+                TakeOverFromMain(outputRoot);
                 var imported = Directory.Exists(outputRoot) ? ImportLegacy(outputRoot, shared) : 0;
                 return shared is null ? new SyncResult(Imported: imported) : SyncShared(outputRoot, shared, force) with { Imported = imported };
             }
@@ -732,9 +937,9 @@ public static class DataStore
         }
     }
 
-    private static string? CreateId(string file)
+    private static string? CreateId(string file, string? id = null)
     {
-        var id = Guid.NewGuid().ToString("N");
+        id ??= Guid.NewGuid().ToString("N");
         try
         {
             using (var fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read))

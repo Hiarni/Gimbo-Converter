@@ -35,7 +35,7 @@ public class DataStoreTests
         Directory.GetFileSystemEntries(dir).Select(e => Path.GetFileName(e)!).OrderBy(x => x, StringComparer.Ordinal).ToArray();
 
     [Fact]
-    public void Im_Zielordner_landet_nichts_alles_liegt_versteckt_im_Quellordner()
+    public void Im_Zielordner_liegt_nur_die_versteckte_Kennung_alles_andere_versteckt_im_Quellordner()
     {
         var lib = NewLib();
         MarkList.Mark(Paths(lib, "Serie", "Folge.mkv"), "G95", "ueber der Grenze", "CQ 27", 95);
@@ -45,7 +45,10 @@ public class DataStoreTests
         WorkQueue.Add(lib.Target, lib.Source, [Path.Combine(lib.Source, "Serie")], "PC-A");
         DataStore.Sync(lib.Target);
 
-        Assert.Empty(Directory.GetFileSystemEntries(lib.Target));
+        // Im Ziel nur die Kennung (versteckt, Mediaserver lassen den Ordner aus), damit mehrere Ziele derselben Quelle
+        // getrennte Ablagen haben und jeder PC das Ziel auch unter anderem Pfad wiedererkennt.
+        Assert.Equal([".gimbo"], Entries(lib.Target));
+        Assert.Equal([".ignore", ".nomedia", ".plexignore", "ziel.txt"], Entries(Path.Combine(lib.Target, ".gimbo")));
         var hidden = Path.Combine(lib.Source, ".gimbo");
         var store = Path.Combine(hidden, "metadata");
         Assert.Equal(SharingState.Shared, DataStore.State(lib.Target));
@@ -222,7 +225,7 @@ public class DataStoreTests
 
         var r = DataStore.Sync(t);
         Assert.True(r.Imported >= 4);
-        Assert.Equal(["Serie"], Entries(t));
+        Assert.Equal([".gimbo", "Serie"], Entries(t));
         Assert.True(MarkList.IsMarked(Paths(lib, "Serie", "Folge.mkv"), "G95"));
         Assert.True(MarkList.IsVerified(t, Path.Combine(t, "Serie", "Folge.mkv"), 5));
         Assert.Single(StatsLog.ReadAll([t]));
@@ -236,7 +239,7 @@ public class DataStoreTests
         DataStore.Sync(t);
         Assert.Equal(2, StatsLog.ReadAll([t]).Count);
         Assert.True(MarkList.IsMarked(Paths(lib, "Serie", "Neu.mkv"), "G95"));
-        Assert.Equal(["Serie"], Entries(t));
+        Assert.Equal([".gimbo", "Serie"], Entries(t));
     }
 
     [Fact]

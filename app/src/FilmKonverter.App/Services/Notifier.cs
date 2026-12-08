@@ -249,9 +249,11 @@ public sealed class Notifier : IDisposable
     /// <summary>Das Symbol aus dem Infobereich als PNG (Logo der Info-Benachrichtigungen, Symbol über jeder Benachrichtigung).</summary>
     private static string AppLogo(string folder)
     {
-        var file = Path.Combine(folder, "symbol-v1.png");
+        // Neuer Name je neuem Symbol (v2: rotes Icon seit 3.2.0), sonst zeigte Windows weiter das zwischengespeicherte alte.
+        var file = Path.Combine(folder, "symbol-v2.png");
         if (File.Exists(file)) return file;
         try { File.Delete(Path.Combine(folder, "app.png")); } catch { } // altes Logo bis 2.8.0
+        try { File.Delete(Path.Combine(folder, "symbol-v1.png")); } catch { } // blaues Symbol bis 3.1.x
         var info = Application.GetResourceStream(new Uri("pack://application:,,,/GimboKonverter;component/Assets/tray-256.png"));
         using (var s = info!.Stream)
         using (var fs = File.Create(file + ".tmp"))

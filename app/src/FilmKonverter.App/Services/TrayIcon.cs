@@ -79,8 +79,8 @@ public sealed class TrayIcon : IDisposable
 
     private static System.Drawing.Icon LoadIcon()
     {
-        // Eigenes Symbol (blaues Filmfeld aus der Mitte des App-Icons): das ganze Logo ist im Infobereich zu klein und
-        // mit anderen Gimbo-Programmen zu verwechseln.
+        // Eigenes Symbol (rote Fläche mit Filmstreifen, ohne G, 16 bis 32 px pixelgenau): das ganze Logo ist im Infobereich
+        // zu klein und mit anderen Gimbo-Programmen zu verwechseln.
         var info = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/GimboKonverter;component/Assets/Tray.ico"));
         using var s = info!.Stream;
         return new System.Drawing.Icon(s, Forms.SystemInformation.SmallIconSize);

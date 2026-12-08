@@ -12,6 +12,22 @@
 
 </div>
 
+## 3.2.0
+
+- New app icon: its own colour and a large motif, clearly distinguishable in the taskbar and notification area
+- Several profiles with the same source but different target folders now each have their own store: failed attempts, queue, verification marks and statistics of one target no longer apply to the other. For this, the target folder holds a small hidden `.gimbo` folder with an ID by which every PC recognises the target
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-1.svg" alt="1 bug fix – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Several files passed at once via the context menu sometimes arrived in a different order than selected |
+
+</details>
+
 ## 3.1.0
 
 - New setup as the main download: installs for the signed-in user without administrator rights, with a Start menu entry and uninstalling under “Apps” (also removes autostart and the Explorer menu, settings and statistics are kept). The portable ZIP is still available, `winget install Hiarni.GimboConverter` will install the setup from now on
