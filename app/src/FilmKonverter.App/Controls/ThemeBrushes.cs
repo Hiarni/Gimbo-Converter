@@ -197,7 +197,7 @@ public static class ThemeBrushes
     /// Schriftfarbe „tertiär“ von WPF-UI ist im hellen Design zu blass (#72000000 ≈ 3,3:1). Ersatz: mindestens 4,5:1 auf
     /// Seitengrund, Karten und grauen Pillen; im Dunklen etwas kräftiger als WPF-UI (#87FFFFFF).
     /// </summary>
-    private static Color TertiaryText(bool light) => light ? Color.FromArgb(0xA6, 0, 0, 0) : Color.FromArgb(0x96, 0xFF, 0xFF, 0xFF);
+    private static Color TertiaryText(bool light) => light ? Color.FromArgb(0xAC, 0, 0, 0) : Color.FromArgb(0x96, 0xFF, 0xFF, 0xFF);
 
     /// <summary>
     /// Ressourcen von WPF-UI nachbessern: tertiäre Schrift lesbarer, und im hellen Design die Akzentfläche so weit abdunkeln,
@@ -234,7 +234,8 @@ public static class ThemeBrushes
         Solid("DividerStrokeColorDefaultBrush", Color.FromRgb(0xD9, 0xDD, 0xE2));
         Solid("ControlStrokeColorDefaultBrush", Color.FromArgb(0x26, 0, 0, 0));
         Solid("ControlStrokeColorSecondaryBrush", Color.FromArgb(0x45, 0, 0, 0));
-        Solid("TextFillColorSecondaryBrush", Color.FromArgb(0xB8, 0, 0, 0));
+        Solid("TextFillColorPrimaryBrush", Color.FromArgb(0xF5, 0, 0, 0));
+        Solid("TextFillColorSecondaryBrush", Color.FromArgb(0xCC, 0, 0, 0));
         Solid("SubtleFillColorSecondaryBrush", Color.FromArgb(0x10, 0, 0, 0));
         Solid("SubtleFillColorTertiaryBrush", Color.FromArgb(0x0A, 0, 0, 0));
         // Knopf- und Eingabefeld-Umriss: Verlauf von WPF-UI behalten (unten dunkler), nur kräftiger.
