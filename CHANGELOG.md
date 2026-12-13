@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.2.4
+
+- Einstellungen sichern und wiederherstellen: alle Einstellungen und Profile in einer Datei (Einstellungen → Daten und Info); beim Wiederherstellen startet Gimbo neu, der alte Stand bleibt als Sicherung erhalten
+
 ## 3.2.3
 
 - Scrollen ohne Springen: Listen und Seiten scrollen gleichmäßig, ein Klick verschiebt die Seite nicht mehr

@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.2.4
+
+- Back up and restore settings: all settings and profiles in one file (Settings → Data and info); restoring restarts Gimbo and keeps the previous state as a backup
+
 ## 3.2.3
 
 - Scrolling without jumps: lists and pages scroll smoothly, a click no longer moves the page
