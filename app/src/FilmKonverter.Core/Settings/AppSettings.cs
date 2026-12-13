@@ -327,6 +327,7 @@ public sealed class SettingsStore
 
     public AppSettings LoadSettings()
     {
+        ApplyPendingRestore();
         var file = ReadPath(SettingsFile);
         if (!File.Exists(file)) return AppSettings.CreateDefault();
         AppSettings? loaded = null;
@@ -462,6 +463,60 @@ public sealed class SettingsStore
             catch { }
         }
         return n;
+    }
+
+    /// <summary>Sicherung, die beim nächsten Start <see cref="SettingsFile"/> ersetzt. Erst dann, weil das laufende Programm
+    /// beim Beenden seine Einstellungen noch einmal speichert und die zurückgeholten sonst überschriebe.</summary>
+    public string PendingRestoreFile => Path.Combine(Folder, "settings.wiederherstellen.json");
+
+    /// <summary>Stand vor dem letzten Wiederherstellen, falls die Sicherung doch die falsche war.</summary>
+    public string BeforeRestoreFile => Path.Combine(Folder, "settings.vor-wiederherstellung.json");
+
+    public static void ExportSettings(string file, AppSettings settings) =>
+        File.WriteAllText(file, JsonSerializer.Serialize(settings, JsonOptions.Default));
+
+    /// <summary>Prüft eine Sicherung (Einstellungen mit mindestens einem Profil) und legt sie für den nächsten Start bereit.
+    /// Wirft InvalidDataException mit verständlicher Meldung, wenn die Datei keine Einstellungen von Gimbo enthält.</summary>
+    public void PrepareRestore(string backup)
+    {
+        var text = File.ReadAllText(backup);
+        AppSettings? s;
+        try
+        {
+            using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+            s = doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty(nameof(AppSettings.Profiles), out _)
+                ? doc.RootElement.Deserialize<AppSettings>(JsonOptions.Default)
+                : null;
+        }
+        catch (JsonException)
+        {
+            s = null;
+        }
+        s?.Normalize();
+        if (s is null || s.Profiles.Count == 0)
+            throw new InvalidDataException(Util.L.T("Die Datei ist keine Sicherung der Einstellungen von Gimbo.", "The file is not a backup of Gimbo's settings."));
+        WriteAtomic(PendingRestoreFile, text);
+    }
+
+    public void CancelRestore()
+    {
+        try { File.Delete(PendingRestoreFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Beim Start: bereitgelegte Sicherung übernehmen, den bisherigen Stand daneben aufheben.</summary>
+    private void ApplyPendingRestore()
+    {
+        if (!File.Exists(PendingRestoreFile)) return;
+        try
+        {
+            if (File.Exists(SettingsFile)) File.Copy(SettingsFile, BeforeRestoreFile, overwrite: true);
+            ClearReadOnly(SettingsFile);
+            File.Move(PendingRestoreFile, SettingsFile, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Bleibt liegen und klappt beim nächsten Start; bis dahin gelten die bisherigen Einstellungen.
+        }
     }
 
     public static void ExportProfiles(string file, IEnumerable<Profile> profiles) =>

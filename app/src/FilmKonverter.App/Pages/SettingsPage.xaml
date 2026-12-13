@@ -197,8 +197,14 @@
                                 <TextBox IsReadOnly="True" Text="{Binding DataFolder, Mode=OneWay}" />
                             </DockPanel>
                         </c:SettingCard>
-                        <c:SettingCard Header="{l:T 'Protokolle aufbewahren', 'Keep logs'}" Description="{l:T 'Tage, 0 = immer. Profile sichern oder übertragen: Seite „Profile“ → Export / Import.', 'Days, 0 = forever. Back up or move profiles: page &quot;Profiles&quot; → Export / Import.'}" Icon="History24">
+                        <c:SettingCard Header="{l:T 'Protokolle aufbewahren', 'Keep logs'}" Description="{l:T 'Tage, 0 = immer.', 'Days, 0 = forever.'}" Icon="History24">
                             <TextBox Width="100" Text="{Binding LogRetentionDays, UpdateSourceTrigger=LostFocus}" />
+                        </c:SettingCard>
+                        <c:SettingCard Header="{l:T 'Einstellungen sichern', 'Back up settings'}" Description="{l:T 'Alle Einstellungen und Profile in einer Datei, z. B. vor einer Neuinstallation oder für einen zweiten PC. Wiederherstellen ersetzt sie und startet Gimbo neu. Einzelne Profile: Seite „Profile“ → Export / Import.', 'All settings and profiles in one file, e.g. before reinstalling or for a second PC. Restoring replaces them and restarts Gimbo. Single profiles: page &quot;Profiles&quot; → Export / Import.'}" Icon="SaveCopy24">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:Button Command="{Binding BackupSettingsCommand}" Content="{l:T 'Sichern …', 'Back up …'}" Icon="{ui:SymbolIcon Save24}" ToolTip="{l:T 'Einstellungen und Profile in eine Datei sichern', 'Back up settings and profiles to a file'}" />
+                                <ui:Button Margin="8,0,0,0" Command="{Binding RestoreSettingsCommand}" Content="{l:T 'Wiederherstellen …', 'Restore …'}" Icon="{ui:SymbolIcon ArrowReset24}" ToolTip="{l:T 'Einstellungen und Profile aus einer Sicherung zurückholen (Gimbo startet neu)', 'Restore settings and profiles from a backup (Gimbo restarts)'}" />
+                            </StackPanel>
                         </c:SettingCard>
                     </c:SettingGroup>
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Programm-Update', 'Program update'}" />

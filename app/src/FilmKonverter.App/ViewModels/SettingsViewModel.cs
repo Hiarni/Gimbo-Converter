@@ -785,6 +785,50 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(f) { UseShellExecute = true });
     }
 
+    private static string BackupFilter => L.T("Einstellungen (*.json)|*.json|Alle Dateien|*.*", "Settings (*.json)|*.json|All files|*.*");
+
+    [RelayCommand]
+    private void BackupSettings()
+    {
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = L.T("Einstellungen sichern", "Back up settings"),
+            FileName = L.T("Gimbo-Konverter-Einstellungen", "Gimbo-Converter-Settings") + $"-{DateTime.Now:yyyy-MM-dd}.json",
+            Filter = BackupFilter,
+        };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            app.Save();
+            SettingsStore.ExportSettings(dlg.FileName, app.Settings);
+            Message = L.T($"Einstellungen und {app.Settings.Profiles.Count} Profile gesichert.", $"Settings and {app.Settings.Profiles.Count} profiles backed up.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or NotSupportedException or ArgumentException)
+        {
+            Message = L.T("Sichern fehlgeschlagen: ", "Backup failed: ") + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void RestoreSettings()
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog { Title = L.T("Einstellungen wiederherstellen", "Restore settings"), Filter = BackupFilter };
+        if (dlg.ShowDialog() != true) return;
+        try
+        {
+            app.Store.PrepareRestore(dlg.FileName);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.SecurityException or NotSupportedException or ArgumentException)
+        {
+            Message = L.T("Wiederherstellen fehlgeschlagen: ", "Restore failed: ") + ex.Message;
+            return;
+        }
+        if (!Dialog.Ask(L.T("Alle Einstellungen und Profile durch die Sicherung ersetzen? Gimbo startet dafür neu. Der bisherige Stand bleibt als „settings.vor-wiederherstellung.json“ im Datenordner.",
+                "Replace all settings and profiles with the backup? Gimbo restarts for this. The previous state stays as “settings.vor-wiederherstellung.json” in the data folder."))
+            || (System.Windows.Application.Current as App)?.Restart(null) != true)
+            app.Store.CancelRestore();
+    }
+
     [RelayCommand]
     private void ResetStats()
     {

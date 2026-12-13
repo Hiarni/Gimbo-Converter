@@ -157,6 +157,46 @@ public class EinstellungenUpdateFixTests
     }
 
     [Fact]
+    public void Sicherung_wird_erst_beim_naechsten_Start_uebernommen_und_der_alte_Stand_bleibt()
+    {
+        var dir = Dir();
+        var store = new SettingsStore(Path.Combine(dir, "daten"));
+        var current = AppSettings.CreateDefault();
+        store.SaveSettings(current);
+
+        var backup = AppSettings.CreateDefault();
+        backup.Profiles.RemoveAt(0);
+        backup.Profiles[0].Quality = 33;
+        var file = Path.Combine(dir, "sicherung.json");
+        SettingsStore.ExportSettings(file, backup);
+
+        store.PrepareRestore(file);
+        // Das noch laufende Programm speichert beim Beenden: darf die Sicherung nicht überschreiben.
+        store.SaveSettings(current);
+        var loaded = new SettingsStore(store.Folder).LoadSettings();
+
+        Assert.Equal(backup.Profiles.Count, loaded.Profiles.Count);
+        Assert.Equal(33, loaded.Profiles[0].Quality);
+        Assert.False(File.Exists(store.PendingRestoreFile));
+        Assert.Equal(current.Profiles.Count, SettingsStore.ImportProfiles(store.BeforeRestoreFile).Count);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("{\"Profiles\": []}")]
+    [InlineData("kein json")]
+    public void Wiederherstellen_lehnt_fremde_Dateien_ab_und_laesst_nichts_liegen(string text)
+    {
+        var dir = Dir();
+        var store = new SettingsStore(Path.Combine(dir, "daten"));
+        var f = Path.Combine(dir, "x.json");
+        File.WriteAllText(f, text);
+        Assert.Throws<InvalidDataException>(() => store.PrepareRestore(f));
+        Assert.False(File.Exists(store.PendingRestoreFile));
+    }
+
+    [Fact]
     public void Import_ergaenzt_fehlende_Felder_und_liest_settings_json()
     {
         var dir = Dir();
