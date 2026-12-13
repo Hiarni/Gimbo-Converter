@@ -12,6 +12,9 @@
     <Page.Resources>
         <c:UiStyles />
     </Page.Resources>
+    <Page.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding AnalyzeCommand}" />
+    </Page.InputBindings>
     <!--
         Die Seite füllt das Fenster (Höhe = sichtbarer Bereich), die Liste bekommt den Rest und scrollt selbst (virtualisiert).
         Reicht der Platz nicht für mindestens 220 px Liste (kleines Fenster, "Schema und Optionen" offen), wird die Seite
@@ -55,6 +58,7 @@
                     <WrapPanel Margin="8,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Right">
                         <ui:Button Margin="0,2,8,2" Appearance="Primary" Command="{Binding AddFolderCommand}" Content="{l:T 'Ordner …', 'Folder …'}" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="{l:T 'Ordner wählen (mit Strg beim Hineinziehen kommen weitere dazu)', 'Choose a folder (hold Ctrl while dragging to add more)'}" />
                         <ui:Button Margin="0,2,8,2" Command="{Binding AddFilesCommand}" Content="{l:T 'Dateien …', 'Files …'}" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'Einzelne Dateien wählen', 'Choose individual files'}" />
+                        <ui:Button Margin="0,2,8,2" Command="{Binding AnalyzeCommand}" Content="{l:T 'Aktualisieren', 'Refresh'}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="{l:T 'Die gewählten Ordner und Dateien neu einlesen (F5), z. B. nach neuen Downloads. Eigene Änderungen an der Liste gehen dabei verloren.', 'Read the chosen folders and files again (F5), e.g. after new downloads. Your own edits to the list are lost.'}" />
                         <ui:Button Margin="0,2,8,2" Click="OnRecentClick" Content="{l:T 'Zuletzt', 'Recent'}" Icon="{ui:SymbolIcon History24}" IsEnabled="{Binding HasRecent}" ToolTip="{l:T 'Zuletzt benutzte Ordner', 'Recently used folders'}" />
                         <ui:Button
                             Margin="0,2,0,2"
@@ -164,12 +168,6 @@
             </ListBox>
             <DockPanel>
                 <StackPanel VerticalAlignment="Top" DockPanel.Dock="Right" Orientation="Horizontal">
-                    <ui:Button
-                        Margin="8,0,0,4"
-                        AutomationProperties.Name="{l:T 'Neu einlesen', 'Re-scan'}"
-                        Command="{Binding AnalyzeCommand}"
-                        Icon="{ui:SymbolIcon ArrowClockwise24}"
-                        ToolTip="{l:T 'Neu einlesen (die gewählten Ordner erneut durchsuchen)', 'Re-scan (search the chosen folders again)'}" />
                     <ui:Button Margin="8,0,0,4" Appearance="Primary" Command="{Binding ExecuteCommand}" Icon="{ui:SymbolIcon Rename24}" ToolTip="{l:T 'Alle angehakten Einträge umbenennen', 'Rename all ticked entries'}">
                         <ui:Button.Content>
                             <StackPanel Orientation="Horizontal">
@@ -215,10 +213,10 @@
                     ItemsSource="{Binding View}"
                     ScrollViewer.CanContentScroll="True"
                     VirtualizingPanel.IsVirtualizing="True"
-                    VirtualizingPanel.VirtualizationMode="Recycling">
+                    VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
                     <ItemsControl.Template>
                         <ControlTemplate TargetType="ItemsControl">
-                            <ScrollViewer CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer b:Wheel.ScrollPage="True" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                 <ItemsPresenter />
                             </ScrollViewer>
                         </ControlTemplate>

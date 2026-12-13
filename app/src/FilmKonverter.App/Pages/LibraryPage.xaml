@@ -179,10 +179,10 @@
                             ItemsSource="{Binding Groups}"
                             ScrollViewer.CanContentScroll="True"
                             VirtualizingPanel.IsVirtualizing="True"
-                            VirtualizingPanel.VirtualizationMode="Recycling">
+                            VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
                             <ItemsControl.Template>
                                 <ControlTemplate TargetType="ItemsControl">
-                                    <ScrollViewer CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer b:Wheel.ScrollPage="True" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                         <ItemsPresenter />
                                     </ScrollViewer>
                                 </ControlTemplate>
@@ -305,7 +305,7 @@
                             <TextBlock Style="{StaticResource EmptyText}" Text="{Binding DuplicatesSummary}" />
                         </StackPanel>
                     </Border>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding Duplicates.Count, Converter={StaticResource PosVis}}">
+                    <ScrollViewer Grid.Row="1" b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto" Visibility="{Binding Duplicates.Count, Converter={StaticResource PosVis}}">
                         <ItemsControl Margin="0,0,12,0" ItemsSource="{Binding Duplicates}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -373,7 +373,7 @@
                         </StackPanel>
                     </Border>
                     <ui:Card Grid.Row="1" Padding="16,10" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding Missing.Count, Converter={StaticResource PosVis}}">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding Missing}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -423,10 +423,10 @@
                         </StackPanel>
                     </Border>
                     <ui:Card Grid.Row="2" Padding="12,8" VerticalAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="{Binding Problems.Count, Converter={StaticResource PosVis}}">
-                        <ItemsControl ItemsSource="{Binding Problems}" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                        <ItemsControl ItemsSource="{Binding Problems}" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
                             <ItemsControl.Template>
                                 <ControlTemplate TargetType="ItemsControl">
-                                    <ScrollViewer CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer b:Wheel.ScrollPage="True" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                                         <ItemsPresenter />
                                     </ScrollViewer>
                                 </ControlTemplate>
