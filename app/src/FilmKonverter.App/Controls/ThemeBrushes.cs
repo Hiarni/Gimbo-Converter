@@ -64,9 +64,12 @@ public static class Contrast
 /// </summary>
 public static class ThemeBrushes
 {
-    // Ungünstigste Unterlagen je Design: heller Seitengrund/Mica (#F3F3F3) bzw. hellere Zeilen und Pillen im Dunklen (#333333).
-    // Karten sind im Hellen fast weiß, im Dunklen #2B2B2B; gegen beide Unterlagen wird gerechnet.
-    private static readonly Color LightBase = Color.FromRgb(0xF3, 0xF3, 0xF3), LightCard = Color.FromRgb(0xFE, 0xFE, 0xFE);
+    /// <summary>Fester Seitengrund im hellen Design (statt Mica, siehe <see cref="AdjustResources"/>).</summary>
+    public static readonly Color LightGround = Color.FromRgb(0xEC, 0xEE, 0xF1);
+
+    // Ungünstigste Unterlagen je Design: heller Seitengrund bzw. hellere Zeilen und Pillen im Dunklen (#333333).
+    // Karten sind im Hellen weiß, im Dunklen #2B2B2B; gegen beide Unterlagen wird gerechnet.
+    private static readonly Color LightBase = LightGround, LightCard = Colors.White;
     private static readonly Color DarkBase = Color.FromRgb(0x33, 0x33, 0x33), DarkCard = Color.FromRgb(0x2B, 0x2B, 0x2B);
 
     /// <summary>Mindestkontrast für Text (etwas über 4,5:1, damit Rundung und Untergrund-Schwankungen nicht darunter fallen).</summary>
@@ -194,7 +197,7 @@ public static class ThemeBrushes
     /// Schriftfarbe „tertiär“ von WPF-UI ist im hellen Design zu blass (#72000000 ≈ 3,3:1). Ersatz: mindestens 4,5:1 auf
     /// Seitengrund, Karten und grauen Pillen; im Dunklen etwas kräftiger als WPF-UI (#87FFFFFF).
     /// </summary>
-    private static Color TertiaryText(bool light) => light ? Color.FromArgb(0x8F, 0, 0, 0) : Color.FromArgb(0x96, 0xFF, 0xFF, 0xFF);
+    private static Color TertiaryText(bool light) => light ? Color.FromArgb(0xA6, 0, 0, 0) : Color.FromArgb(0x96, 0xFF, 0xFF, 0xFF);
 
     /// <summary>
     /// Ressourcen von WPF-UI nachbessern: tertiäre Schrift lesbarer, und im hellen Design die Akzentfläche so weit abdunkeln,
@@ -207,22 +210,47 @@ public static class ThemeBrushes
         tertiary.Freeze();
         app.Resources["TextFillColorTertiaryBrush"] = tertiary;
 
-        // Eigene Akzentflächen vom letzten Mal entfernen, falls WPF-UI sie nicht selbst ersetzt hat (sonst blieben sie im Dunklen stehen).
+        // Eigene Farben vom letzten Mal entfernen, falls WPF-UI sie nicht selbst ersetzt hat (sonst blieben sie im Dunklen stehen).
         foreach (var (key, brush) in AccentOverrides)
             if (ReferenceEquals(app.Resources[key], brush)) app.Resources.Remove(key);
         AccentOverrides.Clear();
         if (!light) return;
-        if (app.TryFindResource("AccentFillColorDefaultBrush") is not SolidColorBrush fill) return;
-        var onAccent = (app.TryFindResource("TextOnAccentFillColorPrimaryBrush") as SolidColorBrush)?.Color ?? Colors.White;
-        if (Contrast.Ratio(onAccent, fill.Color) >= TextMin) return;
-        var dark = Contrast.Readable(fill.Color, onAccent, TextMin);
-        void Set(string key, double opacity)
+
+        void Put(string key, Brush b)
         {
-            var b = new SolidColorBrush(Contrast.WithAlpha(dark, opacity));
             b.Freeze();
             app.Resources[key] = b;
             AccentOverrides.Add((key, b));
         }
+        void Solid(string key, Color c) => Put(key, new SolidColorBrush(c));
+
+        // Struktur im Hellen: WPF-UI legt fast weiße Karten (#B3FFFFFF) mit Rahmen #0F000000 auf Mica (≈1,05:1), Karten, Trennlinien
+        // und Knopfumrisse verschwinden. Dagegen: fester Grauton als Grund, deckend weiße Karten, sichtbare Rahmen, kräftigere Nebenschrift.
+        Solid("ApplicationBackgroundBrush", LightGround);
+        Solid("CardBackgroundFillColorDefaultBrush", Colors.White);
+        Solid("CardBackgroundFillColorSecondaryBrush", Color.FromRgb(0xF6, 0xF7, 0xF9));
+        Solid("CardStrokeColorDefaultBrush", Color.FromRgb(0xD3, 0xD7, 0xDD));
+        Solid("CardStrokeColorDefaultSolidBrush", Color.FromRgb(0xD3, 0xD7, 0xDD));
+        Solid("DividerStrokeColorDefaultBrush", Color.FromRgb(0xD9, 0xDD, 0xE2));
+        Solid("ControlStrokeColorDefaultBrush", Color.FromArgb(0x26, 0, 0, 0));
+        Solid("ControlStrokeColorSecondaryBrush", Color.FromArgb(0x45, 0, 0, 0));
+        Solid("TextFillColorSecondaryBrush", Color.FromArgb(0xB8, 0, 0, 0));
+        Solid("SubtleFillColorSecondaryBrush", Color.FromArgb(0x10, 0, 0, 0));
+        Solid("SubtleFillColorTertiaryBrush", Color.FromArgb(0x0A, 0, 0, 0));
+        // Knopf- und Eingabefeld-Umriss: Verlauf von WPF-UI behalten (unten dunkler), nur kräftiger.
+        foreach (var key in new[] { "ControlElevationBorderBrush", "TextControlElevationBorderBrush" })
+            if (app.TryFindResource(key) is LinearGradientBrush g)
+            {
+                var copy = g.Clone();
+                foreach (var stop in copy.GradientStops) stop.Color = Color.FromArgb((byte)Math.Min(255, stop.Color.A * 2), stop.Color.R, stop.Color.G, stop.Color.B);
+                Put(key, copy);
+            }
+
+        if (app.TryFindResource("AccentFillColorDefaultBrush") is not SolidColorBrush fill) return;
+        var onAccent = (app.TryFindResource("TextOnAccentFillColorPrimaryBrush") as SolidColorBrush)?.Color ?? Colors.White;
+        if (Contrast.Ratio(onAccent, fill.Color) >= TextMin) return;
+        var dark = Contrast.Readable(fill.Color, onAccent, TextMin);
+        void Set(string key, double opacity) => Solid(key, Contrast.WithAlpha(dark, opacity));
         Set("AccentFillColorDefaultBrush", 1);
         Set("AccentFillColorSecondaryBrush", 0.9);
         Set("AccentFillColorTertiaryBrush", 0.8);

@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.2.5
+
+- Helles Design mit mehr Kontrast: grauer Seitengrund mit weißen Karten, sichtbare Rahmen, Trennlinien und Knopfumrisse, dunklere Nebentexte
+
 ## 3.2.4
 
 - Einstellungen sichern und wiederherstellen: alle Einstellungen und Profile in einer Datei (Einstellungen → Daten und Info); beim Wiederherstellen startet Gimbo neu, der alte Stand bleibt als Sicherung erhalten

@@ -78,5 +78,7 @@ public static class UiTheme
         app.Resources["Ui.Overlay"] = Brush(light ? Color.FromRgb(0xF7, 0xF9, 0xFB) : Color.FromRgb(0x1B, 0x1F, 0x27), 0xE6);
         app.Resources["Ui.OverlayText"] = Brush(light ? Color.FromRgb(0x1F, 0x23, 0x28) : Color.FromRgb(0xF0, 0xF3, 0xF6), 0xFF);
         app.Resources["Ui.OverlaySubtext"] = Brush(light ? Color.FromRgb(0x4B, 0x53, 0x5D) : Color.FromRgb(0xC9, 0xD1, 0xD9), 0xFF);
+        // Fenstergrund über Mica: im Hellen ein fester, kühler Grauton, damit die weißen Karten sich abheben; im Dunklen bleibt Mica sichtbar.
+        app.Resources["Ui.WindowGround"] = light ? Brush(ThemeBrushes.LightGround, 0xFF) : Brush(Colors.Transparent, 0);
     }
 }

@@ -12,6 +12,10 @@
 
 </div>
 
+## 3.2.5
+
+- Light theme with more contrast: grey page background with white cards, visible borders, dividers and button outlines, darker secondary text
+
 ## 3.2.4
 
 - Back up and restore settings: all settings and profiles in one file (Settings → Data and info); restoring restarts Gimbo and keeps the previous state as a backup
