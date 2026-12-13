@@ -12,6 +12,25 @@
 
 </div>
 
+## 3.2.3
+
+- Scrollen ohne Springen: Listen und Seiten scrollen gleichmäßig, ein Klick verschiebt die Seite nicht mehr
+- Umbenennen: Knopf „Aktualisieren“ neben „Ordner …“ und „Dateien …“ (auch F5) liest die gewählten Ordner neu ein
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-4.svg" alt="4 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-8B5CF6?style=flat-square" alt="Oberfläche"></picture> | Lange Listen (Verlauf, Bibliothek, Probleme, Konvertieren, Reparieren, Umbenennen) sprangen beim Scrollen um ganze Zeilen; jetzt scrollen sie gleichmäßig wie die Seiten |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-8B5CF6?style=flat-square" alt="Oberfläche"></picture> | Ein Klick auf ein Feld oder einen Knopf ließ die Seite an eine andere Stelle springen |
+| <picture><img src="https://img.shields.io/badge/Oberfl%C3%A4che-8B5CF6?style=flat-square" alt="Oberfläche"></picture> | Listen und Seiten scrollten je Rastung unterschiedlich weit, auch bei Duplikaten und Lücken |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | „Neu einlesen“ war nur ein unbeschriftetes Symbol neben „Umbenennen“ und wurde übersehen |
+
+</details>
+
 ## 3.2.2
 
 - Gründliche Fehlersuche: Netzaussetzer und hängende NAS zählen nicht mehr als Fehlversuch, und frisch angekommene Dateien warten zuverlässig

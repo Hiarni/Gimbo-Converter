@@ -12,6 +12,25 @@
 
 </div>
 
+## 3.2.3
+
+- Scrolling without jumps: lists and pages scroll smoothly, a click no longer moves the page
+- Rename: “Refresh” button next to “Folder …” and “Files …” (also F5) reads the chosen folders again
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-4.svg" alt="4 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Interface-8B5CF6?style=flat-square" alt="Interface"></picture> | Long lists (history, library, problems, convert, repair, rename) jumped by whole rows when scrolling; they now scroll smoothly like the pages |
+| <picture><img src="https://img.shields.io/badge/Interface-8B5CF6?style=flat-square" alt="Interface"></picture> | Clicking a field or button made the page jump to another position |
+| <picture><img src="https://img.shields.io/badge/Interface-8B5CF6?style=flat-square" alt="Interface"></picture> | Lists and pages scrolled different distances per wheel notch, also in duplicates and gaps |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | “Re-scan” was only an unlabelled icon next to “Rename” and was easy to miss |
+
+</details>
+
 ## 3.2.2
 
 - Thorough bug hunt: network dropouts and a hanging NAS no longer count as failed attempts, and files that have just arrived reliably wait
