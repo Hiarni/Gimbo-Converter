@@ -12,6 +12,36 @@
 
 </div>
 
+## 3.2.7
+
+- Second thorough review: fixes for verification, encoding, the queue, renaming and shutdown after the run
+- Files with two video tracks no longer lose a track
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-15.svg" alt="15 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Verification: if the path contained “network” (e.g. “The Social Network” or a NAS named NetworkStorage), a damaged file was never flagged as DAMAGED |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A leftover .part.mkv from an interrupted run stayed forever if the file was skipped afterwards, and renaming and repair considered it “being encoded” |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A file from the queue was forgotten when the error was not its fault (NAS hung, target not writable) |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Skipped series left empty folders in the target |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Scanning large collections on a NAS is faster (no extra access per file) |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | A second video track (e.g. a second camera angle) was silently lost when encoding; such files are now skipped, and an audio-only rebuild keeps the track |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | DTS-HD HRA counted as lossless and followed the wrong switch |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Cinema widescreen (e.g. 2048x858) got the 4K quality level instead of 1080p |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Data tracks such as timecode or GPS were dropped without a note |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Chained renames (E03 → E04, E02 → E03) dropped an episode from the queue |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | A damaged status file from another PC showed an error window every few seconds |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | If a folder was briefly unreachable on the first read, subtitles and .nfo of all episodes in it were not moved along |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Files that cannot be converted took up a name, so another one needlessly got “(2)” |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | “Afterwards: Nothing” in the notification area menu no longer stopped an already announced shutdown |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | “No” when restoring left an earlier staged backup in place, which was then applied at the next start |
+
+</details>
+
 ## 3.2.6
 
 - Thorough review of the whole program: fixes for touch-up, verification, repair, convert, renaming and restore

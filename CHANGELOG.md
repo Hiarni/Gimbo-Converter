@@ -12,6 +12,36 @@
 
 </div>
 
+## 3.2.7
+
+- Zweite gründliche Prüfung: Fehler beim Prüflauf, Kodieren, in der Warteschlange, beim Umbenennen und beim Herunterfahren nach dem Lauf behoben
+- Dateien mit zwei Videospuren verlieren keine Spur mehr
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-15.svg" alt="15 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Prüflauf: stand „network“ im Pfad (z. B. „The Social Network“ oder ein NAS namens NetworkStorage), wurde eine kaputte Datei nie als DEFEKT erkannt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine liegen gebliebene .part.mkv eines abgebrochenen Laufs blieb für immer liegen, wenn die Datei danach übersprungen wurde, und Umbenennen und Reparieren hielten sie für „wird gerade kodiert“ |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine Datei aus der Warteschlange wurde vergessen, wenn der Fehler nicht an ihr lag (NAS hing, Ziel nicht beschreibbar) |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Für übersprungene Serien blieben leere Ordner im Ziel zurück |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Durchsuchen großer Sammlungen auf dem NAS ist schneller (kein zusätzlicher Zugriff je Datei) |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Eine zweite Videospur (z. B. zweiter Blickwinkel) ging beim Kodieren still verloren; solche Dateien werden jetzt übersprungen, beim reinen Ton-Umbau kommt die Spur mit |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | DTS-HD HRA galt als verlustfrei und folgte dem falschen Schalter |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Kino-Breitbild (z. B. 2048x858) bekam die Qualitätsstufe für 4K statt für 1080p |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Datenspuren wie Zeitcode oder GPS fielen ohne Hinweis weg |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Bei verketteten Umbenennungen (E03 → E04, E02 → E03) fiel eine Folge aus der Warteschlange |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Eine beschädigte Statusdatei eines anderen PCs zeigte alle paar Sekunden ein Fehlerfenster |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | War ein Ordner beim ersten Lesen kurz nicht erreichbar, wanderten Untertitel und .nfo aller Folgen darin nicht mit |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Dateien, die sich nicht umwandeln lassen, belegten einen Namen, sodass eine andere unnötig „(2)“ bekam |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | „Danach: Nichts“ im Menü des Infobereichs stoppte ein bereits angekündigtes Herunterfahren nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | „Nein“ beim Wiederherstellen ließ eine früher bereitgelegte Sicherung liegen, die beim nächsten Start doch übernommen wurde |
+
+</details>
+
 ## 3.2.6
 
 - Gründliche Prüfung des ganzen Programms: Fehler beim Nachbessern, Prüfen, Reparieren, Konvertieren, Umbenennen und Wiederherstellen behoben
