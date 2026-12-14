@@ -12,6 +12,32 @@
 
 </div>
 
+## 3.2.6
+
+- Thorough review of the whole program: fixes for touch-up, verification, repair, convert, renaming and restore
+- Renaming large folders on a NAS is much faster
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-11.svg" alt="11 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Touching up marked a never-checked target file (e.g. truncated or too large) as “meets the requirements”, so it was never re-encoded |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Verification: if the NAS was briefly gone or another program locked the file, a healthy file counted as DAMAGED and could be moved to _Defekt |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Repair replaced the original although the decoding check stalled or did not start |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Restarting only the second of two files with the same name reported “Already exists” with the first file's output and never converted it |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Rare video formats (.divx, .vob, .mts …) were not recognised as videos: subtitles moved to the wrong video, and two videos could end up with the same name |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo silently skipped a video that had been renamed elsewhere and renamed only its companion files back |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | After changing the template, a row marked as safe sometimes could not be ticked |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Large folders (e.g. 2000 episodes on a NAS) were read completely for every file; now once per folder |
+| <picture><img src="https://img.shields.io/badge/Store_per_target-0EA5E9?style=flat-square" alt="Store per target"></picture> | A crash while writing could empty the store's ID or mapping and bring back old notes |
+| <picture><img src="https://img.shields.io/badge/Setup_and_program-D946EF?style=flat-square" alt="Setup and program"></picture> | Restore: if Gimbo restarted while the confirmation was still open (e.g. auto-update), the settings were replaced without consent |
+| <picture><img src="https://img.shields.io/badge/Setup_and_program-D946EF?style=flat-square" alt="Setup and program"></picture> | A program update from GitHub was installed even without a checksum |
+
+</details>
+
 ## 3.2.5
 
 - Light theme with more contrast: grey page background with white cards, visible borders, dividers and button outlines, darker secondary text

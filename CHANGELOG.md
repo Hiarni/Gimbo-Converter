@@ -12,6 +12,32 @@
 
 </div>
 
+## 3.2.6
+
+- Gründliche Prüfung des ganzen Programms: Fehler beim Nachbessern, Prüfen, Reparieren, Konvertieren, Umbenennen und Wiederherstellen behoben
+- Umbenennen großer Ordner auf dem NAS ist deutlich schneller
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-11.svg" alt="11 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Nachbessern machte eine nie geprüfte Zieldatei (z. B. abgeschnitten oder zu groß) zu „erfüllt die Vorgaben“, sodass sie nie neu kodiert wurde |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Prüflauf: war das NAS kurz weg oder die Datei von einem anderen Programm gesperrt, galt eine gesunde Datei als DEFEKT und wurde eventuell nach _Defekt verschoben |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Reparieren ersetzte das Original, obwohl die Dekodierprüfung hing oder nicht startete |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Wurde nur die zweite von zwei gleichnamigen Dateien neu gestartet, meldete sie „Gibt es schon“ mit der Datei der ersten und wurde nie umgewandelt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Seltene Videoformate (.divx, .vob, .mts …) wurden nicht als Video erkannt: Untertitel wanderten zum falschen Video, und zwei Videos konnten denselben Namen bekommen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig übersprang ein inzwischen anders benanntes Video ohne Hinweis und benannte nur dessen Begleitdateien zurück |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Nach einem Vorlagenwechsel ließ sich eine als sicher markierte Zeile manchmal nicht anhaken |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Große Ordner (z. B. 2000 Folgen auf dem NAS) wurden für jede Datei komplett neu gelesen; jetzt einmal je Ordner |
+| <picture><img src="https://img.shields.io/badge/Ablage_je_Ziel-0EA5E9?style=flat-square" alt="Ablage je Ziel"></picture> | Ein Absturz beim Schreiben konnte Kennung oder Zuordnung der Ablage leeren und alte Vermerke zurückbringen |
+| <picture><img src="https://img.shields.io/badge/Setup_und_Programm-D946EF?style=flat-square" alt="Setup und Programm"></picture> | Wiederherstellen: startete Gimbo neu, während die Rückfrage noch offen war (z. B. Auto-Update), wurden die Einstellungen ohne Zustimmung ersetzt |
+| <picture><img src="https://img.shields.io/badge/Setup_und_Programm-D946EF?style=flat-square" alt="Setup und Programm"></picture> | Ein Programm-Update von GitHub wurde auch ohne Prüfsumme installiert |
+
+</details>
+
 ## 3.2.5
 
 - Helles Design mit mehr Kontrast: grauer Seitengrund mit weißen Karten, sichtbare Rahmen, Trennlinien und Knopfumrisse, dunklere Nebentexte
