@@ -227,6 +227,31 @@ public sealed class KonvertierenRunde4Tests(TestMedia m)
         Assert.Equal(mp4Bytes, new FileInfo(mp4).Length);
     }
 
+    [Fact]
+    public async Task Zweiter_Lauf_mit_nur_der_zweiten_gleichnamigen_Datei_behaelt_ihren_eigenen_Namen()
+    {
+        var dir = NewDir();
+        var a = Path.Combine(dir, "A", "Film.mkv");
+        var b = Path.Combine(dir, "B", "Film.mkv");
+        var outDir = Path.Combine(dir, "out");
+        Directory.CreateDirectory(Path.GetDirectoryName(a)!);
+        Directory.CreateDirectory(Path.GetDirectoryName(b)!);
+        File.Copy(m.Sdr8, a);
+        File.Copy(m.Sdr8, b);
+        var opt = new ConvertOptions { Target = ConvertTarget.RemuxMkv, OutputDir = outDir, KeepStructure = false };
+        ConvertJob[] all = [new(1, a), new(2, b)];
+        var reserved = FileConverter.ReserveOutputs(all, opt);
+        // Lauf 1 hat nur A fertig gemacht: dessen Ausgabe liegt schon da.
+        Directory.CreateDirectory(outDir);
+        File.WriteAllBytes(reserved[1], [1, 2, 3]);
+
+        var obs = new Obs();
+        await new FileConverter(m.Tools, await Caps()).RunAsync([all[1]], opt, obs, CancellationToken.None, reserved);
+        Assert.Equal(Outcome.Encoded, obs.Results[2].Outcome);
+        Assert.Equal(Path.Combine(outDir, "Film (2).mkv"), obs.Results[2].OutputPath);
+        Assert.Equal(3, new FileInfo(reserved[1]).Length);
+    }
+
     // ---------------- 6. Ziel nicht beschreibbar ----------------
 
     [Fact]

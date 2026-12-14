@@ -6,6 +6,19 @@ public static class FileReplace
 {
     public const int Attempts = 5;
 
+    /// <summary>Größe und Änderungszeit: gleich heißt „dieselbe Fassung“. -1 = fehlt, -2 = nicht lesbar.</summary>
+    public static (long Bytes, DateTime WrittenUtc) Stamp(string file)
+    {
+        try { var fi = new FileInfo(file); return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc) : (-1, default); }
+        catch { return (-2, default); }
+    }
+
+    /// <summary>Hilfs- und Restdateien entfernen; scheitert das, bleibt die Datei eben liegen.</summary>
+    public static void TryDelete(string file)
+    {
+        try { if (File.Exists(file)) File.Delete(file); } catch { }
+    }
+
     public static readonly TimeSpan DefaultDelay = TimeSpan.FromSeconds(2);
 
     // keepReadOnly: eine schreibgeschützte Zieldatei (Attribut) wird trotzdem ersetzt, das Attribut kurz entfernt und an der
@@ -58,7 +71,7 @@ public static class FileReplace
         }
     }
 
-    private static void SetReadOnly(string file, bool on)
+    public static void SetReadOnly(string file, bool on)
     {
         try
         {

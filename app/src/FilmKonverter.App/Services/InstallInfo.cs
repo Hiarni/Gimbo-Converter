@@ -35,7 +35,7 @@ public static class InstallInfo
         try
         {
             using var k = Open(writable: false);
-            return k?.GetValue("InstallLocation") is string dir && SameFolder(dir, exePath);
+            return k?.GetValue("InstallLocation") is string dir && CopyPaths.SameFolder(dir, exePath);
         }
         catch
         {
@@ -173,18 +173,4 @@ public static class InstallInfo
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeoutMs, out IntPtr result);
-
-    internal static bool SameFolder(string dir, string? exePath)
-    {
-        if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(exePath)) return false;
-        try
-        {
-            return string.Equals(Path.GetFullPath(dir).TrimEnd('\\'), Path.GetDirectoryName(Path.GetFullPath(exePath))?.TrimEnd('\\'),
-                StringComparison.OrdinalIgnoreCase);
-        }
-        catch
-        {
-            return false;
-        }
-    }
 }

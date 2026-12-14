@@ -261,7 +261,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
                 }
             }
 
-            TryDelete(temp);
+            FileReplace.TryDelete(temp);
             var args = RepairPlanner.BuildArgs(media, plan, file, temp, covers, media.Attachments.Count());
             var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = opt.Priority, StallTimeout = StallTimeout, StallWatchFile = temp });
             await WaitWhilePausedAsync(ct);
@@ -272,16 +272,16 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             }
             var res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer.Progress(file, pi)), ct);
             lock (_pauseLock) _current = null;
-            if (res.Cancelled) { TryDelete(temp); return new RepairResult(RepairOutcome.Cancelled, L.T("Abgebrochen, Original bleibt.", "Cancelled, the original stays.")); }
+            if (res.Cancelled) { FileReplace.TryDelete(temp); return new RepairResult(RepairOutcome.Cancelled, L.T("Abgebrochen, Original bleibt.", "Cancelled, the original stays.")); }
             if (res.ExitCode != 0 || !File.Exists(temp))
             {
-                TryDelete(temp);
+                FileReplace.TryDelete(temp);
                 var last = res.ErrorLines.LastOrDefault() is { } l ? $" ({l})" : "";
                 return new RepairResult(RepairOutcome.Failed, L.T($"ffmpeg Exit-Code {res.ExitCode}{last}. Original bleibt.", $"ffmpeg exit code {res.ExitCode}{last}. The original stays."));
             }
             if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } readErrors)
             {
-                TryDelete(temp);
+                FileReplace.TryDelete(temp);
                 return new RepairResult(RepairOutcome.Failed, L.T($"Verworfen: Lesefehler, die Datei wurde nicht vollständig gelesen ({readErrors[0]}). Original bleibt.",
                                                                    $"Discarded: read error, the file was not read completely ({readErrors[0]}). The original stays."));
             }
@@ -291,7 +291,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             if (RepairPlanner.IsMp4(file) && media.Subtitles.Select(s => s.IsDefault).ToList() is { Count: > 0 } subDefaults && subDefaults.Any(d => !d))
                 Converting.Mp4TrackFlags.ApplySubtitleEnabled(temp, subDefaults);
 
-            var own = Stamp(temp);
+            var own = FileReplace.Stamp(temp);
             var problem = await CheckAsync(media, plan, file, temp, pictures.Count, opt.Priority, ct);
             if (problem is null)
             {
@@ -301,7 +301,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             if (lk.Check() is var lockState && lockState != LockState.Owned)
             {
                 // Der Temp-Name ist für alle PCs gleich: nach einer Übernahme nur die eigene Fassung löschen (wie CleanupRun).
-                if (Stamp(temp) == own) TryDelete(temp);
+                if (FileReplace.Stamp(temp) == own) FileReplace.TryDelete(temp);
                 problem ??= lockState == LockState.Unknown
                     ? L.T("Sperre nicht prüfbar, der Ordner ist gerade nicht erreichbar (Netzwerk?)", "lock cannot be checked, the folder is not reachable right now (network?)")
                     : L.T("Sperre wurde von einem anderen PC übernommen", "lock was taken over by another PC");
@@ -309,7 +309,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             }
             if (problem is not null)
             {
-                TryDelete(temp);
+                FileReplace.TryDelete(temp);
                 return new RepairResult(RepairOutcome.Failed, L.T($"Verworfen: {problem}. Original bleibt.", $"Discarded: {problem}. The original stays."));
             }
 
@@ -317,7 +317,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct); }
             catch (Exception ex) when (FileReplace.IsInUse(ex) && File.Exists(file))
             {
-                TryDelete(temp);
+                FileReplace.TryDelete(temp);
                 return new RepairResult(RepairOutcome.Failed, L.T($"Datei ist gerade geöffnet (Player, Medienserver, Virenscanner?) und ließ sich nach {FileReplace.Attempts} Versuchen nicht ersetzen. Original bleibt, beim nächsten Mal erneut. ({ex.Message})",
                     $"File is open right now (player, media server, virus scanner?) and could not be replaced after {FileReplace.Attempts} attempts. The original stays, tried again next time. ({ex.Message})"));
             }
@@ -327,12 +327,12 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         }
         catch (OperationCanceledException)
         {
-            if (lk is not null && lk.StillOwned()) TryDelete(temp);
+            if (lk is not null && lk.StillOwned()) FileReplace.TryDelete(temp);
             return new RepairResult(RepairOutcome.Cancelled, L.T("Abgebrochen, Original bleibt.", "Cancelled, the original stays."));
         }
         catch (Exception ex)
         {
-            if (lk is not null && lk.StillOwned() && File.Exists(file)) TryDelete(temp);
+            if (lk is not null && lk.StillOwned() && File.Exists(file)) FileReplace.TryDelete(temp);
             return new RepairResult(RepairOutcome.Failed, ex.Message);
         }
         finally
@@ -395,17 +395,10 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         try { dec = await run.RunAsync(null, ct); }
         finally { lock (_pauseLock) _current = null; }
         if (dec.Cancelled) throw new OperationCanceledException(ct);
+        // Wie CleanupRun: eine hängende oder nicht gestartete Prüfung sagt nichts über die Datei, darf also nicht als „beschädigt“ zählen.
+        if (dec.Stalled || !dec.Started)
+            throw new IOException(L.T("Dekodierprüfung hängt oder startete nicht (Netzwerk?), Original bleibt", "decoding check stalled or did not start (network?), the original stays"));
         return dec.Started && dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.ErrorLines).Count == 0;
     }
 
-    private static (long Bytes, DateTime WrittenUtc) Stamp(string f)
-    {
-        try { var fi = new FileInfo(f); return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc) : (-1, default); }
-        catch { return (-2, default); }
-    }
-
-    private static void TryDelete(string f)
-    {
-        try { if (File.Exists(f)) File.Delete(f); } catch { }
-    }
 }

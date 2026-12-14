@@ -475,34 +475,34 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             var encodePlan = new EncodePlan(v, null, v.PixFmt.Contains("10", StringComparison.Ordinal) ? 10 : 8, v.PixFmt, "", audio,
                 L.T("Video unverändert kopiert", "video copied unchanged"), "", subs, plan.Attachments, media.Fps, VideoCopy: true)
                 { FixLevel = plan.FixLevel, ExtraVideo = extraVideo, Covers = covers };
-            TryDelete(temp);
+            FileReplace.TryDelete(temp);
             var args = ArgsBuilder.BuildEncode(rules, encodePlan, file, temp);
             args.InsertRange(args.Count - 1, ["-f", "matroska"]);
             var run = new FfmpegRun(tools.FfmpegPath, args,
                 new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = Priority, StallTimeout = StallTimeout, StallWatchFile = temp });
             var res = await RunTrackedAsync(run, new SyncProgress<ProgressInfo>(pi => observer.Progress(L.T("Bereinigen", "Cleaning"), pi)), ct);
-            if (res.Cancelled) { TryDelete(temp); return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled."))); }
+            if (res.Cancelled) { FileReplace.TryDelete(temp); return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled."))); }
             if (res.Stalled)
             {
-                TryDelete(temp);
+                FileReplace.TryDelete(temp);
                 foreach (var l in res.ErrorLines.TakeLast(3)) Info("ffmpeg", l, LineKind.Warn);
                 return Plain(Stuck());
             }
             if (res.ExitCode != 0 || !File.Exists(temp))
             {
-                TryDelete(temp);
+                FileReplace.TryDelete(temp);
                 foreach (var l in res.ErrorLines.TakeLast(8)) Info("ffmpeg", l, LineKind.Error);
                 return Plain(new FileEnd(Outcome.Error, L.T($"Umschreiben fehlgeschlagen (Exit-Code {res.ExitCode}). Original bleibt.", $"Rewriting failed (exit code {res.ExitCode}). The original stays.")));
             }
             var readErrors = FfmpegErrors.ReadErrors(res.ErrorLines);
             if (readErrors.Count > 0)
             {
-                TryDelete(temp);
+                FileReplace.TryDelete(temp);
                 foreach (var l in readErrors.TakeLast(8)) Info("ffmpeg", l, LineKind.Error);
                 return Plain(new FileEnd(Outcome.Error, L.T("Verworfen: Lesefehler beim Umschreiben (Netzwerk oder Datenträger?), das Ergebnis wäre unvollständig. Original bleibt.",
                                                             "Discarded: read error while rewriting (network or disk?), the result would be incomplete. The original stays.")));
             }
-            var own = Stamp(temp);
+            var own = FileReplace.Stamp(temp);
 
             var o = await tools.ProbeAsync(temp, ct);
             int Count(MediaInfo m, Func<StreamInfo, bool> match) => m.Streams.Count(match);
@@ -533,12 +533,12 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                     else problem = L.T($"Original zu stark beschädigt (Ergebnis hätte {outp} statt {src} Videobilder)", $"original too damaged (result would have {outp} instead of {src} video frames)");
                 }
             }
-            if (problem is not null) { TryDelete(temp); return Plain(new FileEnd(Outcome.Error, L.T($"Verworfen: {problem}. Original bleibt.", $"Discarded: {problem}. The original stays."))); }
+            if (problem is not null) { FileReplace.TryDelete(temp); return Plain(new FileEnd(Outcome.Error, L.T($"Verworfen: {problem}. Original bleibt.", $"Discarded: {problem}. The original stays."))); }
 
             var newBytes = new FileInfo(temp).Length;
             if (lk.Check() is var lockState && lockState != LockState.Owned)
             {
-                if (Stamp(temp) == own) TryDelete(temp);
+                if (FileReplace.Stamp(temp) == own) FileReplace.TryDelete(temp);
                 // Nicht prüfbar (Ordner kurz weg) ist kein anderer PC: als Fehler melden, beim nächsten Mal erneut.
                 return Plain(lockState == LockState.Unknown
                     ? new FileEnd(Outcome.Error, L.T("Sperre nicht prüfbar, der Ordner ist gerade nicht erreichbar (Netzwerk?). Ergebnis verworfen, Original bleibt, beim nächsten Mal erneut.", "Lock cannot be checked, the folder is not reachable right now (network?). Result discarded, the original stays, tried again next time."))
@@ -549,19 +549,19 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             fi.Refresh();
             if (!fi.Exists || fi.Length != oldBytes || fi.LastWriteTimeUtc != written)
             {
-                TryDelete(temp);
+                FileReplace.TryDelete(temp);
                 return Plain(new FileEnd(Outcome.Skipped, L.T("Datei wurde während des Umschreibens verändert. Ergebnis verworfen, die neue Fassung bleibt.", "The file was changed while rewriting. Result discarded, the new version stays.")));
             }
             // Ab hier wird das Original ersetzt: ein Überspringen, das jetzt noch ankommt, darf das Ergebnis nicht mehr als „nichts verändert“ ausgeben.
             if (!_skip.Commit())
             {
-                TryDelete(temp);
+                FileReplace.TryDelete(temp);
                 return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")));
             }
             try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct); }
             catch (Exception ex) when (FileReplace.IsInUse(ex) && File.Exists(file))
             {
-                TryDelete(temp);
+                FileReplace.TryDelete(temp);
                 return Plain(new FileEnd(Outcome.Error, L.T($"Datei ist gerade geöffnet (Player, Medienserver, Virenscanner?) und ließ sich nach {FileReplace.Attempts} Versuchen nicht ersetzen. Original bleibt, beim nächsten Mal erneut. ({ex.Message})",
                     $"File is open right now (player, media server, virus scanner?) and could not be replaced after {FileReplace.Attempts} attempts. The original stays, tried again next time. ({ex.Message})")));
             }
@@ -591,19 +591,19 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         }
         catch (OperationCanceledException)
         {
-            if (lk is not null) TryDelete(temp);
+            if (lk is not null) FileReplace.TryDelete(temp);
             return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")));
         }
         catch (StalledException)
         {
             // Die Dekodierprüfung hing: nichts ersetzt, nichts vermerkt.
-            if (lk is not null && File.Exists(file)) TryDelete(temp);
+            if (lk is not null && File.Exists(file)) FileReplace.TryDelete(temp);
             return Plain(Stuck());
         }
         catch (Exception ex)
         {
             // Ist das Original beim gescheiterten Ersetzen schon weg, ist die Temp-Datei die einzige Fassung: behalten.
-            if (lk is not null && File.Exists(file)) TryDelete(temp);
+            if (lk is not null && File.Exists(file)) FileReplace.TryDelete(temp);
             else if (lk is not null && File.Exists(temp))
                 return Plain(new FileEnd(Outcome.Error, ex.Message + L.T($" Das Original fehlt, das Ergebnis liegt in {temp}.", $" The original is missing, the result is in {temp}.")));
             return Plain(new FileEnd(Outcome.Error, ex.Message));
@@ -616,11 +616,6 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         }
     }
 
-    private static (long Bytes, DateTime WrittenUtc) Stamp(string f)
-    {
-        try { var fi = new FileInfo(f); return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc) : (-1, default); }
-        catch { return (-2, default); }
-    }
 
     /// <summary>
     /// Bildformate, die der Matroska-Demuxer als Titelbild (attached_pic) zeigt. Andere (BMP, WebP …) blieben nach dem Anhängen
@@ -697,16 +692,14 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             if (source is null) return;
             var paths = new LibraryPaths(profile.InputDir, profile.OutputDir, source);
             var srcBytes = new FileInfo(source).Length;
+            // Nur einen bestehenden Vermerk mitnehmen: Nachbessern prüft Laufzeit und Größe nicht gegen die Vorgaben.
+            var oldOk = MarkList.OkFile(paths, profile.MarkTag, srcBytes, oldBytes);
+            if (!File.Exists(oldOk)) return;
             MarkList.MarkOk(paths, profile.MarkTag, srcBytes, newBytes);
-            if (oldBytes != newBytes) { try { File.Delete(MarkList.OkFile(paths, profile.MarkTag, srcBytes, oldBytes)); } catch { } }
+            if (oldBytes != newBytes) { try { File.Delete(oldOk); } catch { } }
         }
         catch
         {
         }
-    }
-
-    private static void TryDelete(string f)
-    {
-        try { if (File.Exists(f)) File.Delete(f); } catch { }
     }
 }

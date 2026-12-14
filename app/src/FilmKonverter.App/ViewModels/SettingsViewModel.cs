@@ -775,7 +775,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     [RelayCommand]
     private void OpenDataFolder() =>
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{DataFolder}\"") { UseShellExecute = true });
+        Services.AppTrayHost.OpenFolder(DataFolder);
 
     [RelayCommand]
     private void OpenTodayLog()
@@ -814,9 +814,10 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     {
         var dlg = new Microsoft.Win32.OpenFileDialog { Title = L.T("Einstellungen wiederherstellen", "Restore settings"), Filter = BackupFilter };
         if (dlg.ShowDialog() != true) return;
+        string text;
         try
         {
-            app.Store.PrepareRestore(dlg.FileName);
+            text = SettingsStore.ReadBackup(dlg.FileName);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Security.SecurityException or NotSupportedException or ArgumentException)
         {
@@ -824,9 +825,19 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             return;
         }
         if (!Dialog.Ask(L.T("Alle Einstellungen und Profile durch die Sicherung ersetzen? Gimbo startet dafür neu. Der bisherige Stand bleibt als „settings.vor-wiederherstellung.json“ im Datenordner.",
-                "Replace all settings and profiles with the backup? Gimbo restarts for this. The previous state stays as “settings.vor-wiederherstellung.json” in the data folder."))
-            || (System.Windows.Application.Current as App)?.Restart(null) != true)
-            app.Store.CancelRestore();
+                "Replace all settings and profiles with the backup? Gimbo restarts for this. The previous state stays as “settings.vor-wiederherstellung.json” in the data folder.")))
+            return;
+        // Erst nach dem Ja ablegen: ein Neustart während der offenen Frage (Auto-Update, Abmelden) darf nichts ersetzen.
+        try
+        {
+            app.Store.StageRestore(text);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Message = L.T("Wiederherstellen fehlgeschlagen: ", "Restore failed: ") + ex.Message;
+            return;
+        }
+        if ((System.Windows.Application.Current as App)?.Restart(null) != true) app.Store.CancelRestore();
     }
 
     [RelayCommand]

@@ -388,6 +388,27 @@ public sealed class NachbessernTests(TestMedia m)
     }
 
     [Fact]
+    public async Task Nachbessern_ohne_alten_Ok_Vermerk_schreibt_keinen_neuen()
+    {
+        var root = NewDir("ohne-ok");
+        var input = Path.Combine(root, "Serien");
+        var output = Path.Combine(root, "Komprimiert");
+        Directory.CreateDirectory(input);
+        var source = Path.Combine(input, "Folge.mkv");
+        File.WriteAllBytes(source, new byte[5000]);
+        var file = await Level62(output, "Folge.mkv");
+        var p = Profile.Nvidia();
+        p.InputDir = input;
+        p.OutputDir = output;
+        var paths = new LibraryPaths(input, output, source);
+
+        var (rec, _) = await Clean(p, new CleanupOptions { Folder = output });
+        Assert.Equal(Outcome.Replaced, rec.Files.Single().End.Outcome);
+        // Eine nie geprüfte (vielleicht abgeschnittene) Ausgabe darf durchs Nachbessern nicht als geprüft gelten.
+        Assert.False(MarkList.IsOk(paths, p.MarkTag, 5000, new FileInfo(file).Length));
+    }
+
+    [Fact]
     public async Task Unterordner_des_Ziels_zaehlt_als_Ziel_auch_ueber_einen_anderen_Weg()
     {
         var root = NewDir("ziel");

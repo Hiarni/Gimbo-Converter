@@ -178,11 +178,12 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         }
     }
 
-    private static (long Length, DateTime WrittenUtc) Stamp(string file)
-    {
-        try { var fi = new FileInfo(file); return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc) : (-1, default); }
-        catch { return (-2, default); }
-    }
+    // ffmpeg kam nicht an die Datei (NAS kurz weg, von einem anderen Programm gesperrt): sagt nichts über die Datei.
+    // Eine kaputte Datei meldet beim Öffnen "Invalid data found" und zählt weiter als Schaden.
+    public static bool CannotOpen(string line) =>
+        line.Contains("Error opening input", StringComparison.OrdinalIgnoreCase)
+        && (line.Contains("No such file", StringComparison.OrdinalIgnoreCase) || line.Contains("Permission denied", StringComparison.OrdinalIgnoreCase)
+            || LibraryRun.IsIoReadError([line]));
 
     private async Task<FileEnd> VerifyFileAsync(string root, string? rel, string file, VerifyOptions opt, CancellationToken ct)
     {
@@ -247,13 +248,13 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         }
 
         var errors = ArgsBuilder.DecodeErrors(res.ErrorLines);
-        if (res.ErrorLines.Any(FfmpegErrors.IsReadError))
+        if (res.ErrorLines.Any(l => FfmpegErrors.IsReadError(l) || CannotOpen(l)))
         {
             foreach (var l in res.ErrorLines.TakeLast(5)) observer.Line(new InfoLine("ffmpeg", l, LineKind.Warn));
             return new FileEnd(Outcome.Error, L.T("Lesefehler (Netzwerk?). Nichts verändert, beim nächsten Prüflauf erneut.", "Read error (network?). Nothing changed, checked again next time."));
         }
         // Während der Prüfung geändert oder noch offen (Kopie, anderes Werkzeug): der Befund gilt für eine andere Fassung.
-        var changed = Stamp(file) != (size, written) || Scanner.StillBeingWritten(file);
+        var changed = FileReplace.Stamp(file) != (size, written) || Scanner.StillBeingWritten(file);
         if (errors.Count == 0 && res.ExitCode == 0)
         {
             if (changed) return new FileEnd(Outcome.Skipped, L.T("Datei hat sich während der Prüfung geändert. Nichts vermerkt, beim nächsten Prüflauf erneut.", "File changed during the check. Nothing noted, checked again next time."));
@@ -287,7 +288,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         try
         {
             // Unmittelbar vor dem Verschieben noch einmal: überschreiben (overwrite) darf nur die geprüfte Fassung.
-            if (Stamp(file) != (size, written) || Scanner.StillBeingWritten(file)) return TooNewChanged();
+            if (FileReplace.Stamp(file) != (size, written) || Scanner.StillBeingWritten(file)) return TooNewChanged();
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.Move(file, target, overwrite: true);
         }

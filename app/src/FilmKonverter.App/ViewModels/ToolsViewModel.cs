@@ -369,7 +369,7 @@ public sealed partial class ToolsViewModel : ObservableObject
     private void OpenTestFolder()
     {
         if (Io.DirExistsQuick(TestFolder))
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{TestFolder}\"") { UseShellExecute = true });
+            Services.AppTrayHost.OpenFolder(TestFolder);
         else
             Message = L.T($"Ordner nicht erreichbar: {TestFolder}", $"Folder not reachable: {TestFolder}");
     }

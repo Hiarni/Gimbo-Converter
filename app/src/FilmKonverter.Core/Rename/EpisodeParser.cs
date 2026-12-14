@@ -608,7 +608,7 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"<episode>\s*(?<v>[0-9]+)\s*</episode>", RegexOptions.IgnoreCase)]
     private static partial Regex NfoEpisode();
 
-    public sealed record NfoData(string Title, string ShowTitle, int? Season, int? Episode);
+    public sealed record NfoData(string Title, string ShowTitle, int? Season, int? Episode, string Year = "");
 
     public static NfoData? ReadNfo(string file)
     {
@@ -618,7 +618,7 @@ public static partial class EpisodeParser
             var text = File.ReadAllText(file);
             string Get(Regex rx) => rx.Match(text) is { Success: true } m ? Decode(m.Groups["v"].Value) : "";
             int? Num(Regex rx) => rx.Match(text) is { Success: true } m && int.TryParse(m.Groups["v"].Value, out var n) ? n : null;
-            return new NfoData(Get(NfoTitle()), Get(NfoShowTitle()), Num(NfoSeason()), Num(NfoEpisode()));
+            return new NfoData(Get(NfoTitle()), Get(NfoShowTitle()), Num(NfoSeason()), Num(NfoEpisode()), Get(NfoYear()));
         }
         catch
         {

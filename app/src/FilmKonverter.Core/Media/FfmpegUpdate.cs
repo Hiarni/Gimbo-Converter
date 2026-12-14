@@ -294,7 +294,7 @@ public static class FfmpegUpdate
         catch { }
     }
 
-    private static string Safe(string version)
+    internal static string Safe(string version)
     {
         var s = string.Concat(version.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c == ' ' ? '_' : c));
         return s.Length == 0 ? "ffmpeg" : s;

@@ -1473,7 +1473,8 @@ public static class DataStore
         var have = new HashSet<string>(shared, StringComparer.Ordinal);
         var add = File.ReadAllLines(localFile).Where(l => l.Trim().Length > 0).Select(Body).Where(have.Add).ToList();
         if (add.Count == 0) return;
-        File.WriteAllLines(sharedFile, shared.Concat(add).Select((b, i) => $"{i + 1} - {b}"));
+        if (!WriteAtomic(sharedFile, f => File.WriteAllLines(f, shared.Concat(add).Select((b, i) => $"{i + 1} - {b}"))))
+            throw new IOException("shared error notes could not be written");
     }
 
     private static HashSet<string> ReadPending(string local)
@@ -1621,14 +1622,24 @@ public static class DataStore
         }
     }
 
-    private static void WriteText(string file, string text)
+    // Über eine Hilfsdatei wie Replace: ein Absturz beim Schreiben darf keine leere Kennung oder Zuordnung hinterlassen.
+    private static void WriteText(string file, string text) => WriteAtomic(file, f => File.WriteAllText(f, text));
+
+    private static bool WriteAtomic(string file, Action<string> write)
     {
+        var tmp = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, text);
+            write(tmp);
+            File.Move(tmp, file, overwrite: true);
+            return true;
         }
-        catch { }
+        catch
+        {
+            try { File.Delete(tmp); } catch { }
+            return false;
+        }
     }
 
     private static void Hide(string dir)

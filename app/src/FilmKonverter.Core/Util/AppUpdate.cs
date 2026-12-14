@@ -64,6 +64,8 @@ public static partial class AppUpdate
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
             var digest = a.TryGetProperty("digest", out var g) ? g.GetString() : null;
             var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..].ToLowerInvariant() : null;
+            // Ohne gültige Prüfsumme kein Programm-Update von GitHub (wie beim ffmpeg-Update): sonst würde die EXE ungeprüft ersetzt.
+            if (sha is not { Length: 64 } || !sha.All(char.IsAsciiHexDigit)) continue;
             return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha);
         }
         return null;
@@ -157,7 +159,7 @@ public static partial class AppUpdate
                 File.Copy(source, newExe);
             }
             // Eine schreibgeschützte Quelle vererbt das Attribut; als EXE ließe sie sich beim nächsten Update nicht mehr löschen.
-            ClearReadOnly(newExe);
+            Jobs.FileReplace.SetReadOnly(newExe, false);
 
             CheckExe(newExe);
             var got = ExeVersion(newExe);
@@ -194,23 +196,11 @@ public static partial class AppUpdate
         return null;
     }
 
-    private static void ClearReadOnly(string file)
-    {
-        try
-        {
-            var a = File.GetAttributes(file);
-            if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(file, a & ~FileAttributes.ReadOnly);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
-
     /// <summary>Löscht auch schreibgeschützte Dateien (sonst bliebe z. B. eine .exe.old liegen, und jedes weitere Update scheiterte).</summary>
     private static void DeleteFile(string file)
     {
         if (!File.Exists(file)) return;
-        ClearReadOnly(file);
+        Jobs.FileReplace.SetReadOnly(file, false);
         File.Delete(file);
     }
 

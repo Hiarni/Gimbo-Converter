@@ -170,7 +170,9 @@ public class EinstellungenUpdateFixTests
         var file = Path.Combine(dir, "sicherung.json");
         SettingsStore.ExportSettings(file, backup);
 
-        store.PrepareRestore(file);
+        var text = SettingsStore.ReadBackup(file);
+        Assert.False(File.Exists(store.PendingRestoreFile)); // vor der Zustimmung liegt nichts bereit
+        store.StageRestore(text);
         // Das noch laufende Programm speichert beim Beenden: darf die Sicherung nicht überschreiben.
         store.SaveSettings(current);
         var loaded = new SettingsStore(store.Folder).LoadSettings();
@@ -192,7 +194,7 @@ public class EinstellungenUpdateFixTests
         var store = new SettingsStore(Path.Combine(dir, "daten"));
         var f = Path.Combine(dir, "x.json");
         File.WriteAllText(f, text);
-        Assert.Throws<InvalidDataException>(() => store.PrepareRestore(f));
+        Assert.Throws<InvalidDataException>(() => SettingsStore.ReadBackup(f));
         Assert.False(File.Exists(store.PendingRestoreFile));
     }
 

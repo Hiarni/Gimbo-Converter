@@ -665,7 +665,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
     {
         var dir = which == "out" ? Selected?.OutputDir : Selected?.InputDir;
         if (Io.DirExistsQuick(dir))
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{dir}\"") { UseShellExecute = true });
+            Services.AppTrayHost.OpenFolder(dir!);
     }
 
     [RelayCommand]

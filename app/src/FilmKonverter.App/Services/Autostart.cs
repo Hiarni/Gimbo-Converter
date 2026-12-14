@@ -11,21 +11,6 @@ public static class Autostart
 
     private static string Command => $"\"{Environment.ProcessPath}\" {Argument}";
 
-    /// <summary>Startet Windows diese Kopie? Ein Eintrag, der auf eine andere Kopie (z. B. die portable) zeigt, zählt nicht.
-    /// Der Schalter in den Einstellungen folgt der Einstellung (<see cref="Sync"/> gleicht beim Start an), nicht diesem Wert.</summary>
-    public static bool IsEnabled()
-    {
-        try
-        {
-            using var key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue(ValueName) is string cmd && IsThisCopy(cmd);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     public static string? Set(bool enabled)
     {
         try
@@ -86,7 +71,7 @@ public static class Autostart
         using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
         if (key is null) return;
         foreach (var name in OldValueNames.Append(ValueName))
-            if (key.GetValue(name) is string cmd && ExeOf(cmd) is { } exe && InstallInfo.SameFolder(dir, exe)) key.DeleteValue(name);
+            if (key.GetValue(name) is string cmd && CopyPaths.ExeOf(cmd) is { } exe && CopyPaths.SameFolder(dir, exe)) key.DeleteValue(name);
     }
 
     private static void RemoveOldNames()
@@ -99,7 +84,7 @@ public static class Autostart
     /// <summary>Zeigt der Befehl auf eine vorhandene EXE in einem anderen Ordner als die laufende?</summary>
     internal static bool IsOtherCopy(string command)
     {
-        var exe = ExeOf(command);
+        var exe = CopyPaths.ExeOf(command);
         if (exe is null || Environment.ProcessPath is not { } own) return false;
         try
         {
@@ -124,33 +109,4 @@ public static class Autostart
     /// </summary>
     internal static bool KeepOtherCopy(string command) =>
         IsOtherCopy(command) && !InstallInfo.IsInstalled(App.ExePath ?? Environment.ProcessPath);
-
-    /// <summary>Zeigt der Befehl auf die laufende EXE (wie gestartet oder der echte Ort hinter der winget-Verknüpfung)?</summary>
-    private static bool IsThisCopy(string command)
-    {
-        if (ExeOf(command) is not { } exe) return false;
-        try
-        {
-            var full = Path.GetFullPath(exe);
-            bool Same(string? path) => path is not null && string.Equals(full, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
-            return Same(Environment.ProcessPath) || Same(App.ExePath);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private static string? ExeOf(string command)
-    {
-        var c = command.Trim();
-        if (c.StartsWith('"'))
-        {
-            var end = c.IndexOf('"', 1);
-            return end > 1 ? c[1..end] : null;
-        }
-        var arg = c.IndexOf(" --", StringComparison.Ordinal);
-        var path = (arg >= 0 ? c[..arg] : c).Trim();
-        return path.Length > 0 ? path : null;
-    }
 }

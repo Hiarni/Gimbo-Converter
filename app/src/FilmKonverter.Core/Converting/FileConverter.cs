@@ -117,9 +117,10 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         _ => "mp4",
     };
 
-    public async Task RunAsync(IReadOnlyList<ConvertJob> jobs, ConvertOptions opt, IConvertObserver observer, CancellationToken ct)
+    // reserved: Zielnamen über die ganze Liste (ReserveOutputs), wenn nur ein Teil läuft; sonst nur unter diesen Aufträgen vergeben.
+    public async Task RunAsync(IReadOnlyList<ConvertJob> jobs, ConvertOptions opt, IConvertObserver observer, CancellationToken ct, IReadOnlyDictionary<int, string>? reserved = null)
     {
-        var outputs = ReserveOutputs(jobs, opt);
+        var outputs = reserved ?? ReserveOutputs(jobs, opt);
         var next = -1;
         var workers = Enumerable.Range(0, Math.Clamp(opt.Parallel, 1, 4)).Select(_ => Task.Run(async () =>
         {
@@ -190,7 +191,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
             var newWarnings = gpuFailure is null ? [] : plan.Warnings.Except(gpuPlan.Warnings).ToList();
             if (fail is not null)
             {
-                TryDelete(temp);
+                FileReplace.TryDelete(temp);
                 if (fail.Outcome != Outcome.Error) return fail;
                 // Auch der Ersatzplan ist gescheitert: nichts wurde umgewandelt.
                 if (gpuFailure is not null) return fail with { Message = fail.Message + " · " + FallbackFailedNote(gpuFailure), Changes = plan.Changes, Warnings = plan.Warnings, UsedFallback = true };
@@ -198,7 +199,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
                     return fail with { Message = fail.Message + " · " + why };
                 return fail;
             }
-            if (File.Exists(output)) { TryDelete(temp); return new ConvertResult(Outcome.AlreadyOk, L.T("Inzwischen vorhanden, nichts überschrieben.", "Appeared meanwhile, nothing overwritten."), output); }
+            if (File.Exists(output)) { FileReplace.TryDelete(temp); return new ConvertResult(Outcome.AlreadyOk, L.T("Inzwischen vorhanden, nichts überschrieben.", "Appeared meanwhile, nothing overwritten."), output); }
             File.Move(temp, output);
             var outBytes = new FileInfo(output).Length;
             var message = $"{Fmt.Size(srcBytes)} » {Fmt.Size(outBytes)}";
@@ -210,7 +211,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         }
         catch
         {
-            TryDelete(temp);
+            FileReplace.TryDelete(temp);
             throw;
         }
         finally
@@ -255,7 +256,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
     private async Task<(ConvertResult? Fail, AttemptEnd End, List<string> Notes)> AttemptAsync(ConvertJob job, string src, string temp, MediaInfo media, ConvertPlan plan,
         IReadOnlyList<CoverFile> covers, ConvertOptions opt, IConvertObserver? observer, CancellationToken ct)
     {
-        TryDelete(temp);
+        FileReplace.TryDelete(temp);
         var (res, stalled) = await RunPlanAsync(job, src, temp, media, plan, covers, opt, observer, ct).ConfigureAwait(false);
         if (ct.IsCancellationRequested) return (new ConvertResult(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), AttemptEnd.Cancelled, []);
         if (stalled)
@@ -319,15 +320,15 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         var stalled = false;
         var watch = Task.Run(async () =>
         {
-            (long, long) seen = (-1, -1);
+            (long, DateTime)? seen = null;
             while (!jobCts.IsCancellationRequested)
             {
                 try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(5, StallTimeout.TotalSeconds / 4)), jobCts.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return; }
                 if (_paused || run.IsPaused) { lastSign = DateTime.UtcNow; continue; }
                 // Lebenszeichen auch ohne Fortschrittszeilen: +faststart schreibt die Datei am Ende um, ohne zu melden
-                var now = FileState(temp);
-                if (now != seen) { if (seen != (-1, -1)) lastSign = DateTime.UtcNow; seen = now; }
+                var now = FileReplace.Stamp(temp);
+                if (now != seen) { if (seen is not null) lastSign = DateTime.UtcNow; seen = now; }
                 if (DateTime.UtcNow - lastSign > StallTimeout) { stalled = true; jobCts.Cancel(); return; }
             }
         }, CancellationToken.None);
@@ -381,23 +382,5 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         {
             return false;
         }
-    }
-
-    private static (long, long) FileState(string f)
-    {
-        try
-        {
-            var fi = new FileInfo(f);
-            return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc.Ticks) : (0, 0);
-        }
-        catch
-        {
-            return (0, 0);
-        }
-    }
-
-    private static void TryDelete(string f)
-    {
-        try { if (File.Exists(f)) File.Delete(f); } catch { }
     }
 }

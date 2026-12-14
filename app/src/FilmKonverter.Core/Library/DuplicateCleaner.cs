@@ -320,7 +320,7 @@ public static class DuplicateCleaner
     private static bool Exists(string path) => Directory.Exists(path) || File.Exists(path);
 
     // Großzügig: alle Endungen, die ein Profil als Quelle haben kann. Ein übersehenes Geschwister würde seine Ausgabe verlieren.
-    private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".mkv", ".mk3d", ".mp4", ".m4v", ".avi", ".divx", ".xvid", ".m2ts", ".mts", ".ts", ".tp", ".trp", ".m2t", ".mov", ".qt", ".wmv", ".asf",
         ".mpg", ".mpeg", ".mpe", ".m1v", ".m2v", ".mpv", ".vob", ".evo", ".webm", ".flv", ".f4v", ".ogm", ".ogv", ".3gp", ".3g2", ".rm", ".rmvb",
@@ -432,7 +432,7 @@ public static class DuplicateCleaner
                 if (Scanner.IsInside(paths.Output, inputRoot!) && !Scanner.IsInside(outputRoot!, inputRoot!)) continue;
                 if (OtherVideoWithStem(d.File, exts)) continue;
                 MarkList.Clear(outputRoot!, paths.Output);
-                if (!File.Exists(paths.Output) || Exists(paths.Lock) || !(File.Exists(keepPaths.Output) || File.Exists(d.Keep))) continue;
+                if (!File.Exists(paths.Output) || Exists(paths.Lock)) continue;
                 var size = new FileInfo(paths.Output).Length;
                 File.Delete(paths.Output);
                 result.Outputs.Add(paths.Output);

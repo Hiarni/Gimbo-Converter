@@ -318,6 +318,8 @@ public class AppUpdateTests : TempDirs
         Assert.EndsWith("Gimbo-Converter-v2.2.0.zip", r.ZipUrl!.ToString());
         Assert.Null(AppUpdate.ParseGitHub(json.Replace("\"prerelease\":false", "\"prerelease\":true")));
         Assert.Null(AppUpdate.ParseGitHub(json.Replace("https://", "http://")));
+        Assert.Null(AppUpdate.ParseGitHub(json.Replace("\"digest\":\"sha256:", "\"x\":\"")));
+        Assert.Null(AppUpdate.ParseGitHub(json.Replace("sha256:ABCDEF", "sha256:ABCDE")));
     }
 
     [Fact]

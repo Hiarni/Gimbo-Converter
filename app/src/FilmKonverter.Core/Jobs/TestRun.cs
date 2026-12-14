@@ -143,7 +143,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                     break;
                 }
                 var output = Path.Combine(dir, clipName + ".mkv");
-                TryDelete(output);
+                FileReplace.TryDelete(output);
                 var enc = p.AdjustedFor(plan.Video.DisplayWidth, plan.Video.DisplayHeight);
                 if (enc.QualityText != p.QualityText)
                     observer.Line(new InfoLine(clipName, L.T($"mit der Anpassung nach Auflösung: {enc.QualityText}", $"with the per-resolution adjustment: {enc.QualityText}"), LineKind.Dim));
@@ -152,14 +152,14 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                 if (!res.Success && !res.Cancelled && !res.Aborted && res.Started && plan.HwFrames is not null && Planner.DecideWithoutGpu(media, p, caps).Plan is { } cpuPlan)
                 {
                     observer.Line(new InfoLine(clipName, L.T("GPU-Kette nicht möglich, normale Kette.", "GPU pipeline not possible, normal pipeline."), LineKind.Warn));
-                    TryDelete(output);
+                    FileReplace.TryDelete(output);
                     plan = cpuPlan;
                     res = await EncodeClipAsync(enc, plan, source, output, ss, tt, len, media.Fps, clipName, ct, clipIndex, values.Count);
                 }
-                if (res.Cancelled) { TryDelete(output); cancelled = true; break; }
+                if (res.Cancelled) { FileReplace.TryDelete(output); cancelled = true; break; }
                 if (!res.Success)
                 {
-                    TryDelete(output);
+                    FileReplace.TryDelete(output);
                     observer.Line(new InfoLine(clipName, L.T($"fehlgeschlagen (Exit-Code {res.ExitCode})", $"failed (exit code {res.ExitCode})"), LineKind.Error));
                     continue;
                 }
@@ -227,19 +227,14 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
         // Erst mit Untertiteln, sonst ohne: mov_text (MP4) lässt sich nicht nach MKV kopieren.
         foreach (var subs in new[] { true, false })
         {
-            TryDelete(reference);
+            FileReplace.TryDelete(reference);
             var r = await ProcessRunner.RunAsync(tools.FfmpegPath,
                 ["-hide_banner", "-v", "error", "-nostdin", "-y", "-ss", ss, "-t", tt, "-i", source, "-map", "0:v:0", "-map", "0:a?", .. subs ? new[] { "-map", "0:s?" } : [], "-c", "copy", reference],
                 TimeSpan.FromMinutes(10), ct, Priority);
             if (r.ExitCode == 0 && File.Exists(reference)) return true;
         }
-        TryDelete(reference);
+        FileReplace.TryDelete(reference);
         return false;
-    }
-
-    private static void TryDelete(string file)
-    {
-        try { if (File.Exists(file)) File.Delete(file); } catch { }
     }
 
     private async Task<double?> VideoRateAsync(string file, CancellationToken ct)

@@ -89,6 +89,7 @@ public sealed class RenameItem
         NewName = from.NewName;
         Status = from.Status;
         Selected = from.Selected;
+        MovableOrphans = from.MovableOrphans;
         Notes.Clear();
         Notes.AddRange(from.Notes);
     }
@@ -149,8 +150,6 @@ public static partial class RenamePlanner
 
     private static readonly string[] CompanionExtensions = [".nfo", ".srt", ".ass", ".ssa", ".sub", ".idx", ".sup", ".vtt", ".smi", ".ttml", ".jpg", ".jpeg", ".png", ".webp", ".tbn", ".xml", ".mka", ".mks", ".edl"];
 
-    private static readonly Regex YearRx = new(@"<year>\s*(?<y>[0-9]{4})\s*</year>|<premiered>\s*(?<y>[0-9]{4})", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
     // ---------------- Quellen ----------------
 
     public static List<string> CollectFiles(IEnumerable<string> sources, IEnumerable<string> extensions)
@@ -196,6 +195,7 @@ public static partial class RenamePlanner
         if (opt.Kind == RenameKind.Movies) return AnalyzeMovies(files, opt, ct);
         var shows = new Dictionary<string, (string Title, string Year, bool FromFolder)>(StringComparer.OrdinalIgnoreCase);
         var items = new List<RenameItem>();
+        var folders = new FolderFiles();
         foreach (var f in files)
         {
             ct.ThrowIfCancellationRequested();
@@ -229,7 +229,7 @@ public static partial class RenamePlanner
                 if (opt.UseNfo && EpisodeParser.ReadNfo(nfoFile) is { } tv)
                 {
                     title = tv.Title;
-                    try { if (YearRx.Match(File.ReadAllText(nfoFile)) is { Success: true } ym) year = ym.Groups["y"].Value; } catch { }
+                    year = tv.Year;
                 }
                 var fromFolder = title.Length == 0;
                 if (fromFolder) title = seriesFolder;
@@ -254,7 +254,7 @@ public static partial class RenamePlanner
                 }
             }
 
-            if (opt.UseNfo && Sibling(f, ".nfo") is { } nfoPath && EpisodeParser.ReadNfo(nfoPath) is { } nfo)
+            if (opt.UseNfo && Sibling(f, ".nfo", folders) is { } nfoPath && EpisodeParser.ReadNfo(nfoPath) is { } nfo)
             {
                 if (nfo.Title.Length > 0 && !LooksLikeFileName(nfo.Title, Path.GetFileNameWithoutExtension(f))) info = info with { Title = nfo.Title, TitleSource = "nfo" };
                 if (info.SeasonFromFolder && nfo.Season == info.Season && nfo.Episode == info.Episode) info = info with { SeasonFromFolder = false };
@@ -381,6 +381,7 @@ public static partial class RenamePlanner
     private static List<RenameItem> AnalyzeMovies(List<string> files, RenameOptions opt, CancellationToken ct)
     {
         var items = new List<RenameItem>();
+        var folders = new FolderFiles();
         var exts = new HashSet<string>(opt.Extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
         var perFolder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         int VideosIn(string dir)
@@ -414,7 +415,7 @@ public static partial class RenamePlanner
 
             // Serienfolgen gehören in den Modus Serien: nie als Film umbenennen (sonst wird aus "Serie (2019)\S01E01 - Pilot"
             // der Ordnername "Serie (2019)" und die Folgenangabe ist weg).
-            var nfoPath = opt.UseNfo ? Sibling(f, ".nfo") : null;
+            var nfoPath = opt.UseNfo ? Sibling(f, ".nfo", folders) : null;
             if (EpisodeHint(f, stem, nfoPath) is { Length: > 0 } why)
             {
                 var ep = new RenameItem { Source = f, RelativeSource = display, Info = info with { Title = "" }, Library = library, SameSource = SameSourceAs(library, opt.Libraries), OtherKind = true };
@@ -663,16 +664,8 @@ public static partial class RenamePlanner
 
     // ---------------- Begleitdateien und mitwandernde Dateien ----------------
 
-    private static readonly string[] VideoExtensions = [".mkv", ".mp4", ".m4v", ".avi", ".m2ts", ".ts", ".mov", ".wmv", ".mpg", ".mpeg", ".webm"];
-
-    public static List<string> Companions(string videoFile)
-    {
-        var dir = Path.GetDirectoryName(videoFile)!;
-        List<string> all;
-        try { all = Directory.Exists(dir) ? Directory.EnumerateFiles(dir).ToList() : []; }
-        catch { return []; }
-        return Companions(videoFile, all);
-    }
+    public static List<string> Companions(string videoFile, FolderFiles? folders = null) =>
+        Companions(videoFile, (folders ?? new FolderFiles()).Of(Path.GetDirectoryName(videoFile)!));
 
     // Wie oben, mit schon gelesenem Ordnerinhalt (Validate liest jeden Ordner nur einmal).
     private static List<string> Companions(string videoFile, IReadOnlyList<string> all)
@@ -681,7 +674,7 @@ public static partial class RenamePlanner
         var result = new List<string>();
         var candidates = all.Where(f => Nfc(Path.GetFileName(f)).StartsWith(name, StringComparison.OrdinalIgnoreCase)).ToList();
         var longer = candidates.Where(f => !string.Equals(f, videoFile, StringComparison.OrdinalIgnoreCase)
-                                           && VideoExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+                                           && DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(f)))
             .Select(f => Nfc(Path.GetFileNameWithoutExtension(f))).Where(n => n.Length > name.Length).ToList();
         foreach (var f in candidates)
         {
@@ -712,19 +705,33 @@ public static partial class RenamePlanner
         return f.Length >= b.Length && f.StartsWith(b, StringComparison.OrdinalIgnoreCase) ? f[b.Length..] : Path.GetExtension(fileName);
     }
 
-    public static string? Sibling(string file, string ext)
+    public static string? Sibling(string file, string ext, FolderFiles? folders = null)
     {
         var exact = Path.ChangeExtension(file, ext);
         if (File.Exists(exact)) return exact;
         var want = Nfc(Path.GetFileName(exact));
-        try
+        return (folders ?? new FolderFiles()).Of(Path.GetDirectoryName(file)!)
+            .FirstOrDefault(f => string.Equals(Nfc(Path.GetFileName(f)), want, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Ordnerinhalt einmal je Ordner lesen: Analyse und Umbenennen fragten sonst für jede Datei den ganzen Ordner ab
+    /// (2000 Folgen auf dem NAS = Millionen Einträge). Eigene Verschiebungen trägt Moved nach.</summary>
+    public sealed class FolderFiles
+    {
+        private readonly Dictionary<string, List<string>> _dirs = new(StringComparer.OrdinalIgnoreCase);
+
+        public List<string> Of(string dir)
         {
-            return Directory.EnumerateFiles(Path.GetDirectoryName(file)!)
-                .FirstOrDefault(f => string.Equals(Nfc(Path.GetFileName(f)), want, StringComparison.OrdinalIgnoreCase));
+            if (_dirs.TryGetValue(dir, out var files)) return files;
+            try { files = Directory.Exists(dir) ? Directory.EnumerateFiles(dir).ToList() : []; }
+            catch { files = []; }
+            return _dirs[dir] = files;
         }
-        catch
+
+        public void Moved(string from, string to)
         {
-            return null;
+            if (_dirs.TryGetValue(Path.GetDirectoryName(from)!, out var a)) a.RemoveAll(f => string.Equals(f, from, StringComparison.OrdinalIgnoreCase));
+            if (_dirs.TryGetValue(Path.GetDirectoryName(to)!, out var b)) b.Add(to);
         }
     }
 
@@ -768,7 +775,7 @@ public static partial class RenamePlanner
             List<string> files;
             try { files = Directory.EnumerateFiles(group.Key).ToList(); }
             catch { continue; }
-            var videos = files.Where(f => VideoExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+            var videos = files.Where(f => DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(f)))
                 .Select(f => Nfc(Path.GetFileNameWithoutExtension(f))).ToList();
             foreach (var f in files)
             {
@@ -806,7 +813,7 @@ public static partial class RenamePlanner
         }
     }
 
-    public static List<FileMove> Moves(RenameItem item)
+    public static List<FileMove> Moves(RenameItem item, FolderFiles? folders = null)
     {
         var moves = new List<FileMove>();
         var oldName = item.OldName;
@@ -814,7 +821,7 @@ public static partial class RenamePlanner
         string Swap(string file) => Path.Combine(Path.GetDirectoryName(file)!, newName + SuffixAfter(Path.GetFileName(file), oldName));
 
         moves.Add(new FileMove(item.Source, Swap(item.Source)));
-        foreach (var c in Companions(item.Source)) moves.Add(new FileMove(c, Swap(c)));
+        foreach (var c in Companions(item.Source, folders)) moves.Add(new FileMove(c, Swap(c)));
 
         if (item.Library is { } lib)
         {
@@ -822,7 +829,7 @@ public static partial class RenamePlanner
             if (Directory.Exists(lib.OutputRoot) && File.Exists(paths.Output))
             {
                 moves.Add(new FileMove(paths.Output, Path.Combine(paths.TargetDir, newName + ".mkv")));
-                foreach (var c in Companions(paths.Output)) moves.Add(new FileMove(c, Swap(c)));
+                foreach (var c in Companions(paths.Output, folders)) moves.Add(new FileMove(c, Swap(c)));
             }
             // Merkliste und Prüfvermerke liegen im .gimbo der Quelle, nicht im Zielordner: auch ohne Zielordner mitziehen,
             // ebenso in den Ablagen weiterer Ziele derselben Quelle.
@@ -937,7 +944,7 @@ public static partial class RenamePlanner
         List<string> VideosIn(string dir)
         {
             if (videosIn.TryGetValue(dir, out var v)) return v;
-            try { v = Directory.EnumerateFiles(dir).Where(f => VideoExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)).ToList(); }
+            try { v = Directory.EnumerateFiles(dir).Where(f => DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(f))).ToList(); }
             catch { v = []; }
             return videosIn[dir] = v;
         }
@@ -1038,21 +1045,14 @@ public static partial class RenamePlanner
         return Path.Combine(first is null ? Path.GetTempPath() : ResolveFolders(first.Source).SeriesDir, JournalFolder);
     }
 
-    private static string? OtherVideoNamed(RenameItem item)
+    private static string? OtherVideoNamed(RenameItem item, FolderFiles folders)
     {
         if (string.Equals(item.NewName, item.OldName, StringComparison.OrdinalIgnoreCase)) return null;
         var want = Nfc(item.NewName);
-        try
-        {
-            return Directory.EnumerateFiles(Path.GetDirectoryName(item.Source)!)
-                .FirstOrDefault(f => !string.Equals(f, item.Source, StringComparison.OrdinalIgnoreCase)
-                    && VideoExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)
-                    && string.Equals(Nfc(Path.GetFileNameWithoutExtension(f)), want, StringComparison.OrdinalIgnoreCase));
-        }
-        catch
-        {
-            return null;
-        }
+        return folders.Of(Path.GetDirectoryName(item.Source)!)
+            .FirstOrDefault(f => !string.Equals(f, item.Source, StringComparison.OrdinalIgnoreCase)
+                && DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(f))
+                && string.Equals(Nfc(Path.GetFileNameWithoutExtension(f)), want, StringComparison.OrdinalIgnoreCase));
     }
 
     public static RenameResult Execute(IEnumerable<RenameItem> items, RenameOptions opt,
@@ -1060,6 +1060,7 @@ public static partial class RenamePlanner
     {
         var list = items.Where(i => i.Selected && i.CanRename).ToList();
         if (list.Count == 0) return new RenameResult(0, 0, 0, [], null);
+        var folders = new FolderFiles();
         var journalDir = JournalDirFor(list, opt);
         Directory.CreateDirectory(journalDir);
         // Sekundengenauer Name plus Kurzkennung und CreateNew: ein zweiter Lauf in derselben Sekunde (oder von einem
@@ -1118,9 +1119,9 @@ public static partial class RenamePlanner
                         if (!string.Equals(newTemp, paths.Temp, StringComparison.OrdinalIgnoreCase) && File.Exists(newTemp))
                             throw new IOException(L.T($"unter dem neuen Namen wird gerade kodiert ({Path.GetFileName(newTemp)})", $"being encoded under the new name right now ({Path.GetFileName(newTemp)})"));                    }
                 }
-                if (OtherVideoNamed(item) is { } taken)
+                if (OtherVideoNamed(item, folders) is { } taken)
                     throw new IOException(L.T($"ein anderes Video heißt schon so: {Path.GetFileName(taken)}", $"another video already has this name: {Path.GetFileName(taken)}"));
-                var moves = Moves(item);
+                var moves = Moves(item, folders);
                 foreach (var m in moves)
                     if (File.Exists(m.To) && !string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase))
                         throw new IOException(L.T($"existiert schon: {Path.GetFileName(m.To)}", $"already exists: {Path.GetFileName(m.To)}"));
@@ -1131,6 +1132,7 @@ public static partial class RenamePlanner
                     foreach (var m in moves)
                     {
                         File.Move(m.From, m.To);
+                        folders.Moved(m.From, m.To);
                         doneMoves.Add(m);
                         w.WriteLine(JsonSerializer.Serialize(m));
                     }
@@ -1140,7 +1142,7 @@ public static partial class RenamePlanner
                     var stuck = new List<string>();
                     for (var i = doneMoves.Count - 1; i >= 0; i--)
                     {
-                        try { File.Move(doneMoves[i].To, doneMoves[i].From); }
+                        try { File.Move(doneMoves[i].To, doneMoves[i].From); folders.Moved(doneMoves[i].To, doneMoves[i].From); }
                         catch (Exception ex) { stuck.Add($"{Path.GetFileName(doneMoves[i].To)} ({ex.Message})"); continue; }
                         // Zurückbenannt ist zurückbenannt, auch wenn das Protokoll gerade nicht schreibbar ist: Rückgängig
                         // überspringt den Hin-Eintrag dann (alter Name da, neuer weg).
@@ -1395,7 +1397,7 @@ public static partial class RenamePlanner
         }
         foreach (var m in moves)
         {
-            if (!VideoExtensions.Contains(Path.GetExtension(m.To), StringComparer.OrdinalIgnoreCase)) continue;
+            if (!DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(m.To))) continue;
             // Jede Quelle gehört zur Bibliothek mit dem genauesten Quellordner (wie beim Umbenennen).
             if (!Equals(LibraryFor(m.To, libs), h)) continue;
             if (!Scanner.IsInside(m.To, h.InputRoot) || !sameRoots && Scanner.IsInside(m.To, h.OutputRoot) || DataStore.InStore(h.OutputRoot, m.To)) continue;
@@ -1448,7 +1450,15 @@ public static partial class RenamePlanner
                 // Beide fehlen, der Ordner ist aber erreichbar: die Datei (Vermerk, nfo, Ausgabe) ist inzwischen legitim
                 // verschwunden. Als erledigt verwerfen, sonst liesse sich der Lauf nie abschliessen. Nur bei nicht
                 // erreichbarem Ordner (NAS weg) bleibt der Schritt offen.
-                if (FolderReachable(Path.GetDirectoryName(m.To))) continue;
+                if (FolderReachable(Path.GetDirectoryName(m.To)))
+                {
+                    // Ein verschwundenes Video (z. B. von Sonarr weiter umbenannt) nicht still übergehen: seine Begleitdateien
+                    // werden gleich zurückbenannt und passen dann nicht mehr dazu.
+                    if (DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(m.To)))
+                        errors.Add(L.T($"Video nicht mehr da (anders umbenannt oder gelöscht?), nicht zurückbenannt: {Path.GetFileName(m.To)}",
+                                       $"video no longer there (renamed elsewhere or deleted?), not renamed back: {Path.GetFileName(m.To)}"));
+                    continue;
+                }
                 open.Insert(0, m);
                 errors.Add(L.T($"nicht gefunden: {Path.GetFileName(m.To)}", $"not found: {Path.GetFileName(m.To)}"));
                 continue;

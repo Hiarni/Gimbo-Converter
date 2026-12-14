@@ -475,9 +475,9 @@ public sealed class SettingsStore
     public static void ExportSettings(string file, AppSettings settings) =>
         File.WriteAllText(file, JsonSerializer.Serialize(settings, JsonOptions.Default));
 
-    /// <summary>Prüft eine Sicherung (Einstellungen mit mindestens einem Profil) und legt sie für den nächsten Start bereit.
+    /// <summary>Prüft eine Sicherung (Einstellungen mit mindestens einem Profil) und gibt ihren Text zurück, ohne etwas abzulegen.
     /// Wirft InvalidDataException mit verständlicher Meldung, wenn die Datei keine Einstellungen von Gimbo enthält.</summary>
-    public void PrepareRestore(string backup)
+    public static string ReadBackup(string backup)
     {
         var text = File.ReadAllText(backup);
         AppSettings? s;
@@ -495,8 +495,11 @@ public sealed class SettingsStore
         s?.Normalize();
         if (s is null || s.Profiles.Count == 0)
             throw new InvalidDataException(Util.L.T("Die Datei ist keine Sicherung der Einstellungen von Gimbo.", "The file is not a backup of Gimbo's settings."));
-        WriteAtomic(PendingRestoreFile, text);
+        return text;
     }
+
+    /// <summary>Geprüfte Sicherung (ReadBackup) für den nächsten Start bereitlegen: erst nach der Zustimmung aufrufen.</summary>
+    public void StageRestore(string text) => WriteAtomic(PendingRestoreFile, text);
 
     public void CancelRestore()
     {
@@ -510,7 +513,7 @@ public sealed class SettingsStore
         try
         {
             if (File.Exists(SettingsFile)) File.Copy(SettingsFile, BeforeRestoreFile, overwrite: true);
-            ClearReadOnly(SettingsFile);
+            Jobs.FileReplace.SetReadOnly(SettingsFile, false);
             File.Move(PendingRestoreFile, SettingsFile, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -585,7 +588,7 @@ public sealed class SettingsStore
                 {
                     try
                     {
-                        ClearReadOnly(path + ".bak");
+                        Jobs.FileReplace.SetReadOnly(path + ".bak", false);
                         File.Copy(path, path + ".bak", overwrite: true);
                     }
                     catch { }
@@ -595,7 +598,7 @@ public sealed class SettingsStore
                     try
                     {
                         // Schreibgeschützt (von Hand, Sicherung, Kopie von CD): File.Move könnte sie nie ersetzen.
-                        ClearReadOnly(path);
+                        Jobs.FileReplace.SetReadOnly(path, false);
                         File.Move(tmp, path, overwrite: true);
                         return;
                     }
@@ -614,19 +617,6 @@ public sealed class SettingsStore
     }
 
     private const int MoveAttempts = 8;
-
-    private static void ClearReadOnly(string file)
-    {
-        try
-        {
-            if (!File.Exists(file)) return;
-            var a = File.GetAttributes(file);
-            if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(file, a & ~FileAttributes.ReadOnly);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
 
     private static void TryBackup(string path)
     {

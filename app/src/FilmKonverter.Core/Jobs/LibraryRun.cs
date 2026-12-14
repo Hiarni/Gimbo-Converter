@@ -1211,7 +1211,7 @@ public sealed class LibraryRun : IFileSkip
                 return blocked;
             }
 
-            var (probeSize, probeTime) = FileStamp(source);
+            var (probeSize, probeTime) = FileReplace.Stamp(source);
             var media = await _tools.ProbeAsync(source, ct).ConfigureAwait(false);
             if (media is not null)
             {
@@ -1223,7 +1223,7 @@ public sealed class LibraryRun : IFileSkip
             if (media is null)
             {
                 // Eine gerade kopierte Datei (MP4 mit dem Inhaltsverzeichnis am Ende) ist noch nicht lesbar: "zu neu", kein Fehlversuch.
-                if (Scanner.StillBeingWritten(source) || FileStamp(source) != (probeSize, probeTime))
+                if (Scanner.StillBeingWritten(source) || FileReplace.Stamp(source) != (probeSize, probeTime))
                 {
                     state.NotTheFile = true;
                     return (new FileEnd(Outcome.Skipped, L.T("Zu neu: die Quelle wird gerade noch geschrieben oder kopiert. Beim nächsten Lauf.", "Too new: the source is still being written or copied. Next run.")), TooNewReason);
@@ -1711,7 +1711,7 @@ public sealed class LibraryRun : IFileSkip
                         if (Planner.DecideWithoutGpu(media, _p, caps).Plan is { } cpu)
                         {
                             probePlan = VideoOnly(cpu);
-                            TryDelete(output);
+                            FileReplace.TryDelete(output);
                             res = await EncodeProbeAsync(prof, probePlan, source, output, clip, cut, media, slot, stage, token).ConfigureAwait(false);
                         }
                     }
@@ -1729,7 +1729,7 @@ public sealed class LibraryRun : IFileSkip
                     }
                     if (!await WaitWhilePausedAsync(token).ConfigureAwait(false) && token.IsCancellationRequested) throw new OperationCanceledException(token);
                     var q = await QualityCheck.MeasureAsync(_tools, source, output, probePlan, outW, outH, clip.Start, clip.Length, 1, token, clip.Length, MeasureRunner(slot), media.DurationFromTimestamps).ConfigureAwait(false);
-                    TryDelete(output);
+                    FileReplace.TryDelete(output);
                     if (q is null)
                     {
                         Info(label, L.T("SSIM eines Ausschnitts nicht messbar", "SSIM of a clip not measurable"), LineKind.Dim, slot);
@@ -1825,7 +1825,7 @@ public sealed class LibraryRun : IFileSkip
     // Der Temp-Name ist für alle PCs gleich: nach einer Sperrübernahme gehört die Datei dem neuen Besitzer.
     private static void DeleteTempIfOwned(FileLock? fileLock, LibraryPaths paths)
     {
-        if (fileLock is not null && fileLock.StillOwned()) TryDelete(paths.Temp);
+        if (fileLock is not null && fileLock.StillOwned()) FileReplace.TryDelete(paths.Temp);
     }
 
     private void Halt(string text)
@@ -1869,19 +1869,6 @@ public sealed class LibraryRun : IFileSkip
         var why = res.ErrorLines.FirstOrDefault() ?? L.T("ffmpeg konnte nicht gestartet werden.", "ffmpeg could not be started.");
         Halt(why + L.T(" Lauf angehalten.", " Run stopped."));
         return (new FileEnd(Outcome.Error, why), null);
-    }
-
-    private static (long Size, DateTime LastWriteUtc) FileStamp(string file)
-    {
-        try
-        {
-            var fi = new FileInfo(file);
-            return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc) : (-1, default);
-        }
-        catch
-        {
-            return (-1, default);
-        }
     }
 
     // Nur-Ton-Umbau: das Video ist unverändert kopiert. Meldet die Prüfung Fehler, die schon in der Quelle stecken (z. B.
@@ -1981,7 +1968,7 @@ public sealed class LibraryRun : IFileSkip
                 var srcInfo = Cache is not null ? await Cache.GetOrProbeAsync(_tools, source, ct).ConfigureAwait(false) : await _tools.ProbeAsync(source, ct).ConfigureAwait(false);
                 if (Cache is not null && srcInfo is not null && DurationMismatch(srcInfo, info!) is not null)
                 {
-                    var (size, time) = FileStamp(source);
+                    var (size, time) = FileReplace.Stamp(source);
                     if (await _tools.ProbeAsync(source, ct).ConfigureAwait(false) is { } fresh)
                     {
                         if (size >= 0) Cache.Put(source, fresh, size, time);
@@ -2086,11 +2073,6 @@ public sealed class LibraryRun : IFileSkip
         SkipReason.RateTooLow or SkipReason.RateUnknown => "Datenrate",
         _ => r.ToString(),
     };
-
-    private static void TryDelete(string file)
-    {
-        try { if (File.Exists(file)) File.Delete(file); } catch { }
-    }
 }
 
 public sealed class FileFacts

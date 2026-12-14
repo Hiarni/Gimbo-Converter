@@ -252,34 +252,20 @@ public sealed class FfmpegRun
     private async Task WatchStallAsync(TimeSpan limit, Process proc, Func<long> lastSign, Action markStalled, CancellationToken stop)
     {
         var poll = TimeSpan.FromMilliseconds(Math.Clamp(limit.TotalMilliseconds / 4, 50, 5000));
-        var seen = FileState(_opt.StallWatchFile);
+        var seen = Jobs.FileReplace.Stamp(_opt.StallWatchFile ?? "");
         var fileSign = TimeSpan.Zero;
         while (!stop.IsCancellationRequested)
         {
             try { await Task.Delay(poll, stop).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
             var active = _sw.Elapsed;
-            var now = FileState(_opt.StallWatchFile);
+            var now = Jobs.FileReplace.Stamp(_opt.StallWatchFile ?? "");
             if (now != seen) { seen = now; fileSign = active; }
             var last = TimeSpan.FromTicks(Math.Max(lastSign(), fileSign.Ticks));
             if (active - last <= limit) continue;
             markStalled();
             ProcessRunner.TryKill(proc);
             return;
-        }
-    }
-
-    private static (long Length, long WriteTicks) FileState(string? file)
-    {
-        if (string.IsNullOrEmpty(file)) return (-1, -1);
-        try
-        {
-            var fi = new FileInfo(file);
-            return fi.Exists ? (fi.Length, fi.LastWriteTimeUtc.Ticks) : (-1, -1);
-        }
-        catch
-        {
-            return (-1, -1);
         }
     }
 

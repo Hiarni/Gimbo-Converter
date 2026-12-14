@@ -135,9 +135,6 @@ public sealed class Profile : IJsonOnDeserialized
     public int QualityAdjust1080 { get; set; }
     public int QualityAdjust4K { get; set; }
 
-    [JsonIgnore]
-    public bool HasQualityRules => QualityAdjustSd != 0 || QualityAdjust720 != 0 || QualityAdjust1080 != 0 || QualityAdjust4K != 0;
-
     // Auflösungsklasse unabhängig von der Ausrichtung (wie Planner.MaxSize): Hochkant 1080x1920 ist 1080p, nicht 4K.
     public static int ClassHeight(int width, int height)
     {
@@ -281,10 +278,6 @@ public sealed class Profile : IJsonOnDeserialized
     public int TestLengthSeconds { get; set; } = 120;
 
     public string TestValues { get; set; } = "25 26 27 28 29";
-
-    // Ohne erkannte Fähigkeiten so vorsichtig wie bisher: AMD überspringt HDR.
-    [JsonIgnore]
-    public bool EffectiveSkipHdr => SkipsHdr(null);
 
     // HDR bei AMD nur, wenn 10 Bit erkannt wurde und ffmpeg die HDR-Angaben sicher übernimmt (ab 8).
     public bool SkipsHdr(Encoding.EncodeCaps? caps) => SkipHdr || (Encoder == EncoderKind.Amf && caps?.AmfHdr != true);

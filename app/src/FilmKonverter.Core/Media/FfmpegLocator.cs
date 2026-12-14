@@ -79,8 +79,8 @@ public static class BundledFfmpeg
         using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
         var versionEntry = zip.GetEntry("version.txt");
         var version = versionEntry is null ? "unbekannt" : new StreamReader(versionEntry.Open()).ReadToEnd().Trim();
-        var safe = string.Concat(version.Select(c => Path.GetInvalidFileNameChars().Contains(c) || c == ' ' ? '_' : c));
-        if (safe.Length == 0) safe = "ffmpeg";
+        // Gleiche Regel wie das geladene ffmpeg: sonst verglichen Vorrang und Aufräumen verschiedene Ordnernamen.
+        var safe = FfmpegUpdate.Safe(version);
         var target = Path.Combine(root, safe);
 
         var files = zip.Entries.Where(e => e.Name.Length > 0).ToList();
