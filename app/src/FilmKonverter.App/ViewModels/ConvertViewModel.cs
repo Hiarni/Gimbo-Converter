@@ -507,7 +507,8 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         _jobRows.Clear();
         // Aufträge für die ganze Liste, damit die Zielnamen („Film (2).mp4“) bei jedem Lauf gleich vergeben werden. Sonst bekäme
         // eine erneut gestartete zweite „Film.mkv“ den Namen der schon fertigen ersten und meldete „Gibt es schon“.
-        var all = Rows.Where(r => r.Media is not null).Select((r, i) => (Row: r, Job: new ConvertJob(i, r.Source, r.BaseDir, r.Media))).ToList();
+        // „Nicht möglich“ erzeugt nie eine Datei und belegt keinen Namen.
+        var all = Rows.Where(r => r.Media is not null && r.State != ConvertRowState.NotPossible).Select((r, i) => (Row: r, Job: new ConvertJob(i, r.Source, r.BaseDir, r.Media))).ToList();
         var jobs = new List<ConvertJob>();
         foreach (var (r, job) in all.Where(a => rows.Contains(a.Row)))
         {

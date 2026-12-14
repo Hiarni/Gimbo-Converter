@@ -240,16 +240,14 @@ public static class WorkQueue
         var n = 0;
         var ok = Modify(outputRoot, list =>
         {
-            var twice = new List<QueueEntry>();
+            // Erst alle umbenennen, dann vergleichen: bei verketteten Umbenennungen (E03→E04, dann E02→E03) ist der neue Name
+            // sonst noch vom Eintrag belegt, der selbst gleich weiterwandert, und ein Eintrag fiele zu Unrecht weg.
+            var moved = new HashSet<QueueEntry>();
             foreach (var e in list)
-            {
-                if (!map.TryGetValue(e.Relative, out var to)) continue;
-                // Steht der neue Name schon in der Warteschlange, genuegt der vorhandene Eintrag: der alte faellt weg.
-                if (list.Any(x => x != e && x.Relative.Equals(to, StringComparison.OrdinalIgnoreCase))) twice.Add(e);
-                else e.Relative = to;
-                n++;
-            }
-            list.RemoveAll(twice.Contains);
+                if (map.TryGetValue(e.Relative, out var to)) { e.Relative = to; moved.Add(e); n++; }
+            // Steht der neue Name schon in der Warteschlange, genuegt der vorhandene Eintrag: der umbenannte faellt weg.
+            var seen = new HashSet<string>(list.Where(e => !moved.Contains(e)).Select(e => e.Relative), StringComparer.OrdinalIgnoreCase);
+            list.RemoveAll(e => moved.Contains(e) && !seen.Add(e.Relative));
         });
         return ok ? n : -1;
     }

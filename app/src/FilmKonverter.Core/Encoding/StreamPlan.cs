@@ -158,7 +158,7 @@ public static partial class AudioPlanner
     public static bool IsLossless(StreamInfo s) =>
         s.CodecName is "truehd" or "mlp" or "flac" or "alac" or "s302m"
         || s.CodecName.StartsWith("pcm_", StringComparison.OrdinalIgnoreCase)
-        || (s.CodecName == "dts" && s.Profile.StartsWith("DTS-HD", StringComparison.OrdinalIgnoreCase));
+        || (s.CodecName == "dts" && s.Profile.StartsWith("DTS-HD MA", StringComparison.OrdinalIgnoreCase));
 
     public static bool IsTvFriendly(StreamInfo s) => s.CodecName is "aac" or "ac3" or "eac3" or "mp3" or "mp2";
 

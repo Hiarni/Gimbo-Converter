@@ -15,6 +15,7 @@ public enum SkipReason
     Hdr,
     PixelFormat,
     DolbyVision,
+    MultiVideo,
 }
 
 public sealed record EncodePlan(
@@ -162,6 +163,8 @@ public static class Planner
         if (v is null) return new(SkipReason.NoVideo, L.T("Kein Videostream.", "No video stream."), null);
 
         var audio = AudioPlanner.Plan(media, profile);
+        // Weitere echte Videospuren (zweiter Blickwinkel, Bild im Bild): beim Kopieren mitnehmen, beim Kodieren gingen sie verloren.
+        var extraVideo = media.Streams.Where(s => s.CodecType == "video" && !s.AttachedPic && s.Index != v.Index).Select(s => s.Index).ToList();
         var (videoKbit, rateSource) = media.VideoRate;
         var totalKbit = media.TotalRateKbit;
         var rateText = RateText(videoKbit, rateSource, totalKbit);
@@ -193,7 +196,7 @@ public static class Planner
                 return new(SkipReason.None, message, new EncodePlan(v, null, depth, v.PixFmt, "",
                     audio, L.T("Video unverändert kopiert", "video copied unchanged"), rateText,
                     AudioPlanner.PlanSubtitles(media, profile), keptAttachments, media.Fps, VideoCopy: true)
-                    { FixLevel = HevcLevel.FixFor(media), AttachmentBytes = AttachmentBytes(media, keptAttachments) });
+                    { FixLevel = HevcLevel.FixFor(media), AttachmentBytes = AttachmentBytes(media, keptAttachments), ExtraVideo = extraVideo });
             }
             return new(reason, message, null);
         }
@@ -208,6 +211,10 @@ public static class Planner
         if (media.DolbyVisionWithoutBase)
             return SkipOrAudioOnly(SkipReason.DolbyVision, L.T("Dolby Vision Profil 5 hat keine HDR10-Basis: ohne DV-Daten wären die Farben falsch.",
                                                    "Dolby Vision profile 5 has no HDR10 base layer: without DV data the colours would be wrong."));
+
+        if (extraVideo.Count > 0)
+            return SkipOrAudioOnly(SkipReason.MultiVideo, L.T($"{extraVideo.Count + 1} Videospuren: kodiert würde nur die erste, die weiteren gingen verloren.",
+                                                              $"{extraVideo.Count + 1} video tracks: only the first would be encoded, the others would be lost."));
 
         var hdr = media.Hdr;
         if (profile.SkipsHdr(caps) && hdr != HdrKind.None)

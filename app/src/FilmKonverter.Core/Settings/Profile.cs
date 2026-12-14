@@ -139,7 +139,8 @@ public sealed class Profile : IJsonOnDeserialized
     public static int ClassHeight(int width, int height)
     {
         var (longSide, shortSide) = (Math.Max(width, height), Math.Min(width, height));
-        return Math.Max(shortSide, (int)Math.Round(longSide * 9 / 16d));
+        // Lange Seite nach Kino-Maß (2048 breit = 2K/1080p, 4096 = 4K): 2048x858 ist 1080p, nicht 1440p.
+        return Math.Max(shortSide, (int)Math.Round(longSide * 1080 / 2048d));
     }
 
     public int QualityAdjustFor(int width, int height) => QualityAdjustFor(ClassHeight(width, height));

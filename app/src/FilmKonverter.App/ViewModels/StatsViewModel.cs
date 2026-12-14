@@ -93,7 +93,6 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
     [ObservableProperty] private string _timeDetail = "";
     [ObservableProperty] private string _forecast = "";
     [ObservableProperty] private string _chartTitle = "";
-    [ObservableProperty] private string _chartMax = "";
     [ObservableProperty] private string _chartSubtitle = "";
     [ObservableProperty] private double _barAxisMax = 1;
     [ObservableProperty] private List<ChartTick> _barTicks = [];
@@ -198,7 +197,6 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
             StatsGrain.Year => L.T("Gewonnen pro Jahr", "Saved per year"),
             _ => L.T("Gewonnen pro Tag", "Saved per day"),
         };
-        ChartMax = Fmt.Size(Math.Max(1, max));
         var (axisMax, ticks) = ChartMath.SizeAxis(Math.Max(max, 1024d * 1024 * 1024));
         BarAxisMax = axisMax;
         BarTicks = ticks;

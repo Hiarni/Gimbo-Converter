@@ -102,6 +102,13 @@ public static class StatusBoard
                     var s = JsonSerializer.Deserialize<PeerStatus>(File.ReadAllText(f), Json);
                     if (s is null || string.IsNullOrEmpty(s.Machine)) continue;
                     if (s.Machine.Equals(ownMachine, StringComparison.OrdinalIgnoreCase)) continue;
+                    // Fremde Datei (andere Version, von Hand bearbeitet): null würde die Anzeige bei jedem Einlesen abstürzen lassen.
+                    s.Profile ??= "";
+                    s.Note ??= "";
+                    s.Version ??= "";
+                    s.Ffmpeg ??= "";
+                    s.Files = (s.Files ?? []).Where(x => x is not null).ToList();
+                    foreach (var pf in s.Files) { pf.Name ??= ""; pf.Stage ??= ""; }
                     list.Add(s);
                 }
                 catch

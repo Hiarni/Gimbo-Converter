@@ -111,6 +111,10 @@ function Install-FfmpegRelease($Release) {
   if (-not $asset) { throw "$name fehlt im Release $($Release.tag_name)" }
   if ("$($asset.digest)" -notmatch '^sha256:([0-9a-fA-F]{64})$') { throw "Keine SHA256-Prüfsumme für $name (digest: '$($asset.digest)')" }
   $sha = $Matches[1].ToLowerInvariant()
+  # Fest hinterlegte Prüfsumme (FFMPEG_SHA256): GitHubs digest prüft nur die Übertragung, nicht, ob die Datei noch die erwartete ist.
+  if ($env:FFMPEG_SHA256 -and $sha -ne $env:FFMPEG_SHA256.Trim().ToLowerInvariant()) {
+    throw "Prüfsumme von $name ist $sha, festgelegt ist $($env:FFMPEG_SHA256) (FFMPEG_SHA256)"
+  }
   $zip = Join-Path $env:RUNNER_TEMP $name
   Invoke-Retry {
     Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing -TimeoutSec 900

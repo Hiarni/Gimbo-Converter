@@ -826,7 +826,11 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         }
         if (!Dialog.Ask(L.T("Alle Einstellungen und Profile durch die Sicherung ersetzen? Gimbo startet dafür neu. Der bisherige Stand bleibt als „settings.vor-wiederherstellung.json“ im Datenordner.",
                 "Replace all settings and profiles with the backup? Gimbo restarts for this. The previous state stays as “settings.vor-wiederherstellung.json” in the data folder.")))
+        {
+            // Auch eine früher bereitgelegte, noch nicht übernommene Sicherung verwerfen: Nein heißt nichts ersetzen.
+            app.Store.CancelRestore();
             return;
+        }
         // Erst nach dem Ja ablegen: ein Neustart während der offenen Frage (Auto-Update, Abmelden) darf nichts ersetzen.
         try
         {

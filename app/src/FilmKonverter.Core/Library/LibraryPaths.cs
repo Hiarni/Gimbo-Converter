@@ -182,15 +182,6 @@ public static class Scanner
         L.T($"{n} mit Punkt oder Leerzeichen am Ende eines Ordner- oder Dateinamens (Windows öffnet dort eine andere Datei)",
             $"{n} with a dot or space at the end of a folder or file name (Windows opens a different file there)");
 
-    public static DateTime ChangedAt(FileInfo fi)
-    {
-        var w = fi.LastWriteTime;
-        var c = fi.CreationTime;
-        return c > w ? c : w;
-    }
-
-    public static DateTime ChangedAt(string file) => ChangedAt(new FileInfo(file));
-
     // Wird gerade erst angelegt (kopiert, entpackt): vor Kurzem entstanden oder geändert und noch zum Schreiben offen.
     // Nur für junge Dateien: eine alte, die ein Player offen hält, soll nicht ewig als "zu neu" gelten.
     internal static readonly TimeSpan ArrivingWindow = TimeSpan.FromMinutes(15);
@@ -335,8 +326,10 @@ public static class Scanner
         var candidates = new List<(FileInfo Fi, bool Fresh)>();
         int excluded = 0, small = 0, fresh = 0, odd = 0;
         DateTime? firstReady = null, lastReady = null;
-        foreach (var f in Directory.EnumerateFiles(root, "*", opts))
+        // FileInfo aus der Aufzählung bringt Größe und Zeiten schon mit: kein zweiter Zugriff je Datei auf dem NAS.
+        foreach (var fi in new DirectoryInfo(root).EnumerateFiles("*", opts))
         {
+            var f = fi.FullName;
             if (!exts.Contains(Path.GetExtension(f))) continue;
             if (IsTemp(f)) continue;
             var rel = Path.GetRelativePath(root, f);
@@ -346,7 +339,6 @@ public static class Scanner
             // GetRelativePath und FileInfo kürzen ihn schon). Der Anfang (root) ist von der Aufzählung bereits bereinigt.
             if (HasTrailingDotOrSpace(f)) { odd++; continue; }
             if (patterns.Count > 0 && patterns.Any(p => WildcardMatch(Path.GetFileName(f), p))) { excluded++; continue; }
-            var fi = new FileInfo(f);
             long len;
             try { len = fi.Length; } catch { continue; }
             var tooSmall = filter.MinBytes > 0 && len < filter.MinBytes;

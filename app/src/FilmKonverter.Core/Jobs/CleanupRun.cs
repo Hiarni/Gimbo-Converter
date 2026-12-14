@@ -472,7 +472,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 }
             }
 
-            var encodePlan = new EncodePlan(v, null, v.PixFmt.Contains("10", StringComparison.Ordinal) ? 10 : 8, v.PixFmt, "", audio,
+            var encodePlan = new EncodePlan(v, null, Planner.PixelDepth(v.PixFmt) >= 10 ? 10 : 8, v.PixFmt, "", audio,
                 L.T("Video unverändert kopiert", "video copied unchanged"), "", subs, plan.Attachments, media.Fps, VideoCopy: true)
                 { FixLevel = plan.FixLevel, ExtraVideo = extraVideo, Covers = covers };
             FileReplace.TryDelete(temp);

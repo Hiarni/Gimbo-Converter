@@ -28,6 +28,8 @@ env:
   # ffmpeg-Version vom gyan.dev-Spiegel (GyanD/codexffmpeg), z. B. '8.0.1'. Leer = neueste, bei Fehlern die vorletzte.
   # Festlegen hier oder als Repository-Variable FFMPEG_VERSION (Settings > Secrets and variables > Actions > Variables).
   FFMPEG_VERSION: ${{ vars.FFMPEG_VERSION }}
+  # Erwartete SHA256 des full_build-shared-ZIPs dieser Version (Repository-Variable FFMPEG_SHA256). Gesetzt: jede andere Datei bricht den Build ab.
+  FFMPEG_SHA256: ${{ vars.FFMPEG_SHA256 }}
   DOTNET_NOLOGO: 'true'
 
 jobs:

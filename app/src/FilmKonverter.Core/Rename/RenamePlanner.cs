@@ -723,9 +723,9 @@ public static partial class RenamePlanner
         public List<string> Of(string dir)
         {
             if (_dirs.TryGetValue(dir, out var files)) return files;
-            try { files = Directory.Exists(dir) ? Directory.EnumerateFiles(dir).ToList() : []; }
-            catch { files = []; }
-            return _dirs[dir] = files;
+            // Nicht lesbar (NAS-Aussetzer) wird nicht gemerkt: sonst gälte der Ordner für den ganzen Lauf als leer.
+            try { return Directory.Exists(dir) ? _dirs[dir] = Directory.EnumerateFiles(dir).ToList() : []; }
+            catch { return []; }
         }
 
         public void Moved(string from, string to)

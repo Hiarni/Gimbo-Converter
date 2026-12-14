@@ -164,15 +164,8 @@ public static class LibraryAnalyzer
 
     public static long Estimate(MediaInfo m, EncodePlan plan, Profile p)
     {
-        var v = plan.Video;
-        double w = Math.Max(1, v.DisplayWidth), h = Math.Max(1, v.DisplayHeight);
-        var (maxW, maxH) = Planner.MaxSize(v, p);
-        if (p.LimitsResolution && (w > maxW || h > maxH))
-        {
-            var f = Math.Min(maxW / w, maxH / h);
-            w *= f;
-            h *= f;
-        }
+        var (ow, oh) = plan.OutputSize(p);
+        double w = Math.Max(1, ow), h = Math.Max(1, oh);
         var fps = plan.OutputFps > 0 ? plan.OutputFps : m.Fps;
         if (fps <= 0 || fps > 120) fps = 24;
         var videoKbit = Base1080Kbit * Math.Pow(w * h / (1920d * 1080d), 0.75) * Math.Sqrt(fps / 24d);

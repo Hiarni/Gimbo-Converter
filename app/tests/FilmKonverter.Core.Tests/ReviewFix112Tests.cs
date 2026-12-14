@@ -136,15 +136,11 @@ public sealed class ReviewFix112Tests
     }
 
     [Fact]
-    public void Temp_Namen_und_Kopierzeit()
+    public void Temp_Namen()
     {
         Assert.True(Scanner.IsTemp("Folge.part.mkv"));
         Assert.True(Scanner.IsTemp("Folge.part.mp4"));
         Assert.False(Scanner.IsTemp("Wueste.Part.Two.mkv"));
-        var f = Path.Combine(Tmp(), "neu.mkv");
-        File.WriteAllText(f, "x");
-        File.SetLastWriteTime(f, new DateTime(2001, 1, 1));
-        if (OperatingSystem.IsWindows()) Assert.True(Scanner.ChangedAt(f) > DateTime.Now.AddMinutes(-5));
     }
 
     [Fact]

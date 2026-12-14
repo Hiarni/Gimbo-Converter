@@ -757,15 +757,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     [RelayCommand]
     private void OpenGroupFolder(GroupRow? row)
     {
-        if (row is null) return;
-        try
-        {
-            var path = row.Data.SourcePath;
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", Directory.Exists(path) ? $"\"{path}\"" : $"/select,\"{path}\"") { UseShellExecute = true });
-        }
-        catch
-        {
-        }
+        if (row is not null) ShowInExplorer(row.Data.SourcePath);
     }
 
     public void FillDemo()

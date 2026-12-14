@@ -135,6 +135,31 @@ public sealed class ReviewFixTests
     }
 
     [Fact]
+    public void Zweite_Videospur_wird_nicht_kodiert_aber_beim_Ton_Umbau_mitgenommen()
+    {
+        var two = Parse("""{"format":{"duration":"10","size":"1000"},"streams":[{"index":0,"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p","width":1920,"height":1080,"avg_frame_rate":"24/1"},{"index":1,"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p","width":640,"height":360,"avg_frame_rate":"24/1"},{"index":2,"codec_type":"audio","codec_name":"dts","profile":"DTS","channels":6}]}""");
+        var p = Profile.Nvidia();
+        p.AudioOnlyForSkipped = false;
+        Assert.Equal(SkipReason.MultiVideo, Planner.Decide(two, p).Skip);
+
+        p.AudioOnlyForSkipped = true;
+        p.ConvertDts = true;
+        var plan = Planner.Decide(two, p).Plan!;
+        Assert.True(plan.VideoCopy);
+        Assert.Equal([1], plan.ExtraVideo);
+        var a = ArgsBuilder.BuildEncode(p, plan, "IN", "OUT");
+        Assert.Contains("0:1", a);
+    }
+
+    [Theory]
+    [InlineData("DTS-HD MA", true)]
+    [InlineData("DTS-HD MA + DTS:X", true)]
+    [InlineData("DTS-HD HRA", false)]
+    [InlineData("DTS", false)]
+    public void Nur_DTS_HD_MA_gilt_als_verlustfrei(string profile, bool lossless) =>
+        Assert.Equal(lossless, AudioPlanner.IsLossless(new StreamInfo { CodecName = "dts", Profile = profile }));
+
+    [Fact]
     public void Dolby_Vision_Profil_5_wird_immer_uebersprungen()
     {
         var dv5 = Parse("""{"format":{"duration":"10","size":"1000"},"streams":[{"index":0,"codec_type":"video","codec_name":"hevc","pix_fmt":"yuv420p10le","width":3840,"height":2160,"avg_frame_rate":"24/1","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":5,"dv_bl_signal_compatibility_id":0}]}]}""");

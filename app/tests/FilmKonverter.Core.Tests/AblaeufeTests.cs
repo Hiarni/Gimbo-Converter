@@ -231,6 +231,7 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.True(run.Counters.DiskFull);
         var start = Assert.Single(w.Starts);
         Assert.Equal(Outcome.Error, Assert.Single(w.Ends).Outcome);
+        // Gilt als abgebrochen: nur so fährt der PC nach „Speicher voll“ nicht herunter (RunViewModel, Aktion nach dem Lauf).
         Assert.True(w.Cancelled);
         Assert.True(w.SawStatus("Platz") || w.SawStatus("space"));
         Assert.Null(ErrorMarks.Get(new LibraryPaths(p.InputDir, p.OutputDir, start.FullPath), new FileInfo(start.FullPath).Length));

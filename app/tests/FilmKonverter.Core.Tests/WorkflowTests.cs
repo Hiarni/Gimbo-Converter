@@ -452,6 +452,12 @@ public sealed class ReviewFix110Tests(TestMedia m)
         Assert.Equal(2160, Profile.ClassHeight(2160, 3840));
         Assert.Equal(720, Profile.ClassHeight(720, 1280));
         Assert.Equal(1080, Profile.ClassHeight(1080, 1080));
+        // Kino-Maße: 2K-Scope und -Flat sind 1080p, 4K-Scope ist 4K.
+        Assert.Equal("1080p", LibraryAnalyzer.ResolutionClass(Profile.ClassHeight(2048, 858)));
+        Assert.Equal("1080p", LibraryAnalyzer.ResolutionClass(Profile.ClassHeight(1998, 1080)));
+        Assert.Equal("1080p", LibraryAnalyzer.ResolutionClass(Profile.ClassHeight(1920, 800)));
+        Assert.Equal("2160p", LibraryAnalyzer.ResolutionClass(Profile.ClassHeight(4096, 1716)));
+        Assert.Equal("720p", LibraryAnalyzer.ResolutionClass(Profile.ClassHeight(1280, 536)));
         var p = Profile.Nvidia();
         p.Quality = 27; p.QualityAdjust4K = 3; p.QualityAdjust1080 = -1;
         Assert.Equal(26, p.AdjustedFor(1080, 1920).Quality);

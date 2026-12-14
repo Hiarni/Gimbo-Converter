@@ -179,11 +179,21 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
     }
 
     // ffmpeg kam nicht an die Datei (NAS kurz weg, von einem anderen Programm gesperrt): sagt nichts über die Datei.
-    // Eine kaputte Datei meldet beim Öffnen "Invalid data found" und zählt weiter als Schaden.
-    public static bool CannotOpen(string line) =>
-        line.Contains("Error opening input", StringComparison.OrdinalIgnoreCase)
-        && (line.Contains("No such file", StringComparison.OrdinalIgnoreCase) || line.Contains("Permission denied", StringComparison.OrdinalIgnoreCase)
-            || LibraryRun.IsIoReadError([line]));
+    // Eine kaputte Datei meldet beim Öffnen "Invalid data found" und zählt weiter als Schaden. Nur der Grund hinter
+    // "Error opening input:" zählt: die Zeile "Error opening input file <Pfad>." enthält den Pfad (z. B. "The Social Network").
+    public static bool CannotOpen(string line)
+    {
+        var reason = ReasonAfter(line, "Error opening input: ") ?? ReasonAfter(line, "Error opening input files: ");
+        return reason is not null
+            && (reason.Contains("No such file", StringComparison.OrdinalIgnoreCase) || reason.Contains("Permission denied", StringComparison.OrdinalIgnoreCase)
+                || LibraryRun.IsIoReadError([reason]));
+    }
+
+    private static string? ReasonAfter(string line, string marker)
+    {
+        var i = line.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        return i < 0 ? null : line[(i + marker.Length)..];
+    }
 
     private async Task<FileEnd> VerifyFileAsync(string root, string? rel, string file, VerifyOptions opt, CancellationToken ct)
     {

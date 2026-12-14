@@ -382,7 +382,9 @@ public sealed class LibraryRun : IFileSkip
                     // der Eintrag bleibt und kommt später erneut dran, statt als erledigt ausgetragen zu werden.
                     if (queueId is not null && end.Outcome == Outcome.Skipped && reason is TooNewReason or SourceChangedReason) QueueFileTooNew(queueId, file);
                     // Von Hand übersprungen: der Eintrag bleibt (samt Vorrang), die Datei „kommt im nächsten Lauf wieder dran“.
-                    else if (queueId is not null && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc) && reason != ManualSkipReason) QueueFileDone(queueId);
+                    // Fehler, der nicht an der Datei lag (NAS hängt, Ziel nicht beschreibbar): der Eintrag bleibt für den nächsten Lauf.
+                    else if (queueId is not null && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc) && reason != ManualSkipReason
+                             && !(end.Outcome == Outcome.Error && attempt.State.NotTheFile)) QueueFileDone(queueId);
                     _obs.FileFinished(start, end);
                     if (end.Outcome == Outcome.Cancelled) { anyCancelled = true; return; }
                 }
@@ -1019,6 +1021,8 @@ public sealed class LibraryRun : IFileSkip
         public FileLock? Lock;
         public long SourceBytes = -1;
         public bool NotTheFile;
+        // Von diesem Versuch angelegte Zielordner, der tiefste zuerst.
+        public List<string> MadeDirs = [];
         // Kurzer Aussetzer: auch dann erneut versuchen, wenn Quelle und Ziel beim Nachsehen schon wieder erreichbar sind.
         public bool Transient;
     }
@@ -1043,6 +1047,11 @@ public sealed class LibraryRun : IFileSkip
         {
             State.Lock?.Dispose();
             State.Lock = null;
+            // Für eine übersprungene Datei angelegte Zielordner wieder entfernen, solange sie leer sind (Medienserver zeigen sie sonst).
+            // Nur leere Ordner (nicht rekursiv); legt ein anderer PC gerade dort seine Sperre an, scheitert sie und kommt später dran.
+            foreach (var d in State.MadeDirs)
+                try { Directory.Delete(d); } catch { break; }
+            State.MadeDirs.Clear();
         }
     }
 
@@ -1115,6 +1124,9 @@ public sealed class LibraryRun : IFileSkip
             var srcBytes = new FileInfo(source).Length;
             state.SourceBytes = srcBytes;
 
+            var rootLength = PathText.TrimEnd(paths.OutputRoot).Length;
+            for (var d = paths.TargetDir; d.Length > rootLength && !Directory.Exists(d); d = Path.GetDirectoryName(d) ?? "")
+                state.MadeDirs.Add(d);
             try { Directory.CreateDirectory(paths.TargetDir); }
             catch (Exception ex)
             {
@@ -1147,6 +1159,10 @@ public sealed class LibraryRun : IFileSkip
             fileLock = state.Lock = FileLock.TryAcquire(paths.Lock, _p.LockStaleHours, out var owner);
             if (fileLock is null)
                 return (new FileEnd(Outcome.OtherPc, L.T($"bei {owner} in Arbeit", $"in progress on {owner}")), null);
+            // Die Sperre gehört uns: eine liegende .part.mkv stammt von einem abgebrochenen Versuch. Gleich wegräumen, sonst bliebe sie bei
+            // jedem späteren Überspringen (bereits HEVC, Ausnahmeliste, zu oft fehlgeschlagen) liegen, und Umbenennen und Reparieren hielten
+            // die Datei für „wird gerade kodiert“.
+            if (File.Exists(paths.Temp)) DeleteTempIfOwned(fileLock, paths);
 
             outputExists = File.Exists(paths.Output);
             if (outputExists && !_p.CheckExisting)
@@ -1203,13 +1219,7 @@ public sealed class LibraryRun : IFileSkip
                 return (new FileEnd(Outcome.Skipped, L.T("Ausnahmeliste: schon versucht, nicht klein genug.", "Skip list: already tried, not small enough.")), "Merkliste");
             }
 
-            if (FailedTooOften() is { } blocked)
-            {
-                // Eine gesperrte Datei kommt nie mehr zum Kodieren: die .part.mkv eines früheren Versuchs (Netzaussetzer, beim
-                // Löschen keine Sperre prüfbar) wird nur hier noch weggeräumt. Die Sperre gehört gerade uns.
-                DeleteTempIfOwned(fileLock, paths);
-                return blocked;
-            }
+            if (FailedTooOften() is { } blocked) return blocked;
 
             var (probeSize, probeTime) = FileReplace.Stamp(source);
             var media = await _tools.ProbeAsync(source, ct).ConfigureAwait(false);
@@ -1269,6 +1279,9 @@ public sealed class LibraryRun : IFileSkip
             if (UnknownTracks(media) is > 0 and var unknown)
                 Info(L.T("Hinweis", "Note"), L.T($"Die Quelle hat {unknown} Spur(en) unbekannter Art (von ffprobe nicht erkannt, z. B. Ton): sie fehlen in der neuen Datei.",
                     $"The source has {unknown} track(s) of unknown type (not recognized by ffprobe, e.g. audio): they will be missing from the new file."), LineKind.Warn);
+            if (media.Streams.Count(s => s.CodecType == "data") is > 0 and var data)
+                Info(L.T("Hinweis", "Note"), L.T($"Die Quelle hat {data} Datenspur(en) (z. B. Zeitcode, GPS): MKV kann sie nicht aufnehmen, sie fehlen in der neuen Datei.",
+                    $"The source has {data} data track(s) (e.g. timecode, GPS): MKV cannot hold them, they will be missing from the new file."), LineKind.Warn);
 
             if (Scanner.StillBeingWritten(source))
                 return (new FileEnd(Outcome.Skipped, L.T("Zu neu: die Quelle wird gerade noch geschrieben oder kopiert. Beim nächsten Lauf.", "Too new: the source is still being written or copied. Next run.")), TooNewReason);
@@ -1398,16 +1411,9 @@ public sealed class LibraryRun : IFileSkip
             if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             // Die Prüfung dekodiert bewusst mit dem Prozessor: NVDEC war zwar rund 1,6- bis 3,7-mal schneller, hat aber in Tests
             // manche Fehler mitten in den Bilddaten nicht gemeldet (z. B. 0 statt 4). Vor dem Übernehmen zählt Sicherheit.
-            const bool hwTest = false;
             var dres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath,
-                ArgsBuilder.BuildDecodeTest(paths.Temp, _p.FullDecodeTest, FfmpegTools.NullTarget, hwTest ? Planner.CudaHwFrames : null), decodeOptions),
+                ArgsBuilder.BuildDecodeTest(paths.Temp, _p.FullDecodeTest, FfmpegTools.NullTarget), decodeOptions),
                 "Decode", _p.FullDecodeTest, ct).ConfigureAwait(false);
-            if (hwTest && dres.Started && !dres.Cancelled && ArgsBuilder.IsHwaccelFailure(dres.ErrorLines))
-            {
-                Info("Test", L.T("Hardware-Dekodierung nicht möglich, prüfe mit dem Prozessor.", "Hardware decoding not possible, checking with the processor."), LineKind.Dim);
-                dres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(paths.Temp, _p.FullDecodeTest, FfmpegTools.NullTarget), decodeOptions),
-                    "Decode", _p.FullDecodeTest, ct).ConfigureAwait(false);
-            }
             if (dres.Cancelled) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             if (!dres.Started) { DeleteTempIfOwned(fileLock, paths); return FfmpegNotStarted(dres, state); }
             if (dres.Stalled)
@@ -1961,7 +1967,7 @@ public sealed class LibraryRun : IFileSkip
         var sourceChecked = false;
         {
             text += $" · {v.Width}x{v.Height}";
-            var (maxW, maxH) = Limits(v);
+            var (maxW, maxH) = Planner.MaxSize(v, _p);
             if (_p.LimitsResolution && (v.DisplayWidth > maxW || v.DisplayHeight > maxH)) why.Add(L.T($"größer als {maxW}x{maxH}", $"larger than {maxW}x{maxH}"));
             try
             {
@@ -2010,10 +2016,6 @@ public sealed class LibraryRun : IFileSkip
     public static double AudioOnlyToleranceFor(MediaInfo source) =>
         source.DurationFromTimestamps ? DurationCheck.EncodeTolerance(source) : AudioOnlyTolerance;
 
-    // Hochkant-Ausgaben (wie im Planner): Breiten- und Höhengrenze tauschen.
-    private (int MaxW, int MaxH) Limits(StreamInfo v) =>
-        v.DisplayHeight > v.DisplayWidth ? (_p.MaxHeight, _p.MaxWidth) : (_p.MaxWidth, _p.MaxHeight);
-
     private static string MismatchText(double source, double output) =>
         L.T($"Laufzeit passt nicht: Quelle {Fmt.Time(source)}, Ausgabe {Fmt.Time(output)} (abgeschnitten?).", $"Duration does not match: source {Fmt.Time(source)}, output {Fmt.Time(output)} (truncated?).");
 
@@ -2030,7 +2032,7 @@ public sealed class LibraryRun : IFileSkip
             return _p.IsAv1 ? L.T($"Ausgabe ist nicht AV1 ({v.CodecName}).", $"Output is not AV1 ({v.CodecName}).") : L.T($"Ausgabe ist nicht HEVC ({v.CodecName}).", $"Output is not HEVC ({v.CodecName}).");
         if (v.Width <= 0 || v.Height <= 0) return L.T("Ausgabeauflösung fehlt.", "Output resolution missing.");
         if (plan.VideoCopy) goto Tracks;
-        var (maxW, maxH) = Limits(v);
+        var (maxW, maxH) = Planner.MaxSize(v, _p);
         if (_p.LimitsResolution && v.DisplayWidth > maxW) return L.T($"Ausgabe breiter als {maxW}.", $"Output wider than {maxW}.");
         if (_p.LimitsResolution && v.DisplayHeight > maxH) return L.T($"Ausgabe höher als {maxH}.", $"Output taller than {maxH}.");
         var pix = v.PixFmt.ToLowerInvariant();
@@ -2070,6 +2072,7 @@ public sealed class LibraryRun : IFileSkip
         SkipReason.Hdr => "HDR",
         SkipReason.PixelFormat => "Pixelformat",
         SkipReason.DolbyVision => "Dolby Vision 5",
+        SkipReason.MultiVideo => "mehrere Videospuren",
         SkipReason.RateTooLow or SkipReason.RateUnknown => "Datenrate",
         _ => r.ToString(),
     };

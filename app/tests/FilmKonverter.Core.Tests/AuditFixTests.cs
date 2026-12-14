@@ -93,7 +93,9 @@ public sealed class AuditFixTests
 
     [Theory]
     [InlineData("[in#0 @ 000001] Error opening input: No such file or directory", true)]
-    [InlineData("Error opening input file \\\\nas\\film.mkv: Permission denied", true)]
+    [InlineData("Error opening input files: Permission denied", true)]
+    [InlineData("Error opening input file \\\\nas\\The Social Network (2010).mkv.", false)]
+    [InlineData("Error opening input file \\\\NetworkStorage\\Filme\\kaputt.mkv.", false)]
     [InlineData("Error opening input files: Input/output error", true)]
     [InlineData("Error opening input: Invalid data found when processing input", false)]
     [InlineData("[h264 @ 0001] error while decoding MB 3 4", false)]

@@ -83,7 +83,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     public ObservableCollection<SlotViewModel> Slots { get; } = [];
 
-    public ObservableCollection<LineItem> Lines => Slots[0].Lines;
     public ObservableCollection<HistoryItem> History { get; } = [];
 
     public ObservableCollection<QueueItem> Queue { get; } = [];
@@ -819,11 +818,14 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             {
                 while (OtherWork() is { } other)
                 {
+                    if (_app.Settings.AfterRun != action) return;
                     BannerText = L.T($"Fertig. {what} folgt, sobald {other} abgeschlossen ist.", $"Done. {what} follows once {other} has finished.");
                     await Task.Delay(5000, ct);
                 }
                 for (var s = 60; s > 0; s--)
                 {
+                    // Im Menü des Infobereichs umgestellt (z. B. „Danach: Nichts“): dann nicht mehr ausführen.
+                    if (_app.Settings.AfterRun != action) return;
                     BannerText = L.T($"Fertig. {what} in {s} Sekunden.", $"Done. {what} in {s} seconds.");
                     await Task.Delay(1000, ct);
                 }
@@ -841,6 +843,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             if (_pendingCts == cts) _pendingCts = null;
             cts.Dispose();
         }
+        if (_app.Settings.AfterRun != action) return;
         _app.WriteLog("Nach dem Lauf: " + what);
         switch (action)
         {

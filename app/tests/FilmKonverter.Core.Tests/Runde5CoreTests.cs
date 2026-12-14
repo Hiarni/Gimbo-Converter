@@ -244,6 +244,24 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         Assert.Equal(["neu.mkv", "c.mkv"], WorkQueue.Read(output).Select(e => e.Relative));
     }
 
+    [Fact]
+    public void Follow_verliert_bei_verketteten_Umbenennungen_keinen_Eintrag()
+    {
+        var root = NewTempDir("r5-chain-");
+        var input = Path.Combine(root, "Serien");
+        var output = Path.Combine(root, "Komprimiert");
+        Directory.CreateDirectory(input);
+        Directory.CreateDirectory(output);
+        Assert.True(WorkQueue.Modify(output, l =>
+        {
+            l.Add(new QueueEntry { Relative = "E02.mkv", IsFile = true });
+            l.Add(new QueueEntry { Relative = "E03.mkv", IsFile = true });
+        }));
+        // Nummern verschoben: erst E03 → E04, dann E02 → E03.
+        Assert.Equal(2, WorkQueue.Follow(output, input, [(Path.Combine(input, "E03.mkv"), Path.Combine(input, "E04.mkv")), (Path.Combine(input, "E02.mkv"), Path.Combine(input, "E03.mkv"))]));
+        Assert.Equal(["E03.mkv", "E04.mkv"], WorkQueue.Read(output).Select(e => e.Relative));
+    }
+
     // ---------------- 6: Typ des Eintrags ----------------
 
     [Fact]

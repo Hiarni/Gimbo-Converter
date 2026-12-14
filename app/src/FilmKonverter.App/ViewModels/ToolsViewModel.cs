@@ -157,7 +157,7 @@ public sealed partial class ToolsViewModel : ObservableObject
         if (p is not null && Io.DirExistsQuick(p.OutputDir)) dlg.InitialDirectory = p.OutputDir;
         if (dlg.ShowDialog() != true) return;
         var folder = dlg.FolderName;
-        var exts = (p?.Extensions is { Count: > 0 } own ? own : [.. Profile.DefaultExtensions]).Append(".mkv").ToList();
+        var exts = VideoTypes();
         var files = await Task.Run(() => Scanner.Find(folder, new ScanFilter { Extensions = exts }).Files);
         if (files.Count == 0) { Message = L.T($"In {folder} liegen keine Videodateien.", $"There are no video files in {folder}."); return; }
         VerifyFiles = new FileSelection(files, folder);

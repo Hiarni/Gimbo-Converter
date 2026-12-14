@@ -97,6 +97,29 @@ public sealed class GpuAv1PlanTests
     }
 
     [Fact]
+    public void NVDEC_Groessengrenzen()
+    {
+        Assert.True(Planner.NvdecSizeOk("vc1", 1920, 1080));   // 8160 Makroblöcke
+        Assert.False(Planner.NvdecSizeOk("vc1", 2560, 1440));  // 14400 Makroblöcke
+        Assert.True(Planner.NvdecSizeOk("h264", 4096, 2160));
+        Assert.False(Planner.NvdecSizeOk("h264", 5120, 2160));
+        Assert.False(Planner.NvdecSizeOk("hevc", 128, 128));   // unter 144
+        Assert.True(Planner.NvdecSizeOk("hevc", 7680, 4320));
+        Assert.False(Planner.NvdecSizeOk("mpeg2video", 4096, 2160));
+        Assert.True(Planner.NvdecSizeOk("av1", 0, 0));         // unbekannt: erlaubt
+    }
+
+    [Fact]
+    public void Verkleinern_behaelt_Seitenverhaeltnis_und_gerade_Masse()
+    {
+        Assert.Equal((1920, 1080), HevcLevel.Fit(1920, 1080, 1920, 1080));
+        Assert.Equal((1920, 1080), HevcLevel.Fit(3840, 2160, 1920, 1080));
+        Assert.Equal((1920, 804), HevcLevel.Fit(3840, 1606, 1920, 1080));
+        Assert.Equal((608, 1080), HevcLevel.Fit(1080, 1920, 1920, 1080));
+        Assert.Equal((3840, 2160), HevcLevel.Fit(3840, 2160, 0, 0));
+    }
+
+    [Fact]
     public void NVDEC_Formate()
     {
         StreamInfo V(string c, string pix, int rot = 0) => new() { CodecType = "video", CodecName = c, PixFmt = pix, Rotation = rot };

@@ -107,7 +107,6 @@ public sealed class MediaInfo
     public IEnumerable<StreamInfo> Subtitles => Streams.Where(s => s.CodecType == "subtitle");
     public IEnumerable<StreamInfo> Attachments => Streams.Where(s => s.CodecType == "attachment");
     public bool HasAudio => Audio.Any();
-    public bool HasSubtitles => Subtitles.Any();
 
     public double Fps => Fmt.ParseRate(Video?.AvgFrameRate);
 
