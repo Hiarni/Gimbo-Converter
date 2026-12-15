@@ -121,18 +121,22 @@ internal sealed class AppTrayHost : ITrayHost
 
     public void Start() => Exec(_state.Run.StartCommand);
 
-    public void PauseResume()
+    // pause: was der Eintrag beim Öffnen des Menüs versprach. Hat Gimbo inzwischen selbst pausiert (Pause bei PC-Nutzung),
+    // darf „Pause“ nicht umschalten und fortsetzen.
+    public void PauseResume(bool pause)
     {
         var run = _state.Run;
         // Alle laufenden Dateien einzeln angehalten (die Karte zeigt „Pausiert“): „Fortsetzen“ setzt sie fort, statt den Lauf
         // zusätzlich anzuhalten.
         var busy = run.Slots.Where(x => x.Busy).ToList();
-        if (!run.IsPaused && busy.Count > 0 && busy.All(x => x.Paused))
+        var filesPaused = !run.IsPaused && busy.Count > 0 && busy.All(x => x.Paused);
+        if (!pause && filesPaused)
         {
             foreach (var slot in busy)
                 if (run.PauseFileCommand.CanExecute(slot)) run.PauseFileCommand.Execute(slot);
             return;
         }
+        if (pause == (run.IsPaused || filesPaused)) return;
         Exec(run.PauseCommand);
     }
 

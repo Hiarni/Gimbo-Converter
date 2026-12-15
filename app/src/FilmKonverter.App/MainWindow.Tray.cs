@@ -33,7 +33,7 @@ public partial class MainWindow
         public TrayState State() => Demo;
         public void Open() { }
         public void Start() { }
-        public void PauseResume() { }
+        public void PauseResume(bool pause) { }
         public void StopAfterCurrent() { }
         public void Cancel() { }
         public void SetPauseOnUse(bool on) { }

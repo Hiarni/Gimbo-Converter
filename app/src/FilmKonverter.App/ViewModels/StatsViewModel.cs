@@ -62,6 +62,14 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         try
         {
             var roots = Roots;
+            // Ein nicht erreichbares Ziel würde still übergangen: seine alten Protokolle kämen später zurück.
+            foreach (var r in roots)
+                if (!await Io.DirExistsAsync(r, 8000))
+                {
+                    Message = L.T($"Nicht zurückgesetzt: {r} ist nicht erreichbar. Bitte erneut versuchen, wenn alle Ziele erreichbar sind.",
+                                  $"Not reset: {r} is not reachable. Please try again when all targets are reachable.");
+                    return;
+                }
             var n = await Task.Run(() => StatsLog.Archive(roots));
             app.Stats.BytesSaved = 0;
             app.Stats.FilesEncoded = 0;
@@ -118,6 +126,7 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
     public async Task RefreshAsync()
     {
         IsBusy = true;
+        _released = false;
         Message = "";
         InfoText = "";
         try
@@ -141,14 +150,19 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         finally
         {
             IsBusy = false;
+            if (_released) Release();
         }
     }
+
+    private bool _released;
 
     /// <summary>Seite verlassen: die Datensätze aller PCs nicht für die ganze Laufzeit im Speicher halten
     /// (beim nächsten Öffnen liest die Seite ohnehin neu).</summary>
     public void Release()
     {
-        if (App.ScreenshotFolder is not null || IsBusy) return;
+        if (App.ScreenshotFolder is not null) return;
+        // Lädt die Seite noch: nach dem Laden freigeben, sonst blieben die Daten aller PCs bis zum nächsten Besuch im Speicher.
+        if (IsBusy) { _released = true; return; }
         _records = [];
         _openRecords = [];
     }

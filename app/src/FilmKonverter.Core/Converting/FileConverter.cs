@@ -348,7 +348,8 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
                 }
                 // Lebenszeichen auch ohne Fortschrittszeilen: +faststart schreibt die Datei am Ende um, ohne zu melden
                 var now = FileReplace.Stamp(temp);
-                if (now != seen) { if (seen is not null) lastSign = DateTime.UtcNow; seen = now; }
+                // Nur echte Werte: ein wackliges NAS (mal lesbar, mal nicht) zählte sonst bei jedem Wechsel als Lebenszeichen.
+                if (now.Bytes >= 0 && now != seen) { if (seen is not null) lastSign = DateTime.UtcNow; seen = now; }
                 if (DateTime.UtcNow - lastSign > StallTimeout) { stalled = true; jobCts.Cancel(); return; }
             }
         }, CancellationToken.None);

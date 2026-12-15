@@ -41,7 +41,10 @@ public static partial class QualityCheck
             ct.ThrowIfCancellationRequested();
             var t = Math.Max(0, outputDuration * (i + 1) / (samples + 1) - len / 2);
             if (t + len > outputDuration) t = Math.Max(0, outputDuration - len);
-            t = MidFrame(t, grid);
+            // Senkt das Profil die Bildrate, behält die Kodierung ein festes Raster von Quellbildern. Die Probe muss genau auf so
+            // einem Bild beginnen, sonst vergleicht sie jedes Mal das Nachbarbild (SSIM fällt bei Bewegung, Kodierung verworfen).
+            var src = Fmt.ParseRate(plan.Video.AvgFrameRate);
+            t = plan.OutputFps > 0 && src > plan.OutputFps * 1.01 ? OnOutputGrid(t, plan.OutputFps, src) : MidFrame(t, grid);
             double? seek = inexact ? await TimestampSeekPointAsync(tools, source, plan.Video.Index, sourceOffset + t, ct).ConfigureAwait(false) : null;
             var stderr = await run(Args(source, output, plan, outWidth, outHeight, sourceOffset + t, t, len, seek), ct).ConfigureAwait(false);
             var m = SsimAll().Matches(stderr).LastOrDefault();
@@ -92,6 +95,10 @@ public static partial class QualityCheck
     /// Verschiebt eine Messstelle (&gt; 0) in die Mitte eines Bildes: liegt sie fast genau auf einem Bild, entschieden die
     /// Rundungen der Zeitstempel (Quelle 1/90000, MKV 1/1000), ob dieses Bild in Quelle und Ausgabe noch dazugehört.
     /// </summary>
+    /// <summary>Kurz vor einem Bild des Zielrasters: das erste Quellbild danach ist eines, das die Kodierung behalten hat.</summary>
+    public static double OnOutputGrid(double t, double outFps, double srcFps) =>
+        t <= 0 || !(outFps > 0) || !(srcFps > 0) ? t : (Math.Floor(t * outFps) + 1) / outFps - 0.5 / srcFps;
+
     public static double MidFrame(double t, double fps) =>
         t <= 0 || !(fps > 0) || double.IsInfinity(fps) ? t : (Math.Floor(t * fps) + 0.5) / fps;
 

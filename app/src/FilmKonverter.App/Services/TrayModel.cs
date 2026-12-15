@@ -155,7 +155,7 @@ public interface ITrayHost
     TrayState State();
     void Open();
     void Start();
-    void PauseResume();
+    void PauseResume(bool pause);
     void StopAfterCurrent();
     void Cancel();
     void SetPauseOnUse(bool on);

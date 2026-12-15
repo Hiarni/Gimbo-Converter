@@ -141,9 +141,15 @@ public static class WorkQueue
                         var grave = lockDir + ".alt-" + Guid.NewGuid().ToString("N")[..6];
                         try
                         {
-                            Directory.Move(lockDir, grave);
-                            if (LockIdentity(grave).Split('|')[0] == identity.Split('|')[0]) Directory.Delete(grave, true);
-                            else if (!Directory.Exists(lockDir)) Directory.Move(grave, lockDir);
+                            // Direkt davor noch einmal lesen: hat ein anderer PC die tote Sperre schon aufgebrochen und ein dritter neu
+                            // gesperrt, gehört sie jetzt dem. Danach Inhalt und Anlegezeit vergleichen (der Inhalt allein ist bei
+                            // demselben PC gleich).
+                            if (LockIdentity(lockDir) == identity)
+                            {
+                                Directory.Move(lockDir, grave);
+                                if (LockIdentity(grave) == identity) Directory.Delete(grave, true);
+                                else if (!Directory.Exists(lockDir)) Directory.Move(grave, lockDir);
+                            }
                         }
                         catch { }
                         LockSeen.Remove(lockDir);

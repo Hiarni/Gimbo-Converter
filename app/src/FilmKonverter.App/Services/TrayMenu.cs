@@ -40,7 +40,7 @@ internal static class TrayMenu
             menu.Items.Add(Item("Start", SymbolRegular.Play24, host.Start, s.CanStart));
         else
             menu.Items.Add(Item(s.Phase == TrayPhase.Paused ? L.T("Fortsetzen", "Resume") : "Pause",
-                s.Phase == TrayPhase.Paused ? SymbolRegular.Play24 : SymbolRegular.Pause24, host.PauseResume, s.CanPause));
+                s.Phase == TrayPhase.Paused ? SymbolRegular.Play24 : SymbolRegular.Pause24, () => host.PauseResume(s.Phase != TrayPhase.Paused), s.CanPause));
         menu.Items.Add(Item(L.T("Nach laufenden Dateien stoppen", "Stop after current files"), SymbolRegular.Stop24, host.StopAfterCurrent, s.CanStop));
         var cancel = Item(L.T("Abbrechen", "Cancel"), SymbolRegular.Dismiss24, host.Cancel, s.CanCancel);
         if (s.CanCancel && cancel.Icon is SymbolIcon ci) ci.Foreground = ThemeColors.Err;

@@ -71,7 +71,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsCustom));
             OnPropertyChanged(nameof(ModeHint));
-            if (value != FfmpegMode.Custom || Directory.Exists(Folder)) _ = ReloadAsync();
+            if (value != FfmpegMode.Custom || Io.DirExistsQuick(Folder)) _ = ReloadAsync();
         }
     }
 
@@ -154,7 +154,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
     private async Task BrowseAsync()
     {
         var dlg = new OpenFolderDialog { Title = L.T("Ordner mit ffmpeg.exe und ffprobe.exe wählen", "Choose the folder with ffmpeg.exe and ffprobe.exe") };
-        if (Directory.Exists(Folder)) dlg.InitialDirectory = Folder;
+        if (Io.DirExistsQuick(Folder)) dlg.InitialDirectory = Folder;
         if (dlg.ShowDialog() != true) return;
         Folder = dlg.FolderName;
         await LoadAsync();
@@ -169,7 +169,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
             Filter = "ffmpeg.exe|ffmpeg.exe" + L.T("|Programme (*.exe)|*.exe", "|Programs (*.exe)|*.exe"),
         };
         var start = FolderOf(Folder);
-        if (start.Length > 0 && Directory.Exists(start)) dlg.InitialDirectory = start;
+        if (start.Length > 0 && Io.DirExistsQuick(start)) dlg.InitialDirectory = start;
         if (dlg.ShowDialog() != true) return;
         if (!Path.GetFileName(dlg.FileName).Equals("ffmpeg.exe", StringComparison.OrdinalIgnoreCase))
         {

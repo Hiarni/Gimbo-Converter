@@ -463,8 +463,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         ReadQueue();
         if (IsBusy)
         {
-            var sameTarget = _library is not null && string.Equals(_runProfile?.OutputDir, profile.OutputDir, StringComparison.OrdinalIgnoreCase);
-            StatusText = sameTarget
+            // RunProfile gilt auch schon während des Starts (der Lauf liest die Warteschlange dann gleich mit).
+            var sameTarget = _kind is RunKind.Library or RunKind.Queue && string.Equals(RunProfile?.OutputDir, profile.OutputDir, StringComparison.OrdinalIgnoreCase);
+            StatusText = StopRequested
+                ? L.T("In die Warteschlange aufgenommen: wird beim nächsten Lauf zuerst bearbeitet.", "Added to the queue: processed first in the next run.")
+                : sameTarget
                 ? L.T("In die Warteschlange aufgenommen: kommt als Nächstes dran.", "Added to the queue: comes next.")
                 : _kind == RunKind.Library && _app.Settings.ContinuousMode
                     ? L.T("In die Warteschlange aufgenommen: gehört zu einem anderen Profil und wartet, bis der Dauerbetrieb beendet wird.", "Added to the queue: belongs to another profile and waits until the continuous run is stopped.")
@@ -590,6 +593,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         if (profile is null) { StartFailed(L.T("Kein Profil vorhanden.", "No profile available.")); return; }
         // Karte und Menü am Infobereich zeigen schon in der Startphase das Profil des neuen Laufs, nicht den alten Status.
         _startProfile = profile;
+        _kind = kind; // schon im Start: Meldungen für neue Aufträge richten sich nach diesem Lauf, nicht nach dem vorigen
         StatusText = L.T("Bereite den Lauf vor …", "Preparing the run …");
         _activeFolders = folders?.Invoke(profile) ?? [profile.InputDir, profile.OutputDir];
         var tools = await _app.EnsureToolsAsync(encoder: needsEncoder ? profile.Encoder : null).WaitAsync(startCt);
@@ -612,7 +616,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             }
         }
 
-        await SyncDataAsync(profile);
+        await SyncDataAsync(profile, startCt);
         startCt.ThrowIfCancellationRequested();
         ResetCounters();
         _kind = kind;
@@ -1288,11 +1292,12 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         });
     }
 
-    private async Task SyncDataAsync(Profile profile)
+    private async Task SyncDataAsync(Profile profile, CancellationToken ct)
     {
         if (App.ScreenshotFolder is not null || string.IsNullOrWhiteSpace(profile.OutputDir)) return;
         Core.Library.DataStore.Link(profile.OutputDir, profile.InputDir);
-        var (r, state) = await Task.Run(() => (Core.Library.DataStore.Sync(profile.OutputDir), Core.Library.DataStore.State(profile.OutputDir)));
+        // Abbrechbar: ein hängendes NAS hielte „Abbrechen“ sonst minutenlang auf. Der Abgleich selbst läuft im Hintergrund zu Ende.
+        var (r, state) = await Task.Run(() => (Core.Library.DataStore.Sync(profile.OutputDir), Core.Library.DataStore.State(profile.OutputDir))).WaitAsync(ct);
         if (r.Imported > 0) _app.WriteLog($"Listen frueherer Versionen aus dem Zielordner uebernommen: {r.Imported} Dateien");
         if (r.Restored) _app.WriteLog($"Gemeinsamer Ordner war leer: {r.MarksRestored} Vermerke und {r.LogsRestored} Protokolle aus der Sicherung zurueckgespielt");
         if (state == Core.Library.SharingState.NotWritable)
