@@ -12,6 +12,48 @@
 
 </div>
 
+## 3.2.8
+
+- Eight more thorough reviews: about 140 bugs fixed, mainly with several PCs, program updates, continuous mode and renaming
+- Folder links (junctions) no longer cause films to be encoded twice or an endless scan
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-27.svg" alt="27 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Folder links (junctions) that lead back into the library are no longer followed: no films encoded twice and no endless scan. A second disk mounted as a subfolder is still scanned |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Hidden macOS companion files (“._Film.mkv”) no longer count as broken videos |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Verify and touch-up also include the smaller of two same-name files (Film.mkv and Film.mp4) |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Problems list: blocked files no longer disappear when a smaller same-name file sits next to them |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The exception list only applies to the same source size: a source replaced by Radarr/Sonarr is tried again |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Duplicates: a different subtitle language prevents deletion |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | A broken new file that makes ffprobe hang every time is no longer re-encoded forever |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Stall watcher: sleep, NAS outages and long seeking no longer count as a stall |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | After a source upgrade (e.g. 1080p to 2160p) the old, smaller output is re-encoded |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Dolby Vision profile 7 and HDR10+ are detected correctly |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | An unusual SSIM no longer replaces an existing file; the HEVC level takes the bitrate into account |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Shared store: restoring after it was recreated no longer brings back deleted marks and also restores verification marks |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Statistics: a read error after a reset no longer overwrites new logs; PCs with a slow clock are counted |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Syncing after network outages takes differing NAS clocks into account |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | An interrupted data move no longer shortens marks or duplicates logs |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Leftovers of taken-over locks are cleaned out of the media folders |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Status of other PCs: same computer names, renamed PCs and differing clocks |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Right-click jobs no longer wait for the continuous mode's time window |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Program update: swap with retries and rollback, a failed version is not installed automatically again, the running continuous profile is kept |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | After the run: the last chosen action applies, a failure is reported |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | An Explorer right-click while Gimbo is closing is no longer lost |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Folder errors in verify and touch-up show as a message instead of a generic error |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Logs are cleaned up hourly in continuous mode, not only at startup |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Editions before the year (“Film Extended Cut (2010)”) stay an edition instead of becoming part of the title |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Titles with words like “Web”, “Complete” or “Extended” are no longer cut; language tags in brackets are removed |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Double episodes like “S01E01-S01E02” are detected; undo reports missing videos |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Target names apply for the whole session, also after “Remove finished” |
+
+</details>
+
 ## 3.2.7
 
 - Second thorough review: fixes for verification, encoding, the queue, renaming and shutdown after the run

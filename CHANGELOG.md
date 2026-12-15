@@ -12,6 +12,48 @@
 
 </div>
 
+## 3.2.8
+
+- Acht weitere gründliche Prüfungen: rund 140 Fehler behoben, vor allem bei mehreren PCs, Programm-Updates, Dauerbetrieb und Umbenennen
+- Ordner-Verknüpfungen (Junctions) führen nicht mehr zu doppelt kodierten Filmen oder endloser Suche
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-27.svg" alt="27 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ordner-Verknüpfungen (Junctions), die in die Sammlung zurückführen, werden nicht mehr betreten: keine doppelt kodierten Filme und keine endlose Suche. Eine als Unterordner eingehängte zweite Platte wird weiter durchsucht |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Versteckte macOS-Begleitdateien („._Film.mkv“) gelten nicht mehr als kaputte Videos |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Prüfen und Nachbessern nehmen auch die kleinere von zwei gleichnamigen Dateien (Film.mkv und Film.mp4) mit |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Problemliste: gesperrte Dateien verschwinden nicht mehr, wenn daneben eine kleinere gleichnamige Datei liegt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ausnahmeliste gilt nur für dieselbe Quellgröße: eine von Radarr/Sonarr ersetzte Quelle wird neu versucht |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Duplikate: eine andere Untertitelsprache verhindert das Löschen |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Eine kaputte neue Datei, an der ffprobe jedes Mal hängt, wird nicht mehr endlos neu kodiert |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Hänger-Wächter: Ruhezustand, NAS-Aussetzer und langes Vorspulen gelten nicht mehr als Hänger |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Nach einem Upgrade der Quelle (z. B. 1080p auf 2160p) wird die alte, kleinere Ausgabe neu kodiert |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Dolby Vision Profil 7 und HDR10+ werden richtig erkannt |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Eine auffällige SSIM ersetzt keine vorhandene Datei mehr; HEVC-Level berücksichtigt die Datenrate |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Gemeinsame Ablage: Rücksicherung nach dem Neuanlegen holt keine gelöschten Vermerke mehr zurück und stellt auch Prüfvermerke wieder her |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Statistik: ein Lesefehler nach dem Zurücksetzen überschreibt keine neuen Protokolle mehr; PCs mit nachgehender Uhr zählen mit |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Abgleich nach Netzaussetzern berücksichtigt abweichende NAS-Uhren |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ein abgebrochener Umzug der Daten kürzt keine Vermerke und verdoppelt keine Protokolle mehr |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Reste übernommener Sperren werden aus den Medienordnern geräumt |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Statusanzeige anderer PCs: gleiche Rechnernamen, umbenannte PCs und abweichende Uhren |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Rechtsklick-Aufträge warten nicht mehr auf das Zeitfenster des Dauerbetriebs |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Programm-Update: Tausch mit Wiederholung und Rücknahme, eine gescheiterte Version wird nicht erneut automatisch installiert, das Profil des laufenden Dauerbetriebs bleibt |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Nach dem Lauf: die zuletzt gewählte Aktion gilt, ein Fehlschlag wird gemeldet |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Explorer-Rechtsklick während Gimbo beendet wird geht nicht mehr verloren |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ordnerfehler beim Prüfen und Nachbessern erscheinen als Meldung statt als allgemeiner Fehler |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Protokolle werden im Dauerbetrieb stündlich aufgeräumt, nicht nur beim Start |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Editionen vor dem Jahr („Film Extended Cut (2010)“) bleiben Edition statt Teil des Titels |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Titel mit Wörtern wie „Web“, „Complete“ oder „Extended“ werden nicht mehr abgeschnitten; Sprachangaben in Klammern fallen weg |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Doppelfolgen im Stil „S01E01-S01E02“ werden erkannt; Rückgängig meldet fehlende Videos |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Zielnamen gelten für die ganze Sitzung, auch nach „Fertige entfernen“ |
+
+</details>
+
 ## 3.2.7
 
 - Zweite gründliche Prüfung: Fehler beim Prüflauf, Kodieren, in der Warteschlange, beim Umbenennen und beim Herunterfahren nach dem Lauf behoben
