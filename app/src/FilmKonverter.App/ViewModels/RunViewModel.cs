@@ -787,6 +787,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private CancellationTokenSource? _pendingCts;
 
+    /// <summary>Die Aktion nach dem Lauf (Herunterfahren, Standby …) wartet gerade: ein Update darf sie nicht abbrechen.</summary>
+    public bool AfterRunPending => _pendingCts is not null;
+
     private string? OtherWork() =>
         _app.Convert.IsRunning ? L.T("das Konvertieren", "the conversion")
         : _app.Repair.IsRunning ? L.T("das Reparieren", "the repair")
@@ -832,7 +835,18 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         _pendingCts = cts;
         var ct = cts.Token;
         BannerCancelable = true;
-        Notify?.Invoke(App.Title, L.T($"Fertig. {what} in 60 Sekunden, im Programm abbrechbar.", $"Done. {what} in 60 seconds, can be cancelled in the program."), false);
+        UpdateKeepAwake(); // während der Wartezeit wach bleiben, sonst zählte sie nach dem Aufwecken am Morgen weiter
+        // Immer zeigen (auch ohne Benachrichtigungen): Standby kommt sonst ohne jede Vorwarnung.
+        Notify?.Invoke(App.Title, L.T($"Fertig. {what} in 60 Sekunden, im Programm abbrechbar.", $"Done. {what} in 60 seconds, can be cancelled in the program."), true);
+        // Geht der PC trotzdem schlafen (Deckel zu), nach dem Aufwecken nicht mitten in der Arbeit herunterfahren.
+        var slept = false;
+        void OnPower(object? s, Microsoft.Win32.PowerModeChangedEventArgs e)
+        {
+            if (e.Mode != Microsoft.Win32.PowerModes.Suspend) return;
+            slept = true;
+            try { cts.Cancel(); } catch (ObjectDisposedException) { }
+        }
+        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPower;
         try
         {
             do
@@ -856,14 +870,17 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
         catch (OperationCanceledException)
         {
+            if (slept) _app.WriteLog("Nach dem Lauf: PC ging in den Standby, Aktion abgebrochen");
             return;
         }
         finally
         {
+            Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPower;
             BannerText = "";
             BannerCancelable = false;
             if (_pendingCts == cts) _pendingCts = null;
             cts.Dispose();
+            UpdateKeepAwake();
         }
         if (!Current()) return;
         what = What(action);
@@ -1116,7 +1133,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         if (App.ScreenshotFolder is not null) return;
         var windowClosed = _passWindow is { } w && !w.IsOpen(DateTime.Now);
         var want = _app.Settings.PreventSleep
-                   && (RunPolicy.NeedsAwake(IsRunning, Slots.Any(x => x.Busy), windowClosed, _waitingIdle) || _app.Convert.IsRunning || _app.Repair.IsRunning);
+                   && (RunPolicy.NeedsAwake(IsRunning, Slots.Any(x => x.Busy), windowClosed, _waitingIdle) || _app.Convert.IsRunning || _app.Repair.IsRunning)
+                   || _pendingCts is not null;
         if (want == _awake) return;
         _awake = want;
         Power.KeepAwake(want);

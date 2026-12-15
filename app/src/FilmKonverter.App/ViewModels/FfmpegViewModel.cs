@@ -295,6 +295,8 @@ public sealed partial class FfmpegViewModel : ObservableObject
     public async Task<bool> InstallAutomaticallyAsync()
     {
         if (_offer is null || !UpdateAvailable || Updating || !_app.MayAutoUpdate()) return false;
+        // Von dieser Version bist du zurückgegangen: nicht still wieder einspielen, erst eine neuere (von Hand geht es immer).
+        if (_app.Settings.FfmpegRolledBack is { Length: > 0 } left && !FfmpegUpdate.IsNewer(_offer, left)) return false;
         _app.WriteLog($"ffmpeg-Update: automatisch auf {_offer.Version}");
         await InstallCoreAsync(auto: true);
         return !UpdateAvailable;
@@ -359,7 +361,10 @@ public sealed partial class FfmpegViewModel : ObservableObject
         Updating = true;
         try
         {
+            var leaving = (await BundledToolsAsync())?.Version;
             await _app.SwitchBundledAsync(_app.Settings.FfmpegPreviousDir, "");
+            _app.Settings.FfmpegRolledBack = leaving ?? "";
+            _app.Save();
             var t = await BundledToolsAsync();
             _app.WriteLog($"ffmpeg-Update: zurueck zur vorherigen Version {t?.Version}");
             UpdateText = L.T($"Zurück auf {t?.Version}.", $"Back to {t?.Version}.");

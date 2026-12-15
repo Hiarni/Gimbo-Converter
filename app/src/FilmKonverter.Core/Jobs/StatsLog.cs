@@ -131,7 +131,8 @@ public static class StatsLog
                 foreach (var f in Directory.EnumerateFiles(dir, "*.jsonl"))
                 {
                     var fi = new FileInfo(f);
-                    if (after is { } a && fi.LastWriteTimeUtc < a) continue;
+                    // Dateizeit kommt von der NAS-Uhr, after von diesem PC: mit Spielraum, sonst fehlen frische Einträge.
+                    if (after is { } a && fi.LastWriteTimeUtc < a - ResetSlack) continue;
                     if (!seenFiles.Add($"{fi.Name}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}")) continue;
                     using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                     using var sr = new StreamReader(fs);

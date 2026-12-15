@@ -908,8 +908,8 @@ public static partial class RenamePlanner
     }
 
     private static string TargetUnreachableText(RenameLibrary lib) =>
-        L.T($"Zielordner nicht erreichbar ({lib.OutputRoot}): die komprimierte Fassung würde nicht mit umbenannt",
-            $"target folder not reachable ({lib.OutputRoot}): the compressed version would not be renamed along");
+        L.T($"Zielordner nicht erreichbar ({lib.OutputRoot}): die komprimierte Fassung würde nicht mit umbenannt. Gibt es dieses Ziel nicht mehr, das Profil dafür löschen oder ändern.",
+            $"target folder not reachable ({lib.OutputRoot}): the compressed version would not be renamed along. If this target is gone, delete or change its profile.");
 
     public static void Validate(List<RenameItem> items, RenameItem? only = null) => Validate(items, only is null ? null : [only]);
 
@@ -1132,7 +1132,19 @@ public static partial class RenamePlanner
                 var moves = Moves(item, folders);
                 foreach (var m in moves)
                     if (File.Exists(m.To) && !string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Verwaister Vermerk eines Videos, das es unter dem neuen Namen nicht mehr gibt (oben geprüft): ersetzen statt abbrechen.
+                        // Liegt unter dem neuen Namen aber noch dessen Ausgabe, gehört der Vermerk dazu: dann abbrechen.
+                        var newSource = Path.Combine(Path.GetDirectoryName(item.Source)!, item.NewName + Path.GetExtension(item.Source));
+                        if (DistinctStores(item).FirstOrDefault(s => DataStore.InStore(s.OutputRoot, m.To)) is { } owner
+                            && !File.Exists(new LibraryPaths(owner.InputRoot, owner.OutputRoot, newSource).Output))
+                        {
+                            File.Delete(m.To);
+                            DataStore.BackupDelete(owner.OutputRoot, m.To);
+                            continue;
+                        }
                         throw new IOException(L.T($"existiert schon: {Path.GetFileName(m.To)}", $"already exists: {Path.GetFileName(m.To)}"));
+                    }
 
                 var doneMoves = new List<FileMove>();
                 try

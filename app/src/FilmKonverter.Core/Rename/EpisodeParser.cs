@@ -123,7 +123,7 @@ public static partial class EpisodeParser
     private static readonly HashSet<string> ReleaseTags = new(StringComparer.OrdinalIgnoreCase)
     {
         "german", "deutsch", "ger", "dl", "ml", "multi", "dubbed", "subbed", "dual", "english", "eng",
-        "2160p", "1080p", "1080i", "720p", "576p", "576i", "480p", "4k", "uhd", "hd", "fhd", "sd",
+        "2160p", "1080p", "1080i", "720p", "576p", "576i", "480p", "4k", "uhd", "hd", "fhd", "sd", "sdtv",
         "hdr", "hdr10", "hdr10plus", "hdr10+", "dv", "dovi", "sdr", "hlg",
         "web", "webrip", "web-dl", "webdl", "web-rip", "bluray", "blu-ray", "bdrip", "brrip", "bd", "dvdrip", "dvd", "hdtv", "tvrip", "remux",
         "x264", "x265", "h264", "h265", "h.264", "h.265", "hevc", "avc", "av1", "xvid", "divx", "10bit", "8bit",
@@ -401,13 +401,6 @@ public static partial class EpisodeParser
     // Release-Angaben, die vor einem Wort zur Fassung gehören können ("4K Remaster").
     private static readonly HashSet<string> EditionTags = new(StringComparer.OrdinalIgnoreCase) { "4k", "uhd", "hdr" };
 
-    public static string FindEdition(string text)
-    {
-        foreach (var (rx, n) in Editions)
-            if (rx.IsMatch(text)) return n;
-        return "";
-    }
-
     private static string Bare(string t) => t.Trim('-', '[', ']', '(', ')', '{', '}', ',', '–', '—');
 
     // "Part1" → "Part 1", "pt2" → "Part 2", "Teil1" → "Teil 1".
@@ -463,7 +456,8 @@ public static partial class EpisodeParser
             else if (ReleaseTags.Contains(b) || ReleaseTags.Contains(core) || IsYearOrResolution(b) || SxE().IsMatch(b)) kinds[i] = TailKind.Strong;
             else kinds[i] = TailKind.Word;
         }
-        for (var i = 0; i + 1 < toks.Count; i++)
+        // Rückwärts, damit auch Ketten wie „4K HDR Remaster“ ganz zur Fassung gehören.
+        for (var i = toks.Count - 2; i >= 0; i--)
             if (kinds[i] == TailKind.Strong && kinds[i + 1] == TailKind.Word && EditionTags.Contains(Bare(toks[i]))) kinds[i] = TailKind.Word;
 
         var kept = new List<int>();
@@ -481,11 +475,16 @@ public static partial class EpisodeParser
         }
         else
         {
-            var first = Array.FindIndex(kinds, k => k is TailKind.Edition or TailKind.Word);
-            var last = Array.FindLastIndex(kinds, k => k is TailKind.Edition or TailKind.Word);
+            // Unbekannte Wörter nur vor den Qualitätsangaben (wie bei Namen mit Punkten): dahinter stehen Ton, Gruppe und
+            // Kennungen („[5.1] [YTS.MX]“), keine Fassung. Erkannte Fassungen gelten überall.
+            var strong = Array.FindIndex(kinds, k => k == TailKind.Strong);
+            var stop = strong < 0 ? kinds.Length : strong;
+            bool Keep(int i) => kinds[i] == TailKind.Edition || i < stop && kinds[i] == TailKind.Word;
+            var first = Enumerable.Range(0, kinds.Length).FirstOrDefault(Keep, -1);
+            var last = Enumerable.Range(0, kinds.Length).LastOrDefault(Keep, -1);
             if (first >= 0)
                 for (var i = first; i <= last; i++)
-                    if (kinds[i] is TailKind.Edition or TailKind.Word or TailKind.Sep) kept.Add(i);
+                    if (Keep(i) || kinds[i] == TailKind.Sep) kept.Add(i);
         }
         if (kept.All(i => kinds[i] == TailKind.Sep)) return "";
         if (kept.All(i => kinds[i] is TailKind.Edition or TailKind.Sep))
@@ -582,7 +581,8 @@ public static partial class EpisodeParser
 
         var title = string.Join(" ", tokens.Take(titleEnd).Select(PartWordText)).Trim(' ', '-');
         title = Regex.Replace(title, @"[\s\-–—(\[]+$", "").Trim();
-        var edition = EditionFrom(tokens.Skip(titleEnd), dotted, year);
+        // Hinter dem Titel trennen eckige Klammern auch ohne Leerzeichen („[Bluray-1080p][DTS 5.1][x264]-GRUPPE“); im Titel bleiben sie.
+        var edition = EditionFrom(tokens.Skip(titleEnd).SelectMany(t => dotted ? [t] : t.Split(['[', ']'], StringSplitOptions.RemoveEmptyEntries)), dotted, year);
         return new EpisodeInfo
         {
             Movie = true,
@@ -604,12 +604,26 @@ public static partial class EpisodeParser
 
     public sealed record MovieNfo(string Title, string Year, string Edition);
 
+    // Ältere .nfo (im Editor als ANSI gespeichert): als UTF-8 gelesen würde „Brücke“ zu „Br�cke“ und so im Dateinamen landen.
+    private static string NfoText(string file)
+    {
+        var text = File.ReadAllText(file);
+        return text.Contains('\uFFFD') ? File.ReadAllText(file, Ansi.Value) : text;
+    }
+
+    // Windows-1252 (nicht Latin1): sonst würden „–“, „„“ oder „…“ zu unsichtbaren Steuerzeichen im Dateinamen.
+    private static readonly Lazy<System.Text.Encoding> Ansi = new(() =>
+    {
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        return System.Text.Encoding.GetEncoding(1252);
+    });
+
     public static MovieNfo? ReadMovieNfo(string file)
     {
         try
         {
             if (!File.Exists(file)) return null;
-            var text = File.ReadAllText(file);
+            var text = NfoText(file);
             if (!NfoMovieRoot().IsMatch(text)) return null;
             string Get(Regex rx) => rx.Match(text) is { Success: true } m ? Decode(m.Groups["v"].Value) : "";
             return new MovieNfo(Get(NfoTitle()), Get(NfoYear()), Get(NfoEdition()));
@@ -638,7 +652,7 @@ public static partial class EpisodeParser
         try
         {
             if (!File.Exists(file)) return null;
-            var text = File.ReadAllText(file);
+            var text = NfoText(file);
             string Get(Regex rx) => rx.Match(text) is { Success: true } m ? Decode(m.Groups["v"].Value) : "";
             int? Num(Regex rx) => rx.Match(text) is { Success: true } m && int.TryParse(m.Groups["v"].Value, out var n) ? n : null;
             return new NfoData(Get(NfoTitle()), Get(NfoShowTitle()), Num(NfoSeason()), Num(NfoEpisode()), Get(NfoYear()));

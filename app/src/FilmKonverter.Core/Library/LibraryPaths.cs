@@ -148,7 +148,9 @@ public static class Scanner
 {
     // Arbeitsordner des Programms (Vermerke, Tests, Prüfung, Defekte, Ablage, Originale, Umbenennungsprotokolle): darin liegt
     // nie etwas zum Bearbeiten, auch nicht bei gezielt gewählten Dateien.
-    public static readonly IReadOnlyList<string> ExcludedFolders = [LibraryPaths.MarkFolder, LibraryPaths.VerifyFolder, LibraryPaths.TestFolder, LibraryPaths.BrokenFolder, LibraryPaths.StatusFolder, LibraryPaths.StatsFolder, LibraryPaths.QueueFolder, DataStore.SharedFolder, "_Umbenennung", "_Originale"];
+    public static readonly IReadOnlyList<string> ExcludedFolders = [LibraryPaths.MarkFolder, LibraryPaths.VerifyFolder, LibraryPaths.TestFolder, LibraryPaths.BrokenFolder, LibraryPaths.StatusFolder, LibraryPaths.StatsFolder, LibraryPaths.QueueFolder, DataStore.SharedFolder, "_Umbenennung", "_Originale",
+        // Papierkorb und Schnappschüsse von NAS-Freigaben (Synology, QNAP): sonst würden Gelöschtes und ganze Kopien erneut kodiert.
+        "#recycle", "@Recycle", "#snapshot", "@eaDir"];
 
     // Der erste Arbeitsordner unter den Ordnerteilen eines relativen Pfads (der Dateiname selbst zählt nicht), sonst null.
     public static string? ExcludedFolderOf(string relative)

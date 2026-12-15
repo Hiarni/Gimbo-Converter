@@ -80,8 +80,9 @@ public static partial class ProblemFinder
             var src = Path.Combine(p.InputDir, last.File);
             var outFile = new LibraryPaths(p.InputDir, p.OutputDir, src).Output;
             if (last.Outcome == "Error" && failed.Contains(Key(last.File))) continue;
-            if (last.Outcome == "Error" && !File.Exists(outFile))
-                list.Add(new ProblemItem(ProblemKind.Error, last.File, last.Reason, last.TimeUtc.ToLocalTime(), File.Exists(src) ? src : null, null, last.Machine));
+            // Nur solange die Quelle noch da ist: nach Umbenennen oder Löschen stünde sonst ein Eintrag da, der sich nicht entfernen lässt.
+            if (last.Outcome == "Error" && !File.Exists(outFile) && File.Exists(src))
+                list.Add(new ProblemItem(ProblemKind.Error, last.File, last.Reason, last.TimeUtc.ToLocalTime(), src, null, last.Machine));
             // Stamp wirft nie: wird die Ausgabe gerade ersetzt, fällt nur diese Zeile weg, nicht die ganze Liste.
             else if (last.IsSuccess && last.SsimLow && FileReplace.Stamp(outFile).Bytes == last.OutputBytes)
                 list.Add(new ProblemItem(ProblemKind.Quality, last.File,

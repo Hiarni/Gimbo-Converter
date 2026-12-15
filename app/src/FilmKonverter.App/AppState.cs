@@ -206,7 +206,7 @@ public sealed class AppState
 
     /// <summary>Darf ein Update jetzt von selbst eingespielt werden? <paramref name="ignoreUpdateBusy"/>: das laufende Update ist das eigene.</summary>
     public bool MayAutoUpdate(bool ignoreUpdateBusy = false) =>
-        Core.Util.AutoUpdatePolicy.MayInstall(Settings.AutoInstallUpdates, !ignoreUpdateBusy && UpdateInProgress, OtherWorkInProgress, Run.IsBusy, Run.BetweenPasses);
+        Core.Util.AutoUpdatePolicy.MayInstall(Settings.AutoInstallUpdates, !ignoreUpdateBusy && UpdateInProgress, OtherWorkInProgress || Run.AfterRunPending, Run.IsBusy, Run.BetweenPasses);
 
     public async Task SwitchBundledAsync(string updateDir, string previousDir)
     {
