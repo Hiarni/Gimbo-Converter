@@ -123,12 +123,13 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         try
         {
             var roots = Roots;
-            var openRoot = app.Library.LastOpenFrom?.Root ?? "";
+            var openFrom = app.Library.LastOpenFrom;
+            var openRoot = openFrom?.Root ?? "";
             (_records, _openRecords) = await Task.Run(() =>
             {
                 foreach (var r in roots) FilmKonverter.Core.Library.DataStore.Sync(r);
                 var all = StatsLog.ReadAll(roots);
-                return (all, openRoot.Length > 0 ? StatsLog.ReadAll([openRoot]) : all);
+                return (all, openRoot.Length > 0 ? StatsLog.ReadAll([openRoot], openFrom!.Value.At.ToUniversalTime()) : all);
             });
             _openRoot = openRoot;
             Show();
@@ -149,6 +150,7 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
     {
         if (App.ScreenshotFolder is not null || IsBusy) return;
         _records = [];
+        _openRecords = [];
     }
 
     private void Show()

@@ -104,7 +104,7 @@ public static class ShellRequests
 
     private static long _sequence;
 
-    public static void Write(string folder, Request request)
+    public static string Write(string folder, Request request)
     {
         Directory.CreateDirectory(folder);
         // Sortiert nach Eingang: Zeit auf 100 ns, bei gleicher Zeit aus demselben Prozess der Zähler (sonst entschied die GUID zufällig).
@@ -112,7 +112,9 @@ public static class ShellRequests
         var temp = Path.Combine(folder, name + ".tmp");
         File.WriteAllLines(temp, request.Paths.Prepend(request.Action));
         // Erst fertig geschrieben sichtbar machen: die laufende Instanz liest nur .txt.
-        File.Move(temp, Path.Combine(folder, name + ".txt"));
+        var file = Path.Combine(folder, name + ".txt");
+        File.Move(temp, file);
+        return file;
     }
 
     /// <summary>Alle wartenden Aufträge holen (und löschen), je Funktion zusammengefasst in der Reihenfolge des Eingangs.</summary>

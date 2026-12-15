@@ -327,6 +327,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         var watch = Task.Run(async () =>
         {
             (long, DateTime)? seen = null;
+            var touched = DateTime.UtcNow;
             while (!jobCts.IsCancellationRequested)
             {
                 var delay = TimeSpan.FromSeconds(Math.Min(5, StallTimeout.TotalSeconds / 4));
@@ -334,7 +335,17 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
                 try { await Task.Delay(delay, jobCts.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return; }
                 // Viel länger als geplant: der PC hat geschlafen, das ist kein Hängen.
-                if (_paused || run.IsPaused || DateTime.UtcNow - before > delay + StallTimeout / 2) { lastSign = DateTime.UtcNow; continue; }
+                if (_paused || run.IsPaused || DateTime.UtcNow - before > delay + StallTimeout / 2)
+                {
+                    lastSign = DateTime.UtcNow;
+                    // Angehalten: die Zwischendatei frisch halten, sonst hielten Umbenennen und Duplikate sie nach einer Stunde für einen Rest.
+                    if (DateTime.UtcNow - touched > TimeSpan.FromMinutes(10))
+                    {
+                        touched = DateTime.UtcNow;
+                        try { File.SetLastWriteTimeUtc(temp, touched); } catch { }
+                    }
+                    continue;
+                }
                 // Lebenszeichen auch ohne Fortschrittszeilen: +faststart schreibt die Datei am Ende um, ohne zu melden
                 var now = FileReplace.Stamp(temp);
                 if (now != seen) { if (seen is not null) lastSign = DateTime.UtcNow; seen = now; }

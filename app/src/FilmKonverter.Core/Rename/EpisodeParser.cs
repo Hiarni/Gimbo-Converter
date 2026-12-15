@@ -240,13 +240,20 @@ public static partial class EpisodeParser
     public static string CleanTitle(string rest)
     {
         var s = rest.Trim(TitleTrim);
-        var tokens = s.Split(new[] { '.', ' ', '_' }, StringSplitOptions.RemoveEmptyEntries);
+        // Mit Leerzeichen ist der Punkt Teil des Titels ("Mr. Smith"); nur an Release-Angaben trennen ("Titel.1080p").
+        var spaced = s.Contains(' ');
+        var tokens = !spaced ? s.Split(new[] { '.', ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
+            : s.Split(new[] { ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
+                .SelectMany(t => t.Contains('.') && t.Split('.').Any(IsReleaseToken) ? t.Split('.', StringSplitOptions.RemoveEmptyEntries) : [t]).ToArray();
         var kept = new List<string>();
         for (var i = 0; i < tokens.Length; i++)
         {
             var t = tokens[i];
             var bare = t.Trim('-', '[', ']', '(', ')');
             var core = bare.Contains('-') ? bare[..bare.IndexOf('-')] : bare;
+            // Ein normales Wort, das auch Release-Angabe sein kann ("Caught in the Web", "The Complete Story"), schneidet bei
+            // Titeln mit Leerzeichen nur ab, wenn eine weitere Angabe folgt ("Titel Web 1080p").
+            if (spaced && PlainWord(bare) && !(i + 1 < tokens.Length && IsReleaseToken(tokens[i + 1]))) { kept.Add(t); continue; }
             if (ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare)) break;
             // Ein Jahr direkt vor Release-Angaben gehört zum Release, nicht zum Titel ("S01E01.2019.1080p.WEB").
             // Allein oder vor weiteren Wörtern bleibt es Titel ("1984", "2012 Revisited").
@@ -318,6 +325,9 @@ public static partial class EpisodeParser
     }
 
     private static bool IsYearOrResolution(string t) => Regex.IsMatch(t, @"^[0-9]{3,4}[pi]$", RegexOptions.IgnoreCase);
+
+    // Ein gewöhnliches Wort (nur Buchstaben, nicht in Großbuchstaben wie „HEVC“ oder „WEB“).
+    private static bool PlainWord(string t) => t.Length > 0 && t.All(char.IsLetter) && t.Any(char.IsLower);
 
     private static bool IsReleaseToken(string token)
     {
@@ -503,6 +513,8 @@ public static partial class EpisodeParser
             var core = bare.Split('-', '.')[0];
             if (PartToken().Match(bare) is { Success: true } pm) { part ??= int.Parse(pm.Groups["n"].Value); strong = Math.Min(strong, i); continue; }
             if (i == 0) continue;
+            // Mit Leerzeichen gehört ein normales Wort vor dem Jahr zum Titel ("The Extended Family (2015)").
+            if (!dotted && PlainWord(bare) && tokens.Skip(i + 1).Any(t => YearToken().IsMatch(t.Trim('-', '[', ']', '(', ')')))) continue;
             var isTag = ReleaseTags.Contains(bare) || ReleaseTags.Contains(core);
             var isWeak = isTag && (WeakTags.Contains(bare) || WeakTags.Contains(core));
             if (isWeak) weak = Math.Min(weak, i);
@@ -603,7 +615,7 @@ public static partial class EpisodeParser
     private static partial Regex NfoTitle();
     [GeneratedRegex(@"<showtitle>(?<v>.*?)</showtitle>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex NfoShowTitle();
-    [GeneratedRegex(@"<season>\s*(?<v>-?[0-9]+)\s*</season>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"<season>\s*(?<v>[0-9]+)\s*</season>", RegexOptions.IgnoreCase)]
     private static partial Regex NfoSeason();
     [GeneratedRegex(@"<episode>\s*(?<v>[0-9]+)\s*</episode>", RegexOptions.IgnoreCase)]
     private static partial Regex NfoEpisode();

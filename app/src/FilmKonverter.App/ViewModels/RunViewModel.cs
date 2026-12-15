@@ -466,7 +466,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             var sameTarget = _library is not null && string.Equals(_runProfile?.OutputDir, profile.OutputDir, StringComparison.OrdinalIgnoreCase);
             StatusText = sameTarget
                 ? L.T("In die Warteschlange aufgenommen: kommt als Nächstes dran.", "Added to the queue: comes next.")
-                : L.T("In die Warteschlange aufgenommen: wird beim nächsten Lauf zuerst bearbeitet.", "Added to the queue: processed first in the next run.");
+                : _app.Settings.ContinuousMode
+                    ? L.T("In die Warteschlange aufgenommen: gehört zu einem anderen Profil und wartet, bis der Dauerbetrieb beendet wird.", "Added to the queue: belongs to another profile and waits until the continuous run is stopped.")
+                    : L.T("In die Warteschlange aufgenommen: wird beim nächsten Lauf zuerst bearbeitet.", "Added to the queue: processed first in the next run.");
             return true;
         }
         if (fullRun && profile == SelectedProfile && StartCommand.CanExecute(null)) StartCommand.Execute(null);
@@ -855,12 +857,19 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         if (!Current()) return;
         what = What(action);
         _app.WriteLog("Nach dem Lauf: " + what);
-        switch (action)
+        var ok = action switch
         {
-            case AfterRunAction.Sleep: Power.Sleep(); break;
-            case AfterRunAction.Hibernate: Power.Hibernate(); break;
-            case AfterRunAction.Shutdown: Power.Shutdown(); break;
-            case AfterRunAction.CloseApp: (Application.Current as App)?.ExitApp(); break;
+            AfterRunAction.Sleep => Power.Sleep(),
+            AfterRunAction.Hibernate => Power.Hibernate(),
+            AfterRunAction.Shutdown => Power.Shutdown(),
+            _ => true,
+        };
+        if (action == AfterRunAction.CloseApp) (Application.Current as App)?.ExitApp();
+        if (!ok)
+        {
+            // Z. B. Ruhezustand in Windows abgeschaltet: sonst glaubte man, der PC sei aus.
+            ErrorText = L.T($"„{what}“ hat Windows abgelehnt (in Windows abgeschaltet?). Der PC läuft weiter.", $"Windows refused “{what}” (turned off in Windows?). The PC keeps running.");
+            _app.WriteLog("Nach dem Lauf: " + what + " von Windows abgelehnt");
         }
     }
 
@@ -1027,6 +1036,12 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     {
         if (App.ScreenshotFolder is not null) return;
         foreach (var s in Slots) s.Tick();
+        // Geänderte Einstellungen wirken im laufenden Durchlauf, nicht erst im nächsten (der kann Wochen dauern).
+        if (_library is { } lib)
+        {
+            lib.Window = _passWindow = _app.Window;
+            lib.Priority = _app.FfmpegPriority;
+        }
         CheckAutoPause();
         UpdateKeepAwake();
         // Netzzugriffe sparsam: Fortschritt der anderen PCs und eigener Status nur dicht, solange eine Datei läuft und

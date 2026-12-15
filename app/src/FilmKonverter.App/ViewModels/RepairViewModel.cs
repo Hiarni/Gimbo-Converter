@@ -337,7 +337,8 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         Message = "";
         var tools = await _app.EnsureToolsAsync();
         if (tools is null) { Message = L.T("ffmpeg nicht gefunden.", "ffmpeg not found."); return; }
-        foreach (var r in Rows.Where(r => r.Media is not null && r.State is RepairRowState.Failed or RepairRowState.Cancelled or RepairRowState.Skipped)) PlanRow(r);
+        // Alle offenen Zeilen neu planen, nicht nur gescheiterte: während eines Laufs geänderte Optionen wurden nicht übernommen.
+        foreach (var r in Rows.Where(r => r.Media is not null && r.State is not (RepairRowState.Running or RepairRowState.Queued or RepairRowState.Repaired))) PlanRow(r);
         var rows = Rows.Where(r => r.State == RepairRowState.Ready).ToList();
         if (rows.Count == 0)
         {
@@ -353,6 +354,8 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
             r.ResultText = L.T("wartet", "waiting");
         }
         _run = new RepairRun(tools, this);
+        // Kopie: Finished läuft im Hintergrund, ein gleichzeitig angelegtes oder gelöschtes Profil bräche sonst den Lauf ab.
+        _profiles = _app.Settings.Profiles.Where(p => !string.IsNullOrWhiteSpace(p.OutputDir)).ToList();
         _cts = new CancellationTokenSource();
         IsRunning = true;
         IsPaused = false;
@@ -504,11 +507,13 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         UpdateTotal();
     });
 
+    private List<Profile> _profiles = [];
+
     public void Finished(string file, RepairResult res)
     {
         // Liegt die Datei im Ziel eines Profils, wandert dessen Ok-Vermerk auf die neue Größe (läuft noch im Hintergrund, nicht im UI-Thread).
         if (res.Outcome == RepairOutcome.Repaired)
-            foreach (var p in _app.Settings.Profiles.Where(p => !string.IsNullOrWhiteSpace(p.OutputDir) && Scanner.IsInside(file, p.OutputDir)))
+            foreach (var p in _profiles.Where(p => Scanner.IsInside(file, p.OutputDir)))
                 CleanupRun.UpdateMarks(p, Path.GetRelativePath(p.OutputDir, file), res.OldBytes, res.NewBytes);
         FinishedUi(file, res);
     }

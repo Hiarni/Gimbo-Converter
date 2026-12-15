@@ -74,7 +74,7 @@ public partial class App : Application
             if (!_ranAsMain) return;
             SessionIsEnding = true;
             try { AppState.Instance.Save(); } catch { }
-            if (AppState.Instance.Run.IsRunning) AppState.Instance.Run.CancelAndWait(TimeSpan.FromSeconds(6));
+            if (AppState.Instance.Run.IsBusy) AppState.Instance.Run.CancelAndWait(TimeSpan.FromSeconds(6));
             if (AppState.Instance.Convert.IsRunning) AppState.Instance.Convert.CancelAndWait(TimeSpan.FromSeconds(4));
             if (AppState.Instance.Repair.IsRunning) AppState.Instance.Repair.CancelAndWait(TimeSpan.FromSeconds(4));
         };
@@ -145,9 +145,10 @@ public partial class App : Application
         // Aufruf aus dem Rechtsklickmenü: Auftrag ablegen. Läuft das Programm schon, holt die laufende Instanz ihn ab
         // (der Explorer startet je gewählter Datei einen Prozess, so landen alle in einer Auswahl).
         var shellRequest = ScreenshotFolder is null ? ShellRequests.Parse(e.Args) : null;
+        string? requestFile = null;
         if (shellRequest is not null)
         {
-            try { ShellRequests.Write(ShellRequests.DefaultFolder, shellRequest); }
+            try { requestFile = ShellRequests.Write(ShellRequests.DefaultFolder, shellRequest); }
             catch { }
         }
         if (ScreenshotFolder is null)
@@ -160,10 +161,14 @@ public partial class App : Application
                             "Gimbo Converter is already running with administrator rights and cannot be brought to the front from here. Please continue there or close it first."),
                         Title, MessageBoxButton.OK, MessageBoxImage.Information);
                 _instance.SignalFirst();
-                _instance.Dispose();
-                _instance = null;
-                Shutdown(0);
-                return;
+                // Holt die laufende Instanz den Auftrag nicht ab, weil sie gerade beendet wird: selbst übernehmen.
+                if (requestFile is null || _instance.OtherIsElevated || !_instance.TakeOverIfFreed(requestFile, TimeSpan.FromSeconds(15)))
+                {
+                    _instance.Dispose();
+                    _instance = null;
+                    Shutdown(0);
+                    return;
+                }
             }
             _instance.OnShowRequested(() => Dispatcher.BeginInvoke(() => { ShowMainWindow(); ScheduleShellRequests(); }));
         }
@@ -455,6 +460,9 @@ public partial class App : Application
     /// <summary>Schließt das Fenster, startet <paramref name="next"/> und beendet. false, wenn das Schließen abgebrochen wurde.</summary>
     private const string FailedUpdateArg = "--update-gescheitert";
 
+    // Zielversion eines Updates, falls die neue EXE beim Neustart fehlt (Quarantäne) und ihre Nummer nicht lesbar ist.
+    public const string TargetArg = "--ziel";
+
     public bool ExitAndStart(System.Diagnostics.ProcessStartInfo next, bool quiet = false)
     {
         if (!CloseMainWindowForExit(quiet)) return false;
@@ -473,8 +481,10 @@ public partial class App : Application
                 {
                     var failed = "";
                     try { failed = Version.TryParse(System.Diagnostics.FileVersionInfo.GetVersionInfo(next.FileName).FileVersion, out var v) ? v.ToString(3) : ""; } catch { }
+                    // Neue EXE vom Virenscanner entfernt: Nummer aus dem Aufruf, sonst wiederholte sich das Update alle paar Stunden.
+                    if (failed.Length == 0 && System.Text.RegularExpressions.Regex.Match(next.Arguments, TargetArg + @" (\S+)") is { Success: true } m) failed = m.Groups[1].Value;
                     Core.Util.AppUpdate.Unswap(next.FileName);
-                    var back = next.Arguments.Replace("--nach-update", "").Trim();
+                    var back = System.Text.RegularExpressions.Regex.Replace(next.Arguments.Replace("--nach-update", ""), TargetArg + @" \S+", "").Trim();
                     if (failed.Length > 0) back += $" {FailedUpdateArg} {failed}";
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(next.FileName, back) { UseShellExecute = false });
                     try { AppState.Instance.WriteLog("Neue Version startet nicht: alte Version zurückgelegt und neu gestartet"); } catch { }

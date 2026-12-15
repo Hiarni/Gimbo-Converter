@@ -157,6 +157,7 @@ public static class WorkQueue
         {
             // Aus dem Sperrordner, nicht neu bestimmt: kam das NAS während des Wartens zurück, läge die Datei sonst woanders
             // als die Sperre, und ein anderer PC könnte gleichzeitig schreiben.
+            if (!string.Equals(Folder(outputRoot), dir, StringComparison.OrdinalIgnoreCase)) return false;
             var file = Path.Combine(dir, "queue.json");
             var state = ReadCore(outputRoot, out var list, file);
             if (state == ReadState.Failed) return false;

@@ -29,9 +29,10 @@ public sealed class LibraryRun : IFileSkip
 
     public bool IsPaused => _paused;
 
-    public ProcessPriorityClass Priority { get; init; } = ProcessPriorityClass.Normal;
+    // Änderbar: ein Durchlauf über eine große Sammlung dauert Wochen, Einstellungen sollen trotzdem gleich wirken.
+    public ProcessPriorityClass Priority { get; set; } = ProcessPriorityClass.Normal;
 
-    public TimeWindow? Window { get; init; }
+    public volatile TimeWindow? Window;
 
     public int Parallel { get; init; } = 1;
 
@@ -500,7 +501,15 @@ public sealed class LibraryRun : IFileSkip
                         if (!_claimed.Add(f))
                         {
                             // Läuft die Datei gerade noch oder wurde sie erst nach dem Einreihen fertig, deckt dieser Lauf den Eintrag ab.
-                            if (!_finishedAt.TryGetValue(f, out var done) || done >= _qSeenAt.GetValueOrDefault(e.Id, DateTime.MinValue)) continue;
+                            // Noch in Arbeit: der Eintrag bleibt für den nächsten Lauf stehen. Endet die Datei übersprungen oder am NAS,
+                            // ginge der Vorrang sonst verloren; gelingt sie, trägt der nächste Lauf ihn als „vorhanden“ aus.
+                            // Nur, wenn der Eintrag selbst nichts übernommen hat: seine eigenen Dateien trägt QueueFileDone aus.
+                            if (!_finishedAt.TryGetValue(f, out var done))
+                            {
+                                if (_qProgress.GetValueOrDefault(e.Id).Claimed == 0) _qKeep.Add(e.Id);
+                                continue;
+                            }
+                            if (done >= _qSeenAt.GetValueOrDefault(e.Id, DateTime.MinValue)) continue;
                             _finishedAt.Remove(f);
                             again = true;
                         }
@@ -959,17 +968,18 @@ public sealed class LibraryRun : IFileSkip
         }
     }
 
-    private bool WindowOpen() => Window is null || Window.IsOpen(DateTime.Now);
+    private bool WindowOpen() => Window is not { } w || w.IsOpen(DateTime.Now);
 
     // Wie oft beim Warten auf das Zeitfenster nachgesehen wird (auch, ob der Lauf inzwischen angehalten wurde).
     public TimeSpan WindowPollInterval { get; init; } = TimeSpan.FromSeconds(20);
 
     private async Task<bool> WaitForWindowAsync(int slot, CancellationToken ct)
     {
-        if (Window is null || Window.IsOpen(DateTime.Now)) return true;
+        if (Window is not { } w || w.IsOpen(DateTime.Now)) return true;
         if (_halt) return false;
-        if (slot == 0) _obs.Status(L.T($"Wartet auf das Zeitfenster {Window} (Beginn {Window.NextOpen(DateTime.Now):dd.MM. HH:mm}).", $"Waiting for the time window {Window} (starts {Window.NextOpen(DateTime.Now):dd.MM. HH:mm})."));
-        while (!Window.IsOpen(DateTime.Now))
+        if (slot == 0) _obs.Status(L.T($"Wartet auf das Zeitfenster {w} (Beginn {w.NextOpen(DateTime.Now):dd.MM. HH:mm}).", $"Waiting for the time window {w} (starts {w.NextOpen(DateTime.Now):dd.MM. HH:mm})."));
+        // Jedes Mal neu gelesen: wird das Fenster abgeschaltet oder geändert, geht es gleich weiter.
+        while (Window is { } now && !now.IsOpen(DateTime.Now))
         {
             if (StopAfterCurrent || _halt) return false;
             try { await Task.Delay(WindowPollInterval, ct).ConfigureAwait(false); }
@@ -1320,7 +1330,7 @@ public sealed class LibraryRun : IFileSkip
             // Die Zielqualitätssuche kann Minuten dauern, und "-y" überschreibt die für alle PCs gleiche Temp-Datei.
             if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } notStarted) return notStarted;
             DeleteTempIfOwned(fileLock, paths);
-            if (TempStillThere(paths, state) is { } tempBusy) return tempBusy;
+            if (TempStillThere(paths, state, fileLock) is { } tempBusy) return tempBusy;
             RunResult res;
             facts.EncodeSeconds = 0;
             var hwRetried = false;
@@ -1353,7 +1363,7 @@ public sealed class LibraryRun : IFileSkip
                     hwRetried = true;
                     if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } hwGone) return hwGone;
                     DeleteTempIfOwned(fileLock, paths);
-                    if (TempStillThere(paths, state) is { } hwBusy) return hwBusy;
+                    if (TempStillThere(paths, state, fileLock) is { } hwBusy) return hwBusy;
                     ShowErrors(res.ErrorLines, false);
                     Info("GPU", L.T("Hardware-Dekodierung lieferte fehlerhafte Bilder, erneut mit dem Prozessor.", "Hardware decoding produced broken frames, again with the CPU."), LineKind.Warn);
                     if (plan.HwFrames is not null && Planner.DecideWithoutGpu(media, _p, caps).Plan is { } noGpu)
@@ -1367,7 +1377,7 @@ public sealed class LibraryRun : IFileSkip
                 if (Planner.DecideWithoutGpu(media, _p, caps).Plan is not { } cpuPlan) break;
                 if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } gone) return gone;
                 DeleteTempIfOwned(fileLock, paths);
-                if (TempStillThere(paths, state) is { } gpuBusy) return gpuBusy;
+                if (TempStillThere(paths, state, fileLock) is { } gpuBusy) return gpuBusy;
                 ShowErrors(res.ErrorLines, false);
                 Info("GPU", L.T("GPU-Kette nicht möglich, normale Kette.", "GPU pipeline not possible, normal pipeline."), LineKind.Warn);
                 plan = cpuPlan.Covers.Count == 0 ? cpuPlan with { Covers = plan.Covers } : cpuPlan;
@@ -1436,10 +1446,11 @@ public sealed class LibraryRun : IFileSkip
 
             // Ein hängendes ffprobe (zähes NAS) wie „nichts gelesen“: sonst landete es in der allgemeinen Fehlerbehandlung,
             // und die fertige Temp-Datei wäre weg.
+            var probeHung = false;
             async Task<MediaInfo?> ProbeTemp()
             {
                 try { return await _tools.ProbeAsync(paths.Temp, ct).ConfigureAwait(false); }
-                catch (TimeoutException) { return null; }
+                catch (TimeoutException) { probeHung = true; return null; }
             }
             var outInfo = await ProbeTemp().ConfigureAwait(false);
             if (outInfo is null)
@@ -1449,6 +1460,15 @@ public sealed class LibraryRun : IFileSkip
                 outInfo = await ProbeTemp().ConfigureAwait(false);
             }
             if (outInfo is null && TempUnreachable(state, paths) is { } probeGone) return probeGone;
+            if (outInfo is null && probeHung)
+            {
+                // Erreichbar, aber ffprobe hing (zähes NAS): liegt nicht an der Datei, also kein Fehlversuch.
+                state.NotTheFile = true;
+                state.Transient = true;
+                DeleteTempIfOwned(fileLock, paths);
+                return (new FileEnd(Outcome.Error, L.T("ffprobe hing beim Prüfen der neuen Datei (Netzwerk?). Kein Fehlversuch, die Datei wird erneut versucht.",
+                    "ffprobe hung while checking the new file (network?). No failed attempt, the file is tried again.")), null);
+            }
             var check = CheckOutput(outInfo, plan, media);
             if (outInfo?.Video is { } ov)
             {
@@ -1902,10 +1922,11 @@ public sealed class LibraryRun : IFileSkip
 
     // Ließ sich die Temp-Datei vor dem Kodieren nicht löschen, hält sie noch jemand offen: nach einer Sperrübernahme womöglich das
     // ffmpeg des alten Besitzers. "-y" schriebe dann mit ihm zusammen in dieselbe Datei.
-    private static (FileEnd, string?)? TempStillThere(LibraryPaths paths, FileState state)
+    private static (FileEnd, string?)? TempStillThere(LibraryPaths paths, FileState state, FileLock? fileLock)
     {
         // Gerade vom eigenen ffmpeg geschlossen (GPU→CPU-Wiederholung): Virenscanner oder NAS halten sie oft noch einen Moment.
-        for (var i = 0; i < 3 && File.Exists(paths.Temp); i++)
+        // Nur mit eigener Sperre: sonst kann die Datei schon dem PC gehören, der die Sperre übernommen hat.
+        for (var i = 0; i < 3 && File.Exists(paths.Temp) && fileLock?.StillOwned() != false; i++)
         {
             Thread.Sleep(1000);
             FileReplace.TryDelete(paths.Temp);

@@ -178,7 +178,12 @@ public partial class MainWindow
         await AppState.Instance.LoadProbeCacheAsync();
         _ = AppState.Instance.SettingsPage.CheckUpdatesDailyAsync(atStart: true);
         var updates = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(1) };
-        updates.Tick += async (_, _) => { try { await AppState.Instance.SettingsPage.CheckUpdatesDailyAsync(); } catch { } };
+        updates.Tick += async (_, _) =>
+        {
+            // Auch hier, nicht nur beim Start: im Infobereich läuft Gimbo oft wochenlang.
+            try { AppState.Instance.Store.CleanLogs(AppState.Instance.Settings.LogRetentionDays); } catch { }
+            try { await AppState.Instance.SettingsPage.CheckUpdatesDailyAsync(); } catch { }
+        };
         updates.Start();
         // Updates automatisch installieren: öfter nachsehen, ob gerade nichts bearbeitet wird (im Dauerbetrieb ist die Pause zwischen zwei Durchläufen oft kürzer als eine Stunde).
         var auto = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
@@ -421,7 +426,7 @@ public partial class MainWindow
     private bool NeedsExitPrompt()
     {
         var app = AppState.Instance;
-        return app.Rename.IsExecuting || app.UpdateInProgress || ((app.Run.IsRunning || app.Convert.IsRunning || app.Repair.IsRunning) && app.Settings.ConfirmExit && !QuietExit);
+        return app.Rename.IsExecuting || app.UpdateInProgress || ((app.Run.IsBusy || app.Convert.IsRunning || app.Repair.IsRunning) && app.Settings.ConfirmExit && !QuietExit);
     }
 
     /// <summary>Schließt das Fenster zum Beenden. Gibt zurück, ob es wirklich geschlossen wurde.</summary>
@@ -490,7 +495,7 @@ public partial class MainWindow
         if (app.UpdateInProgress)
         {
             // Unabhängig von „Beim Beenden nachfragen“: ein halb geladenes Update ist sonst verloren, und es bleibt unklar, ob es eingesetzt ist.
-            var working = run.IsRunning || converting || repairing;
+            var working = run.IsBusy || converting || repairing;
             var answer = Dialog.Ask(L.T("Gerade wird ein Update geladen. Beim Beenden wird es abgebrochen (es wird nichts geändert, es kann später erneut geladen werden)."
                     + (working ? " Die laufende Arbeit wird ebenfalls abgebrochen." : "") + "\n\nTrotzdem beenden?",
                     "An update is being downloaded. Exiting cancels it (nothing is changed, it can be downloaded again later)."
@@ -502,7 +507,7 @@ public partial class MainWindow
             }
             app.SettingsPage.CancelAppUpdateLoading();
         }
-        else if ((run.IsRunning || converting || repairing) && s.ConfirmExit && !QuietExit)
+        else if ((run.IsBusy || converting || repairing) && s.ConfirmExit && !QuietExit)
         {
             var answer = Dialog.Ask(L.T("Es wird gerade gearbeitet. Beim Beenden wird die laufende Arbeit abgebrochen (Temp-Dateien werden gelöscht, nichts geht verloren).\n\nTrotzdem beenden?", "Work is in progress. Exiting cancels the running work (temp files are deleted, nothing is lost).\n\nExit anyway?"), DialogKind.Warning);
             if (!answer)
@@ -511,7 +516,7 @@ public partial class MainWindow
                 return;
             }
         }
-        if (run.IsRunning) run.CancelAndWait(TimeSpan.FromSeconds(10));
+        if (run.IsBusy) run.CancelAndWait(TimeSpan.FromSeconds(10));
         if (converting) app.Convert.CancelAndWait(TimeSpan.FromSeconds(10));
         if (repairing) app.Repair.CancelAndWait(TimeSpan.FromSeconds(10));
         RememberPlace();

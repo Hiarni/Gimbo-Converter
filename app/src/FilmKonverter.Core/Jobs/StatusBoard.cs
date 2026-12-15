@@ -74,11 +74,6 @@ public static class StatusBoard
             Directory.CreateDirectory(Folder(outputRoot));
             if (status.Machine == FileLock.ComputerName) status.Id = FileLock.MachineId;
             var file = FileFor(outputRoot, status.Machine, status.Id);
-            // Nach dem Umbenennen des Rechners (oder dem Update auf Dateinamen mit Kennung) läge sonst die alte Datei weiter da
-            // und erschiene eine Stunde lang als weiterer PC.
-            if (status.Id.Length > 0)
-                foreach (var old in Directory.EnumerateFiles(Folder(outputRoot), "*.json"))
-                    if (!old.Equals(file, StringComparison.OrdinalIgnoreCase) && IsOwnOld(old, status.Machine)) { try { File.Delete(old); } catch { } }
             var tmp = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
             try
             {
@@ -89,6 +84,11 @@ public static class StatusBoard
             {
                 try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
             }
+            // Danach (beim Beenden bleibt wenig Zeit, der eigene Status geht vor): nach dem Umbenennen des Rechners oder dem
+            // Update auf Dateinamen mit Kennung läge sonst die alte Datei weiter da und erschiene eine Stunde lang als weiterer PC.
+            if (status.Id.Length > 0)
+                foreach (var old in Directory.EnumerateFiles(Folder(outputRoot), "*.json"))
+                    if (!old.Equals(file, StringComparison.OrdinalIgnoreCase) && IsOwnOld(old, status.Machine)) { try { File.Delete(old); } catch { } }
             return true;
         }
         catch
@@ -104,9 +104,10 @@ public static class StatusBoard
         {
             var s = JsonSerializer.Deserialize<PeerStatus>(File.ReadAllText(file), Json);
             if (s is null) return false;
-            if (string.IsNullOrEmpty(s.Id)) return s.Machine.Equals(machine, StringComparison.OrdinalIgnoreCase);
-            // Gleiche Kennung, anderer Name: ein geklonter PC schreibt laufend, ein umbenannter nicht mehr. Nur veraltete löschen.
-            return s.Id == FileLock.MachineId && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > FreshFor;
+            // Nur veraltete: ein geklonter PC (gleiche Kennung) oder ein gleichnamiger mit älterer Version (ohne Kennung) schreibt
+            // laufend, ein umbenannter oder aktualisierter nicht mehr.
+            if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) <= FreshFor) return false;
+            return string.IsNullOrEmpty(s.Id) ? s.Machine.Equals(machine, StringComparison.OrdinalIgnoreCase) : s.Id == FileLock.MachineId;
         }
         catch
         {

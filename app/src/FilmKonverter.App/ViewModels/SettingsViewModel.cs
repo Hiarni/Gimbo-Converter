@@ -571,6 +571,12 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         if (app.Run.IsRunning)
         {
             app.WriteLog("Programm-Update: Dauerbetrieb wird fuer den Neustart beendet und danach fortgesetzt");
+            // Fortgesetzt wird mit dem ausgewählten Profil; das kann inzwischen ein nur angesehenes sein.
+            if (app.Run.RunProfile is { } rp && S.SelectedProfile != rp.Name)
+            {
+                S.SelectedProfile = rp.Name;
+                app.Save();
+            }
             app.Run.CancelAndWait(TimeSpan.FromSeconds(10));
             args += " --lauf-fortsetzen";
         }
@@ -683,7 +689,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             swapped = true;
             app.WriteLog($"Programm-Update: {CurrentVersion.ToString(3)} -> {offer.VersionText} ({SourceText(offer)})");
             var extra = auto ? AutoRestartArgs() : "";
-            if ((System.Windows.Application.Current as App)?.Restart(("--nach-update " + extra).Trim(), quiet: auto) == false)
+            if ((System.Windows.Application.Current as App)?.Restart(($"--nach-update {App.TargetArg} {offer.VersionText} " + extra).Trim(), quiet: auto) == false)
             {
                 // Beenden wurde abgelehnt: alte Version zurücklegen, damit der nächste Versuch sauber startet.
                 AppUpdate.Unswap(exe);
