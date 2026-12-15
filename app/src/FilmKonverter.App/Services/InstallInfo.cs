@@ -6,7 +6,7 @@ using Microsoft.Win32;
 namespace FilmKonverter.App.Services;
 
 /// <summary>
-/// Installierte Fassung (Setup, auch über winget): Eintrag unter „Apps“ aktuell halten und beim Deinstallieren aufräumen.
+/// Installierte Fassung (Setup): Eintrag unter „Apps“ aktuell halten und beim Deinstallieren aufräumen.
 /// Die portable Fassung (ZIP) hat keinen solchen Eintrag.
 /// </summary>
 public static class InstallInfo
@@ -44,8 +44,8 @@ public static class InstallInfo
     }
 
     /// <summary>
-    /// Nach einem Update aus dem Programm heraus (tauscht nur die EXE) die Version unter „Apps“ nachziehen, damit Windows und
-    /// winget den richtigen Stand sehen. Das Setup installiert je Benutzer: der Eintrag ist ohne Administratorrechte schreibbar.
+    /// Nach einem Update aus dem Programm heraus (tauscht nur die EXE) die Version unter „Apps“ nachziehen, damit Windows
+    /// den richtigen Stand sieht. Das Setup installiert je Benutzer: der Eintrag ist ohne Administratorrechte schreibbar.
     /// </summary>
     public static void RefreshVersion(string? exePath, string version)
     {

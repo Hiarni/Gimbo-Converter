@@ -58,8 +58,6 @@ public sealed class AppSettings
     /// <summary>ffmpeg-Version, von der zurückgestellt wurde: wird nicht mehr automatisch eingespielt, nur eine neuere.</summary>
     public string FfmpegRolledBack { get; set; } = "";
 
-    /// <summary>Bei Installation über winget einmal den Startmenü-Eintrag angelegt (danach nicht erneut, falls er gelöscht wurde).</summary>
-    public bool WingetShortcutCreated { get; set; }
 
     public List<Profile> Profiles { get; set; } = [];
 

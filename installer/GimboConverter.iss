@@ -2,11 +2,11 @@
 ; Gebaut im GitHub-Workflow nach "dotnet publish":
 ;   iscc /DAppVersion=3.1.0 /DSourceDir=..\publish installer\GimboConverter.iss
 ; Ergebnis: setup-out\Gimbo-Converter-Setup.exe (der Workflow benennt sie mit Version um).
-; Die AppId ist fest: sie steht auch in app\src\FilmKonverter.App\Services\InstallInfo.cs und im winget-Manifest (ProductCode).
+; Die AppId ist fest: sie steht auch in app\src\FilmKonverter.App\Services\InstallInfo.cs.
 ;
 ; Installiert fuer den angemeldeten Benutzer nach "%LOCALAPPDATA%\Programs\Gimbo Converter", ohne Administratorrechte:
 ; Gimbo laeuft als normaler Benutzer und tauscht beim Update aus dem Programm seine EXE selbst aus, das ginge unter
-; "Programme" nicht. winget installiert dasselbe Setup (Scope user).
+; "Programme" nicht.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -56,7 +56,7 @@ OutputDir=..\setup-out
 OutputBaseFilename=Gimbo-Converter-Setup
 Compression=lzma2/max
 SolidCompression=yes
-; Laeuft Gimbo noch (z. B. im Infobereich bei "winget upgrade"), schliesst Setup es ueber den Restart Manager:
+; Laeuft Gimbo noch (z. B. im Infobereich), schliesst Setup es ueber den Restart Manager:
 ; Gimbo speichert dabei und bricht laufende Arbeiten sauber ab (wie beim Abmelden)
 CloseApplications=force
 RestartApplications=no
@@ -85,7 +85,7 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
-; "gimbo-converter" ueber Win+R und Start-Process (wie frueher der Befehl aus dem portablen winget-Paket)
+; "gimbo-converter" ueber Win+R und Start-Process
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\gimbo-converter.exe"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe}"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Microsoft\Windows\CurrentVersion\App Paths\gimbo-converter.exe"; ValueType: string; ValueName: "Path"; ValueData: "{app}"
 
@@ -162,7 +162,7 @@ begin
   WasRunning := FindAppProcesses(ExpandConstant('{app}'), Pids) and (Pids <> '');
 end;
 
-{ Nach dem Update (auch still ueber winget) ein vorher laufendes Gimbo wieder starten: im Infobereich bzw. minimiert, wie nach
+{ Nach dem Update ein vorher laufendes Gimbo wieder starten: im Infobereich bzw. minimiert, wie nach
   einem Update aus dem Programm. Nicht, wenn inzwischen eine andere Kopie laeuft (der Start holte nur deren Fenster nach vorne).
   Ein vorher laufender Dauerbetrieb startet nur, wenn "Lauf beim Programmstart beginnen" eingeschaltet ist. }
 procedure CurStepChanged(CurStep: TSetupStep);

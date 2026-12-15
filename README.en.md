@@ -12,7 +12,7 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 
 [Download](../../releases/latest) · [Quick start](#quick-start) · [Features](#features) · [Changelog](CHANGELOG.en.md)
 
-<sub>Windows 10/11 (64-bit) · Setup, portable ZIP or winget · ffmpeg built in · German and English</sub>
+<sub>Windows 10/11 (64-bit) · Setup or portable ZIP · ffmpeg built in · German and English</sub>
 
 </div>
 
@@ -22,7 +22,6 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 
 1. **Setup** (recommended): run `Gimbo-Converter-Setup-….exe` from [Releases](../../releases/latest). It installs for the signed-in user without administrator rights, adds a Start menu entry and can be removed again under “Apps” (this also removes autostart and the Explorer menu; settings and statistics are kept).
    **Portable**: unzip the archive and run `Gimbo Converter.exe`, no installation needed.
-   Or with winget: `winget install Hiarni.GimboConverter` (installs the setup). The package is being submitted to Microsoft and is available once it has been approved.
 2. Choose a **profile** (*NVIDIA*, *AMD*, *Intel* or *CPU*) and enter the source and target folders.
 3. Optionally find the right quality value under **Tools → Test mode**.
 4. Press **Start**. Everything else runs on its own, overnight and in the background too.
@@ -45,7 +44,7 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 | **Context menu** | “Gimbo Converter” submenu in Explorer on video files and folders: compress, convert, rename, repair, check, touch up, analyse, test encode, each function can be switched on separately, no admin rights |
 | **Notification area** | Card with progress on click, double-click opens the window, menu with pause, stop, “afterwards” (sleep, hibernate, shut down), profile switch and folders, Windows notifications with result and buttons |
 | **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen or while someone is using the PC, waits when the network drive is briefly gone, notifications to the phone (ntfy or Discord) |
-| **Updates** | Checks daily for new versions of Gimbo and the built-in ffmpeg (from GitHub, with checksum and version check). Installs on request or, if you like, automatically as soon as nothing is being processed, in continuous mode in the break between two passes; then it carries on by itself. Installed with the setup or winget, Gimbo also keeps its entry under “Apps” up to date. For several PCs also an update folder on the network, ffmpeg can be switched back to the previous version. All settings and profiles can be backed up to one file and restored, for example for a reinstall or a second PC |
+| **Updates** | Checks daily for new versions of Gimbo and the built-in ffmpeg (from GitHub, with checksum and version check). Installs on request or, if you like, automatically as soon as nothing is being processed, in continuous mode in the break between two passes; then it carries on by itself. Installed with the setup, Gimbo also keeps its entry under “Apps” up to date. For several PCs also an update folder on the network, ffmpeg can be switched back to the previous version. All settings and profiles can be backed up to one file and restored, for example for a reinstall or a second PC |
 
 ## What you can rely on
 

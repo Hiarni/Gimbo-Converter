@@ -90,7 +90,7 @@ public static class Autostart
         {
             if (!File.Exists(exe)) return false;
             var a = Path.GetDirectoryName(Path.GetFullPath(exe))?.TrimEnd('\\');
-            // Eigene Kopie unter beiden Namen: wie gestartet und (winget-Verknüpfung) der echte Ort dahinter.
+            // Eigene Kopie: wie gestartet und wie Gimbo sich selbst kennt.
             bool Same(string? path) => path is not null
                 && string.Equals(a, Path.GetDirectoryName(Path.GetFullPath(path))?.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
             return !Same(own) && !Same(App.ExePath);
@@ -103,7 +103,7 @@ public static class Autostart
 
     /// <summary>
     /// Bleibt ein Eintrag (Autostart, Rechtsklickmenü), der auf eine andere vorhandene Kopie zeigt, beim Start stehen?
-    /// Ja, außer diese Kopie ist die installierte (Setup, auch winget): dann zeigt er auf eine nicht installierte, meist die
+    /// Ja, außer diese Kopie ist die installierte (Setup): dann zeigt er auf eine nicht installierte, meist die
     /// portable aus der Zeit vor dem Umstieg, und die Installation übernimmt ihn. Umgekehrt (die portable startet, der Eintrag
     /// zeigt auf die Installation) bleibt er dort, so wechselt nichts hin und her.
     /// </summary>

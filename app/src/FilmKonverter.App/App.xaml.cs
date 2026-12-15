@@ -18,11 +18,8 @@ public partial class App : Application
     /// <summary>Neustart nach einem automatischen Update: der vorher wartende Dauerbetrieb läuft weiter.</summary>
     public static bool ResumeRun { get; private set; }
 
-    /// <summary>Echter Pfad der laufenden EXE (auch beim Start über die winget-Verknüpfung „gimbo-converter“).</summary>
-    public static string? ExePath { get; } = Environment.ProcessPath is { } p ? WingetPackage.RealPath(p) : null;
-
-    /// <summary>Über winget installiert: Updates laufen dann über winget statt über den eigenen Austausch der EXE.</summary>
-    public static bool InstalledByWinget { get; } = WingetPackage.IsWingetInstall(ExePath);
+    /// <summary>Pfad der laufenden EXE.</summary>
+    public static string? ExePath { get; } = Environment.ProcessPath;
 
     private SingleInstance? _instance;
     public TrayIcon? Tray { get; private set; }
@@ -194,31 +191,13 @@ public partial class App : Application
             app.Run.UpdateNotice = L.T($"Das Update auf {s.FailedAppVersion} ließ sich nicht starten, die bisherige Version läuft weiter.",
                 $"The update to {s.FailedAppVersion} could not start, the previous version keeps running.");
         }
-        var wi = Array.IndexOf(e.Args, "--nach-winget-update");
-        if (wi >= 0)
-        {
-            var code = wi + 1 < e.Args.Length && int.TryParse(e.Args[wi + 1], out var c) ? c : -1;
-            app.WriteLog($"Programm-Update über winget: Exit-Code {code} (0x{code:X8}), Version jetzt {SettingsViewModel_Version()}");
-            app.Run.UpdateNotice = WingetPackage.ResultText(code, SettingsViewModel_Version());
-        }
         // Einstellungen nicht lesbar (Ersatzwerte, nur lesen): nichts nach außen angleichen, sonst würden Autostart, Rechtsklickmenü
         // und Startmenü-Eintrag nach Standardwerten statt nach den echten Einstellungen umgestellt.
         var trusted = ScreenshotFolder is null && !app.Store.ReadOnlyFallback;
-        if (trusted && InstalledByWinget && !s.WingetShortcutCreated && ExePath is { } real)
-        {
-            // winget legt für portable Pakete keinen Startmenü-Eintrag an; einmal selbst anlegen, ein gelöschter kommt nicht wieder.
-            // Nur bei Erfolg vermerken: scheitert es (Ordner gesperrt), versucht es der nächste Start noch einmal.
-            if (StartMenuShortcut.Create("Gimbo Converter", real, L.T("Video-Bibliotheken verkleinern", "Shrink video libraries"), app.WriteLog))
-            {
-                app.WriteLog("Startmenü-Eintrag für die winget-Installation angelegt");
-                s.WingetShortcutCreated = true;
-                app.Save();
-            }
-        }
         app.Store.CleanLogs(s.LogRetentionDays);
         if (trusted) Autostart.Sync(s.StartWithWindows);
         if (trusted) ExplorerMenu.Sync(s.ShellMenu, app.WriteLog);
-        // Installierte Fassung: nach einem Update aus dem Programm die Version unter „Apps“ nachziehen (sieht auch winget).
+        // Installierte Fassung: nach einem Update aus dem Programm die Version unter „Apps“ nachziehen.
         if (ScreenshotFolder is null) _ = Task.Run(() => InstallInfo.RefreshVersion(ExePath, SettingsViewModel_Version()));
 
         var window = new MainWindow();
