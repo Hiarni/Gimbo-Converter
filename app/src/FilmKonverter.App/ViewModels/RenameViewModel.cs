@@ -941,7 +941,8 @@ public sealed partial class RenameViewModel : ObservableObject
             var res = await Task.Run(() => RenamePlanner.Undo(j.File));
             FollowSources(res.Moved);
             _app.WriteLog($"Umbenennen rueckgaengig: {res.Renamed} Dateien, {res.Failed} uebersprungen ({j.File})");
-            msg = res.Failed == 0
+            foreach (var e in res.Errors) _app.WriteLog("Umbenennen rueckgaengig FEHLER " + e);
+            msg = res.Errors.Count == 0
                 ? L.T($"{RunTexts.Files(res.Renamed)} zurückbenannt.", $"{RunTexts.Files(res.Renamed)} renamed back.")
                 : L.T($"{RunTexts.Files(res.Renamed)} zurückbenannt, {res.Failed} übersprungen: ", $"{RunTexts.Files(res.Renamed)} renamed back, {res.Failed} skipped: ") + string.Join(" | ", res.Errors.Take(3));
         }

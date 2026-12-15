@@ -387,7 +387,8 @@ public partial class App : Application
         var pass = title == L.T("Gimbo Konverter – Durchlauf beendet", "Gimbo Converter – pass finished");
         if ((!done && !pass) || run.Done == 0) return Notice.From(title, text, warn) with { Folder = warn ? folder : "" };
         var compress = run.Kind is Core.Jobs.RunKind.Library or Core.Jobs.RunKind.Queue;
-        var line = profile + " · " + Core.Jobs.RunTexts.Files(run.Done) + (done && run.ElapsedText.Length > 0 ? L.T(" in ", " in ") + run.ElapsedText : "");
+        // Im Dauerbetrieb zählt Done nur den letzten Durchlauf, die Laufzeit alle: dann ohne Zeit.
+        var line = profile + " · " + Core.Jobs.RunTexts.Files(run.Done) + (done && run.Pass == 1 && run.ElapsedText.Length > 0 ? L.T(" in ", " in ") + run.ElapsedText : "");
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         // Beim Komprimieren stehen die Zahlen im Bild; sonst (z. B. Prüflauf) die Zusammenfassung als Text.
         var more = compress ? lines.Skip(1).Where(l => !l.EndsWith(L.T("gewonnen", "saved"), StringComparison.Ordinal)) : lines.Take(1);

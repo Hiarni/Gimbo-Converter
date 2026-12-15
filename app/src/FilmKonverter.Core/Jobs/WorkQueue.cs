@@ -206,7 +206,14 @@ public static class WorkQueue
         {
             foreach (var (r, isFile) in rels)
             {
-                if (list.Any(e => e.Relative.Equals(r, StringComparison.OrdinalIgnoreCase))) continue;
+                // Steht er schon drin (z. B. neue Folge in „Serie“): neue Id, damit laufende PCs ihn neu auflösen und
+                // nicht nach ihren alten Dateien entfernen.
+                if (list.FirstOrDefault(e => e.Relative.Equals(r, StringComparison.OrdinalIgnoreCase)) is { } there)
+                {
+                    there.Id = Guid.NewGuid().ToString("N")[..10];
+                    there.AddedUtc = DateTime.UtcNow;
+                    continue;
+                }
                 list.Add(new QueueEntry { Relative = r, AddedBy = machine, AddedUtc = DateTime.UtcNow, IsFile = isFile });
                 added++;
             }

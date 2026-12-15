@@ -996,7 +996,9 @@ public sealed class LibraryRun : IFileSkip
     // SSIM-Messläufe wie jedes andere ffmpeg dieses Laufs: angemeldet (Pause hält sie an) und mit der eingestellten Priorität.
     private QualityCheck.FfmpegRunner MeasureRunner(int slot) => async (args, token) =>
     {
-        var res = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, args, new RunOptions { Priority = Priority, StallTimeout = StallTimeout }), "SSIM", false, token).ConfigureAwait(false);
+        // Mit trim, aber ohne -ss vor der Quelle: ffmpeg dekodiert bis zum Ausschnitt durch, der Fortschritt steht so lange still.
+        var fromStart = args.Any(a => a.Contains("trim=start=", StringComparison.Ordinal)) && !args.TakeWhile(a => a != "-i").Contains("-ss");
+        var res = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, args, new RunOptions { Priority = Priority, StallTimeout = fromStart ? null : StallTimeout }), "SSIM", false, token).ConfigureAwait(false);
         if (res.Cancelled) throw new OperationCanceledException(token);
         return string.Join('\n', res.ErrorLines);
     };
@@ -1314,6 +1316,7 @@ public sealed class LibraryRun : IFileSkip
             DeleteTempIfOwned(fileLock, paths);
             RunResult res;
             facts.EncodeSeconds = 0;
+            var hwRetried = false;
             while (true)
             {
                 var args = ArgsBuilder.BuildEncode(ep, plan, source, paths.Temp);
@@ -1333,6 +1336,22 @@ public sealed class LibraryRun : IFileSkip
                 res = await RunFfmpegAsync(slot, run, "Encoding", true, ct).ConfigureAwait(false);
                 Counters.AddEncodeSeconds(run.ActiveSeconds);
                 facts.EncodeSeconds += run.ActiveSeconds;
+                // Die Grafikkarte konnte Bilder nicht dekodieren, ffmpeg lief trotzdem durch: im Ergebnis fehlen Bilder oder sind grau,
+                // der Prüftest mit dem Prozessor sieht das nicht. Einmal ganz ohne Hardware-Dekodierung.
+                if (!hwRetried && res.Started && !res.Cancelled && res.ExitCode == 0 && (plan.HwFrames is not null || ep.HardwareDecode)
+                    && res.ErrorLines.Any(l => l.Contains("hardware accelerator failed", StringComparison.OrdinalIgnoreCase)))
+                {
+                    hwRetried = true;
+                    if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } hwGone) return hwGone;
+                    DeleteTempIfOwned(fileLock, paths);
+                    ShowErrors(res.ErrorLines, false);
+                    Info("GPU", L.T("Hardware-Dekodierung lieferte fehlerhafte Bilder, erneut mit dem Prozessor.", "Hardware decoding produced broken frames, again with the CPU."), LineKind.Warn);
+                    if (plan.HwFrames is not null && Planner.DecideWithoutGpu(media, _p, caps).Plan is { } noGpu)
+                        plan = noGpu.Covers.Count == 0 ? noGpu with { Covers = plan.Covers } : noGpu;
+                    ep = ep.Clone();
+                    ep.HardwareDecode = false;
+                    continue;
+                }
                 // GPU-Kette gescheitert (nicht an Platz, Lesefehler oder geänderter Quelle): einmal mit der normalen Kette.
                 if (plan.HwFrames is null || !GpuChainFailed(res, source, srcBytes)) break;
                 if (Planner.DecideWithoutGpu(media, _p, caps).Plan is not { } cpuPlan) break;
@@ -1405,6 +1424,13 @@ public sealed class LibraryRun : IFileSkip
             if (!File.Exists(paths.Temp)) return (new FileEnd(Outcome.Error, L.T("Temp-Datei fehlt.", "Temp file missing.")), null);
 
             var outInfo = await _tools.ProbeAsync(paths.Temp, ct).ConfigureAwait(false);
+            if (outInfo is null)
+            {
+                // Ein paar Sekunden NAS-Aussetzer: einmal nachsehen, bevor Stunden an Arbeit als kaputt verworfen werden.
+                await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+                outInfo = await _tools.ProbeAsync(paths.Temp, ct).ConfigureAwait(false);
+            }
+            if (outInfo is null && TempUnreachable(state, paths) is { } probeGone) return probeGone;
             var check = CheckOutput(outInfo, plan, media);
             if (outInfo?.Video is { } ov)
             {
@@ -1462,6 +1488,7 @@ public sealed class LibraryRun : IFileSkip
                 }
                 if (!notWorse)
                 {
+                    if (TempUnreachable(state, paths) is { } decodeGone) return decodeGone;
                     DeleteTempIfOwned(fileLock, paths);
                     return (new FileEnd(Outcome.Error, L.T("Prüfung: Datei ist beschädigt (Fehler beim Dekodieren).", "Check: file is damaged (decoding errors).")), null);
                 }
@@ -1818,7 +1845,8 @@ public sealed class LibraryRun : IFileSkip
             DurationSeconds = clip.Length,
             SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps,
             Priority = Priority,
-            StallTimeout = StallTimeout,
+            // Ohne Sprungpunkt (TS-Rückfall) dekodiert ffmpeg bis zum Ausschnitt durch, ohne dass sich der Fortschritt bewegt.
+            StallTimeout = preInput.Length == 0 && outCut.Length > 0 && clip.Start > 0 ? null : StallTimeout,
         });
         return await RunFfmpegAsync(slot, run, stage, true, ct).ConfigureAwait(false);
     }
@@ -1904,6 +1932,16 @@ public sealed class LibraryRun : IFileSkip
         return (src > 0 && outp >= src - Math.Max(10, (long)(src * 0.005)), false);
     }
 
+    // Temp-Datei gerade nicht erreichbar (NAS weg): liegt nicht an der Datei. Kein Fehlversuch, nichts gelöscht.
+    private (FileEnd, string?)? TempUnreachable(FileState state, LibraryPaths paths)
+    {
+        if (NetPath.FileReachable(paths.Temp, RootTimeout)) return null;
+        state.NotTheFile = true;
+        state.Transient = true;
+        return (new FileEnd(Outcome.Error, L.T("Neue Datei beim Prüfen nicht erreichbar (Netzwerk?). Kein Fehlversuch, die Datei wird erneut versucht.",
+            "New file not reachable while checking (network?). No failed attempt, the file is tried again.")), null);
+    }
+
     private bool GpuChainFailed(RunResult res, string source, long srcBytes)
     {
         if (!res.Started || res.Cancelled || res.Aborted || res.Stalled || res.ExitCode == 0) return false;
@@ -1915,10 +1953,12 @@ public sealed class LibraryRun : IFileSkip
     private async Task CheckHdrMetadataAsync(string source, string output, CancellationToken ct)
     {
         var src = await _tools.ProbeHdrMetadataAsync(source, ct).ConfigureAwait(false);
-        if (src is null || (!src.Mastering && !src.ContentLight)) return;
+        if (src is null || (!src.Mastering && !src.ContentLight && !src.Dynamic)) return;
         var o = await _tools.ProbeHdrMetadataAsync(output, ct).ConfigureAwait(false);
         var missing = new List<string>();
         if (src.Mastering && o?.Mastering != true) missing.Add("Mastering Display");
+        // Die Hardware-Encoder und SVT-AV1 geben dynamische HDR10+-Daten nicht weiter: übrig bleibt HDR10.
+        if (src.Dynamic && o?.Dynamic != true) missing.Add("HDR10+");
         if (src.ContentLight && o?.ContentLight != true) missing.Add("MaxCLL/MaxFALL");
         if (missing.Count == 0)
             Info("HDR", L.T("Helligkeitsangaben der Quelle übernommen", "brightness metadata of the source carried over"), LineKind.Dim);

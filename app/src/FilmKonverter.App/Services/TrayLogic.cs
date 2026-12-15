@@ -335,7 +335,9 @@ public static class TrayEstimate
         var seconds = el.TotalSeconds;
         var progress = done + busy.Sum(x => Math.Clamp(x.Fraction, 0, 1));
         if (seconds < 300 || done < 3 || progress <= 0) return null;
-        return Cap(Math.Max(0, total - progress) * seconds / progress);
+        // Nie kürzer als die längste laufende Datei: sofort erledigte („schon vorhanden“, „bei anderem PC“) verfälschen das Tempo.
+        var longest = busy.Where(x => x.Eta > 0).Select(x => x.Eta).DefaultIfEmpty(0).Max();
+        return Cap(Math.Max(longest, Math.Max(0, total - progress) * seconds / progress));
     }
 
     public static double? Cap(double seconds) => double.IsNaN(seconds) ? null : Math.Min(seconds, MaxSeconds);

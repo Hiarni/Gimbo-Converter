@@ -357,6 +357,14 @@ public class InfobereichLogikTests
         var s = new TrayState { Phase = TrayPhase.Running, RemainingSeconds = seconds };
         var text = s.RemainingText(new DateTime(2026, 12, 2, 12, 0, 0));
         Assert.False(string.IsNullOrEmpty(text));
+        Assert.DoesNotContain("--:--", text);
+    }
+
+    [Fact]
+    public void Sofort_erledigte_Dateien_kuerzen_die_Restzeit_nicht_unter_die_laufende_Datei()
+    {
+        // 990 von 1000 in 5 Minuten als vorhanden abgehakt, eine Kodierung braucht noch 28 Minuten.
+        Assert.Equal(28 * 60, TrayEstimate.Remaining(1000, 990, [(0.07, 28 * 60)], TimeSpan.FromMinutes(5))!.Value, 3);
     }
 
     // ---------------- Benachrichtigungen ----------------

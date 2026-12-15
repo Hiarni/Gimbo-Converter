@@ -23,6 +23,8 @@ public sealed class DoppelteUmbenennenFixTests
     [InlineData("Show 1x01-1x02 - Titel", 1, 1, 2, "Titel")]
     [InlineData("Show.S01E05-06.Titel", 1, 5, 6, "Titel")]
     [InlineData("Show.S01E01-E03.Titel", 1, 1, 3, "Titel")]
+    [InlineData("Show - S01E01.S01E02 - Titel", 1, 1, 2, "Titel")]
+    [InlineData("Show - S01E01-S01E02 - Titel", 1, 1, 2, "Titel")]
     public void Mehrfachfolgen_werden_erkannt(string name, int season, int ep, int end, string title)
     {
         var i = EpisodeParser.Parse(name, null);

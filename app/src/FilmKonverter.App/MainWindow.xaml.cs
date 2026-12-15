@@ -192,14 +192,16 @@ public partial class MainWindow
             await Task.Delay(TimeSpan.FromSeconds(App.StartedByAutostart ? 30 : 3));
             var run = AppState.Instance.Run;
             var waitedSince = DateTime.Now;
-            while (run.IsIdle)
+            // Wird der automatische Start während des Wartens abgeschaltet, nicht trotzdem nachts loslegen.
+            bool Wanted() => AppState.Instance.Settings.AutoStartRun || App.ResumeRun;
+            while (run.IsIdle && Wanted())
             {
                 var p = AppState.Instance.Settings.FindProfile(AppState.Instance.Settings.SelectedProfile);
                 if (p is null || await Io.DirExistsAsync(p.InputDir, 8000)) break;
                 run.StatusText = L.T($"Warte auf den Quellordner {p.InputDir} (seit {waitedSince:HH:mm}) …", $"Waiting for the source folder {p.InputDir} (since {waitedSince:HH:mm}) …");
                 await Task.Delay(TimeSpan.FromSeconds(60));
             }
-            if (run.StartCommand.CanExecute(null)) run.StartCommand.Execute(null);
+            if (Wanted() && run.StartCommand.CanExecute(null)) run.StartCommand.Execute(null);
         }
     }
 

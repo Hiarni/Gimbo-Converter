@@ -27,7 +27,7 @@ public sealed record TraySlot(string File, double Percent, bool Indeterminate, d
             var parts = new List<string>();
             if (Speed > 0) parts.Add(Speed.ToString("N1", L.Culture) + "×");
             if (Fps.Length > 0) parts.Add(Fps);
-            if (EtaSeconds > 0 && !double.IsNaN(EtaSeconds)) parts.Add(L.T("noch ", "") + Fmt.Time(EtaSeconds) + L.T("", " left"));
+            if (EtaSeconds > 0 && EtaSeconds <= 359999) parts.Add(L.T("noch ", "") + Fmt.Time(EtaSeconds) + L.T("", " left"));
             return string.Join(" · ", parts);
         }
     }
@@ -128,8 +128,12 @@ public sealed record TrayState
         // Riesige Werte (Schätzung ganz am Anfang) ließen AddSeconds werfen: auf 99 Tage begrenzen.
         left = Math.Min(left, TrayEstimate.MaxSeconds);
         var end = now.AddSeconds(left);
-        var at = end.Date == now.Date ? end.ToString("HH:mm", L.Culture) : end.ToString("ddd HH:mm", L.Culture);
-        return L.T($"noch ca. {Fmt.Time(left)} · fertig gegen {at}", $"about {Fmt.Time(left)} left · done around {at}");
+        // Ab einer Woche wäre der Wochentag mehrdeutig, ab 100 Stunden kann Fmt.Time nichts mehr zeigen.
+        var at = end.Date == now.Date ? end.ToString("HH:mm", L.Culture)
+            : left < 6 * 86400 ? end.ToString("ddd HH:mm", L.Culture)
+            : end.ToString(L.German ? "dd.MM." : "d MMM", L.Culture);
+        var span = left > 359999 ? L.T($"{left / 86400:0} Tage", $"{left / 86400:0} days") : Fmt.Time(left);
+        return L.T($"noch ca. {span} · fertig gegen {at}", $"about {span} left · done around {at}");
     }
 
     public string MenuStatus => Phase switch

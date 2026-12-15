@@ -138,6 +138,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     // ---------------- Zaehler ----------------
     private readonly RunTally _tally = new();
+    public int Pass => _tally.Pass;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DoneText))] private int _total;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(DoneText))] private int _done;

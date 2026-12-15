@@ -68,6 +68,13 @@ public sealed class AuditFixTests
         var u = RenamePlanner.Undo(r.Journal!);
         Assert.True(File.Exists(Path.Combine(dir, "Alt.de.srt")));
         Assert.Contains(u.Errors, e => e.Contains("Neu.mkv", StringComparison.Ordinal));
+        // Der Lauf bleibt offen (zählt als übersprungen), damit er sich später noch rückgängig machen lässt.
+        Assert.Equal(1, u.Failed);
+        Assert.True(File.Exists(r.Journal!));
+
+        File.Move(Path.Combine(dir, "Neu (2019).mkv"), Path.Combine(dir, "Neu.mkv"));
+        Assert.Equal(1, RenamePlanner.Undo(r.Journal!).Renamed);
+        Assert.True(File.Exists(v));
     }
 
     [Fact]

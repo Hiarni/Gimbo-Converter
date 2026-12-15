@@ -421,13 +421,13 @@ public sealed partial class FfmpegTools
     }
 }
 
-public sealed record HdrMetadata(string Transfer, bool Mastering, bool ContentLight)
+public sealed record HdrMetadata(string Transfer, bool Mastering, bool ContentLight, bool Dynamic = false)
 {
     public static HdrMetadata Parse(string json)
     {
         using var doc = JsonDocument.Parse(json);
         var transfer = "";
-        bool mastering = false, light = false;
+        bool mastering = false, light = false, dynamic = false;
         void Side(JsonElement e)
         {
             if (!e.TryGetProperty("side_data_list", out var list) || list.ValueKind != JsonValueKind.Array) return;
@@ -436,6 +436,7 @@ public sealed record HdrMetadata(string Transfer, bool Mastering, bool ContentLi
                 var t = sd.TryGetProperty("side_data_type", out var v) ? v.GetString() ?? "" : "";
                 if (t.Contains("Mastering display", StringComparison.OrdinalIgnoreCase)) mastering = true;
                 if (t.Contains("Content light level", StringComparison.OrdinalIgnoreCase)) light = true;
+                if (t.Contains("2094-40", StringComparison.OrdinalIgnoreCase) || t.Contains("HDR10+", StringComparison.OrdinalIgnoreCase)) dynamic = true;
             }
         }
         foreach (var section in new[] { "frames", "streams" })
@@ -447,6 +448,6 @@ public sealed record HdrMetadata(string Transfer, bool Mastering, bool ContentLi
                 Side(e);
             }
         }
-        return new HdrMetadata(transfer, mastering, light);
+        return new HdrMetadata(transfer, mastering, light, dynamic);
     }
 }

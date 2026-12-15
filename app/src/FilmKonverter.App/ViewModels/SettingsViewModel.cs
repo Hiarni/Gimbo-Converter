@@ -707,7 +707,10 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             else
             {
                 AppUpdateText = ex is InvalidOperationException ? ex.Message : L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
-                app.WriteLog("Programm-Update fehlgeschlagen: " + ex.Message);
+                if (!File.Exists(exe))
+                    AppUpdateText += L.T($" Im Programmordner fehlt jetzt \"{Path.GetFileName(exe)}\": bitte vor dem Beenden \"{Path.GetFileName(exe)}.new\" (neu) oder \"{Path.GetFileName(exe)}.old\" (alt) von Hand in \"{Path.GetFileName(exe)}\" umbenennen.",
+                                         $" \"{Path.GetFileName(exe)}\" is now missing in the program folder: before closing, please rename \"{Path.GetFileName(exe)}.new\" (new) or \"{Path.GetFileName(exe)}.old\" (old) to \"{Path.GetFileName(exe)}\" by hand.");
+                app.WriteLog("Programm-Update fehlgeschlagen: " + ex.Message + (File.Exists(exe) ? "" : " (EXE fehlt)"));
                 // Fehlt die EXE (Tausch und Zurücklegen gescheitert), nichts löschen: .new ist dann die einzige startbare Fassung.
                 if (File.Exists(exe)) AppUpdate.CleanupOld(exe);
             }
