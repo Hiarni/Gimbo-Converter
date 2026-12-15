@@ -1056,6 +1056,23 @@ public static class DataStore
         var restoreFailed = new HashSet<string>(PathCmp);
         var restoreBroken = false;
         var marksRestored = restore ? CopyMissing(local, localMarks, sharedMarks, restoreFailed, out restoreBroken) : 0;
+        if (restore && !restoreBroken)
+        {
+            // Prüfvermerke ebenso: sonst prüfte nach dem Neuanlegen jeder PC alle Dateien noch einmal.
+            var verifyFailed = new HashSet<string>(PathCmp);
+            marksRestored += CopyMissing(local, Path.Combine(local, VerifyName), Path.Combine(shared, VerifyName), verifyFailed, out var verifyBroken);
+            restoreBroken |= verifyBroken;
+            // Gescheiterte einzeln nachholen (offene Liste, wie nach einem Aussetzer). Nicht die ganze Rücksicherung bei jedem
+            // Abgleich wiederholen: die holte sonst zurück, was andere PCs inzwischen gelöscht haben.
+            if (restoreFailed.Count > 0 || verifyFailed.Count > 0)
+                lock (PendingLock)
+                {
+                    var open = ReadPending(local);
+                    open.UnionWith(restoreFailed.Select(r => Path.Combine(MarksName, r)));
+                    open.UnionWith(verifyFailed.Select(r => Path.Combine(VerifyName, r)));
+                    WritePending(local, open);
+                }
+        }
         int logsRestored;
         lock (StatsLock) logsRestored = SyncStats(Path.Combine(shared, StatsName), Path.Combine(local, StatsName));
 
@@ -1104,7 +1121,7 @@ public static class DataStore
                 WritePending(local, failed);
             }
         }
-        if (restore && !restoreBroken && restoreFailed.Count == 0) WriteText(Path.Combine(local, IdFile), sharedId);
+        if (restore && !restoreBroken) WriteText(Path.Combine(local, IdFile), sharedId);
         return new SyncResult(restore && (marksRestored > 0 || logsRestored > 0), marksRestored, logsRestored);
     }
 
@@ -1205,6 +1222,11 @@ public static class DataStore
     {
         var resetShared = ReadReset(sharedStats);
         var resetLocal = ReadReset(localStats);
+        var resetFile = Path.Combine(sharedStats, ResetFile);
+        // Liegt die Datei des Zurücksetzens da, ließ sich aber nicht lesen: diesmal nicht abgleichen, sonst überschrieben die alten,
+        // längeren Protokolle eines PCs, der das Zurücksetzen noch nicht kennt, die neuen gemeinsamen.
+        if (resetShared == DateTime.MinValue && ReadText(resetFile) is null && Directory.Exists(sharedStats) && FileThere(resetFile) is null)
+            return 0;
         if (resetShared > resetLocal)
         {
             ArchiveLogs(localStats, resetShared.ToLocalTime().ToString("yyyy-MM-dd_HH-mm-ss"));
@@ -1214,8 +1236,7 @@ public static class DataStore
         {
             // Nur wenn die gemeinsame Datei wirklich fehlt oder Unsinn enthält. Unlesbar (NAS-Aussetzer): diesmal gar nicht abgleichen,
             // sonst archivierte das die Protokolle aller PCs oder die alten gemeinsamen überschrieben die neuen lokalen.
-            var file = Path.Combine(sharedStats, ResetFile);
-            if (resetShared == DateTime.MinValue && ReadText(file) is null && FileThere(file) != false
+            if (resetShared == DateTime.MinValue && ReadText(resetFile) is null && FileThere(resetFile) != false
                 && !(Directory.Exists(Path.GetDirectoryName(sharedStats)) && !Directory.Exists(sharedStats)))
                 return 0;
             // Im Aussetzer zurückgesetzt: die gemeinsamen Protokolle sind noch die alten. Wie beim Zurücksetzen mit Ablage
@@ -1351,11 +1372,14 @@ public static class DataStore
                 }
                 else if (move)
                 {
+                    // Das Ziel kann eine halbe Kopie eines abgebrochenen Umzugs sein (Verschieben über Laufwerke = Kopieren + Löschen).
                     if (append && f.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase))
                     {
-                        AppendFile(f, t);
-                        n++;
+                        // Ziel ist der Anfang der Quelle: nur den Rest anhängen, sonst stünden die Zeilen doppelt da.
+                        if (AppendTail(f, t) || IsPrefixOf(t, f)) n++;
+                        else { AppendFile(f, t); n++; }
                     }
+                    else if (IsPrefixOf(t, f)) File.Copy(f, t, overwrite: true);
                     File.Delete(f);
                 }
                 else if (append && f.EndsWith(".jsonl", StringComparison.OrdinalIgnoreCase) && AppendTail(f, t))
@@ -1380,6 +1404,14 @@ public static class DataStore
         using var fs = new FileStream(to, FileMode.Append, FileAccess.Write, FileShare.Read);
         fs.Write(src, dst.Length, src.Length - dst.Length);
         return true;
+    }
+
+    // a ist gleich b oder ein Anfangsstück davon.
+    private static bool IsPrefixOf(string a, string b)
+    {
+        var x = File.ReadAllBytes(a);
+        var y = File.ReadAllBytes(b);
+        return x.Length <= y.Length && y.AsSpan(0, x.Length).SequenceEqual(x);
     }
 
     private static void AppendFile(string from, string to)
@@ -1463,7 +1495,8 @@ public static class DataStore
             try
             {
                 var w = fi.LastWriteTimeUtc;
-                var inOutage = windows.Any(o => w >= o.Since - slack && w <= o.Until);
+                var ahead = skew > TimeSpan.Zero ? skew : TimeSpan.Zero;
+                var inOutage = windows.Any(o => w >= o.Since + ahead - slack && w <= o.Until + ahead);
                 if (!inOutage && !pending.Contains(rel)) continue;
                 var t = new FileInfo(Path.Combine(to, Path.GetRelativePath(from, fi.FullName)));
                 // Fehlvermerke zeilenweise zusammenführen statt nach Zeit zu entscheiden: die Schreibzeiten stammen von

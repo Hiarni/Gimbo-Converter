@@ -128,8 +128,10 @@ public static partial class ProblemFinder
             var dir = relDir.Length == 0 ? p.InputDir : Path.Combine(p.InputDir, relDir);
             if (!Directory.Exists(dir)) return null;
             var exts = new HashSet<string>(p.Extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
-            return Directory.EnumerateFiles(dir, name + ".*").FirstOrDefault(f => exts.Contains(Path.GetExtension(f))
-                && Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase));
+            // Wie die Suche: von gleichnamigen Quellen zählt die größte, sonst passte die Größe im Vermerk nicht und er verschwände.
+            return Directory.EnumerateFiles(dir, name + ".*").Where(f => exts.Contains(Path.GetExtension(f))
+                    && Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(f => new FileInfo(f).Length).ThenBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
         }
         catch
         {

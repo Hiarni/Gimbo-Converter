@@ -420,6 +420,8 @@ public sealed class LibraryRun : IFileSkip
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly object _qLock = new();
     private readonly HashSet<string> _claimed = new(PathComparer);
+    // Über einen Eintrag der Warteschlange übernommen (nicht aus der normalen Liste).
+    private readonly HashSet<string> _qClaimedFiles = new(PathComparer);
 
     // Dateien, die schon in Counters.Total zählen. Ein Eintrag der Warteschlange zählt beim Auflösen alle seine Dateien auf einmal
     // (ein Ordner mit 20 Folgen zeigt sonst 100 %, 50 %, 67 % …); eine zurückgestellte Datei zählt beim erneuten Abholen nicht neu.
@@ -506,7 +508,7 @@ public sealed class LibraryRun : IFileSkip
                             // Nur, wenn der Eintrag selbst nichts übernommen hat: seine eigenen Dateien trägt QueueFileDone aus.
                             if (!_finishedAt.TryGetValue(f, out var done))
                             {
-                                if (_qProgress.GetValueOrDefault(e.Id).Claimed == 0) _qKeep.Add(e.Id);
+                                if (!_qClaimedFiles.Contains(f)) _qKeep.Add(e.Id);
                                 continue;
                             }
                             if (done >= _qSeenAt.GetValueOrDefault(e.Id, DateTime.MinValue)) continue;
@@ -515,6 +517,7 @@ public sealed class LibraryRun : IFileSkip
                         }
                         var pr = _qProgress.GetValueOrDefault(e.Id);
                         _qProgress[e.Id] = (pr.Claimed + 1, pr.Done);
+                        _qClaimedFiles.Add(f);
                         result = (f, e.Id, again);
                         // Es geht weiter: die Höchstdauer des Wartens auf zu neue Einträge beginnt beim nächsten Warten neu.
                         _qWaitSince = null;
@@ -651,6 +654,7 @@ public sealed class LibraryRun : IFileSkip
             var pr = _qProgress.GetValueOrDefault(id);
             _qProgress[id] = (pr.Claimed, pr.Done + 1);
             _claimed.Remove(file);
+            _qClaimedFiles.Remove(file);
             _finishedAt.Remove(file);
             _qKeep.Add(id);
             _qRetryAt[id] = RetryAt(null);
@@ -777,7 +781,7 @@ public sealed class LibraryRun : IFileSkip
         var list = new List<string>();
         var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         static string TargetKey(string f) => Path.Combine(Path.GetDirectoryName(f) ?? "", Path.GetFileNameWithoutExtension(f));
-        int excluded = 0, small = 0, fresh = 0, dupes = 0;
+        int excluded = 0, small = 0, fresh = 0, dupes = 0, odd = 0;
         var outside = new List<string>();
         foreach (var raw in Sources)
         {
@@ -791,7 +795,7 @@ public sealed class LibraryRun : IFileSkip
             if (Directory.Exists(src))
             {
                 var r = Scanner.Find(src, filter);
-                excluded += r.Excluded; small += r.TooSmall; fresh += r.TooNew; dupes += r.Duplicates;
+                excluded += r.Excluded; small += r.TooSmall; fresh += r.TooNew; dupes += r.Duplicates; odd += r.OddNames;
                 foreach (var f in r.Files) if (seen.Add(TargetKey(f))) list.Add(f);
             }
             else if (File.Exists(src))
@@ -829,7 +833,7 @@ public sealed class LibraryRun : IFileSkip
                                                         $"The selection is not inside the profile's source folder ({_p.InputDir}) or is missing: {names}"));
             _obs.Status(L.T($"{outside.Count} ausgelassen (nicht im Quellordner): {names}", $"{outside.Count} left out (not in the source folder): {names}"));
         }
-        return new ScanResult(list, excluded, small, fresh, dupes);
+        return new ScanResult(list, excluded, small, fresh, dupes) { OddNames = odd };
     }
 
     private HashSet<string> VideoExtensions() =>
@@ -1444,8 +1448,7 @@ public sealed class LibraryRun : IFileSkip
             ShowErrors(res.ErrorLines, false);
             if (!File.Exists(paths.Temp)) return (new FileEnd(Outcome.Error, L.T("Temp-Datei fehlt.", "Temp file missing.")), null);
 
-            // Ein hängendes ffprobe (zähes NAS) wie „nichts gelesen“: sonst landete es in der allgemeinen Fehlerbehandlung,
-            // und die fertige Temp-Datei wäre weg.
+            // Ein hängendes ffprobe (zähes NAS) eigens behandeln: sonst landete es in der allgemeinen Fehlerbehandlung.
             var probeHung = false;
             async Task<MediaInfo?> ProbeTemp()
             {
@@ -1457,17 +1460,18 @@ public sealed class LibraryRun : IFileSkip
             {
                 // Ein paar Sekunden NAS-Aussetzer: einmal nachsehen, bevor Stunden an Arbeit als kaputt verworfen werden.
                 await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+                probeHung = false;
                 outInfo = await ProbeTemp().ConfigureAwait(false);
             }
             if (outInfo is null && TempUnreachable(state, paths) is { } probeGone) return probeGone;
             if (outInfo is null && probeHung)
             {
-                // Erreichbar, aber ffprobe hing (zähes NAS): liegt nicht an der Datei, also kein Fehlversuch.
-                state.NotTheFile = true;
+                // Erreichbar, aber ffprobe hing (zähes NAS): in diesem Lauf erneut versuchen. Hängt es jedes Mal (kaputte Ausgabe),
+                // zählt es am Ende als Fehlversuch, sonst kodierte der Dauerbetrieb dieselbe Datei ewig neu.
                 state.Transient = true;
                 DeleteTempIfOwned(fileLock, paths);
-                return (new FileEnd(Outcome.Error, L.T("ffprobe hing beim Prüfen der neuen Datei (Netzwerk?). Kein Fehlversuch, die Datei wird erneut versucht.",
-                    "ffprobe hung while checking the new file (network?). No failed attempt, the file is tried again.")), null);
+                return (new FileEnd(Outcome.Error, L.T("ffprobe hing beim Prüfen der neuen Datei (Netzwerk oder kaputte Ausgabe?).",
+                    "ffprobe hung while checking the new file (network or broken output?).")), null);
             }
             var check = CheckOutput(outInfo, plan, media);
             if (outInfo?.Video is { } ov)

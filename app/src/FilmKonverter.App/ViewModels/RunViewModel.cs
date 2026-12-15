@@ -466,7 +466,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             var sameTarget = _library is not null && string.Equals(_runProfile?.OutputDir, profile.OutputDir, StringComparison.OrdinalIgnoreCase);
             StatusText = sameTarget
                 ? L.T("In die Warteschlange aufgenommen: kommt als Nächstes dran.", "Added to the queue: comes next.")
-                : _app.Settings.ContinuousMode
+                : _kind == RunKind.Library && _app.Settings.ContinuousMode
                     ? L.T("In die Warteschlange aufgenommen: gehört zu einem anderen Profil und wartet, bis der Dauerbetrieb beendet wird.", "Added to the queue: belongs to another profile and waits until the continuous run is stopped.")
                     : L.T("In die Warteschlange aufgenommen: wird beim nächsten Lauf zuerst bearbeitet.", "Added to the queue: processed first in the next run.");
             return true;
@@ -1039,7 +1039,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         // Geänderte Einstellungen wirken im laufenden Durchlauf, nicht erst im nächsten (der kann Wochen dauern).
         if (_library is { } lib)
         {
-            lib.Window = _passWindow = _app.Window;
+            if (_kind == RunKind.Library) lib.Window = _passWindow = _app.Window;
             lib.Priority = _app.FfmpegPriority;
         }
         CheckAutoPause();

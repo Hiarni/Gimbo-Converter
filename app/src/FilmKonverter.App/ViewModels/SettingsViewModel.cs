@@ -572,9 +572,12 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         {
             app.WriteLog("Programm-Update: Dauerbetrieb wird fuer den Neustart beendet und danach fortgesetzt");
             // Fortgesetzt wird mit dem ausgewählten Profil; das kann inzwischen ein nur angesehenes sein.
-            if (app.Run.RunProfile is { } rp && S.SelectedProfile != rp.Name)
+            // Umbenannt, während der Dauerbetrieb wartet: über die Ordner wiederfinden (wie der Lauf selbst).
+            if (app.Run.RunProfile is { } rp
+                && (S.FindProfile(rp.Name) ?? S.Profiles.FirstOrDefault(x => PathText.Same(x.InputDir, rp.InputDir) && PathText.Same(x.OutputDir, rp.OutputDir))) is { } now
+                && S.SelectedProfile != now.Name)
             {
-                S.SelectedProfile = rp.Name;
+                S.SelectedProfile = now.Name;
                 app.Save();
             }
             app.Run.CancelAndWait(TimeSpan.FromSeconds(10));

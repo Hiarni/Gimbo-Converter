@@ -327,10 +327,20 @@ public static class Scanner
         int excluded = 0, small = 0, fresh = 0, odd = 0;
         DateTime? firstReady = null, lastReady = null;
         // FileInfo aus der Aufzählung bringt Größe und Zeiten schon mit: kein zweiter Zugriff je Datei auf dem NAS.
-        foreach (var fi in new DirectoryInfo(root).EnumerateFiles("*", opts))
+        // Junctions und Ordner-Links nicht betreten: sonst fände die Suche dieselben Filme doppelt (zweimal kodiert) oder liefe bei
+        // einem Link auf einen Ordner darüber endlos.
+        var entries = new System.IO.Enumeration.FileSystemEnumerable<FileInfo>(root, (ref System.IO.Enumeration.FileSystemEntry e) => (FileInfo)e.ToFileSystemInfo(), opts)
+        {
+            ShouldIncludePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => !e.IsDirectory,
+            ShouldRecursePredicate = (ref System.IO.Enumeration.FileSystemEntry e) =>
+                (e.Attributes & FileAttributes.ReparsePoint) == 0 || LinkLeavesRoot(e.ToFullPath(), root),
+        };
+        foreach (var fi in entries)
         {
             var f = fi.FullName;
             if (!exts.Contains(Path.GetExtension(f))) continue;
+            // macOS-Begleitdateien auf Samba-Freigaben („._Film.mkv“, wenige KB): keine Videos.
+            if (fi.Name.StartsWith("._", StringComparison.Ordinal)) continue;
             if (IsTemp(f)) continue;
             var rel = Path.GetRelativePath(root, f);
             if (ExcludedFolderOf(rel) is not null) continue;
@@ -485,6 +495,21 @@ public static class Scanner
         {
         }
         return null;
+    }
+
+    // Ein Ordner-Link, der nicht in den Suchordner zurückführt (z. B. zweite Platte als Unterordner): mit durchsuchen.
+    // Unlesbares Ziel: überspringen, eine Schleife wäre schlimmer als ein fehlender Ordner.
+    private static bool LinkLeavesRoot(string dir, string root)
+    {
+        try
+        {
+            var target = new DirectoryInfo(dir).ResolveLinkTarget(true)?.FullName;
+            return target is null || (!IsInside(target, root) && !IsInside(root, target));
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public static bool IsInside(string path, string folder)

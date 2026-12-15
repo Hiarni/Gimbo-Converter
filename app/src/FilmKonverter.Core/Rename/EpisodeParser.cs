@@ -253,7 +253,11 @@ public static partial class EpisodeParser
             var core = bare.Contains('-') ? bare[..bare.IndexOf('-')] : bare;
             // Ein normales Wort, das auch Release-Angabe sein kann ("Caught in the Web", "The Complete Story"), schneidet bei
             // Titeln mit Leerzeichen nur ab, wenn eine weitere Angabe folgt ("Titel Web 1080p").
-            if (spaced && PlainWord(bare) && !(i + 1 < tokens.Length && IsReleaseToken(tokens[i + 1]))) { kept.Add(t); continue; }
+            // Nicht in Klammern („Pilot (German)“). Ein Jahr zählt als Angabe nur vor weiteren Angaben („Titel German 2019 1080p“),
+            // sonst gehört es zum Titel („Johnny English (2003)“).
+            var next = i + 1 < tokens.Length ? tokens[i + 1].Trim('-', '[', ']', '(', ')') : null;
+            var releaseYear = next is not null && YearToken().IsMatch(next) && i + 2 < tokens.Length && IsReleaseToken(tokens[i + 2]);
+            if (spaced && t == bare && PlainWord(bare) && !(next is not null && IsReleaseToken(next)) && !releaseYear) { kept.Add(t); continue; }
             if (ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare)) break;
             // Ein Jahr direkt vor Release-Angaben gehört zum Release, nicht zum Titel ("S01E01.2019.1080p.WEB").
             // Allein oder vor weiteren Wörtern bleibt es Titel ("1984", "2012 Revisited").
@@ -325,6 +329,9 @@ public static partial class EpisodeParser
     }
 
     private static bool IsYearOrResolution(string t) => Regex.IsMatch(t, @"^[0-9]{3,4}[pi]$", RegexOptions.IgnoreCase);
+
+    // Folgt auf ein Editionswort, ist es eine Edition („Extended Cut“), kein Titelwort („The Extended Family“).
+    private static readonly HashSet<string> EditionTail = new(StringComparer.OrdinalIgnoreCase) { "cut", "edition", "version", "fassung" };
 
     // Ein gewöhnliches Wort (nur Buchstaben, nicht in Großbuchstaben wie „HEVC“ oder „WEB“).
     private static bool PlainWord(string t) => t.Length > 0 && t.All(char.IsLetter) && t.Any(char.IsLower);
@@ -514,7 +521,11 @@ public static partial class EpisodeParser
             if (PartToken().Match(bare) is { Success: true } pm) { part ??= int.Parse(pm.Groups["n"].Value); strong = Math.Min(strong, i); continue; }
             if (i == 0) continue;
             // Mit Leerzeichen gehört ein normales Wort vor dem Jahr zum Titel ("The Extended Family (2015)").
-            if (!dotted && PlainWord(bare) && tokens.Skip(i + 1).Any(t => YearToken().IsMatch(t.Trim('-', '[', ']', '(', ')')))) continue;
+            // Außer es ist eine Edition oder Angabe direkt vor „Cut/Edition“ oder dem Jahr („Film Extended Cut (2010)“, „Film Uncut 2010“).
+            var nextBare = i + 1 < tokens.Count ? tokens[i + 1].Trim('-', '[', ']', '(', ')') : "";
+            var editionHere = (EditionWords.Contains(bare) || ReleaseTags.Contains(bare)) && (EditionTail.Contains(nextBare) || YearToken().IsMatch(nextBare));
+            if (!dotted && tokens[i] == bare && PlainWord(bare) && !editionHere
+                && tokens.Skip(i + 1).Any(t => YearToken().IsMatch(t.Trim('-', '[', ']', '(', ')')))) continue;
             var isTag = ReleaseTags.Contains(bare) || ReleaseTags.Contains(core);
             var isWeak = isTag && (WeakTags.Contains(bare) || WeakTags.Contains(core));
             if (isWeak) weak = Math.Min(weak, i);

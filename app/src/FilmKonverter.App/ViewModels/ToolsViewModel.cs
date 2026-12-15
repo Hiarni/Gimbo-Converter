@@ -158,7 +158,9 @@ public sealed partial class ToolsViewModel : ObservableObject
         if (dlg.ShowDialog() != true) return;
         var folder = dlg.FolderName;
         var exts = VideoTypes();
-        var files = await Task.Run(() => Scanner.Find(folder, new ScanFilter { Extensions = exts }).Files);
+        List<string> files;
+        try { files = await Task.Run(() => AllVideos(folder, exts)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Message = ex.Message; return; }
         if (files.Count == 0) { Message = L.T($"In {folder} liegen keine Videodateien.", $"There are no video files in {folder}."); return; }
         VerifyFiles = new FileSelection(files, folder);
     }
@@ -169,12 +171,27 @@ public sealed partial class ToolsViewModel : ObservableObject
     private List<string> VideoTypes() => (SelectedProfile?.Extensions is { Count: > 0 } own ? own : [.. Profile.DefaultExtensions]).Append(".mkv").ToList();
 
     /// <summary>Dateien und Ordner (mit allen Videos darin) als Auswahl.</summary>
-    private async Task<FileSelection> SelectionOfAsync(IReadOnlyList<string> paths)
+    private async Task<FileSelection?> SelectionOfAsync(IReadOnlyList<string> paths)
     {
         var exts = VideoTypes();
-        var (files, folder) = await Task.Run(() => (paths.SelectMany(p => Directory.Exists(p) ? Scanner.Find(p, new ScanFilter { Extensions = exts }).Files : [p])
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList(), paths.Count == 1 && Directory.Exists(paths[0]) ? paths[0] : null));
-        return new FileSelection(files, folder);
+        try
+        {
+            var (files, folder) = await Task.Run(() => (paths.SelectMany(p => Directory.Exists(p) ? AllVideos(p, exts) : [p])
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList(), paths.Count == 1 && Directory.Exists(paths[0]) ? paths[0] : null));
+            return new FileSelection(files, folder);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Message = ex.Message;
+            return null;
+        }
+    }
+
+    // Prüfen und Nachbessern betreffen jede Datei: auch die kleinere von „Film.mkv“ und „Film.mp4“, die das Kodieren auslässt.
+    private static List<string> AllVideos(string folder, List<string> exts)
+    {
+        var r = Scanner.Find(folder, new ScanFilter { Extensions = exts });
+        return [.. r.Files, .. r.DroppedDuplicates];
     }
 
     private List<string> _shellPaths = [];
@@ -200,7 +217,7 @@ public sealed partial class ToolsViewModel : ObservableObject
     public async Task UseForVerifyAsync(IReadOnlyList<string> paths)
     {
         paths = CollectShell("pruefen", paths);
-        var sel = await SelectionOfAsync(paths);
+        if (await SelectionOfAsync(paths) is not { } sel) return;
         if (sel.Any) VerifyFiles = sel;
         else Message = L.T("Darin liegen keine Videodateien.", "There are no video files in it.");
     }
@@ -216,7 +233,7 @@ public sealed partial class ToolsViewModel : ObservableObject
             CleanupFolder = paths[0];
             return;
         }
-        var sel = await SelectionOfAsync(paths);
+        if (await SelectionOfAsync(paths) is not { } sel) return;
         if (sel.Any) { CleanupFiles = sel; RulesOffForForeignFiles(); }
         else Message = L.T("Darin liegen keine Videodateien.", "There are no video files in it.");
     }

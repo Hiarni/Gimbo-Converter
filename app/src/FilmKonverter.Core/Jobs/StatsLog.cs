@@ -115,6 +115,8 @@ public static class StatsLog
 
     /// <summary>Alle Datensätze seit dem letzten Zurücksetzen. <paramref name="after"/>: nur jüngere; Protokolle, die seitdem
     /// nicht mehr geschrieben wurden, werden dann gar nicht gelesen.</summary>
+    private static readonly TimeSpan ResetSlack = TimeSpan.FromMinutes(10);
+
     public static List<StatsRecord> ReadAll(IEnumerable<string> outputRoots, DateTime? after = null)
     {
         var list = new List<StatsRecord>();
@@ -138,7 +140,9 @@ public static class StatsLog
                         if (line.Length < 2) continue;
                         try
                         {
-                            if (JsonSerializer.Deserialize<StatsRecord>(line, Json) is { } r && r.TimeUtc >= since && (after is null || r.TimeUtc > after)) list.Add(r);
+                            // 10 min Spielraum: die Zeit des Zurücksetzens stammt von einem PC, ein nachgehender schriebe sonst unsichtbar.
+                            // Das eigentliche Zurücksetzen erledigt das Archivieren der Protokolle.
+                            if (JsonSerializer.Deserialize<StatsRecord>(line, Json) is { } r && (since == DateTime.MinValue || r.TimeUtc >= since - ResetSlack) && (after is null || r.TimeUtc > after)) list.Add(r);
                         }
                         catch
                         {

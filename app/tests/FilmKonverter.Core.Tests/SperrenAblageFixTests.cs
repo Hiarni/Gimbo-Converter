@@ -126,7 +126,7 @@ public sealed class SperrenAblageFixTests
     }
 
     [Fact]
-    public void Scheitert_das_Zurueckspielen_bleiben_die_lokalen_Vermerke_und_die_Kennung_wird_nicht_uebernommen()
+    public void Scheitert_das_Zurueckspielen_bleiben_die_lokalen_Vermerke_offen_und_kommen_spaeter_an()
     {
         var lib = NewLib();
         var p = Paths(lib, "Serie", "Folge.mkv");
@@ -146,7 +146,8 @@ public sealed class SperrenAblageFixTests
         Assert.True(File.Exists(localMark));
         var sharedId = File.ReadAllText(Shared(lib, "kennung.txt")).Trim();
         var localId = File.Exists(Path.Combine(localRoot, "kennung.txt")) ? File.ReadAllText(Path.Combine(localRoot, "kennung.txt")).Trim() : "";
-        Assert.NotEqual(sharedId, localId);
+        // Die Kennung gilt trotzdem (sonst holte jeder Abgleich zurück, was andere PCs löschten); der Vermerk wartet als offen.
+        Assert.Equal(sharedId, localId);
 
         File.Delete(block);
         DataStore.Sync(lib.Target);

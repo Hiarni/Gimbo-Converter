@@ -1,0 +1,64 @@
+using System.Diagnostics;
+using FilmKonverter.Core.Library;
+using FilmKonverter.Core.Rename;
+
+namespace FilmKonverter.Core.Tests;
+
+// Zehnte Prüfung nach 3.2.7: Titel und Editionen beim Umbenennen, Ordnersuche mit Junctions und macOS-Begleitdateien.
+public sealed class ZehnteFixTests
+{
+    [Theory]
+    [InlineData("S01E01 - Pilot (German)", "Pilot")]
+    [InlineData("S01E01 - Titel German 2019 1080p", "Titel")]
+    [InlineData("S01E01 - Deutsch für Anfänger", "Deutsch für Anfänger")]
+    [InlineData("S01E05 - Caught in the Web", "Caught in the Web")]
+    [InlineData("S01E01 - Johnny English (2003)", "Johnny English (2003)")]
+    public void Episodentitel_mit_Sprach_und_Klammerangaben(string name, string title)
+    {
+        Assert.Equal(title, EpisodeParser.Parse(name, "Staffel 1").Title);
+    }
+
+    [Theory]
+    [InlineData("Film Extended Cut (2010)", "Film")]
+    [InlineData("Der Herr der Ringe Extended Edition (2001)", "Der Herr der Ringe")]
+    [InlineData("Film Uncut 2010", "Film")]
+    [InlineData("The Extended Family (2015)", "The Extended Family")]
+    public void Editionen_bleiben_ausserhalb_des_Filmtitels(string name, string title)
+    {
+        Assert.Equal(title, EpisodeParser.ParseMovie(name).Title);
+    }
+
+    [SkippableFact]
+    public void Suche_betritt_keine_Junctions_und_ueberspringt_macOS_Begleitdateien()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Junctions nur unter Windows.");
+        var root = TestTemp.Dir("junction-");
+        Directory.CreateDirectory(Path.Combine(root, "a"));
+        File.WriteAllText(Path.Combine(root, "a", "Film.mkv"), "x");
+        File.WriteAllText(Path.Combine(root, "a", "._Film.mkv"), "x");
+        // Eine zweite Platte als Unterordner (Link nach außerhalb) wird weiter durchsucht.
+        var outside = TestTemp.Dir("junction-aussen-");
+        File.WriteAllText(Path.Combine(outside, "Serie.mkv"), "x");
+        var link = Path.Combine(root, "a", "Schleife");
+        var disk = Path.Combine(root, "Platte2");
+        Junction(link, root);
+        Junction(disk, outside);
+        try
+        {
+            Assert.True(Directory.Exists(link));
+            var files = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"] }).Files.Order(StringComparer.Ordinal).ToList();
+            Assert.Equal([Path.Combine(root, "Platte2", "Serie.mkv"), Path.Combine(root, "a", "Film.mkv")], files);
+        }
+        finally
+        {
+            Directory.Delete(link);
+            Directory.Delete(disk);
+        }
+    }
+
+    private static void Junction(string link, string target)
+    {
+        using var p = Process.Start(new ProcessStartInfo("cmd", $"/c mklink /J \"{link}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+        p.WaitForExit();
+    }
+}

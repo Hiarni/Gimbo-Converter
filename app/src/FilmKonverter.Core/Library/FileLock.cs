@@ -320,6 +320,13 @@ public sealed class FileLock : IDisposable
                     return null;
                 }
                 try { Directory.Delete(grave, recursive: true); } catch { }
+                // Früher übernommene, deren Löschen scheiterte: sonst blieben sie für immer im Medienordner.
+                try
+                {
+                    foreach (var old in Directory.EnumerateDirectories(Path.GetDirectoryName(lockFolder)!, Path.GetFileName(lockFolder) + ".alt-*"))
+                        if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(old) > TimeSpan.FromDays(1)) try { Directory.Delete(old, recursive: true); } catch { }
+                }
+                catch { }
             }
             catch
             {
