@@ -469,7 +469,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     public async Task CheckUpdatesDailyAsync(bool atStart = false)
     {
         if (App.ScreenshotFolder is not null || !S.CheckForAppUpdates || _dailyBusy) return;
-        if (DateTime.UtcNow - S.LastAppUpdateCheckUtc < TimeSpan.FromHours(20)) return;
+        // Lief die Uhr einmal in der Zukunft, wäre die Differenz bis dahin negativ und die Suche unbemerkt aus.
+        if (S.LastAppUpdateCheckUtc <= DateTime.UtcNow && DateTime.UtcNow - S.LastAppUpdateCheckUtc < TimeSpan.FromHours(20)) return;
         _dailyBusy = true;
         try
         {
@@ -529,7 +530,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
                 else
                     app.WriteLog("ffmpeg-Update: automatisch nicht moeglich: " + app.Ffmpeg.UpdateText);
             }
-            if (_appOffer is { } offer && AppUpdateAvailable && app.MayAutoUpdate() && TryAttempt("gimbo-" + offer.VersionText))
+            if (_appOffer is { } offer && AppUpdateAvailable && app.MayAutoUpdate() && offer.VersionText != S.FailedAppVersion && TryAttempt("gimbo-" + offer.VersionText))
             {
                 app.WriteLog($"Programm-Update: automatisch auf {offer.VersionText}");
                 await InstallAppCoreAsync(auto: true);
@@ -543,7 +544,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     private bool TryAttempt(string what)
     {
-        if (S.AutoUpdateLastAttempt == what && DateTime.UtcNow - S.AutoUpdateLastAttemptUtc < TimeSpan.FromHours(6)) return false;
+        if (S.AutoUpdateLastAttempt == what && S.AutoUpdateLastAttemptUtc <= DateTime.UtcNow && DateTime.UtcNow - S.AutoUpdateLastAttemptUtc < TimeSpan.FromHours(6)) return false;
         S.AutoUpdateLastAttempt = what;
         S.AutoUpdateLastAttemptUtc = DateTime.UtcNow;
         app.Save();

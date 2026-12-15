@@ -1540,6 +1540,9 @@ public static class DataStore
     // since: lokal danach Geschriebenes (Aussetzer während des Abgleichs) weder überschreiben noch löschen, das kommt beim nächsten dran.
     private static void Mirror(string from, string to, IReadOnlySet<string>? keep = null, DateTime? since = null)
     {
+        // Lokale Kopien tragen die Zeit des NAS: geht dessen Uhr vor, sähen sie sonst alle „gerade geschrieben“ aus.
+        var until = DateTime.UtcNow;
+        bool Fresh(DateTime written) => written >= since && written <= until;
         if (!Directory.Exists(from)) return;
         var cmp = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
         var source = new Dictionary<string, (long Length, DateTime Written)>(cmp);
@@ -1554,7 +1557,7 @@ public static class DataStore
         // File.Copy uebernimmt sie, eine aktuelle Sicherung hat also dieselbe.
         foreach (var (rel, src) in source)
         {
-            if (have.TryGetValue(rel, out var l) && (l == src || l.Written >= since)) continue;
+            if (have.TryGetValue(rel, out var l) && (l == src || Fresh(l.Written))) continue;
             if (keep?.Contains(rel) == true) continue;
             try
             {
@@ -1566,7 +1569,7 @@ public static class DataStore
         }
         foreach (var rel in have.Keys)
         {
-            if (source.ContainsKey(rel) || keep?.Contains(rel) == true || have[rel].Written >= since) continue;
+            if (source.ContainsKey(rel) || keep?.Contains(rel) == true || Fresh(have[rel].Written)) continue;
             try { File.Delete(Path.Combine(to, rel)); } catch { }
         }
         RemoveEmptyDirs(to, keepRoot: true);

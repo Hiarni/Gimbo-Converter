@@ -66,7 +66,9 @@ public static class SpaceForecast
         // Nur neu Kodiertes war in der Analyse offen (Schätzung); „Replaced“ ersetzt eine schon vorhandene Ausgabe und braucht keinen neuen Platz.
         // Seither neu dazugekommene Dateien waren nie geschätzt: nicht abziehen. Ältere Stände ohne Liste wie bisher.
         var open = snap.OpenRelative.Count > 0 ? new HashSet<string>(snap.OpenRelative, StringComparer.OrdinalIgnoreCase) : null;
-        var written = stats.Where(r => r.TimeUtc > snap.CreatedUtc && r.Outcome == "Encoded" && (open is null || open.Contains(r.File))).Sum(r => r.OutputBytes);
+        // Zweimal kodiert (Ausgabe gelöscht, zwei PCs zugleich): auf der Platte liegt nur die letzte.
+        var written = stats.Where(r => r.TimeUtc > snap.CreatedUtc && r.Outcome == "Encoded" && (open is null || open.Contains(r.File)))
+            .OrderByDescending(r => r.TimeUtc).DistinctBy(r => r.File, StringComparer.OrdinalIgnoreCase).Sum(r => r.OutputBytes);
         var needed = Math.Max(0, snap.EstimatedOutputBytes - written);
         var usable = Math.Max(0, freeBytes - reserveBytes);
         if (freeBytes < 0 || needed == 0) return new SpaceVerdict(false, freeBytes, needed, 1, "");

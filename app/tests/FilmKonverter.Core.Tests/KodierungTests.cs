@@ -139,10 +139,10 @@ public sealed class LevelLabelTests(TestMedia m)
         Assert.Equal(123, o.Video.Level);
     }
 
-    private static MediaInfo Hevc(int w, int h, string fps, int level, string codec = "hevc") => new()
+    private static MediaInfo Hevc(int w, int h, string fps, int level, string codec = "hevc", long bitRate = 0) => new()
     {
         Path = "x.mkv", DurationSeconds = 100,
-        Streams = [new StreamInfo { Index = 0, CodecType = "video", CodecName = codec, Width = w, Height = h, PixFmt = "yuv420p10le", AvgFrameRate = fps, Level = level }],
+        Streams = [new StreamInfo { Index = 0, CodecType = "video", CodecName = codec, Width = w, Height = h, PixFmt = "yuv420p10le", AvgFrameRate = fps, Level = level, BitRate = bitRate }],
     };
 
     [Fact]
@@ -159,6 +159,9 @@ public sealed class LevelLabelTests(TestMedia m)
         Assert.Null(HevcLevel.FixFor(Hevc(3840, 2160, "100/1", 156)));
         Assert.Null(HevcLevel.FixFor(Hevc(1920, 1080, "24/1", 0)));
         Assert.Null(HevcLevel.FixFor(Hevc(1920, 1080, "24/1", 186, "h264")));
+        // Datenrate über der von 4.1 (20 Mbit/s): 5.2 bleibt, 6.2 sinkt nur bis 5.2.
+        Assert.Null(HevcLevel.FixFor(Hevc(1920, 1080, "60/1", 156, bitRate: 50_000_000)));
+        Assert.Equal(156, HevcLevel.FixFor(Hevc(1920, 1080, "60/1", 186, bitRate: 50_000_000))!.Idc);
     }
 }
 

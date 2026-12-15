@@ -904,6 +904,9 @@ public sealed class LibraryRun : IFileSkip
 
     public TimeSpan RootTimeout { get; init; } = NetPath.DefaultTimeout;
 
+    // Schlechteste SSIM-Stichprobe darunter: sichtbarer Bildfehler (Blöcke, grüne Flächen), auch wenn der Schnitt gut aussieht.
+    public const double WorstSsimFloor = 0.80;
+
     private readonly SemaphoreSlim _rootGate = new(1, 1);
 
     // Der erste nicht erreichbare Wurzelordner (Quelle, dann Ziel) oder null, wenn beide da sind.
@@ -1087,6 +1090,8 @@ public sealed class LibraryRun : IFileSkip
         // Mit Zeitlimit: auf einer weggefallenen Freigabe hängt File.Exists sonst lange. Nicht erreichbar heißt: lag nicht an der Datei.
         var reachable = NetPath.FileReachable(source, RootTimeout) && NetPath.DirReachable(paths.TargetDir, RootTimeout);
         if (!reachable) return end;
+        // Ein anderer PC hat die Sperre übernommen und die Temp-Datei weggeräumt: das lag nicht an der Datei.
+        if (state.Lock?.Check() == LockState.Lost) return end;
         if (ErrorMarks.Add(paths, state.SourceBytes, end.Message) <= 0) return end;
         var n = ErrorMarks.Get(paths, state.SourceBytes)?.OwnCount ?? 1;
         if (n < ErrorMarks.MaxFailures)
@@ -1146,7 +1151,8 @@ public sealed class LibraryRun : IFileSkip
             var outputExists = File.Exists(paths.Output);
             if (outputExists)
             {
-                if (!_p.CheckExisting)
+                // Liegt noch eine Temp-Datei (Absturz beim Ersetzen), erst Sperre holen und aufräumen: sonst bliebe sie für immer.
+                if (!_p.CheckExisting && !File.Exists(paths.Temp))
                     return (new FileEnd(Outcome.AlreadyOk, L.T("Zieldatei existiert bereits.", "Target file already exists.")), null);
                 var outBytesFast = new FileInfo(paths.Output).Length;
                 if (MarkList.IsOk(paths, tag, srcBytes, outBytesFast))
@@ -1314,6 +1320,7 @@ public sealed class LibraryRun : IFileSkip
             // Die Zielqualitätssuche kann Minuten dauern, und "-y" überschreibt die für alle PCs gleiche Temp-Datei.
             if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } notStarted) return notStarted;
             DeleteTempIfOwned(fileLock, paths);
+            if (TempStillThere(paths, state) is { } tempBusy) return tempBusy;
             RunResult res;
             facts.EncodeSeconds = 0;
             var hwRetried = false;
@@ -1344,6 +1351,7 @@ public sealed class LibraryRun : IFileSkip
                     hwRetried = true;
                     if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } hwGone) return hwGone;
                     DeleteTempIfOwned(fileLock, paths);
+                    if (TempStillThere(paths, state) is { } hwBusy) return hwBusy;
                     ShowErrors(res.ErrorLines, false);
                     Info("GPU", L.T("Hardware-Dekodierung lieferte fehlerhafte Bilder, erneut mit dem Prozessor.", "Hardware decoding produced broken frames, again with the CPU."), LineKind.Warn);
                     if (plan.HwFrames is not null && Planner.DecideWithoutGpu(media, _p, caps).Plan is { } noGpu)
@@ -1357,6 +1365,7 @@ public sealed class LibraryRun : IFileSkip
                 if (Planner.DecideWithoutGpu(media, _p, caps).Plan is not { } cpuPlan) break;
                 if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } gone) return gone;
                 DeleteTempIfOwned(fileLock, paths);
+                if (TempStillThere(paths, state) is { } gpuBusy) return gpuBusy;
                 ShowErrors(res.ErrorLines, false);
                 Info("GPU", L.T("GPU-Kette nicht möglich, normale Kette.", "GPU pipeline not possible, normal pipeline."), LineKind.Warn);
                 plan = cpuPlan.Covers.Count == 0 ? cpuPlan with { Covers = plan.Covers } : cpuPlan;
@@ -1512,7 +1521,8 @@ public sealed class LibraryRun : IFileSkip
                 else
                 {
                     facts.Ssim = q;
-                    facts.SsimLow = q.Average < _p.SsimMin;
+                    // Auch eine einzelne sehr schlechte Stelle (Blockfehler) zählt, der Schnitt verdeckt sie sonst.
+                    facts.SsimLow = q.Average < _p.SsimMin || q.Worst < WorstSsimFloor;
                     Info(L.T("Qualität", "Quality"), q.Text + (facts.SsimLow ? L.T($" · unter {_p.SsimMin.ToString("0.00", Fmt.De)}, bitte ansehen", $" · below {_p.SsimMin.ToString("0.00", Fmt.De)}, please check") : ""),
                         facts.SsimLow ? LineKind.Warn : LineKind.Ok);
                 }
@@ -1576,6 +1586,13 @@ public sealed class LibraryRun : IFileSkip
                 DeleteTempIfOwned(fileLock, paths);
                 if (_p.UseMarkList) MarkList.Mark(paths, tag, "nicht kleiner als vorhandene Datei", ep.QualityText, Limit);
                 return (new FileEnd(Outcome.Skipped, L.T("Neue Datei nicht kleiner als die vorhandene. Vorhandene bleibt erhalten.", "New file not smaller than the existing one. The existing file is kept.")), "nicht kleiner");
+            }
+
+            if (replace && !existingBroken && facts.SsimLow)
+            {
+                DeleteTempIfOwned(fileLock, paths);
+                if (_p.UseMarkList) MarkList.Mark(paths, tag, "SSIM auffaellig", ep.QualityText, Limit);
+                return (new FileEnd(Outcome.Skipped, L.T("Bildqualität auffällig (SSIM). Vorhandene Datei bleibt erhalten.", "Picture quality looks low (SSIM). The existing file is kept.")), "SSIM");
             }
 
             // Fertiges Ergebnis: ist die Sperre gerade nicht prüfbar (Ziel kurz weg), erst auf das Ziel warten, statt es zu verwerfen.
@@ -1870,6 +1887,15 @@ public sealed class LibraryRun : IFileSkip
     private static void DeleteTempIfOwned(FileLock? fileLock, LibraryPaths paths)
     {
         if (fileLock is not null && fileLock.StillOwned()) FileReplace.TryDelete(paths.Temp);
+    }
+
+    // Ließ sich die Temp-Datei vor dem Kodieren nicht löschen, hält sie noch jemand offen: nach einer Sperrübernahme womöglich das
+    // ffmpeg des alten Besitzers. "-y" schriebe dann mit ihm zusammen in dieselbe Datei.
+    private static (FileEnd, string?)? TempStillThere(LibraryPaths paths, FileState state)
+    {
+        if (!File.Exists(paths.Temp)) return null;
+        state.NotTheFile = true;
+        return (new FileEnd(Outcome.OtherPc, L.T("Temp-Datei noch in Benutzung (anderer PC?), später erneut.", "Temp file still in use (another PC?), tried again later.")), null);
     }
 
     private void Halt(string text)

@@ -114,6 +114,9 @@ public partial class App : Application
                 {
                     var psi = new System.Diagnostics.ProcessStartInfo(rollback) { UseShellExecute = false };
                     foreach (var a in e.Args.Where(a => a != "--nach-update").Append("--restart").Distinct()) psi.ArgumentList.Add(a);
+                    // Die alte Version merkt sich diese, sonst spielte das tägliche Auto-Update sie immer wieder ein.
+                    psi.ArgumentList.Add(FailedUpdateArg);
+                    psi.ArgumentList.Add(SettingsViewModel_Version());
                     System.Diagnostics.Process.Start(psi);
                 }
                 catch { }
@@ -170,6 +173,15 @@ public partial class App : Application
         var s = app.Settings;
         if (e.Args.Contains("--nach-update"))
             app.Run.UpdateNotice = L.T($"Gimbo wurde auf Version {SettingsViewModel_Version()} aktualisiert.", $"Gimbo was updated to version {SettingsViewModel_Version()}.");
+        var fi = Array.IndexOf(e.Args, FailedUpdateArg);
+        if (fi >= 0 && fi + 1 < e.Args.Length)
+        {
+            s.FailedAppVersion = e.Args[fi + 1];
+            app.Save();
+            app.WriteLog($"Programm-Update auf {s.FailedAppVersion} gescheitert: wird nicht mehr automatisch eingespielt");
+            app.Run.UpdateNotice = L.T($"Das Update auf {s.FailedAppVersion} ließ sich nicht starten, die bisherige Version läuft weiter.",
+                $"The update to {s.FailedAppVersion} could not start, the previous version keeps running.");
+        }
         var wi = Array.IndexOf(e.Args, "--nach-winget-update");
         if (wi >= 0)
         {
@@ -440,6 +452,8 @@ public partial class App : Application
         ExitAndStart(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart" + (extra is null ? "" : " " + extra)) { UseShellExecute = false }, quiet);
 
     /// <summary>Schließt das Fenster, startet <paramref name="next"/> und beendet. false, wenn das Schließen abgebrochen wurde.</summary>
+    private const string FailedUpdateArg = "--update-gescheitert";
+
     public bool ExitAndStart(System.Diagnostics.ProcessStartInfo next, bool quiet = false)
     {
         if (!CloseMainWindowForExit(quiet)) return false;
@@ -450,7 +464,29 @@ public partial class App : Application
         catch (Exception ex)
         {
             try { AppState.Instance.WriteLog("Neustart fehlgeschlagen: " + ex.Message); } catch { }
-            MessageBox.Show(L.T("Gimbo konnte nicht automatisch neu gestartet werden. Bitte von Hand starten.\n\n", "Gimbo could not restart automatically. Please start it by hand.\n\n") + ex.Message,
+            // Nach einem Update (z.B. vom Virenscanner blockierte neue EXE): alte Version zurücklegen und starten, sonst bliebe
+            // der PC ohne lauffähiges Programm, und nachts stünde ein Meldungsfenster, das niemand wegklickt.
+            if (next.Arguments.Contains("--nach-update") && File.Exists(next.FileName + ".old"))
+            {
+                try
+                {
+                    var failed = "";
+                    try { failed = Version.TryParse(System.Diagnostics.FileVersionInfo.GetVersionInfo(next.FileName).FileVersion, out var v) ? v.ToString(3) : ""; } catch { }
+                    Core.Util.AppUpdate.Unswap(next.FileName);
+                    var back = next.Arguments.Replace("--nach-update", "").Trim();
+                    if (failed.Length > 0) back += $" {FailedUpdateArg} {failed}";
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(next.FileName, back) { UseShellExecute = false });
+                    try { AppState.Instance.WriteLog("Neue Version startet nicht: alte Version zurückgelegt und neu gestartet"); } catch { }
+                    Shutdown(0);
+                    return true;
+                }
+                catch (Exception rex)
+                {
+                    try { AppState.Instance.WriteLog("Alte Version nicht zurückgelegt: " + rex.Message); } catch { }
+                }
+            }
+            if (!quiet)
+                MessageBox.Show(L.T("Gimbo konnte nicht automatisch neu gestartet werden. Bitte von Hand starten.\n\n", "Gimbo could not restart automatically. Please start it by hand.\n\n") + ex.Message,
                 Title, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         Shutdown(0);

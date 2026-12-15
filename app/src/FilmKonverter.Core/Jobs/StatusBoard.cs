@@ -106,7 +106,8 @@ public static class StatusBoard
                     var s = JsonSerializer.Deserialize<PeerStatus>(File.ReadAllText(f), Json);
                     if (s is null || string.IsNullOrEmpty(s.Machine)) continue;
                     s.Id ??= "";
-                    if (s.Id.Length > 0 ? s.Id == FileLock.MachineId : s.Machine.Equals(ownMachine, StringComparison.OrdinalIgnoreCase)) continue;
+                    // Eigener Status nur bei gleichem Namen und gleicher Kennung: geklonte PCs teilen die Kennung, nicht den Namen (wie FileLock.SamePc).
+                    if ((s.Id.Length == 0 || s.Id == FileLock.MachineId) && s.Machine.Equals(ownMachine, StringComparison.OrdinalIgnoreCase)) continue;
                     // UpdatedUtc stammt von der Uhr des schreibenden PCs; die Dateizeit des NAS, auf die eigene Uhr umgerechnet, nicht.
                     try { s.UpdatedUtc = File.GetLastWriteTimeUtc(f) - Scanner.ClockSkew(dir); } catch { }
                     // Fremde Datei (andere Version, von Hand bearbeitet): null würde die Anzeige bei jedem Einlesen abstürzen lassen.

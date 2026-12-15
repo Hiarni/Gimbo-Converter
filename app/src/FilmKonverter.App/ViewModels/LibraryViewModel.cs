@@ -108,8 +108,9 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     // Nur eine Analyse des ganzen Quellordners sagt, was im Profil noch offen ist (Statistik-Karte).
     public long? LastOpenBytes => _analysisPartial || _analysisOutside ? null : _analysis?.OpenBytes;
-    // Zeit und Profil dieser Analyse: die Statistik zieht das seither Erledigte ab.
-    public (DateTime At, string Profile)? LastOpenFrom => LastOpenBytes is null || _analysis is null || Profile is null ? null : (_analysis.Created, Profile.Name);
+    // Zeit und offene Dateien dieser Analyse: die Statistik zieht ab, was davon seither erledigt wurde, auch von anderen PCs mit eigenem Profil.
+    public (DateTime At, HashSet<string> Open)? LastOpenFrom => LastOpenBytes is null || _analysis is null ? null
+        : (_analysis.Created, _analysis.Files.Where(f => f.State == AnalysisState.Open).Select(f => f.Relative).ToHashSet(StringComparer.OrdinalIgnoreCase));
 
     public ObservableCollection<GroupRow> Groups { get; } = [];
     public ObservableCollection<ChartSlice> CodecSlices { get; } = [];

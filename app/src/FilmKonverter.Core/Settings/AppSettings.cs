@@ -51,6 +51,9 @@ public sealed class AppSettings
 
     public DateTime AutoUpdateLastAttemptUtc { get; set; }
 
+    /// <summary>Version, die nach dem Update nicht startete: wird nicht mehr automatisch eingespielt, nur noch auf Knopfdruck.</summary>
+    public string FailedAppVersion { get; set; } = "";
+
     /// <summary>Bei Installation über winget einmal den Startmenü-Eintrag angelegt (danach nicht erneut, falls er gelöscht wurde).</summary>
     public bool WingetShortcutCreated { get; set; }
 

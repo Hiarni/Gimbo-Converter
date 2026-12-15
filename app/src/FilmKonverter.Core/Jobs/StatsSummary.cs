@@ -153,7 +153,8 @@ public sealed class StatsSummary
 
         var since = nowLocal.ToUniversalTime().AddDays(-14);
         var recent = allRecords.Where(r => r.IsSuccess && r.TimeUtc >= since).ToList();
-        var windowDays = recent.Count == 0 ? 14 : Math.Clamp((nowLocal.ToUniversalTime() - recent.Min(r => r.TimeUtc)).TotalDays, 1, 14);
+        // Mindestens 6 Stunden statt einem Tag: nach einer Pause ergäben 2 Stunden Arbeit sonst ein viel zu niedriges Tagestempo.
+        var windowDays = recent.Count == 0 ? 14 : Math.Clamp((nowLocal.ToUniversalTime() - recent.Min(r => r.TimeUtc)).TotalDays, 0.25, 14);
 
         return new StatsSummary
         {
