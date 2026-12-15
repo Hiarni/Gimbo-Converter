@@ -74,6 +74,7 @@ public sealed class AblageJeZielTests
         DataStore.Link(lib.First, lib.Source);
         DataStore.Sync(lib.First, force: true);
         Assert.True(MarkList.Mark(Paths(lib.Source, lib.First), "G95", "ueber der Grenze", "CQ 27", 95));
+        Assert.True(MarkList.MarkOk(Paths(lib.Source, lib.First), "G95", 100, 50));
         Assert.True(MarkList.MarkVerified(lib.First, Path.Combine(lib.First, "Serie", "Folge.mkv"), 5, "Test"));
         Assert.Equal(1, ErrorMarks.Add(Paths(lib.Source, lib.First), 1234, "Kodieren fehlgeschlagen"));
 
@@ -81,19 +82,22 @@ public sealed class AblageJeZielTests
         DataStore.Link(lib.Second, lib.Source);
         DataStore.Sync(lib.Second, force: true);
         var second = Paths(lib.Source, lib.Second);
-        Assert.True(MarkList.IsMarked(second, "G95"));
+        Assert.True(MarkList.IsOk(second, "G95", 100, 50));
+        // Die Ausnahmeliste gehörte zum anderen Ziel (anderer Encoder): sonst würde hier nie kodiert.
+        Assert.False(MarkList.IsMarked(second, "G95"));
+        Assert.True(MarkList.IsMarked(Paths(lib.Source, lib.First), "G95"));
         Assert.True(MarkList.IsVerified(lib.Second, Path.Combine(lib.Second, "Serie", "Folge.mkv"), 5));
         Assert.Null(ErrorMarks.Get(second, 1234));
         Assert.NotNull(ErrorMarks.Get(Paths(lib.Source, lib.First), 1234));
         Assert.True(File.Exists(Path.Combine(DataStore.Root(lib.Second), "uebernommen.txt")));
         // Auch im lokalen Spiegel des zweiten Ziels angekommen.
-        Assert.True(File.Exists(Path.Combine(DataStore.LocalRoot(lib.Second), "Merkliste", "Serie", "Folge.G95.txt")));
+        Assert.True(File.Exists(Path.Combine(DataStore.LocalRoot(lib.Second), "Merkliste", "Serie", "Folge.ok_G95_100_50.txt")));
 
         // Nur einmal: danach Gelöschtes kommt nicht aus der bisherigen Ablage zurück.
         Assert.Equal(1, MarkList.Clear(lib.Second, Path.Combine(lib.Second, "Serie", "Folge.mkv")));
         DataStore.Sync(lib.Second, force: true);
-        Assert.False(MarkList.IsMarked(second, "G95"));
-        Assert.True(MarkList.IsMarked(Paths(lib.Source, lib.First), "G95"));
+        Assert.False(MarkList.IsOk(second, "G95", 100, 50));
+        Assert.True(MarkList.IsOk(Paths(lib.Source, lib.First), "G95", 100, 50));
     }
 
     [Fact]
@@ -416,18 +420,18 @@ public sealed class AblageJeZielTests
         var lib = NewLib();
         DataStore.Link(lib.First, lib.Source);
         DataStore.Sync(lib.First, force: true);
-        Assert.True(MarkList.Mark(Paths(lib.Source, lib.First), "G95", "ueber der Grenze", "CQ 27", 95));
+        Assert.True(MarkList.MarkOk(Paths(lib.Source, lib.First), "G95", 100, 50));
         var other = Paths(lib.Source, lib.First);
         var stuckFile = Path.Combine(lib.Source, "Serie", "Andere.mkv");
-        Assert.True(MarkList.Mark(new LibraryPaths(lib.Source, lib.First, stuckFile), "G95", "ueber der Grenze", "CQ 27", 95));
-        var stuck = MarkList.MarkFile(new LibraryPaths(lib.Source, lib.First, stuckFile), "G95");
+        Assert.True(MarkList.MarkOk(new LibraryPaths(lib.Source, lib.First, stuckFile), "G95", 100, 50));
+        var stuck = MarkList.OkFile(new LibraryPaths(lib.Source, lib.First, stuckFile), "G95", 100, 50);
 
         DataStore.Link(lib.Second, lib.Source);
         var second = Paths(lib.Source, lib.Second);
         using (new FileStream(stuck, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             DataStore.Sync(lib.Second, force: true);
-            Assert.True(MarkList.IsMarked(second, "G95"));
+            Assert.True(MarkList.IsOk(second, "G95", 100, 50));
             var done = Path.Combine(DataStore.Root(lib.Second), "uebernommen.txt");
             Assert.False(File.Exists(done));
             DataStore.Sync(lib.Second, force: true);
@@ -440,7 +444,7 @@ public sealed class AblageJeZielTests
         File.Delete(Path.Combine(DataStore.Root(lib.Second), "uebernommen.txt"));
         Assert.Equal(1, MarkList.Clear(lib.Second, Path.Combine(lib.Second, "Serie", "Folge.mkv")));
         DataStore.Sync(lib.Second, force: true);
-        Assert.False(MarkList.IsMarked(second, "G95"));
-        Assert.True(MarkList.IsMarked(other, "G95"));
+        Assert.False(MarkList.IsOk(second, "G95", 100, 50));
+        Assert.True(MarkList.IsOk(other, "G95", 100, 50));
     }
 }

@@ -72,7 +72,8 @@ public static class BundledFfmpeg
     /// version.txt, z. B. „9.1-full_build-shared“. Der Name trägt die Variante, deshalb ersetzt der volle Build ein schon entpacktes
     /// Essentials gleicher Version; fehlt eine Datei oder hat sie eine andere Größe, wird neu entpackt. Andere Ordner fallen danach weg.
     /// </summary>
-    public static string? EnsureExtracted(Func<Stream?> openBundle, string root)
+    // prune: andere Fassungen im Ordner löschen. Nicht im Screenshot-Modus: der läuft neben einer echten Instanz, deren ffmpeg sonst verschwände.
+    public static string? EnsureExtracted(Func<Stream?> openBundle, string root, bool prune = true)
     {
         using var stream = openBundle();
         if (stream is null) return null;
@@ -109,7 +110,7 @@ public static class BundledFfmpeg
             throw;
         }
 
-        foreach (var dir in Directory.GetDirectories(root))
+        foreach (var dir in prune ? Directory.GetDirectories(root) : [])
         {
             if (string.Equals(dir, target, StringComparison.OrdinalIgnoreCase)) continue;
             try { Directory.Delete(dir, recursive: true); } catch { }

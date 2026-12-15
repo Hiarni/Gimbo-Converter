@@ -202,8 +202,8 @@ public static class DataStore
     // Statistik des einen Ziels auch für das andere. Ein Ziel erkennt sich über alle PCs an seiner Kennung
     // (<Ziel>\.gimbo\ziel.txt), denn jeder PC darf es unter einem anderen Pfad sehen (\\nas\Filme, Z:\Filme).
     // Die bisherige Ablage (metadata) behält das Ziel, das sie zuerst beansprucht (metadata\ziel.txt); jedes weitere Ziel
-    // bekommt .gimbo\ziele\<Kennung> und übernimmt beim ersten Abgleich einmal die Vermerke der bisherigen Ablage, ohne die
-    // Fehlversuche (die gehörten zu einem anderen Ziel, oft einem anderen Encoder). Ältere Versionen schreiben weiter in metadata.
+    // bekommt .gimbo\ziele\<Kennung> und übernimmt beim ersten Abgleich einmal die Vermerke der bisherigen Ablage, ohne
+    // Fehlversuche und Ausnahmeliste (die gehörten zu einem anderen Ziel, oft einem anderen Encoder). Ältere Versionen schreiben weiter in metadata.
     public const string TargetIdName = "ziel.txt";
     private const string OtherTargets = "ziele";
     private const string CopiedFile = "uebernommen.txt";
@@ -242,7 +242,10 @@ public static class DataStore
             // Auf eigenem Thread mit Zeitlimit wie bei der Prüfung des gemeinsamen Ordners: ein hängendes Netzlaufwerk darf
             // Zugriffe auf die Ablage nicht blockieren.
             var probe = Util.NetPath.OnOwnThread(() => Decide(outputRoot, src, remembered));
-            var (own, settled) = probe.Wait(TimeSpan.FromSeconds(4)) ? probe.Result : (remembered?.Own, false);
+            // Ohne gemerkte Entscheidung länger warten: sonst gälte beim ersten Lauf, während die NAS-Platten aufwachen, für den
+            // ganzen Lauf die Ablage des ersten Ziels (Warteschlange und Vermerke eines anderen Ziels).
+            var wait = TimeSpan.FromSeconds(remembered is null ? 30 : 4);
+            var (own, settled) = probe.Wait(wait) ? probe.Result : (remembered?.Own, false);
             if (settled && (remembered is null || remembered.Own != own)) WritePlace(key, own);
             var fresh = new Place(own, settled, DateTime.UtcNow);
             // Nie eine sichere Entscheidung durch eine unsichere ersetzen.
@@ -467,7 +470,8 @@ public static class DataStore
         var main = Share ? Path.Combine(src, SharedFolder, InnerFolder) : Path.Combine(LocalBase, Key(src));
         var top = Share ? src : LocalBase;
         var marks = CopyTree(Path.Combine(main, MarksName), Path.Combine(target, MarksName), top, local,
-            f => !Path.GetFileName(f).Contains(".fehler_", StringComparison.OrdinalIgnoreCase));
+            // Nur „erfüllt die Vorgaben“: Ausnahmeliste und Fehlversuche gehörten zum anderen Ziel, oft einem anderen Encoder.
+            f => Path.GetFileName(f).Contains(".ok_", StringComparison.OrdinalIgnoreCase));
         var verify = CopyTree(Path.Combine(main, VerifyName), Path.Combine(target, VerifyName), top, local, _ => true);
         // Nicht erreichbar: der nächste Abgleich versucht es erneut (vorhandene Dateien bleiben unangetastet).
         if (!marks.Listed || !verify.Listed) return;

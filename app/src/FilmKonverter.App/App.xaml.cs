@@ -91,6 +91,35 @@ public partial class App : Application
         {
             // Ohne Fenster würde der Prozess unsichtbar weiterlaufen und den Mutex halten.
             try { AppState.Instance.WriteLog("STARTFEHLER " + ex); } catch { }
+            // Startet die gerade eingesetzte Version nicht, die alte zurücklegen und starten: sonst stünde ein PC mit
+            // automatischen Updates still (die alte liegt noch als .old da, gelöscht wird sie erst nach gelungenem Start).
+            string? rollback = null;
+            if (ScreenshotFolder is null && e.Args.Contains("--nach-update") && Environment.ProcessPath is { } failed && File.Exists(failed + ".old"))
+            {
+                try
+                {
+                    Core.Util.AppUpdate.Unswap(failed);
+                    rollback = failed;
+                    AppState.Instance.WriteLog("Neue Version startet nicht: alte Version zurückgelegt und neu gestartet");
+                }
+                catch { }
+            }
+            if (rollback is not null)
+            {
+                Tray?.Dispose();
+                Tray = null;
+                _instance?.Dispose();
+                _instance = null;
+                try
+                {
+                    var psi = new System.Diagnostics.ProcessStartInfo(rollback) { UseShellExecute = false };
+                    foreach (var a in e.Args.Where(a => a != "--nach-update").Append("--restart").Distinct()) psi.ArgumentList.Add(a);
+                    System.Diagnostics.Process.Start(psi);
+                }
+                catch { }
+                Shutdown(1);
+                return;
+            }
             if (ScreenshotFolder is not null)
             {
                 try { File.WriteAllText(Path.Combine(ScreenshotFolder, "FEHLER.txt"), ex.ToString()); } catch { }
@@ -139,7 +168,6 @@ public partial class App : Application
         _ranAsMain = true;
         var app = AppState.Instance;
         var s = app.Settings;
-        if (ScreenshotFolder is null && Environment.ProcessPath is { } exe) Core.Util.AppUpdate.CleanupOld(exe);
         if (e.Args.Contains("--nach-update"))
             app.Run.UpdateNotice = L.T($"Gimbo wurde auf Version {SettingsViewModel_Version()} aktualisiert.", $"Gimbo was updated to version {SettingsViewModel_Version()}.");
         var wi = Array.IndexOf(e.Args, "--nach-winget-update");
@@ -231,6 +259,8 @@ public partial class App : Application
         if (toastStart) BeginToastLaunch(s);
         else _toastSettled.TrySetResult();
         window.Show();
+        // Erst nach gelungenem Start: bis dahin bleibt die alte Version als .old für die Rücknahme liegen (siehe OnStartup).
+        if (ScreenshotFolder is null && Environment.ProcessPath is { } exe) Core.Util.AppUpdate.CleanupOld(exe);
     }
 
     public void ShowMainWindow()

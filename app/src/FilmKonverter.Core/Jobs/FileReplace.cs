@@ -58,6 +58,24 @@ public static class FileReplace
     public static bool IsInUse(Exception ex) =>
         ex is not ReadOnlyFileException && (ex is UnauthorizedAccessException || (ex is IOException io && (io.HResult & 0xFFFF) is 5 or 32 or 33));
 
+    // Freigabe- oder Sperrverletzung (Windows-Fehler 32/33): wirklich von jemandem geöffnet, nicht bloß fehlende Rechte.
+    public static bool IsLocked(Exception ex) => ex is IOException io && (io.HResult & 0xFFFF) is 32 or 33;
+
+    // Ersetzen meldet auch bei einer geöffneten Zieldatei nur „Zugriff verweigert“ (Fehler 5). Ob sie wirklich jemand offen hält,
+    // zeigt erst der Versuch, sie exklusiv zu öffnen; fehlen nur die Rechte, scheitert der mit „Zugriff verweigert“.
+    public static bool HeldOpen(string file)
+    {
+        try
+        {
+            using var _ = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            return false;
+        }
+        catch (Exception ex)
+        {
+            return IsLocked(ex);
+        }
+    }
+
     public static bool IsReadOnly(string file)
     {
         try

@@ -154,7 +154,7 @@ public sealed class AppState
             try
             {
                 EmbeddedFolder = await Task.Run(() => BundledFfmpeg.EnsureExtracted(
-                    () => typeof(AppState).Assembly.GetManifestResourceStream(BundledFfmpeg.ResourceName), root));
+                    () => typeof(AppState).Assembly.GetManifestResourceStream(BundledFfmpeg.ResourceName), root, prune: App.ScreenshotFolder is null));
             }
             catch (Exception ex)
             {

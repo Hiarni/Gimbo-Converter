@@ -57,6 +57,7 @@ public sealed class Notifier : IDisposable
     private readonly Dispatcher _dispatcher;
     private bool _registered;
     private bool _toastBroken;
+    private DateTime _toastPausedUntil;
     private NoticeWindow? _window;
     private bool _disposed;
 
@@ -160,7 +161,7 @@ public sealed class Notifier : IDisposable
     private bool TryToast(Notice n, out bool userDisabled)
     {
         userDisabled = false;
-        if (_toastBroken) return false;
+        if (_toastBroken || DateTime.UtcNow < _toastPausedUntil) return false;
         ToastNotifierCompat notifier;
         try
         {
@@ -176,10 +177,10 @@ public sealed class Notifier : IDisposable
         }
         catch (Exception ex)
         {
-            // Anmeldung oder Benachrichtiger gehen nicht (ältere Windows-Version, Richtlinie, kaputte Registrierung):
-            // ab jetzt das eigene Fenster.
-            _toastBroken = true;
-            Log("Windows-Benachrichtigungen nicht verfügbar, nutze eigenes Hinweisfenster: " + ex.Message);
+            // Benachrichtiger gerade nicht verfügbar (z. B. während der Explorer neu startet): eine Stunde das eigene Fenster,
+            // dann erneut versuchen. Dauerhaft abgeschaltet wird nur, wenn schon die Anmeldung scheitert (Register).
+            _toastPausedUntil = DateTime.UtcNow.AddHours(1);
+            Log("Windows-Benachrichtigungen gerade nicht verfügbar, für eine Stunde eigenes Hinweisfenster: " + ex.Message);
             return false;
         }
         try

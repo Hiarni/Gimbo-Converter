@@ -266,8 +266,19 @@ public static class DuplicateCleaner
             var text = string.Join(", ", missing.Select(l => Languages.Display(l) is { Length: > 0 } n ? n : l));
             return L.T($"andere Sprache ({text} fehlt in der kleineren Fassung)", $"different language ({text} is missing in the smaller version)");
         }
+        var haveSubs = SubtitleLanguagesOf(keep);
+        var missingSubs = SubtitleLanguagesOf(other).Where(l => !haveSubs.Contains(l)).ToList();
+        if (missingSubs.Count > 0)
+        {
+            var text = string.Join(", ", missingSubs.Select(l => Languages.Display(l) is { Length: > 0 } n ? n : l));
+            return L.T($"andere Untertitel ({text} fehlt in der kleineren Fassung)", $"different subtitles ({text} is missing in the smaller version)");
+        }
         return null;
     }
+
+    // Ohne Rückfall auf den Dateinamen: der nennt die Tonsprache, nicht die Untertitel.
+    private static HashSet<string> SubtitleLanguagesOf(MediaInfo m) =>
+        m.Subtitles.Where(s => !Languages.IsUnknown(s.Language)).Select(s => Languages.Normalize(s.Language)).ToHashSet();
 
     public static HashSet<string> LanguagesOf(MediaInfo m)
     {

@@ -708,7 +708,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             {
                 AppUpdateText = ex is InvalidOperationException ? ex.Message : L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
                 app.WriteLog("Programm-Update fehlgeschlagen: " + ex.Message);
-                AppUpdate.CleanupOld(exe);
+                // Fehlt die EXE (Tausch und Zurücklegen gescheitert), nichts löschen: .new ist dann die einzige startbare Fassung.
+                if (File.Exists(exe)) AppUpdate.CleanupOld(exe);
             }
         }
         finally

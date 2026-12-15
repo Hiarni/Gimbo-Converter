@@ -10,12 +10,13 @@ public static class MarkList
     public static bool IsMarked(LibraryPaths p, string tag)
     {
         var dir = p.MarkDir;
-        if (File.Exists(MarkFile(dir, p, tag))) return true;
+        var file = MarkFile(dir, p, tag);
+        if (File.Exists(file)) return ForThisSource(file, p);
         if (!Directory.Exists(dir)) return false;
         try
         {
-            return Directory.EnumerateFiles(dir, $"{p.Name}.CQ*_{tag}.txt").Any()
-                || Directory.EnumerateFiles(dir, $"{p.Name}.QP*_{tag}.txt").Any();
+            return Directory.EnumerateFiles(dir, $"{p.Name}.CQ*_{tag}.txt").Any(f => ForThisSource(f, p))
+                || Directory.EnumerateFiles(dir, $"{p.Name}.QP*_{tag}.txt").Any(f => ForThisSource(f, p));
         }
         catch
         {
@@ -28,12 +29,30 @@ public static class MarkList
     {
         try
         {
-            var text = $"{reason} - {settingsText} - Grenze {limit} - {FileLock.ComputerName} - Quelle {p.Source}";
+            var bytes = Jobs.FileReplace.Stamp(p.Source).Bytes;
+            var text = $"{reason} - {settingsText} - Grenze {limit} - {FileLock.ComputerName} - Quelle {p.Source}" + (bytes >= 0 ? $" - Bytes {bytes}" : "");
             return DataStore.WriteFile(p.OutputRoot, MarkFile(p.MarkDir, p, tag), f => File.WriteAllText(f, text));
         }
         catch
         {
             return false;
+        }
+    }
+
+    // Ersetzt z. B. Radarr die Quelle unter demselben Namen durch eine andere Fassung, gilt der Vermerk nicht mehr (sonst für immer
+    // „schon versucht“). Vermerke älterer Versionen ohne Größe und eine gerade nicht lesbare Quelle gelten weiter.
+    private static bool ForThisSource(string markFile, LibraryPaths p)
+    {
+        try
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(markFile), @" - Bytes (\d+)\s*$");
+            if (!m.Success) return true;
+            var now = Jobs.FileReplace.Stamp(p.Source).Bytes;
+            return now < 0 || now.ToString(System.Globalization.CultureInfo.InvariantCulture) == m.Groups[1].Value;
+        }
+        catch
+        {
+            return true;
         }
     }
 

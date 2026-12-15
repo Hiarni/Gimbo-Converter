@@ -98,8 +98,8 @@ public sealed partial class LibraryViewModel : ObservableObject
     private void PickSource()
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Ordner für die Analyse wählen", "Choose a folder to analyse") };
-        if (HasCustomSource && Directory.Exists(CustomSource.Trim())) dlg.InitialDirectory = CustomSource.Trim();
-        else if (Profile is { InputDir.Length: > 0 } pr && Directory.Exists(pr.InputDir)) dlg.InitialDirectory = pr.InputDir;
+        if (HasCustomSource && Io.DirExistsQuick(CustomSource.Trim())) dlg.InitialDirectory = CustomSource.Trim();
+        else if (Profile is { InputDir.Length: > 0 } pr && Io.DirExistsQuick(pr.InputDir)) dlg.InitialDirectory = pr.InputDir;
         if (dlg.ShowDialog() == true) CustomSource = dlg.FolderName;
     }
 
@@ -108,6 +108,8 @@ public sealed partial class LibraryViewModel : ObservableObject
 
     // Nur eine Analyse des ganzen Quellordners sagt, was im Profil noch offen ist (Statistik-Karte).
     public long? LastOpenBytes => _analysisPartial || _analysisOutside ? null : _analysis?.OpenBytes;
+    // Zeit und Profil dieser Analyse: die Statistik zieht das seither Erledigte ab.
+    public (DateTime At, string Profile)? LastOpenFrom => LastOpenBytes is null || _analysis is null || Profile is null ? null : (_analysis.Created, Profile.Name);
 
     public ObservableCollection<GroupRow> Groups { get; } = [];
     public ObservableCollection<ChartSlice> CodecSlices { get; } = [];
@@ -525,7 +527,17 @@ public sealed partial class LibraryViewModel : ObservableObject
     private async Task EncodeProblemAsync(ProblemRow? row)
     {
         if (row?.Item.SourcePath is not { } src) return;
-        if (row.Item.Kind == ProblemKind.SkipList) await ResetProblemAsync(row);
+        if (row.Item.Kind == ProblemKind.SkipList)
+        {
+            await ResetProblemAsync(row);
+            // Ließ sich der Vermerk nicht entfernen (NAS kurz weg), übersprünge der Lauf die Datei gleich wieder.
+            if (_allProblems.Contains(row))
+            {
+                Message = L.T("Der Eintrag auf der Ausnahmeliste ließ sich nicht entfernen (Netzwerk?). Bitte gleich noch einmal versuchen.",
+                              "The skip list entry could not be removed (network?). Please try again in a moment.");
+                return;
+            }
+        }
         var run = _app.Run.StartSelectionAsync([src]);
         NavigateToDashboard?.Invoke();
         await run;
@@ -549,7 +561,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     {
         try
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", Directory.Exists(path) ? $"\"{path}\"" : $"/select,\"{path}\"") { UseShellExecute = true });
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", Io.DirExistsQuick(path, 800) ? $"\"{path}\"" : $"/select,\"{path}\"") { UseShellExecute = true });
         }
         catch
         {

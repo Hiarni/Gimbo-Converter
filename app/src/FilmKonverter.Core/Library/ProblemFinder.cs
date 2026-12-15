@@ -79,7 +79,8 @@ public static partial class ProblemFinder
             if (last.Outcome == "Error" && failed.Contains(Key(last.File))) continue;
             if (last.Outcome == "Error" && !File.Exists(outFile))
                 list.Add(new ProblemItem(ProblemKind.Error, last.File, last.Reason, last.TimeUtc.ToLocalTime(), File.Exists(src) ? src : null, null, last.Machine));
-            else if (last.IsSuccess && last.SsimLow && File.Exists(outFile) && new FileInfo(outFile).Length == last.OutputBytes)
+            // Stamp wirft nie: wird die Ausgabe gerade ersetzt, fällt nur diese Zeile weg, nicht die ganze Liste.
+            else if (last.IsSuccess && last.SsimLow && FileReplace.Stamp(outFile).Bytes == last.OutputBytes)
                 list.Add(new ProblemItem(ProblemKind.Quality, last.File,
                     L.T($"SSIM {last.Ssim?.ToString("0.000", Fmt.De)} unter der Grenze", $"SSIM {last.Ssim?.ToString("0.000", Fmt.De)} below the limit"),
                     last.TimeUtc.ToLocalTime(), File.Exists(src) ? src : null, null, last.Machine));

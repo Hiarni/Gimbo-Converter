@@ -12,6 +12,8 @@ public sealed class AnalysisSnapshot
     public int OpenFiles { get; set; }
     public long OpenBytes { get; set; }
     public long EstimatedOutputBytes { get; set; }
+    // Relativ zum Quellordner, wie StatsRecord.File: nur deren Kodierungen verringern den geschätzten Bedarf.
+    public List<string> OpenRelative { get; set; } = [];
 
     public static AnalysisSnapshot From(string profile, string outputDir, LibraryAnalysis a)
     {
@@ -24,6 +26,7 @@ public sealed class AnalysisSnapshot
             OpenFiles = open.Count,
             OpenBytes = open.Sum(f => f.SourceBytes),
             EstimatedOutputBytes = open.Sum(f => f.EstimatedBytes),
+            OpenRelative = open.Select(f => f.Relative).ToList(),
         };
     }
 }
@@ -61,7 +64,9 @@ public static class SpaceForecast
     public static SpaceVerdict Evaluate(AnalysisSnapshot snap, long freeBytes, long reserveBytes, IEnumerable<StatsRecord> stats)
     {
         // Nur neu Kodiertes war in der Analyse offen (Schätzung); „Replaced“ ersetzt eine schon vorhandene Ausgabe und braucht keinen neuen Platz.
-        var written = stats.Where(r => r.TimeUtc > snap.CreatedUtc && r.Outcome == "Encoded").Sum(r => r.OutputBytes);
+        // Seither neu dazugekommene Dateien waren nie geschätzt: nicht abziehen. Ältere Stände ohne Liste wie bisher.
+        var open = snap.OpenRelative.Count > 0 ? new HashSet<string>(snap.OpenRelative, StringComparer.OrdinalIgnoreCase) : null;
+        var written = stats.Where(r => r.TimeUtc > snap.CreatedUtc && r.Outcome == "Encoded" && (open is null || open.Contains(r.File))).Sum(r => r.OutputBytes);
         var needed = Math.Max(0, snap.EstimatedOutputBytes - written);
         var usable = Math.Max(0, freeBytes - reserveBytes);
         if (freeBytes < 0 || needed == 0) return new SpaceVerdict(false, freeBytes, needed, 1, "");

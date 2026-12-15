@@ -175,6 +175,9 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         TimeDetail = L.T($"Rechenzeit · {s.DurationSeconds / 3600:N0} Stunden Video · Fehlerquote {Fmt.Percent(s.ErrorRate, 1)}", $"encoding time · {s.DurationSeconds / 3600:N0} hours of video · error rate {Fmt.Percent(s.ErrorRate, 1)}");
 
         var open = app.Library.LastOpenBytes;
+        // Seit der Analyse Erledigtes abziehen: sonst stünde nach Tagen im Infobereich noch der alte Rest da.
+        if (open is not null && app.Library.LastOpenFrom is { } from)
+            open = Math.Max(0, open.Value - _records.Where(r => r.IsSuccess && r.Profile == from.Profile && r.TimeUtc.ToLocalTime() > from.At).Sum(r => r.SourceBytes));
         Forecast = s.SourceBytesPerDay <= 0
             ? L.T("Prognose: sobald in den letzten 14 Tagen gearbeitet wurde.", "Forecast: as soon as there was work in the last 14 days.")
             : open is null

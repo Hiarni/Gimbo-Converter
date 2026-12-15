@@ -1157,7 +1157,14 @@ public sealed class LibraryRun : IFileSkip
             // Liegt noch eine Temp-Datei, erst die Sperre holen: dann wird sie unten weggeräumt (E10), sonst bliebe sie für immer.
             if (!outputExists && !File.Exists(paths.Temp) && FailedTooOften() is { } blockedEarly) return blockedEarly;
 
-            fileLock = state.Lock = FileLock.TryAcquire(paths.Lock, _p.LockStaleHours, out var owner);
+            string owner;
+            try { fileLock = state.Lock = FileLock.TryAcquire(paths.Lock, _p.LockStaleHours, out owner); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Sperrdatei nicht anlegbar (Rechte, Virenscanner): liegt nicht an der Videodatei.
+                state.NotTheFile = true;
+                throw;
+            }
             if (fileLock is null)
                 return (new FileEnd(Outcome.OtherPc, L.T($"bei {owner} in Arbeit", $"in progress on {owner}")), null);
             // Die Sperre gehört uns: eine liegende .part.mkv stammt von einem abgebrochenen Versuch. Gleich wegräumen, sonst bliebe sie bei
@@ -1555,7 +1562,9 @@ public sealed class LibraryRun : IFileSkip
             {
                 // Die Temp-Datei taugt beim nächsten Versuch nicht als Ergebnis (keine Gewähr, dass Quelle und Profil noch passen), also weg damit.
                 DeleteTempIfOwned(fileLock, paths);
-                if (FileReplace.IsInUse(ex))
+                // Nur eine Sperr- oder Freigabeverletzung heißt „geöffnet“. Fehlende Rechte (Datei eines anderen NAS-Benutzers) bessern sich
+                // nicht von selbst: zählt als Fehlversuch, sonst würde jeder Lauf stundenlang kodieren und das Ergebnis verwerfen.
+                if (FileReplace.IsInUse(ex) && (FileReplace.IsLocked(ex) || FileReplace.HeldOpen(paths.Output)))
                 {
                     // Ein Player oder Medienserver hält die alte Zieldatei offen: das liegt nicht an der Datei, kein Fehlversuch.
                     state.NotTheFile = true;
@@ -1989,6 +1998,22 @@ public sealed class LibraryRun : IFileSkip
                     why.Add(L.T($"Laufzeit {Fmt.Time(info!.DurationSeconds)} statt {Fmt.Time(srcInfo.DurationSeconds)}", $"duration {Fmt.Time(info.DurationSeconds)} instead of {Fmt.Time(srcInfo.DurationSeconds)}"));
                 }
                 sourceChecked = srcInfo is not null;
+                // Kleinere Auflösungsklasse, als die Quelle (mit Profilgrenze) hergibt: die Quelle wurde z. B. von 1080p gegen 2160p getauscht.
+                // Wie kaputt behandeln, sonst bliebe das alte Ergebnis stehen (das neue ist größer und gälte als „nicht kleiner“).
+                if (srcInfo?.Video is { DisplayWidth: > 0, DisplayHeight: > 0 } sv)
+                {
+                    var (mw, mh) = Planner.MaxSize(sv, _p);
+                    var f = _p.LimitsResolution ? Math.Min(1, Math.Min(mw / (double)sv.DisplayWidth, mh / (double)sv.DisplayHeight)) : 1;
+                    var want = Profile.ClassHeight((int)(sv.DisplayWidth * f), (int)(sv.DisplayHeight * f));
+                    var have = Profile.ClassHeight(v.DisplayWidth, v.DisplayHeight);
+                    // Mit Spielraum: 1920x1088 (Füllzeilen) gegen ein beschnittenes 1920x1080 ist dieselbe Fassung, sonst endlos neu kodiert.
+                    if (have < want * 0.85)
+                    {
+                        unreadable = true;
+                        why.Add(L.T($"kleiner als die Quelle ({LibraryAnalyzer.ResolutionClass(have)} statt {LibraryAnalyzer.ResolutionClass(want)})",
+                                    $"smaller than the source ({LibraryAnalyzer.ResolutionClass(have)} instead of {LibraryAnalyzer.ResolutionClass(want)})"));
+                    }
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { }
         }

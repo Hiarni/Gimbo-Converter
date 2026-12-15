@@ -107,6 +107,10 @@ public static partial class AppUpdate
         }
     }
 
+    private static InvalidOperationException StillCopying() =>
+        new(L.T("Das Update wird gerade noch in den Update-Ordner kopiert. Es wurde nichts geändert, später erneut.",
+                "The update is still being copied into the update folder. Nothing was changed, trying again later."));
+
     public static AppRelease? NewerThan(Version current, params AppRelease?[] found) =>
         found.Where(r => r is not null && r.Version > Norm(current)).OrderByDescending(r => r!.Version).FirstOrDefault();
 
@@ -121,6 +125,8 @@ public static partial class AppUpdate
             string source;
             if (release.LocalFile is { } local)
             {
+                // Seit der Suche können Stunden vergangen sein: wird inzwischen eine neuere Datei hineinkopiert, nicht die halbe nehmen.
+                if (Library.Scanner.StillBeingWritten(local)) throw StillCopying();
                 source = local;
             }
             else if (release.ZipUrl is { } url && http is not null)
@@ -159,7 +165,9 @@ public static partial class AppUpdate
             }
             else
             {
+                var before = Jobs.FileReplace.Stamp(source);
                 File.Copy(source, newExe);
+                if (Jobs.FileReplace.Stamp(source) != before || new FileInfo(newExe).Length != before.Bytes) throw StillCopying();
             }
             // Eine schreibgeschützte Quelle vererbt das Attribut; als EXE ließe sie sich beim nächsten Update nicht mehr löschen.
             Jobs.FileReplace.SetReadOnly(newExe, false);
@@ -221,14 +229,15 @@ public static partial class AppUpdate
     {
         var old = exePath + ".old";
         DeleteFile(old);
-        File.Move(exePath, old);
+        // Virenscanner halten die frisch entpackte Datei oft kurz fest: mehrmals versuchen.
+        MoveWithRetry(exePath, old);
         try
         {
-            File.Move(newExe, exePath);
+            MoveWithRetry(newExe, exePath);
         }
         catch
         {
-            File.Move(old, exePath);
+            MoveWithRetry(old, exePath);
             throw;
         }
     }

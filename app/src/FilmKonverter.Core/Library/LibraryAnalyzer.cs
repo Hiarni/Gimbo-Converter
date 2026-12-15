@@ -327,7 +327,8 @@ public static class LibraryAnalyzer
         if (!d.Encode) return (Make(AnalysisState.Skip, reason: d.Message), media, null);
         if (paths is not null && p.UseMarkList && MarkList.IsMarked(paths, p.MarkTag))
             return (Make(AnalysisState.Skip, reason: L.T("Ausnahmeliste: schon versucht, nicht klein genug.", "Skip list: already tried, not small enough.")), media, d.Plan);
-        return (Make(AnalysisState.Open, est: Estimate(media, d.Plan!, p)), media, d.Plan);
+        // Ohne Laufzeit (manche TS/AVI) ergäbe die Schätzung 0: die ganze Datei gälte als Ersparnis und die Platzvorschau als gedeckt.
+        return (Make(AnalysisState.Open, est: media.DurationSeconds > 0 ? Estimate(media, d.Plan!, p) : size), media, d.Plan);
     }
 
     private sealed record Unit(string Name, AnalyzedFile Head, List<AnalyzedFile> Files);

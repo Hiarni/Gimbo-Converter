@@ -280,7 +280,10 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $false
           gh release view "$env:VERSION" --json tagName 2>&1 | Out-Null
           if ($LASTEXITCODE -eq 0) {
-            "Release $env:VERSION gibt es schon: ersetze $setup und $zip"
+            # Nur beim Neuversuch desselben Laufs (gleicher Commit). Ein neuer Lauf baute aus einem anderen Commit; ersetzte Dateien
+            # passten nicht mehr zur Prüfsumme im winget-Manifest, und winget-Installationen schlügen fehl.
+            if ([int]$env:GITHUB_RUN_ATTEMPT -le 1) { throw "Release $env:VERSION gibt es schon. Für neue Dateien bitte eine neue Version." }
+            "Release $env:VERSION gibt es schon (Neuversuch $env:GITHUB_RUN_ATTEMPT): ersetze $setup und $zip"
             gh release upload "$env:VERSION" $setup $zip --clobber
           } else {
             $extra = @()

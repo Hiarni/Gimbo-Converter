@@ -172,9 +172,9 @@ public sealed partial class ToolsViewModel : ObservableObject
     private async Task<FileSelection> SelectionOfAsync(IReadOnlyList<string> paths)
     {
         var exts = VideoTypes();
-        var files = await Task.Run(() => paths.SelectMany(p => Directory.Exists(p) ? Scanner.Find(p, new ScanFilter { Extensions = exts }).Files : [p])
-            .Distinct(StringComparer.OrdinalIgnoreCase).ToList());
-        return new FileSelection(files, paths.Count == 1 && Directory.Exists(paths[0]) ? paths[0] : null);
+        var (files, folder) = await Task.Run(() => (paths.SelectMany(p => Directory.Exists(p) ? Scanner.Find(p, new ScanFilter { Extensions = exts }).Files : [p])
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList(), paths.Count == 1 && Directory.Exists(paths[0]) ? paths[0] : null));
+        return new FileSelection(files, folder);
     }
 
     private List<string> _shellPaths = [];
@@ -209,14 +209,15 @@ public sealed partial class ToolsViewModel : ObservableObject
     public async Task UseForCleanupAsync(IReadOnlyList<string> paths)
     {
         paths = CollectShell("nachbessern", paths);
-        if (paths.Count == 1 && Directory.Exists(paths[0]))
+        var one = paths.Count == 1 ? paths[0] : null;
+        if (one is not null && await Task.Run(() => Directory.Exists(one)))
         {
             CleanupFiles = FileSelection.None;
             CleanupFolder = paths[0];
             return;
         }
         var sel = await SelectionOfAsync(paths);
-        if (sel.Any) CleanupFiles = sel;
+        if (sel.Any) { CleanupFiles = sel; RulesOffForForeignFiles(); }
         else Message = L.T("Darin liegen keine Videodateien.", "There are no video files in it.");
     }
 
@@ -276,6 +277,12 @@ public sealed partial class ToolsViewModel : ObservableObject
         if (start.Length > 0 && Io.DirExistsQuick(start, 800)) dlg.InitialDirectory = start;
         if (dlg.ShowDialog() != true || dlg.FileNames.Length == 0) return;
         CleanupFiles = new FileSelection(dlg.FileNames);
+        RulesOffForForeignFiles();
+    }
+
+    // Spur-Regeln eines Profils nur für dessen Zieldateien: sonst entfielen Spuren fremder Dateien endgültig.
+    private void RulesOffForForeignFiles()
+    {
         if (CleanupApplyRules && !TouchUpInfo.AreProfileTarget(CleanupFiles.Files, SelectedProfile))
         {
             app.Settings.CleanupApplyRules = false;
