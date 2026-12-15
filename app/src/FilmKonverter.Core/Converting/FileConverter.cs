@@ -59,20 +59,26 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
 
     public TimeSpan StallTimeout { get; init; } = TimeSpan.FromMinutes(10);
 
-    public static Dictionary<int, string> ReserveOutputs(IReadOnlyList<ConvertJob> jobs, ConvertOptions opt)
+    // given: in dieser Sitzung schon vergebene Ziele (Quelle|Grundname → Ziel). Eine Quelle bekommt ihr Ziel wieder, und keine andere
+    // bekommt es, auch wenn deren Zeile inzwischen entfernt oder „nicht möglich“ ist (sonst „Gibt es schon“ mit fremder Datei).
+    public static Dictionary<int, string> ReserveOutputs(IReadOnlyList<ConvertJob> jobs, ConvertOptions opt, Dictionary<string, string>? given = null)
     {
         // Die Quellen der Liste sind belegt: „A\Film.mkv“ nach MP4 darf nicht „A\Film.mp4“ heißen, wenn das selbst eine Quelle ist
         // (sonst „Gibt es schon“ mit Verweis auf die andere Quelle).
         var taken = new HashSet<string>(jobs.Select(j => SafeFullPath(j.Source)).OfType<string>(), StringComparer.OrdinalIgnoreCase);
+        if (given is not null) foreach (var p in given.Values) taken.Add(Path.GetFullPath(p));
         var result = new Dictionary<int, string>();
         foreach (var job in jobs)
         {
             var path = ConvertPlanner.OutputPath(job.Source, job.BaseDir, opt.OutputDir, opt.KeepStructure, opt.Target, opt.Suffix);
+            var key = (SafeFullPath(job.Source) ?? job.Source) + "|" + path;
+            if (given?.TryGetValue(key, out var mine) == true) { result[job.Id] = mine; continue; }
             var dir = Path.GetDirectoryName(path) ?? "";
             var name = Path.GetFileNameWithoutExtension(path);
             var ext = Path.GetExtension(path);
             for (var n = 2; !taken.Add(Path.GetFullPath(path)); n++) path = Path.Combine(dir, $"{name} ({n}){ext}");
             result[job.Id] = path;
+            if (given is not null) given[key] = path;
         }
         return result;
     }

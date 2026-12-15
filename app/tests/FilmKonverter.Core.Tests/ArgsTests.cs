@@ -151,6 +151,13 @@ public sealed class ReviewFixTests
         Assert.Contains("0:1", a);
     }
 
+    [Fact]
+    public void Dolby_Vision_Zusatzschicht_zaehlt_nicht_als_zweite_Videospur()
+    {
+        var bluray = Parse("""{"format":{"duration":"10","size":"1000"},"streams":[{"index":0,"codec_type":"video","codec_name":"hevc","pix_fmt":"yuv420p10le","width":3840,"height":2160,"avg_frame_rate":"24/1","color_transfer":"smpte2084","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":7,"dv_bl_signal_compatibility_id":6}]},{"index":1,"codec_type":"video","codec_name":"hevc","pix_fmt":"yuv420p10le","width":1920,"height":1080,"avg_frame_rate":"24/1","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":7}]}]}""");
+        Assert.NotEqual(SkipReason.MultiVideo, Planner.Decide(bluray, Profile.Nvidia()).Skip);
+    }
+
     [Theory]
     [InlineData("DTS-HD MA", true)]
     [InlineData("DTS-HD MA + DTS:X", true)]

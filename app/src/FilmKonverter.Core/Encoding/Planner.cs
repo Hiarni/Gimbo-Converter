@@ -164,7 +164,10 @@ public static class Planner
 
         var audio = AudioPlanner.Plan(media, profile);
         // Weitere echte Videospuren (zweiter Blickwinkel, Bild im Bild): beim Kopieren mitnehmen, beim Kodieren gingen sie verloren.
-        var extraVideo = media.Streams.Where(s => s.CodecType == "video" && !s.AttachedPic && s.Index != v.Index).Select(s => s.Index).ToList();
+        // Die Zusatzschicht von Dolby Vision Profil 7 (UHD-Blu-ray als .m2ts) zeigt ffprobe als eigene Spur: ohne die DV-Daten wertlos, zählt nicht.
+        var extraVideo = media.Streams.Where(s => s.CodecType == "video" && !s.AttachedPic && s.Index != v.Index
+                                                  && !s.SideDataTypes.Any(t => t.Contains("DOVI", StringComparison.OrdinalIgnoreCase)))
+                                      .Select(s => s.Index).ToList();
         var (videoKbit, rateSource) = media.VideoRate;
         var totalKbit = media.TotalRateKbit;
         var rateText = RateText(videoKbit, rateSource, totalKbit);

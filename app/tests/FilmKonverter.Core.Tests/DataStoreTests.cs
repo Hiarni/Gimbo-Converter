@@ -334,6 +334,53 @@ public class DataStoreLocalTests
     }
 
     [Fact]
+    public void Teilen_aus_und_wieder_an_behaelt_die_Vermerke_von_dazwischen()
+    {
+        var lib = NewLib();
+        DataStore.Sync(lib.Target, force: true);
+        var p = Paths(lib, "Serie", "Zwischen.mkv");
+        DataStore.Share = false;
+        try
+        {
+            MarkList.Mark(p, "G95", "x", "CQ 27", 95);
+        }
+        finally
+        {
+            DataStore.Share = true;
+            DataStore.ResetUsable();
+        }
+        DataStore.Sync(lib.Target, force: true);
+        Assert.True(MarkList.IsMarked(p, "G95"));
+        Assert.True(File.Exists(Path.Combine(lib.Source, ".gimbo", "metadata", "Merkliste", "Serie", "Zwischen.G95.txt")));
+    }
+
+    [Fact]
+    public void Unlesbarer_Zuruecksetz_Vermerk_archiviert_die_gemeinsame_Statistik_nicht()
+    {
+        var lib = NewLib();
+        StatsLog.Append(lib.Target, new StatsRecord { TimeUtc = DateTime.UtcNow, Machine = "PC-A", File = "Serie/Folge.mkv", Outcome = "Encoded" });
+        DataStore.Sync(lib.Target, force: true);
+        var shared = Path.Combine(lib.Source, ".gimbo", "metadata", "Statistik");
+        var when = DateTime.UtcNow.AddHours(-1);
+        DataStore.WriteReset(shared, when);
+        DataStore.WriteReset(Path.Combine(DataStore.LocalRoot(lib.Target), "Statistik"), when);
+        using (new FileStream(Path.Combine(shared, DataStore.ResetFile), FileMode.Open, FileAccess.Read, FileShare.None))
+            DataStore.Sync(lib.Target, force: true);
+        Assert.True(File.Exists(Path.Combine(shared, "PC-A.jsonl")));
+    }
+
+    [Fact]
+    public void Neuer_Pruefvermerk_ersetzt_den_der_alten_Groesse()
+    {
+        var lib = NewLib();
+        var f = Path.Combine(lib.Target, "Serie", "Folge.mkv");
+        Assert.True(MarkList.MarkVerified(lib.Target, f, 100, "Test"));
+        Assert.True(MarkList.MarkVerified(lib.Target, f, 80, "Test"));
+        Assert.False(MarkList.IsVerified(lib.Target, f, 100));
+        Assert.True(MarkList.IsVerified(lib.Target, f, 80));
+    }
+
+    [Fact]
     public void Nur_dieser_PC_alte_Ordner_bleiben_solange_ein_anderer_PC_sie_noch_braucht()
     {
         var lib = NewLib();

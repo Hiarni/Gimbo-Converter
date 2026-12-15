@@ -572,7 +572,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             var relTarget = targetRel is not null ? Path.Combine(targetRel, Path.GetRelativePath(root, file))
                 : Scanner.IsInside(file, profile.OutputDir) ? Path.GetRelativePath(profile.OutputDir, file)
                 : null;
-            if (relTarget is not null) UpdateMarks(relTarget, oldBytes, newBytes);
+            if (relTarget is not null) UpdateMarks(profile, relTarget, oldBytes, newBytes);
             var gain = Math.Max(0, oldBytes - newBytes);
             Info(L.T("Größe", "Size"), $"{Fmt.Size(oldBytes)} » {Fmt.Size(newBytes)}", newBytes <= oldBytes ? LineKind.Ok : LineKind.Warn);
             if (WriteStatsLog && relTarget is not null)
@@ -591,7 +591,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         }
         catch (OperationCanceledException)
         {
-            if (lk is not null) FileReplace.TryDelete(temp);
+            // Nur mit eigener Sperre: hat ein anderer PC sie übernommen, gehört die gleichnamige Temp-Datei ihm.
+            if (lk is not null && lk.StillOwned()) FileReplace.TryDelete(temp);
             return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")));
         }
         catch (StalledException)
@@ -668,9 +669,12 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
     // Wie FfmpegTools.CountVideoPacketsAsync, aber mit der Priorität des Laufs: liest die ganze Datei und kann lange dauern.
     internal static async Task<long> CountVideoPacketsAsync(FfmpegTools tools, string file, System.Diagnostics.ProcessPriorityClass priority, CancellationToken ct)
     {
+        // Mindestens 30 Minuten, bei großen Dateien so lange, wie 5 MB/s brauchen: sonst endete das Zählen einer 100-GB-Datei
+        // auf dem NAS als „nicht die Datei“ und die Datei würde bei jedem Lauf von vorn umgebaut.
+        var bytes = Math.Max(0, FileReplace.Stamp(file).Bytes);
         var r = await ProcessRunner.RunAsync(tools.FfprobePath,
             ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file],
-            TimeSpan.FromMinutes(30), ct, priority).ConfigureAwait(false);
+            TimeSpan.FromSeconds(Math.Max(1800, bytes / 5_000_000)), ct, priority).ConfigureAwait(false);
         return long.TryParse(r.StdOut.Trim().TrimEnd(','), out var n) ? n : -1;
     }
 
@@ -678,7 +682,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
 
     public static string LevelText(int idc) => HevcLevel.Text(idc);
 
-    private void UpdateMarks(string relTarget, long oldBytes, long newBytes)
+    // Auch für die Reparatur: deren Ergebnis hat eine neue Größe und würde sonst erneut geprüft und womöglich neu kodiert.
+    public static void UpdateMarks(Profile profile, string relTarget, long oldBytes, long newBytes)
     {
         try
         {

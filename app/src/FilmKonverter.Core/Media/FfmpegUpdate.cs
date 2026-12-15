@@ -197,9 +197,10 @@ public static class FfmpegUpdate
     /// </summary>
     public static string Place(string temp, string target, string stamp)
     {
+        // Frisch entpackt hält der Virenscanner die Dateien oft kurz fest: mehrmals versuchen.
         if (!Directory.Exists(target))
         {
-            Directory.Move(temp, target);
+            AppUpdate.Retry(() => Directory.Move(temp, target));
             return target;
         }
         var aside = $"{target}.alt-{stamp}";
@@ -210,12 +211,12 @@ public static class FfmpegUpdate
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             var other = $"{target}-{stamp}";
-            Directory.Move(temp, other);
+            AppUpdate.Retry(() => Directory.Move(temp, other));
             return other;
         }
         try
         {
-            Directory.Move(temp, target);
+            AppUpdate.Retry(() => Directory.Move(temp, target));
         }
         catch
         {

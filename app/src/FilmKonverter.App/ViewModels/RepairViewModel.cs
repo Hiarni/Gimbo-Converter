@@ -504,7 +504,16 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         UpdateTotal();
     });
 
-    public void Finished(string file, RepairResult res) => Ui(() =>
+    public void Finished(string file, RepairResult res)
+    {
+        // Liegt die Datei im Ziel eines Profils, wandert dessen Ok-Vermerk auf die neue Größe (läuft noch im Hintergrund, nicht im UI-Thread).
+        if (res.Outcome == RepairOutcome.Repaired)
+            foreach (var p in _app.Settings.Profiles.Where(p => !string.IsNullOrWhiteSpace(p.OutputDir) && Scanner.IsInside(file, p.OutputDir)))
+                CleanupRun.UpdateMarks(p, Path.GetRelativePath(p.OutputDir, file), res.OldBytes, res.NewBytes);
+        FinishedUi(file, res);
+    }
+
+    private void FinishedUi(string file, RepairResult res) => Ui(() =>
     {
         if (!_active.TryGetValue(file, out var r)) return;
         r.State = res.Outcome switch

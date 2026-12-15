@@ -565,7 +565,8 @@ public static class DataStore
             return shared;
         }
         var local = LocalRoot(outputRoot);
-        if (SharedRoot(outputRoot) is not null) NoteOffline(local);
+        // Auch „Daten teilen“ aus zählt als Aussetzer: sonst löschte das Angleichen nach dem Wiedereinschalten die lokal neuen Vermerke.
+        if (SourceOf(outputRoot) is not null) NoteOffline(local);
         return local;
     }
 
@@ -1198,6 +1199,12 @@ public static class DataStore
         }
         else if (resetLocal > resetShared)
         {
+            // Nur wenn die gemeinsame Datei wirklich fehlt oder Unsinn enthält. Unlesbar (NAS-Aussetzer): diesmal gar nicht abgleichen,
+            // sonst archivierte das die Protokolle aller PCs oder die alten gemeinsamen überschrieben die neuen lokalen.
+            var file = Path.Combine(sharedStats, ResetFile);
+            if (resetShared == DateTime.MinValue && ReadText(file) is null && FileThere(file) != false
+                && !(Directory.Exists(Path.GetDirectoryName(sharedStats)) && !Directory.Exists(sharedStats)))
+                return 0;
             // Im Aussetzer zurückgesetzt: die gemeinsamen Protokolle sind noch die alten. Wie beim Zurücksetzen mit Ablage
             // archivieren, sonst wäre die alte gemeinsame Datei länger als die neue lokale und überschriebe sie samt den
             // seither geschriebenen Datensätzen.
@@ -1252,9 +1259,10 @@ public static class DataStore
         var move = shared is not null;
         var target = shared ?? LocalRoot(outputRoot);
         var n = 0;
-        n += Take(Path.Combine(outputRoot, LibraryPaths.MarkFolder), Path.Combine(target, MarksName), move, append: false);
-        n += Take(Path.Combine(outputRoot, LibraryPaths.VerifyFolder), Path.Combine(target, VerifyName), move, append: false);
-        n += Take(Path.Combine(outputRoot, LibraryPaths.StatsFolder), Path.Combine(target, StatsName), move, append: true);
+        var failed = 0;
+        n += Take(Path.Combine(outputRoot, LibraryPaths.MarkFolder), Path.Combine(target, MarksName), move, append: false, ref failed);
+        n += Take(Path.Combine(outputRoot, LibraryPaths.VerifyFolder), Path.Combine(target, VerifyName), move, append: false, ref failed);
+        n += Take(Path.Combine(outputRoot, LibraryPaths.StatsFolder), Path.Combine(target, StatsName), move, append: true, ref failed);
 
         var oldQueue = Path.Combine(outputRoot, LibraryPaths.QueueFolder);
         var from = Path.Combine(oldQueue, "queue.json");
@@ -1267,8 +1275,10 @@ public static class DataStore
                 if (move) File.Move(from, to); else File.Copy(from, to);
                 n++;
             }
-            catch { }
+            catch { failed++; }
         }
+        // Ging etwas nicht hinüber (volle Platte, Rechte), bleiben die alten Ordner: der nächste Start versucht es erneut.
+        if (failed > 0) return n;
 
         var othersActive = OtherPcSeen(Path.Combine(outputRoot, LibraryPaths.StatusFolder), TimeSpan.FromDays(30));
         if (move)
@@ -1300,7 +1310,7 @@ public static class DataStore
         }
     }
 
-    private static int Take(string from, string to, bool move, bool append)
+    private static int Take(string from, string to, bool move, bool append, ref int failed)
     {
         if (!Directory.Exists(from)) return 0;
         var n = 0;
@@ -1342,7 +1352,7 @@ public static class DataStore
                     n++;
                 }
             }
-            catch { }
+            catch { failed++; }
         }
         if (move) RemoveEmptyDirs(from);
         return n;

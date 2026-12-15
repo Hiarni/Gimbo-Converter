@@ -200,6 +200,8 @@ public sealed class FfmpegRun
         }
         finally
         {
+            // Normal schon beendet; warf die Schleife (z. B. die Fortschrittsanzeige), sonst schriebe ffmpeg verwaist weiter.
+            ProcessRunner.TryKill(proc);
             stallStop.Cancel();
             await stallWatch.ConfigureAwait(false);
             lock (_pauseLock)
@@ -260,7 +262,9 @@ public sealed class FfmpegRun
             catch (OperationCanceledException) { return; }
             var active = _sw.Elapsed;
             var now = Jobs.FileReplace.Stamp(_opt.StallWatchFile ?? "");
-            if (now != seen) { seen = now; fileSign = active; }
+            // Nur gültige Stände: ein NAS-Aussetzer meldet „fehlt“ (-1) oder einen Lesefehler (-2). Sonst hielte das Hin und Her
+            // zwischen Aussetzer und echtem Stand ein Hängen ewig am Leben. Das erste Entstehen der Datei zählt weiter.
+            if (now.Bytes >= 0 && now != seen) { seen = now; fileSign = active; }
             var last = TimeSpan.FromTicks(Math.Max(lastSign(), fileSign.Ticks));
             if (active - last <= limit) continue;
             markStalled();

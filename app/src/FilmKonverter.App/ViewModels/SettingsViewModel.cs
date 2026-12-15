@@ -728,6 +728,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
                                  $"Gimbo now closes and is updated to version {offer.VersionText} with winget. A console window shows the progress, then Gimbo restarts.")))
             return;
         if (AppBlocked(auto)) return;
+        // Beenden-Rückfrage offen: der Neustart schlüge fehl, nachdem der Dauerbetrieb schon gestoppt wäre. Beim nächsten Mal erneut.
+        if (System.Windows.Application.Current?.MainWindow is MainWindow { IsClosing: true }) return;
         string script;
         try
         {

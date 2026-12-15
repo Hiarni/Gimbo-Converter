@@ -51,7 +51,10 @@ public static class TargetQuality
             string? reason = null;
             try { v = await measure(mid, ct).ConfigureAwait(false); }
             catch (Exception ex) when (ex is not OperationCanceledException) { v = null; reason = ex.Message; }
-            if (v is not double s || double.IsNaN(s)) return new TargetQualityResult(TargetQualityOutcome.Failed, 0, null, steps) { Reason = reason };
+            // Scheitert eine spätere Probe, gilt der schon gemessene gute Wert (sicherer als der Profilwert).
+            if (v is not double s || double.IsNaN(s))
+                return lo >= 0 ? new TargetQualityResult(TargetQualityOutcome.Found, lo, loSsim, steps)
+                               : new TargetQualityResult(TargetQualityOutcome.Failed, 0, null, steps) { Reason = reason };
             steps.Add(new TargetQualityStep(mid, s));
             if (s >= target) { lo = mid; loSsim = s; }
             else hi = mid;

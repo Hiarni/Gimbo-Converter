@@ -383,8 +383,9 @@ public sealed class LibraryRun : IFileSkip
                     if (queueId is not null && end.Outcome == Outcome.Skipped && reason is TooNewReason or SourceChangedReason) QueueFileTooNew(queueId, file);
                     // Von Hand übersprungen: der Eintrag bleibt (samt Vorrang), die Datei „kommt im nächsten Lauf wieder dran“.
                     // Fehler, der nicht an der Datei lag (NAS hängt, Ziel nicht beschreibbar): der Eintrag bleibt für den nächsten Lauf.
+                    // Ungültige Pfade (Ziel außerhalb, Ausgabe gleich Quelle) bessern sich nicht von selbst: austragen, sonst kämen sie ewig wieder.
                     else if (queueId is not null && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc) && reason != ManualSkipReason
-                             && !(end.Outcome == Outcome.Error && attempt.State.NotTheFile)) QueueFileDone(queueId);
+                             && !(end.Outcome == Outcome.Error && attempt.State.NotTheFile && attempt.Paths.Problem is null)) QueueFileDone(queueId);
                     _obs.FileFinished(start, end);
                     if (end.Outcome == Outcome.Cancelled) { anyCancelled = true; return; }
                 }

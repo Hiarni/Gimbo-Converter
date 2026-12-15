@@ -92,6 +92,8 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
     private CancellationTokenSource? _cts;
     private Task? _runTask;
     private readonly Dictionary<int, ConvertRow> _jobRows = [];
+    // Zielnamen dieser Sitzung je Quelle: bleiben gleich, auch wenn Zeilen entfernt oder „nicht möglich“ werden.
+    private readonly Dictionary<string, string> _givenOutputs = new(StringComparer.OrdinalIgnoreCase);
     private bool _loading;
     private bool _bulk;
 
@@ -507,10 +509,10 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         _jobRows.Clear();
         // Aufträge für die ganze Liste, damit die Zielnamen („Film (2).mp4“) bei jedem Lauf gleich vergeben werden. Sonst bekäme
         // eine erneut gestartete zweite „Film.mkv“ den Namen der schon fertigen ersten und meldete „Gibt es schon“.
-        // „Nicht möglich“ erzeugt nie eine Datei und belegt keinen Namen.
-        var all = Rows.Where(r => r.Media is not null && r.State != ConvertRowState.NotPossible).Select((r, i) => (Row: r, Job: new ConvertJob(i, r.Source, r.BaseDir, r.Media))).ToList();
+        var all = Rows.Where(r => r.Media is not null).Select((r, i) => (Row: r, Job: new ConvertJob(i, r.Source, r.BaseDir, r.Media))).ToList();
+        var chosen = rows.ToHashSet();
         var jobs = new List<ConvertJob>();
-        foreach (var (r, job) in all.Where(a => rows.Contains(a.Row)))
+        foreach (var (r, job) in all.Where(a => chosen.Contains(a.Row)))
         {
             _jobRows[job.Id] = r;
             jobs.Add(job);
@@ -522,7 +524,7 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
             Target = Target, OutputDir = ToFolder ? OutputDir.Trim() : null, KeepStructure = KeepStructure, Suffix = Suffix,
             Parallel = Parallel, Priority = _app.FfmpegPriority,
         };
-        var reserved = FileConverter.ReserveOutputs(all.Select(a => a.Job).ToList(), opt);
+        var reserved = FileConverter.ReserveOutputs(all.Select(a => a.Job).ToList(), opt, _givenOutputs);
         _conv = new FileConverter(tools, caps);
         _cts = new CancellationTokenSource();
         IsRunning = true;

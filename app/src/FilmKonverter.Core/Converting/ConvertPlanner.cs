@@ -180,6 +180,10 @@ public static class ConvertPlanner
 {
     private static string I(int v) => v.ToString(CultureInfo.InvariantCulture);
 
+    // Dolby Vision ohne kompatible Basis (Profil 5) braucht in MP4 „dvh1“: mit „hvc1“ zeigen Apple-Geräte nur die Basis, grün und lila.
+    // Der Eintrag gilt bei ffmpeg als inoffiziell, daher -strict unofficial.
+    public static string[] HevcMp4Tag(MediaInfo m) => m.DolbyVisionWithoutBase ? ["-tag:v", "dvh1", "-strict", "unofficial"] : ["-tag:v", "hvc1"];
+
     public static readonly HashSet<string> Mp4Video = new(StringComparer.OrdinalIgnoreCase) { "h264", "hevc", "av1", "mpeg4", "mpeg2video", "mpeg1video", "vp9" };
 
     public static readonly HashSet<string> Mp4Audio = new(StringComparer.OrdinalIgnoreCase) { "aac", "mp3", "ac3", "eac3", "alac", "flac", "opus" };
@@ -310,11 +314,11 @@ public static class ConvertPlanner
                                                 $"Video {CodecName(v.CodecName)} does not fit into MP4. The “Maximum compatibility” preset converts it."));
                 videoArgs.AddRange(["-c:v", "copy"]);
                 if (v.CodecName.Equals("mpeg4", StringComparison.OrdinalIgnoreCase)) videoArgs.AddRange(["-bsf:v", "mpeg4_unpack_bframes"]);
-                if (mp4 && v.CodecName.Equals("hevc", StringComparison.OrdinalIgnoreCase)) videoArgs.AddRange(["-tag:v", "hvc1"]);
+                if (mp4 && v.CodecName.Equals("hevc", StringComparison.OrdinalIgnoreCase)) videoArgs.AddRange(HevcMp4Tag(m));
                 changes.Add(L.T($"Video kopiert ({CodecName(v.CodecName)})", $"video copied ({CodecName(v.CodecName)})"));
                 break;
             case ConvertTarget.Apple when v.CodecName.Equals("hevc", StringComparison.OrdinalIgnoreCase):
-                videoArgs.AddRange(["-c:v", "copy", "-tag:v", "hvc1"]);
+                videoArgs.AddRange(["-c:v", "copy", .. HevcMp4Tag(m)]);
                 changes.Add(L.T("Video kopiert (HEVC)", "video copied (HEVC)"));
                 break;
             case ConvertTarget.Compatible when IsCompatibleH264(m):
@@ -596,6 +600,8 @@ public static class ConvertPlanner
             if (k % 2 == 0 && a.StartsWith('-'))
             {
                 if (a == "-vf") a = "-filter:v:0";
+                // -strict gilt (auch) für den Muxer: mit Spurangabe käme es dort nicht an (dvh1 ohne dvcC bei Dolby Vision 5).
+                else if (a == "-strict") { }
                 else if (a.EndsWith(":v", StringComparison.Ordinal)) a += ":0";
                 else if (!a.Contains(':')) a += ":v:0";
             }

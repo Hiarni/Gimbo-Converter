@@ -71,7 +71,17 @@ public static class MarkList
         try
         {
             var text = $"geprueft {how} - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName}";
-            return DataStore.WriteFile(outputRoot, VerifyFile(outputRoot, outputFile, size), f => File.WriteAllText(f, text));
+            var file = VerifyFile(outputRoot, outputFile, size);
+            if (!DataStore.WriteFile(outputRoot, file, f => File.WriteAllText(f, text))) return false;
+            // Vermerke früherer Größen derselben Datei gelten nie mehr: entfernen, sonst wachsen die Prüfvermerke nur.
+            var name = Path.GetFileName(outputFile);
+            var rx = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(name) + @"\.\d+\.ok$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            foreach (var old in Directory.EnumerateFiles(Path.GetDirectoryName(file)!, name + ".*.ok"))
+            {
+                if (!rx.IsMatch(Path.GetFileName(old)) || string.Equals(old, file, StringComparison.OrdinalIgnoreCase)) continue;
+                try { File.Delete(old); DataStore.BackupDelete(outputRoot, old); } catch { }
+            }
+            return true;
         }
         catch
         {

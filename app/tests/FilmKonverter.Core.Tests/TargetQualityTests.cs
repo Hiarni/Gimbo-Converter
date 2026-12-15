@@ -70,6 +70,11 @@ public sealed class TargetQualitySearchTests
         Assert.Equal(TargetQualityOutcome.Failed, r.Outcome);
         Assert.Equal(0, r.Offset);
 
+        // +4 hat das Ziel schon erreicht, erst die Probe bei +6 scheitert: dann gilt +4, nicht der Profilwert.
+        var later = await TargetQuality.SearchAsync(8, 0.98, Curve(o => o >= 6 ? null : 0.99));
+        Assert.Equal(TargetQualityOutcome.Found, later.Outcome);
+        Assert.Equal(4, later.Offset);
+
         var thrown = await TargetQuality.SearchAsync(8, 0.98, (_, _) => throw new IOException("kaputt"));
         Assert.Equal(TargetQualityOutcome.Failed, thrown.Outcome);
         Assert.Contains("Suche nicht möglich", TargetQuality.Text(Profile.Nvidia(), thrown, 0.98, 1));

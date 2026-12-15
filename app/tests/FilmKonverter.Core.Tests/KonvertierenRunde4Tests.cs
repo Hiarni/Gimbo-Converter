@@ -252,6 +252,23 @@ public sealed class KonvertierenRunde4Tests(TestMedia m)
         Assert.Equal(3, new FileInfo(reserved[1]).Length);
     }
 
+    [Fact]
+    public void Zielnamen_bleiben_in_der_Sitzung_auch_ohne_die_andere_Zeile()
+    {
+        var dir = NewDir();
+        var a = Path.Combine(dir, "A", "Film.mkv");
+        var b = Path.Combine(dir, "B", "Film.mkv");
+        var opt = new ConvertOptions { Target = ConvertTarget.RemuxMkv, OutputDir = Path.Combine(dir, "out"), KeepStructure = false };
+        var given = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var first = FileConverter.ReserveOutputs([new(1, a), new(2, b)], opt, given);
+        Assert.EndsWith("Film.mkv", first[1]);
+        Assert.EndsWith("Film (2).mkv", first[2]);
+        // Zeile A entfernt („Fertige entfernen“): B behält sein Ziel und bekommt nicht das von A.
+        Assert.Equal(first[2], FileConverter.ReserveOutputs([new(7, b)], opt, given)[7]);
+        // A kommt wieder dazu: wieder das eigene Ziel.
+        Assert.Equal(first[1], FileConverter.ReserveOutputs([new(8, b), new(9, a)], opt, given)[9]);
+    }
+
     // ---------------- 6. Ziel nicht beschreibbar ----------------
 
     [Fact]

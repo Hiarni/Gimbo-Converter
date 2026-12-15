@@ -78,10 +78,13 @@ public static partial class AppUpdate
         {
             if (!Directory.Exists(folder)) return null;
             var found = new List<AppRelease>();
+            // Wird gerade hineinkopiert (noch zum Schreiben offen): nie anbieten. Die Version steht schon am Anfang der EXE,
+            // eine halbe Datei startete nicht mehr.
+            static bool Arriving(string f) => Library.Scanner.StillBeingWritten(f);
             foreach (var zip in Directory.EnumerateFiles(folder, "Gimbo-Converter*.zip").Concat(Directory.EnumerateFiles(folder, "Gimbo-Konverter*.zip")))
-                if (ParseVersion(Path.GetFileNameWithoutExtension(zip)) is { } v) found.Add(new AppRelease(v, folder, LocalFile: zip));
+                if (ParseVersion(Path.GetFileNameWithoutExtension(zip)) is { } v && !Arriving(zip)) found.Add(new AppRelease(v, folder, LocalFile: zip));
             foreach (var exe in new[] { ExeName, OldExeName }.Select(n => Path.Combine(folder, n)))
-                if (File.Exists(exe) && ExeVersion(exe) is { } ev) found.Add(new AppRelease(ev, folder, LocalFile: exe));
+                if (File.Exists(exe) && !Arriving(exe) && ExeVersion(exe) is { } ev) found.Add(new AppRelease(ev, folder, LocalFile: exe));
             return found.OrderByDescending(r => r.Version).FirstOrDefault();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -253,13 +256,15 @@ public static partial class AppUpdate
         try { DeleteFile(newExe); } catch { }
     }
 
-    private static void MoveWithRetry(string from, string to, int attempts = 4)
+    private static void MoveWithRetry(string from, string to) => Retry(() => File.Move(from, to));
+
+    internal static void Retry(Action move, int attempts = 4)
     {
         for (var i = 1; ; i++)
         {
             try
             {
-                File.Move(from, to);
+                move();
                 return;
             }
             catch (Exception ex) when (i < attempts && ex is IOException or UnauthorizedAccessException)

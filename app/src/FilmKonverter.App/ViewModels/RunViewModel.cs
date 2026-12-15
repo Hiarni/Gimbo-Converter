@@ -800,13 +800,20 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     {
         var action = _app.Settings.AfterRun;
         if (action == AfterRunAction.Nothing || App.ScreenshotFolder is not null) return;
-        var what = action switch
+        static string What(AfterRunAction a) => a switch
         {
             AfterRunAction.Sleep => L.T("Energie sparen (Standby)", "Sleep"),
             AfterRunAction.Hibernate => L.T("Ruhezustand", "Hibernate"),
             AfterRunAction.Shutdown => L.T("Herunterfahren", "Shut down"),
             _ => L.T("Programm beenden", "Exit program"),
         };
+        // Im Menü des Infobereichs umgestellt: „Nichts“ bricht ab, eine andere Aktion gilt ab sofort.
+        bool Current()
+        {
+            action = _app.Settings.AfterRun;
+            return action != AfterRunAction.Nothing;
+        }
+        var what = What(action);
         var cts = new CancellationTokenSource();
         _pendingCts = cts;
         var ct = cts.Token;
@@ -818,14 +825,15 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             {
                 while (OtherWork() is { } other)
                 {
-                    if (_app.Settings.AfterRun != action) return;
+                    if (!Current()) return;
+                    what = What(action);
                     BannerText = L.T($"Fertig. {what} folgt, sobald {other} abgeschlossen ist.", $"Done. {what} follows once {other} has finished.");
                     await Task.Delay(5000, ct);
                 }
                 for (var s = 60; s > 0; s--)
                 {
-                    // Im Menü des Infobereichs umgestellt (z. B. „Danach: Nichts“): dann nicht mehr ausführen.
-                    if (_app.Settings.AfterRun != action) return;
+                    if (!Current()) return;
+                    what = What(action);
                     BannerText = L.T($"Fertig. {what} in {s} Sekunden.", $"Done. {what} in {s} seconds.");
                     await Task.Delay(1000, ct);
                 }
@@ -843,7 +851,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             if (_pendingCts == cts) _pendingCts = null;
             cts.Dispose();
         }
-        if (_app.Settings.AfterRun != action) return;
+        if (!Current()) return;
+        what = What(action);
         _app.WriteLog("Nach dem Lauf: " + what);
         switch (action)
         {
