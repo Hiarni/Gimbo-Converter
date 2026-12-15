@@ -703,6 +703,8 @@ public static class DataStore
         return UsableSharedRoot(outputRoot) is { } shared ? (Path.Combine(shared, StatsName), local) : (local, null);
     }
 
+    // shortcut: im Aussetzer (oder bei „Daten teilen“ aus) lokal Vorgemerktes wird nicht in die gemeinsame Warteschlange übernommen
+    // und taucht beim nächsten Aussetzer wieder auf (Erledigtes überspringen die Vermerke). Zusammenführen, falls das stört.
     public static string Queue(string outputRoot) => Path.Combine(Root(outputRoot), QueueName);
 
     public static string TestClips(string outputRoot) => TestBase;
@@ -892,9 +894,14 @@ public static class DataStore
 
     private static readonly object PendingLock = new();
 
+    // Auch bei „Daten teilen“ aus vormerken (zählt als Aussetzer), aber nur für Ziele, die schon geteilt waren: sonst wüchsen
+    // die Listen bei nie geteilten Zielen ohne Ende. Offen und gelöscht immer gleich, sonst löschte das Angleichen Wiedergeschriebenes.
+    private static bool NoteForLater(string outputRoot) =>
+        SourceOf(outputRoot) is not null && File.Exists(Path.Combine(LocalRoot(outputRoot), IdFile));
+
     private static void NotePending(string outputRoot, string file)
     {
-        if (SharedRoot(outputRoot) is null) return;
+        if (!NoteForLater(outputRoot)) return;
         var local = LocalRoot(outputRoot);
         var rel = Path.GetRelativePath(local, file);
         if (rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel)) return;
@@ -928,7 +935,7 @@ public static class DataStore
 
     private static void NoteDeleted(string outputRoot, string file)
     {
-        if (SharedRoot(outputRoot) is null) return;
+        if (!NoteForLater(outputRoot)) return;
         var local = LocalRoot(outputRoot);
         var rel = Path.GetRelativePath(local, file);
         if (rel.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(rel)) return;
@@ -1032,8 +1039,9 @@ public static class DataStore
                 var imported = Directory.Exists(outputRoot) ? ImportLegacy(outputRoot, shared) : 0;
                 return shared is null ? new SyncResult(Imported: imported) : SyncShared(outputRoot, shared, force) with { Imported = imported };
             }
-            catch
+            catch (Exception ex)
             {
+                LogSyncError(LocalRoot(outputRoot), ex.Message);
                 return SyncResult.Nothing;
             }
         }
@@ -1126,6 +1134,11 @@ public static class DataStore
             // Nicht gemeinsam löschbar: auch nicht aus der gemeinsamen Ablage in den Spiegel zurückholen.
             keep.UnionWith(deleteFailed.Where(f => f.StartsWith(MarksName + Path.DirectorySeparatorChar, cmp)).Select(f => f[(MarksName.Length + 1)..]));
             Mirror(sharedMarks, localMarks, keep, started);
+            // Prüfvermerke ebenso: sonst behielte jeder PC die Vermerke alter Größen für immer und spielte sie beim Neuanlegen zurück.
+            var keepVerify = failed.Concat(fresh.Where(f => !pending.Contains(f))).Concat(deleteFailed)
+                .Where(f => f.StartsWith(VerifyName + Path.DirectorySeparatorChar, cmp))
+                .Select(f => f[(VerifyName.Length + 1)..]).ToHashSet(PathCmp);
+            Mirror(Path.Combine(shared, VerifyName), Path.Combine(local, VerifyName), keepVerify, started);
             LastMirror[shared] = DateTime.UtcNow;
             if (outages.Count > 0) ClearOffline(local, outages);
         }

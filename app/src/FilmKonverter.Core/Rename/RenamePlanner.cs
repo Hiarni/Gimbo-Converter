@@ -312,8 +312,11 @@ public static partial class RenamePlanner
         var stem = Path.GetFileNameWithoutExtension(file);
         var folder = Path.GetFileName(Path.GetDirectoryName(file) ?? "");
         return SampleWord().IsMatch(stem) || Regex.IsMatch(stem, @"[ ._-]trailer$", RegexOptions.IgnoreCase)
-               || Regex.IsMatch(folder, @"^(samples?|trailers?)$", RegexOptions.IgnoreCase);
+               || Regex.IsMatch(folder, BonusFolders, RegexOptions.IgnoreCase);
     }
+
+    // Bonusmaterial-Ordner (Jellyfin/Plex): keine Folgen, werden nicht umbenannt.
+    private const string BonusFolders = @"^(samples?|trailers?|extras|featurettes|behind the scenes|deleted scenes|interviews)$";
 
     // Liegen in einem Ordner ohne Staffelordner Folgen verschiedener Serien (Name vor der Kennung)? Dann geht mit einer
     // Vorlage ohne {Serie} der Serienname verloren (siehe Render).
@@ -456,7 +459,7 @@ public static partial class RenamePlanner
             }
 
             var sample = Regex.IsMatch(stem, @"(?<![a-z])(sample|trailer)(?![a-z])", RegexOptions.IgnoreCase)
-                         || Regex.IsMatch(folder, @"^(samples?|trailers?)$", RegexOptions.IgnoreCase);
+                         || Regex.IsMatch(folder, BonusFolders, RegexOptions.IgnoreCase);
             if (sample)
             {
                 info = info with { Title = "" };

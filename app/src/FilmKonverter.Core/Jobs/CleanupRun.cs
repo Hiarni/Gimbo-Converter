@@ -154,6 +154,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
 
     public async Task RunAsync(CleanupOptions opt, CancellationToken ct)
     {
+        // Die Zuordnung Ziel → Quelle (Ablage der Vermerke) bleibt während des Laufs fest, wie beim Bibliothekslauf.
+        using var linked = DataStore.KeepLinked(profile.OutputDir, profile.InputDir);
         var cancelled = false;
         List<string>? files = null;
         var changedFiles = 0;
@@ -699,18 +701,24 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             var relDir = Path.GetDirectoryName(relTarget) ?? "";
             var name = Path.GetFileNameWithoutExtension(relTarget);
             var srcDir = relDir.Length == 0 ? profile.InputDir : Path.Combine(profile.InputDir, relDir);
-            var source = Directory.Exists(srcDir)
-                ? Directory.EnumerateFiles(srcDir, name + ".*").FirstOrDefault(f => Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase)
-                    && profile.Extensions.Any(e => Path.GetExtension(f).Equals(e.StartsWith('.') ? e : "." + e, StringComparison.OrdinalIgnoreCase)))
-                : null;
-            if (source is null) return;
-            var paths = new LibraryPaths(profile.InputDir, profile.OutputDir, source);
-            var srcBytes = new FileInfo(source).Length;
-            // Nur einen bestehenden Vermerk mitnehmen: Nachbessern prüft Laufzeit und Größe nicht gegen die Vorgaben.
-            var oldOk = MarkList.OkFile(paths, profile.MarkTag, srcBytes, oldBytes);
-            if (!File.Exists(oldOk)) return;
-            MarkList.MarkOk(paths, profile.MarkTag, srcBytes, newBytes);
-            if (oldBytes != newBytes) { try { File.Delete(oldOk); } catch { } }
+            if (!Directory.Exists(srcDir)) return;
+            // „Film.avi“ und „Film.mkv“: kodiert wurde nur eine davon, ihr Vermerk zählt (nicht die erste im Ordner).
+            foreach (var source in Directory.EnumerateFiles(srcDir, name + ".*").Where(f => Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase)
+                         && profile.Extensions.Any(e => Path.GetExtension(f).Equals(e.StartsWith('.') ? e : "." + e, StringComparison.OrdinalIgnoreCase))))
+            {
+                var paths = new LibraryPaths(profile.InputDir, profile.OutputDir, source);
+                var srcBytes = new FileInfo(source).Length;
+                // Nur einen bestehenden Vermerk mitnehmen: Nachbessern prüft Laufzeit und Größe nicht gegen die Vorgaben.
+                var oldOk = MarkList.OkFile(paths, profile.MarkTag, srcBytes, oldBytes);
+                if (!File.Exists(oldOk)) continue;
+                MarkList.MarkOk(paths, profile.MarkTag, srcBytes, newBytes);
+                if (oldBytes != newBytes)
+                {
+                    try { File.Delete(oldOk); } catch { }
+                    DataStore.BackupDelete(profile.OutputDir, oldOk);
+                }
+                return;
+            }
         }
         catch
         {

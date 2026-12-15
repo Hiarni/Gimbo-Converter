@@ -94,7 +94,7 @@ public partial class App : Application
             // Startet die gerade eingesetzte Version nicht, die alte zurücklegen und starten: sonst stünde ein PC mit
             // automatischen Updates still (die alte liegt noch als .old da, gelöscht wird sie erst nach gelungenem Start).
             string? rollback = null;
-            if (ScreenshotFolder is null && e.Args.Contains("--nach-update") && Environment.ProcessPath is { } failed && File.Exists(failed + ".old"))
+            if (ScreenshotFolder is null && _instance is not null && Environment.ProcessPath is { } failed && File.Exists(failed + ".old"))
             {
                 try
                 {
@@ -278,7 +278,13 @@ public partial class App : Application
         else _toastSettled.TrySetResult();
         window.Show();
         // Erst nach gelungenem Start: bis dahin bleibt die alte Version als .old für die Rücknahme liegen (siehe OnStartup).
-        if (ScreenshotFolder is null && Environment.ProcessPath is { } exe) Core.Util.AppUpdate.CleanupOld(exe);
+        if (ScreenshotFolder is null && Environment.ProcessPath is { } exe)
+        {
+            Core.Util.AppUpdate.CleanupOld(exe);
+            // Die alte Version beendet sich nach einem Update erst Sekunden später: sonst bliebe .old liegen und ein späterer,
+            // ganz anderer Startfehler nähme diese funktionierende Version zurück.
+            if (File.Exists(exe + ".old")) _ = Task.Delay(TimeSpan.FromSeconds(30)).ContinueWith(_ => Core.Util.AppUpdate.CleanupOld(exe), TaskScheduler.Default);
+        }
     }
 
     public void ShowMainWindow()

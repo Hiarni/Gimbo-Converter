@@ -136,7 +136,7 @@ public static partial class EpisodeParser
     {
         if (string.IsNullOrWhiteSpace(folder)) return null;
         var f = folder.Trim();
-        if (f.Equals("Specials", StringComparison.OrdinalIgnoreCase) || f.Equals("Extras", StringComparison.OrdinalIgnoreCase)) return 0;
+        if (f.Equals("Specials", StringComparison.OrdinalIgnoreCase)) return 0;
         var m = SeasonFolder().Match(f);
         return m.Success ? int.Parse(m.Groups["s"].Value) : null;
     }
@@ -150,6 +150,7 @@ public static partial class EpisodeParser
         var titleStart = -1;
         var partTextStart = -1;
         var fromFolder = false;
+        var marker = false;
         var notes = new List<string>();
 
         var m = SxE().Match(name);
@@ -159,13 +160,7 @@ public static partial class EpisodeParser
             ep = int.Parse(m.Groups["e"].Value);
             if (m.Groups["p"].Success) part = m.Groups["p"].Value.ToLowerInvariant();
             (titleStart, ep2, part) = MultiEnd(m, ep.Value, part);
-            if (part.Length == 0 && PartAfter().Match(name[titleStart..]) is { Success: true } pm2)
-            {
-                part = ((char)('a' + int.Parse(pm2.Groups["n"].Value) - 1)).ToString();
-                partTextStart = titleStart;
-                titleStart += pm2.Length;
-            }
-            else if (Regex.IsMatch(name[titleStart..], @"^\.[1-9] ")) titleStart += 2;
+            marker = true;
         }
         else if ((m = NxN().Match(name)).Success && !LooksLikeResolution(name, m))
         {
@@ -173,9 +168,21 @@ public static partial class EpisodeParser
             ep = int.Parse(m.Groups["e"].Value);
             if (m.Groups["p"].Success) part = m.Groups["p"].Value.ToLowerInvariant();
             (titleStart, ep2, part) = MultiEnd(m, ep.Value, part);
+            marker = true;
             // "10x10 (2018)" ohne Staffelordner: eher ein Filmtitel mit Jahr als Staffel 10, Folge 10.
             if (folderSeason is null && NxNLooksLikeTitle(name, m))
                 notes.Add(L.T($"„{m.Value}“ könnte zum Titel gehören (Film?)", $"“{m.Value}” could be part of the title (movie?)"));
+        }
+        // „S02E02 Teil 1“ wie „1x02 Teil 1“: zwei Teile derselben Folge bekommen a/b statt derselben Nummer.
+        if (marker && titleStart >= 0)
+        {
+            if (part.Length == 0 && PartAfter().Match(name[titleStart..]) is { Success: true } pm2)
+            {
+                part = ((char)('a' + int.Parse(pm2.Groups["n"].Value) - 1)).ToString();
+                partTextStart = titleStart;
+                titleStart += pm2.Length;
+            }
+            else if (Regex.IsMatch(name[titleStart..], @"^\.[1-9] ")) titleStart += 2;
         }
         else if ((m = SeasonEpisodeWords().Match(name)).Success)
         {
@@ -207,7 +214,7 @@ public static partial class EpisodeParser
             if (!pm.Success || rest[..pm.Index].Trim(TitleTrim).Length > 0) return CleanTitle(rest).Trim();
             // Eine reine Jahreszahl in Klammern ("10x10 (2018)") ist kein Folgentitel.
             var inner = pm.Groups["t"].Value.Trim();
-            return OnlyYear().IsMatch(inner) ? "" : inner;
+            return OnlyYear().IsMatch(inner) ? "" : CleanTitle(inner).Trim();
         }
         var title = TitleFrom(titleStart);
         return new EpisodeInfo

@@ -76,7 +76,7 @@ public static class PushNotify
         {
             Content = t.Kind switch
             {
-                Kind.Discord => JsonContent.Create(new { content = $"**{title}**\n{text}" }),
+                Kind.Discord => JsonContent.Create(new { content = $"**{title}**\n{text}", allowed_mentions = new { parse = Array.Empty<string>() } }),
                 _ => JsonContent.Create(new
                 {
                     topic = t.Topic,
