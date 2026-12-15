@@ -197,16 +197,37 @@ public partial class MainWindow
             await Task.Delay(TimeSpan.FromSeconds(App.StartedByAutostart ? 30 : 3));
             var run = AppState.Instance.Run;
             var waitedSince = DateTime.Now;
-            // Wird der automatische Start während des Wartens abgeschaltet, nicht trotzdem nachts loslegen.
-            bool Wanted() => AppState.Instance.Settings.AutoStartRun || App.ResumeRun;
-            while (run.IsIdle && Wanted())
+            // Startest du in der Zwischenzeit selbst einen Lauf, übernimmt die Schleife nicht (auch nicht nach deinem Abbruch).
+            var userStarted = false;
+            void OnRun(object? _, System.ComponentModel.PropertyChangedEventArgs e)
             {
-                var p = AppState.Instance.Settings.FindProfile(AppState.Instance.Settings.SelectedProfile);
-                if (p is null || await Io.DirExistsAsync(p.InputDir, 8000)) break;
-                run.StatusText = L.T($"Warte auf den Quellordner {p.InputDir} (seit {waitedSince:HH:mm}) …", $"Waiting for the source folder {p.InputDir} (since {waitedSince:HH:mm}) …");
-                await Task.Delay(TimeSpan.FromSeconds(60));
+                if (e.PropertyName == nameof(run.IsRunning) && run.IsRunning) userStarted = true;
+            }
+            run.PropertyChanged += OnRun;
+            // Wird der automatische Start oder (nach einem Update) der Dauerbetrieb abgeschaltet, nicht trotzdem nachts loslegen.
+            // Ein einzelner Lauf ohne Dauerbetrieb wird nach dem Update fortgesetzt wie bisher.
+            var continuous = AppState.Instance.Settings.ContinuousMode;
+            bool Wanted() => !userStarted && (AppState.Instance.Settings.AutoStartRun
+                || (App.ResumeRun && (AppState.Instance.Settings.ContinuousMode || !continuous)));
+            var waited = false;
+            try
+            {
+                while (run.IsIdle && Wanted())
+                {
+                    var p = AppState.Instance.Settings.FindProfile(AppState.Instance.Settings.SelectedProfile);
+                    if (p is null || await Io.DirExistsAsync(p.InputDir, 8000)) break;
+                    waited = true;
+                    run.StatusText = L.T($"Warte auf den Quellordner {p.InputDir} (seit {waitedSince:HH:mm}) …", $"Waiting for the source folder {p.InputDir} (since {waitedSince:HH:mm}) …");
+                    await Task.Delay(TimeSpan.FromSeconds(60));
+                }
+            }
+            finally
+            {
+                run.PropertyChanged -= OnRun;
             }
             if (Wanted() && run.StartCommand.CanExecute(null)) run.StartCommand.Execute(null);
+            // Abgeschaltet, während gewartet wurde: den Warte-Hinweis nicht stehen lassen.
+            else if (waited && !userStarted && run.IsIdle) run.StatusText = L.T("Bereit", "Ready");
         }
     }
 

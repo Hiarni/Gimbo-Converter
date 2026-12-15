@@ -95,11 +95,11 @@ public sealed partial class LibraryViewModel : ObservableObject
     private bool _analysisPartial;
 
     [RelayCommand]
-    private void PickSource()
+    private async Task PickSourceAsync()
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Ordner für die Analyse wählen", "Choose a folder to analyse") };
-        if (HasCustomSource && Io.DirExistsQuick(CustomSource.Trim())) dlg.InitialDirectory = CustomSource.Trim();
-        else if (Profile is { InputDir.Length: > 0 } pr && Io.DirExistsQuick(pr.InputDir)) dlg.InitialDirectory = pr.InputDir;
+        if (HasCustomSource && await Io.DirExistsAsync(CustomSource.Trim(), 1500)) dlg.InitialDirectory = CustomSource.Trim();
+        else if (Profile is { InputDir.Length: > 0 } pr && await Io.DirExistsAsync(pr.InputDir, 1500)) dlg.InitialDirectory = pr.InputDir;
         if (dlg.ShowDialog() == true) CustomSource = dlg.FolderName;
     }
 
@@ -276,7 +276,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            Message = ex.Message;
+            if (gen == _generation) Message = ex.Message;
         }
         finally
         {
@@ -465,13 +465,16 @@ public sealed partial class LibraryViewModel : ObservableObject
         try
         {
             var items = await Task.Run(() => ProblemFinder.Find(p, StatsLog.ReadAll([p.OutputDir])));
-            if (gen != _generation) return;
-            _allProblems = items.Select(ToRow).ToList();
-            FillProblems();
+            // Profil gewechselt: nicht füllen, aber auch nicht aussteigen, sonst entfiele das Neuladen unten.
+            if (gen == _generation)
+            {
+                _allProblems = items.Select(ToRow).ToList();
+                FillProblems();
+            }
         }
         catch (Exception ex)
         {
-            ProblemsSummary = ex.Message;
+            if (gen == _generation) ProblemsSummary = ex.Message;
         }
         finally
         {
@@ -507,9 +510,26 @@ public sealed partial class LibraryViewModel : ObservableObject
     [RelayCommand]
     private async Task ResetProblemAsync(ProblemRow? row)
     {
-        if (row is null || !await Io.RunAsync(() => ProblemFinder.Reset(row.Item), false)) return;
+        if (row is not null) await ResetRowAsync(row);
+    }
+
+    // true: entfernt, false: gescheitert, null: zu langsam (läuft im Hintergrund weiter, gemeldet).
+    private async Task<bool?> ResetRowAsync(ProblemRow row)
+    {
+        var ok = await Io.RunAsync<bool?>(() => ProblemFinder.Reset(row.Item), null);
+        if (ok is null) { SlowReset(); return null; }
+        if (!ok.Value) return false;
         _allProblems.Remove(row);
         FillProblems();
+        return true;
+    }
+
+    // Zeitüberschreitung: das Entfernen läuft im Hintergrund weiter. Melden und die Liste neu laden, statt „gescheitert“ zu sagen.
+    private void SlowReset()
+    {
+        Message = L.T("Das NAS antwortet langsam: das Entfernen läuft noch. Die Problemliste wird neu geladen.",
+                      "The NAS is slow to respond: removal is still running. The problems list is reloaded.");
+        if (RefreshProblemsCommand.CanExecute(null)) _ = RefreshProblemsAsync();
     }
 
     [RelayCommand]
@@ -520,7 +540,8 @@ public sealed partial class LibraryViewModel : ObservableObject
         var ok = Dialog.Ask(L.T($"{rows.Count} Einträge von der Ausnahmeliste nehmen? Der nächste Lauf versucht diese Dateien erneut. Sinnvoll nach einer Änderung von Qualität oder Grenze.",
                 $"Remove {rows.Count} entries from the skip list? The next run tries these files again. Useful after changing quality or limit."));
         if (!ok) return;
-        var done = await Io.RunAsync(() => rows.Where(r => ProblemFinder.Reset(r.Item)).ToList(), [], 120000);
+        var done = await Io.RunAsync<List<ProblemRow>?>(() => rows.Where(r => ProblemFinder.Reset(r.Item)).ToList(), null, 120000);
+        if (done is null) { SlowReset(); return; }
         foreach (var r in done) _allProblems.Remove(r);
         FillProblems();
     }
@@ -531,9 +552,10 @@ public sealed partial class LibraryViewModel : ObservableObject
         if (row?.Item.SourcePath is not { } src) return;
         if (row.Item.Kind == ProblemKind.SkipList)
         {
-            await ResetProblemAsync(row);
             // Ließ sich der Vermerk nicht entfernen (NAS kurz weg), übersprünge der Lauf die Datei gleich wieder.
-            if (_allProblems.Contains(row))
+            var removed = await ResetRowAsync(row);
+            if (removed is null) return; // zu langsam: SlowReset hat es gemeldet
+            if (removed == false)
             {
                 Message = L.T("Der Eintrag auf der Ausnahmeliste ließ sich nicht entfernen (Netzwerk?). Bitte gleich noch einmal versuchen.",
                               "The skip list entry could not be removed (network?). Please try again in a moment.");
@@ -674,7 +696,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            Message = ex.Message;
+            if (gen == _generation) Message = ex.Message;
         }
         finally
         {

@@ -245,7 +245,19 @@ public static class DataStore
             // Ohne gemerkte Entscheidung länger warten: sonst gälte beim ersten Lauf, während die NAS-Platten aufwachen, für den
             // ganzen Lauf die Ablage des ersten Ziels (Warteschlange und Vermerke eines anderen Ziels).
             var wait = TimeSpan.FromSeconds(remembered is null ? 30 : 4);
-            var (own, settled) = probe.Wait(wait) ? probe.Result : (remembered?.Own, false);
+            var done = probe.Wait(wait);
+            var (own, settled) = done ? probe.Result : (remembered?.Own, false);
+            if (!done && remembered is null)
+                probe.ContinueWith(t =>
+                {
+                    if (t.Status != TaskStatus.RanToCompletion || !t.Result.Settled) return;
+                    WritePlace(key, t.Result.Own);
+                    // Ein laufender Lauf behält seine Ablage (sonst lägen Warteschlange und Vermerke an zwei Orten); er nimmt die
+                    // Entscheidung beim nächsten Mal. Eine inzwischen sicher entschiedene bleibt.
+                    lock (ActiveLock) if (Active.ContainsKey(Norm(outputRoot))) return;
+                    var late = new Place(t.Result.Own, true, DateTime.UtcNow);
+                    Places.AddOrUpdate(key, late, (_, old) => old.Settled ? old : late);
+                }, TaskScheduler.Default);
             if (settled && (remembered is null || remembered.Own != own)) WritePlace(key, own);
             var fresh = new Place(own, settled, DateTime.UtcNow);
             // Nie eine sichere Entscheidung durch eine unsichere ersetzen.
@@ -419,7 +431,8 @@ public static class DataStore
 
     private static List<(string Key, string Value)> ReadLines()
     {
-        var t = ReadText(Path.Combine(LocalBase, PlacesFile));
+        string? t;
+        lock (PlacesFileLock) t = ReadText(Path.Combine(LocalBase, PlacesFile));
         if (t is null) return [];
         return t.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(l => l.Split('\t')).Where(p => p.Length == 2).Select(p => (p[0], p[1])).ToList();
@@ -437,7 +450,11 @@ public static class DataStore
         lock (PlacesFileLock)
         {
             var file = Path.Combine(LocalBase, PlacesFile);
-            var lines = (ReadText(file) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            string text;
+            // Vorhanden, aber nicht lesbar (z. B. von einem Sicherungsprogramm gesperrt): nicht mit nur dieser Zeile überschreiben.
+            try { text = File.Exists(file) ? File.ReadAllText(file) : ""; }
+            catch { return; }
+            var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Where(l => l.Split('\t') is { Length: 2 } p && !PathCmp.Equals(p[0], key)).ToList();
             lines.Add(key + "\t" + value);
             WriteText(file, string.Join("\n", lines) + "\n");
