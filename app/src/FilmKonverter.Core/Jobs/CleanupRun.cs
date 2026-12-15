@@ -363,6 +363,15 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
 
     public static string TempFor(string file) => file + ".gimbo-tmp";
 
+    // Eine Zwischendatei zählt nur als „in Arbeit“, solange sie frisch ist: nach einem Absturz oder Stromausfall bliebe sie
+    // sonst liegen, und Umbenennen und Duplikate hielten die Datei für immer für belegt. Eine laufende (auch angehaltene)
+    // Reparatur hält zusätzlich ihre Sperrdatei, die überall mitgeprüft wird. Fehlt die Datei, liefert die Zeit 1601: nicht frisch.
+    public static bool FreshTemp(string temp)
+    {
+        try { return DateTime.UtcNow - File.GetLastWriteTimeUtc(temp) < TimeSpan.FromHours(1); }
+        catch { return true; }
+    }
+
     public static DateTime TouchedTime(DateTime oldWriteUtc) => oldWriteUtc.AddSeconds(2);
 
     private static string Seconds(double s) => s.ToString("0.0", Fmt.De) + " s";

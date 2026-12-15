@@ -1227,7 +1227,7 @@ public sealed class LibraryRun : IFileSkip
                 }
                 // Die Ausnahmeliste schützt nur eine lesbare, vollständige Datei, eine kaputte wird trotzdem ersetzt.
                 if (marked && !unreadable)
-                    return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhanden. Neukodierung schon versucht, laut Ausnahmeliste nicht kleiner.", "Exists. Re-encoding already tried, not smaller according to the skip list.")), null);
+                    return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhanden. Neukodierung schon versucht, steht auf der Ausnahmeliste.", "Exists. Re-encoding already tried, on the skip list.")), null);
                 replace = true;
             }
             else if (marked)
@@ -1333,8 +1333,10 @@ public sealed class LibraryRun : IFileSkip
                     SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps,
                     SourceBytes = srcBytes,
                     FixedBytes = plan.AttachmentBytes,
-                    // Eine kaputte Zieldatei wird in jedem Fall ersetzt, also kein Frühabbruch.
-                    EarlyAbortPercent = plan.VideoCopy || existingBroken ? 0 : _p.EarlyAbortPercent,
+                    // Eine kaputte Zieldatei wird in jedem Fall ersetzt, also kein Frühabbruch. Ebenso bei TS/MPEG: deren Laufzeit
+                    // ist oft ein Vielfaches der echten (Zeitsprünge), die Größenprognose dann viel zu hoch, und der Abbruch käme
+                    // dauerhaft auf die Ausnahmeliste. Die Größenprüfung nach dem Kodieren gilt weiter.
+                    EarlyAbortPercent = plan.VideoCopy || existingBroken || media.DurationFromTimestamps ? 0 : _p.EarlyAbortPercent,
                     EarlyAbortFromPercent = _p.EarlyAbortFromPercent,
                     Priority = Priority,
                     StallTimeout = StallTimeout,
@@ -1432,12 +1434,19 @@ public sealed class LibraryRun : IFileSkip
             ShowErrors(res.ErrorLines, false);
             if (!File.Exists(paths.Temp)) return (new FileEnd(Outcome.Error, L.T("Temp-Datei fehlt.", "Temp file missing.")), null);
 
-            var outInfo = await _tools.ProbeAsync(paths.Temp, ct).ConfigureAwait(false);
+            // Ein hängendes ffprobe (zähes NAS) wie „nichts gelesen“: sonst landete es in der allgemeinen Fehlerbehandlung,
+            // und die fertige Temp-Datei wäre weg.
+            async Task<MediaInfo?> ProbeTemp()
+            {
+                try { return await _tools.ProbeAsync(paths.Temp, ct).ConfigureAwait(false); }
+                catch (TimeoutException) { return null; }
+            }
+            var outInfo = await ProbeTemp().ConfigureAwait(false);
             if (outInfo is null)
             {
                 // Ein paar Sekunden NAS-Aussetzer: einmal nachsehen, bevor Stunden an Arbeit als kaputt verworfen werden.
                 await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
-                outInfo = await _tools.ProbeAsync(paths.Temp, ct).ConfigureAwait(false);
+                outInfo = await ProbeTemp().ConfigureAwait(false);
             }
             if (outInfo is null && TempUnreachable(state, paths) is { } probeGone) return probeGone;
             var check = CheckOutput(outInfo, plan, media);
@@ -1523,8 +1532,10 @@ public sealed class LibraryRun : IFileSkip
                     facts.Ssim = q;
                     // Auch eine einzelne sehr schlechte Stelle (Blockfehler) zählt, der Schnitt verdeckt sie sonst.
                     facts.SsimLow = q.Average < _p.SsimMin || q.Worst < WorstSsimFloor;
-                    Info(L.T("Qualität", "Quality"), q.Text + (facts.SsimLow ? L.T($" · unter {_p.SsimMin.ToString("0.00", Fmt.De)}, bitte ansehen", $" · below {_p.SsimMin.ToString("0.00", Fmt.De)}, please check") : ""),
-                        facts.SsimLow ? LineKind.Warn : LineKind.Ok);
+                    var low = !facts.SsimLow ? ""
+                        : q.Average < _p.SsimMin ? L.T($" · unter {_p.SsimMin.ToString("0.00", Fmt.De)}, bitte ansehen", $" · below {_p.SsimMin.ToString("0.00", Fmt.De)}, please check")
+                        : L.T($" · schlechteste Stelle unter {WorstSsimFloor.ToString("0.00", Fmt.De)}, bitte ansehen", $" · worst spot below {WorstSsimFloor.ToString("0.00", Fmt.De)}, please check");
+                    Info(L.T("Qualität", "Quality"), q.Text + low, facts.SsimLow ? LineKind.Warn : LineKind.Ok);
                 }
             }
 
@@ -1554,7 +1565,7 @@ public sealed class LibraryRun : IFileSkip
                     if (marked && !again.Unreadable)
                     {
                         DeleteTempIfOwned(fileLock, paths);
-                        return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhanden. Neukodierung schon versucht, laut Ausnahmeliste nicht kleiner.", "Exists. Re-encoding already tried, not smaller according to the skip list.")), null);
+                        return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhanden. Neukodierung schon versucht, steht auf der Ausnahmeliste.", "Exists. Re-encoding already tried, on the skip list.")), null);
                     }
                 }
             }
@@ -1893,6 +1904,12 @@ public sealed class LibraryRun : IFileSkip
     // ffmpeg des alten Besitzers. "-y" schriebe dann mit ihm zusammen in dieselbe Datei.
     private static (FileEnd, string?)? TempStillThere(LibraryPaths paths, FileState state)
     {
+        // Gerade vom eigenen ffmpeg geschlossen (GPU→CPU-Wiederholung): Virenscanner oder NAS halten sie oft noch einen Moment.
+        for (var i = 0; i < 3 && File.Exists(paths.Temp); i++)
+        {
+            Thread.Sleep(1000);
+            FileReplace.TryDelete(paths.Temp);
+        }
         if (!File.Exists(paths.Temp)) return null;
         state.NotTheFile = true;
         return (new FileEnd(Outcome.OtherPc, L.T("Temp-Datei noch in Benutzung (anderer PC?), später erneut.", "Temp file still in use (another PC?), tried again later.")), null);
@@ -1954,6 +1971,8 @@ public sealed class LibraryRun : IFileSkip
         if (sres.ExitCode == 0 && ArgsBuilder.DecodeErrors(sres.ErrorLines).Count == 0) return (false, false);
         if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) return (false, false);
         var src = await CleanupRun.CountVideoPacketsAsync(_tools, source, Priority, ct).ConfigureAwait(false);
+        // Jede Zählung liest die ganze Datei: zwischendurch auf „Anhalten“ und das Ende des Zeitfensters hören.
+        if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) return (false, false);
         var outp = await CleanupRun.CountVideoPacketsAsync(_tools, temp, Priority, ct).ConfigureAwait(false);
         return (src > 0 && outp >= src - Math.Max(10, (long)(src * 0.005)), false);
     }

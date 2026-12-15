@@ -496,7 +496,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
             if (notes.Count == 0) return;
             app.Run.UpdateNotice = L.T("Neue Version verfügbar: ", "New version available: ") + string.Join(L.T(" · ", " · "), notes)
-                                   + (S.AutoInstallUpdates
+                                   + (S.AutoInstallUpdates && !(_appOffer is { } failed && FailedRecently(failed.VersionText))
                                        ? L.T(". Wird automatisch installiert, sobald gerade nichts bearbeitet wird.", ". Installed automatically as soon as nothing is being processed.")
                                        : L.T(". Installiert wird erst auf Knopfdruck.", ". Nothing is installed until you press the button."));
             var key = string.Join("|", notes);
@@ -530,7 +530,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
                 else
                     app.WriteLog("ffmpeg-Update: automatisch nicht moeglich: " + app.Ffmpeg.UpdateText);
             }
-            if (_appOffer is { } offer && AppUpdateAvailable && app.MayAutoUpdate() && offer.VersionText != S.FailedAppVersion && TryAttempt("gimbo-" + offer.VersionText))
+            if (_appOffer is { } offer && AppUpdateAvailable && app.MayAutoUpdate() && !FailedRecently(offer.VersionText) && TryAttempt("gimbo-" + offer.VersionText))
             {
                 app.WriteLog($"Programm-Update: automatisch auf {offer.VersionText}");
                 await InstallAppCoreAsync(auto: true);
@@ -541,6 +541,11 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             _autoBusy = false;
         }
     }
+
+    // Startete diese Version zuletzt nicht: eine Woche nur auf Knopfdruck. Danach wieder automatisch (es kann ein kurzer
+    // Virenscanner-Zugriff gewesen sein, oder dieselbe Nummer wurde neu veröffentlicht).
+    private bool FailedRecently(string version) => version == S.FailedAppVersion
+        && S.FailedAppVersionUtc <= DateTime.UtcNow && DateTime.UtcNow - S.FailedAppVersionUtc < TimeSpan.FromDays(7);
 
     private bool TryAttempt(string what)
     {

@@ -41,7 +41,7 @@ public static class MarkList
 
     // Ersetzt z. B. Radarr die Quelle unter demselben Namen durch eine andere Fassung, gilt der Vermerk nicht mehr (sonst für immer
     // „schon versucht“). Vermerke älterer Versionen ohne Größe und eine gerade nicht lesbare Quelle gelten weiter.
-    private static bool ForThisSource(string markFile, LibraryPaths p)
+    internal static bool ForThisSource(string markFile, LibraryPaths p)
     {
         try
         {

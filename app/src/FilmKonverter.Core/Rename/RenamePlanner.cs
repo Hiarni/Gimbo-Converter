@@ -967,7 +967,8 @@ public static partial class RenamePlanner
             foreach (var s in new[] { stem, DuplicateNames.CleanName(source) })
                 if (names.Contains(s + ".lock") || names.Contains(s + ".reparatur.lock")) return true;
             return names.Contains(stem + ".part.mkv")
-                   || names.Any(n => n.EndsWith(".gimbo-tmp", StringComparison.OrdinalIgnoreCase) && n.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase));
+                   || names.Any(n => n.EndsWith(".gimbo-tmp", StringComparison.OrdinalIgnoreCase) && n.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase)
+                                     && CleanupRun.FreshTemp(Path.Combine(dir, n)));
         }
 
         foreach (var it in items.Where(i => i.CanRename && (only is null || only.Contains(i))))

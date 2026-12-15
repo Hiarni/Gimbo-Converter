@@ -19,6 +19,9 @@ public sealed record LegendRow(string Label, string Value, string Share, SolidCo
 public sealed partial class StatsViewModel(AppState app) : ObservableObject
 {
     private List<StatsRecord> _records = [];
+    // Nur die Einträge aus dem Zielordner der letzten Analyse, für die Prognose.
+    private List<StatsRecord> _openRecords = [];
+    private string _openRoot = "";
     private bool _themeHooked;
 
     public ObservableCollection<ChartBar> Bars { get; } = [];
@@ -120,11 +123,14 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         try
         {
             var roots = Roots;
-            _records = await Task.Run(() =>
+            var openRoot = app.Library.LastOpenFrom?.Root ?? "";
+            (_records, _openRecords) = await Task.Run(() =>
             {
                 foreach (var r in roots) FilmKonverter.Core.Library.DataStore.Sync(r);
-                return StatsLog.ReadAll(roots);
+                var all = StatsLog.ReadAll(roots);
+                return (all, openRoot.Length > 0 ? StatsLog.ReadAll([openRoot]) : all);
             });
+            _openRoot = openRoot;
             Show();
         }
         catch (Exception ex)
@@ -177,7 +183,8 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         var open = app.Library.LastOpenBytes;
         // Seit der Analyse Erledigtes abziehen: sonst stünde nach Tagen im Infobereich noch der alte Rest da.
         if (open is not null && app.Library.LastOpenFrom is { } from)
-            open = Math.Max(0, open.Value - _records.Where(r => r.IsSuccess && from.Open.Contains(r.File) && r.TimeUtc.ToLocalTime() > from.At)
+            open = Math.Max(0, open.Value - (from.Root.Equals(_openRoot, StringComparison.OrdinalIgnoreCase) ? _openRecords : _records)
+                .Where(r => r.IsSuccess && from.Open.Contains(r.File) && r.TimeUtc.ToLocalTime() > from.At)
                 .DistinctBy(r => r.File, StringComparer.OrdinalIgnoreCase).Sum(r => r.SourceBytes));
         Forecast = s.SourceBytesPerDay <= 0
             ? L.T("Prognose: sobald in den letzten 14 Tagen gearbeitet wurde.", "Forecast: as soon as there was work in the last 14 days.")

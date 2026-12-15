@@ -1541,6 +1541,7 @@ public static class DataStore
     private static void Mirror(string from, string to, IReadOnlySet<string>? keep = null, DateTime? since = null)
     {
         // Lokale Kopien tragen die Zeit des NAS: geht dessen Uhr vor, sähen sie sonst alle „gerade geschrieben“ aus.
+        // Nach dem Auflisten neu gesetzt (unten): das kann bei vielen Vermerken dauern, was in der Zeit lokal geschrieben wird, bleibt geschützt.
         var until = DateTime.UtcNow;
         bool Fresh(DateTime written) => written >= since && written <= until;
         if (!Directory.Exists(from)) return;
@@ -1552,6 +1553,7 @@ public static class DataStore
         if (Directory.Exists(to))
             foreach (var fi in new DirectoryInfo(to).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
                 have[Path.GetRelativePath(to, fi.FullName)] = (fi.Length, fi.LastWriteTimeUtc);
+        until = DateTime.UtcNow;
 
         // Gleich lang reicht nicht (ein Vermerk mit anderem Inhalt gleicher Laenge): auch die Aenderungszeit vergleichen.
         // File.Copy uebernimmt sie, eine aktuelle Sicherung hat also dieselbe.

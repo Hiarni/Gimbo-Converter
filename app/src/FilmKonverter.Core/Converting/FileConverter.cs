@@ -329,9 +329,12 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
             (long, DateTime)? seen = null;
             while (!jobCts.IsCancellationRequested)
             {
-                try { await Task.Delay(TimeSpan.FromSeconds(Math.Min(5, StallTimeout.TotalSeconds / 4)), jobCts.Token).ConfigureAwait(false); }
+                var delay = TimeSpan.FromSeconds(Math.Min(5, StallTimeout.TotalSeconds / 4));
+                var before = DateTime.UtcNow;
+                try { await Task.Delay(delay, jobCts.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return; }
-                if (_paused || run.IsPaused) { lastSign = DateTime.UtcNow; continue; }
+                // Viel länger als geplant: der PC hat geschlafen, das ist kein Hängen.
+                if (_paused || run.IsPaused || DateTime.UtcNow - before > delay + StallTimeout / 2) { lastSign = DateTime.UtcNow; continue; }
                 // Lebenszeichen auch ohne Fortschrittszeilen: +faststart schreibt die Datei am Ende um, ohne zu melden
                 var now = FileReplace.Stamp(temp);
                 if (now != seen) { if (seen is not null) lastSign = DateTime.UtcNow; seen = now; }

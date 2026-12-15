@@ -386,11 +386,11 @@ public static class DuplicateCleaner
         var stem = Path.GetFileNameWithoutExtension(file);
         foreach (var s in new[] { stem, DuplicateNames.CleanName(file) }.Distinct(StringComparer.OrdinalIgnoreCase))
             if (Exists(Path.Combine(dir, s + ".lock")) || Exists(Path.Combine(dir, s + ".reparatur.lock"))) return true;
-        if (File.Exists(Path.Combine(dir, stem + ".part.mkv")) || File.Exists(Jobs.CleanupRun.TempFor(file))) return true;
+        if (File.Exists(Path.Combine(dir, stem + ".part.mkv")) || Jobs.CleanupRun.FreshTemp(Jobs.CleanupRun.TempFor(file))) return true;
         if (File.Exists(file) && OpenElsewhere(file)) return true;
         try
         {
-            if (Directory.EnumerateFiles(dir, "*.gimbo-tmp").Any(t => Path.GetFileName(t).StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase))) return true;
+            if (Directory.EnumerateFiles(dir, "*.gimbo-tmp").Any(t => Path.GetFileName(t).StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase) && Jobs.CleanupRun.FreshTemp(t))) return true;
         }
         catch
         {
@@ -398,7 +398,7 @@ public static class DuplicateCleaner
         }
         if (string.IsNullOrWhiteSpace(inputRoot) || string.IsNullOrWhiteSpace(outputRoot) || !Scanner.IsInside(file, inputRoot)) return false;
         var p = new LibraryPaths(inputRoot, outputRoot, file);
-        return Exists(p.Lock) || File.Exists(p.Temp) || File.Exists(Jobs.CleanupRun.TempFor(p.Output));
+        return Exists(p.Lock) || File.Exists(p.Temp) || Jobs.CleanupRun.FreshTemp(Jobs.CleanupRun.TempFor(p.Output));
     }
 
     public static DuplicateResult Execute(IEnumerable<DuplicateDecision> plan, string? inputRoot, string? outputRoot, IEnumerable<string>? extensions = null)

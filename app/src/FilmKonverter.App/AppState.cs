@@ -263,7 +263,8 @@ public sealed class AppState
                     Tools = await FfmpegTools.TryLoadAsync(bundled);
                     break;
             }
-            Candidates = await FfmpegLocator.FindAllAsync(bundled);
+            // Im Hintergrund: ein PATH-Eintrag auf einem getrennten Netzlaufwerk hält File.Exists sonst Dutzende Sekunden fest.
+            Candidates = await Task.Run(() => FfmpegLocator.FindAllAsync(bundled));
             _toolsPickedAutomatically = Tools is null;
             Tools ??= FfmpegLocator.PickAuto(Candidates, encoder ?? Settings.FindProfile(Settings.SelectedProfile)?.Encoder)?.Tools;
             Ffmpeg.Refresh();

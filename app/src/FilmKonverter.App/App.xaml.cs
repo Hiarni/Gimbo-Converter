@@ -177,8 +177,9 @@ public partial class App : Application
         if (fi >= 0 && fi + 1 < e.Args.Length)
         {
             s.FailedAppVersion = e.Args[fi + 1];
+            s.FailedAppVersionUtc = DateTime.UtcNow;
             app.Save();
-            app.WriteLog($"Programm-Update auf {s.FailedAppVersion} gescheitert: wird nicht mehr automatisch eingespielt");
+            app.WriteLog($"Programm-Update auf {s.FailedAppVersion} gescheitert: eine Woche lang nicht automatisch eingespielt");
             app.Run.UpdateNotice = L.T($"Das Update auf {s.FailedAppVersion} ließ sich nicht starten, die bisherige Version läuft weiter.",
                 $"The update to {s.FailedAppVersion} could not start, the previous version keeps running.");
         }
@@ -485,8 +486,8 @@ public partial class App : Application
                     try { AppState.Instance.WriteLog("Alte Version nicht zurückgelegt: " + rex.Message); } catch { }
                 }
             }
-            if (!quiet)
-                MessageBox.Show(L.T("Gimbo konnte nicht automatisch neu gestartet werden. Bitte von Hand starten.\n\n", "Gimbo could not restart automatically. Please start it by hand.\n\n") + ex.Message,
+            // Auch bei einem Auto-Update: hier steht kein lauffähiges Programm mehr bereit, das muss jemand sehen.
+            MessageBox.Show(L.T("Gimbo konnte nicht automatisch neu gestartet werden. Bitte von Hand starten.\n\n", "Gimbo could not restart automatically. Please start it by hand.\n\n") + ex.Message,
                 Title, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         Shutdown(0);

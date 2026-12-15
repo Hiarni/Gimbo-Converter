@@ -251,7 +251,13 @@ public static partial class AppUpdate
         if (!File.Exists(old)) return;
         var newExe = exePath + ".new";
         DeleteFile(newExe);
-        File.Move(exePath, newExe);
+        // Neue EXE weg (Virenscanner-Quarantäne): nur die alte zurücklegen.
+        if (!File.Exists(exePath))
+        {
+            MoveWithRetry(old, exePath);
+            return;
+        }
+        MoveWithRetry(exePath, newExe);
         try
         {
             MoveWithRetry(old, exePath);

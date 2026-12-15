@@ -30,6 +30,7 @@ public static partial class ProblemFinder
         "nicht kleiner als Quelle" => L.T("Neue Datei war nicht kleiner als die Quelle", "New file was not smaller than the source"),
         "ueber der Grenze" => L.T("Neue Datei lag über der Grenze", "New file was above the limit"),
         "nicht kleiner als vorhandene Datei" => L.T("Neue Datei war nicht kleiner als die vorhandene", "New file was not smaller than the existing one"),
+        "SSIM auffaellig" => L.T("Bildqualität auffällig (SSIM), vorhandene Datei behalten", "Picture quality looked low (SSIM), existing file kept"),
         var x => x,
     };
 
@@ -68,6 +69,8 @@ public static partial class ProblemFinder
             }
             catch { }
             var source = FindSource(p, relDir, name);
+            // Quelle inzwischen ersetzt (Radarr-Upgrade): der Vermerk gilt nicht mehr, Lauf und Analyse übergehen ihn auch.
+            if (source is not null && !MarkList.ForThisSource(f, new LibraryPaths(p.InputDir, p.OutputDir, source))) continue;
             list.Add(new ProblemItem(ProblemKind.SkipList, Path.Combine(relDir, name), reason, File.GetLastWriteTime(f), source, f, machine));
         }
 

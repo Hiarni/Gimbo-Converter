@@ -258,9 +258,13 @@ public sealed class FfmpegRun
         var fileSign = TimeSpan.Zero;
         while (!stop.IsCancellationRequested)
         {
+            var before = _sw.Elapsed;
             try { await Task.Delay(poll, stop).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
             var active = _sw.Elapsed;
+            // Viel länger gewartet als geplant: der PC hat geschlafen (Deckel zu, Ruhezustand), die Uhr lief weiter. Neu anfangen,
+            // sonst gälte ffmpeg beim Aufwachen als hängend, und Stunden an Kodierung wären verloren.
+            if (active - before > poll + limit / 2) fileSign = active;
             var now = Jobs.FileReplace.Stamp(_opt.StallWatchFile ?? "");
             // Nur gültige Stände: ein NAS-Aussetzer meldet „fehlt“ (-1) oder einen Lesefehler (-2). Sonst hielte das Hin und Her
             // zwischen Aussetzer und echtem Stand ein Hängen ewig am Leben. Das erste Entstehen der Datei zählt weiter.

@@ -56,12 +56,12 @@ public static class WorkQueue
 
     public static bool TryRead(string outputRoot, out List<QueueEntry> list) => ReadCore(outputRoot, out list) == ReadState.Ok;
 
-    private static ReadState ReadCore(string outputRoot, out List<QueueEntry> list)
+    private static ReadState ReadCore(string outputRoot, out List<QueueEntry> list, string? file = null)
     {
         list = [];
         try
         {
-            using var fs = new FileStream(FileOf(outputRoot), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var fs = new FileStream(file ?? FileOf(outputRoot), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             list = (JsonSerializer.Deserialize<List<QueueEntry?>>(fs, Json) ?? []).Where(e => e is not null && QueueEntry.IsSafeRelative(e.Relative)).Select(e => e!).ToList();
             return ReadState.Ok;
         }
@@ -155,8 +155,10 @@ public static class WorkQueue
         }
         try
         {
-            var file = FileOf(outputRoot);
-            var state = ReadCore(outputRoot, out var list);
+            // Aus dem Sperrordner, nicht neu bestimmt: kam das NAS während des Wartens zurück, läge die Datei sonst woanders
+            // als die Sperre, und ein anderer PC könnte gleichzeitig schreiben.
+            var file = Path.Combine(dir, "queue.json");
+            var state = ReadCore(outputRoot, out var list, file);
             if (state == ReadState.Failed) return false;
             if (state == ReadState.Corrupt)
             {
@@ -251,7 +253,9 @@ public static class WorkQueue
             // sonst noch vom Eintrag belegt, der selbst gleich weiterwandert, und ein Eintrag fiele zu Unrecht weg.
             var moved = new HashSet<QueueEntry>();
             foreach (var e in list)
-                if (map.TryGetValue(e.Relative, out var to)) { e.Relative = to; moved.Add(e); n++; }
+                // Neue Kennung wie in Add: ein PC, der den Eintrag schon unter dem alten Namen aufgelöst hat, fände die Datei nicht
+                // mehr und entfernte den Eintrag als erledigt.
+                if (map.TryGetValue(e.Relative, out var to)) { e.Relative = to; e.Id = Guid.NewGuid().ToString("N")[..10]; moved.Add(e); n++; }
             // Steht der neue Name schon in der Warteschlange, genuegt der vorhandene Eintrag: der umbenannte faellt weg.
             var seen = new HashSet<string>(list.Where(e => !moved.Contains(e)).Select(e => e.Relative), StringComparer.OrdinalIgnoreCase);
             list.RemoveAll(e => moved.Contains(e) && !seen.Add(e.Relative));
