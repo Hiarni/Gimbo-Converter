@@ -122,7 +122,15 @@ public static class WorkQueue
             catch { }
             if (got)
             {
-                try { File.WriteAllText(Path.Combine(lockDir, "owner.txt"), me); } catch { }
+                try { File.WriteAllText(Path.Combine(lockDir, "owner.txt"), me); }
+                catch
+                {
+                    // Sonst bliebe eine Sperre ohne Besitzer liegen und blockierte alle PCs für Minuten.
+                    try { Directory.Delete(lockDir, true); } catch { }
+                    if (DateTime.UtcNow > deadline) return false;
+                    Thread.Sleep(200);
+                    continue;
+                }
                 lock (LockSeen) LockSeen.Remove(lockDir);
                 break;
             }

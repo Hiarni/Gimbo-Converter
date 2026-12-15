@@ -306,9 +306,11 @@ public sealed class FileLock : IDisposable
         if (IsStale(lockFolder, owner, staleHours, seen))
         {
             var grave = lockFolder + ".alt-" + Guid.NewGuid().ToString("N")[..8];
+            var movedAway = false;
             try
             {
                 Directory.Move(lockFolder, grave);
+                movedAway = true;
                 var moved = ReadShared(InfoFile(grave)) ?? "";
                 var isLock = Directory.GetDirectories(grave).Length == 0
                              && Directory.GetFiles(grave).All(f => Path.GetFileName(f).Equals("info.txt", StringComparison.OrdinalIgnoreCase));
@@ -330,6 +332,13 @@ public sealed class FileLock : IDisposable
             }
             catch
             {
+                // Verschoben, aber nicht geprüft: das kann die lebende Sperre eines gerade aufgewachten PCs sein. Zurücklegen, nicht übernehmen.
+                if (movedAway && Directory.Exists(grave))
+                {
+                    try { if (!Directory.Exists(lockFolder)) Directory.Move(grave, lockFolder); } catch { }
+                    owner = L.T("anderem PC", "another PC");
+                    return null;
+                }
             }
             if (Native.TryCreateDirectoryExclusive(lockFolder)) return Take(lockFolder, purpose, token, out owner);
             owner = ReadOwner(lockFolder);
@@ -519,11 +528,25 @@ public sealed class FileLock : IDisposable
         }
         if (text is null) return missing && ParentReachable(folder);
         if (!text.Contains(token, StringComparison.Ordinal)) return true;
+        var deleted = false;
         for (var i = 0; ; i++)
         {
             try
             {
-                Directory.Delete(folder, recursive: true);
+                // Kennung auf der offenen Datei prüfen und so löschen: solange sie offen ist, kann niemand die Sperre übernehmen
+                // (Ordner verschieben). Den Ordner danach nicht rekursiv: hat ihn inzwischen ein anderer neu belegt, bleibt seine Sperre.
+                var info = InfoFile(folder);
+                if (File.Exists(info))
+                    using (var fs = new FileStream(info, FileMode.Open, FileAccess.Read, FileShare.Delete))
+                    {
+                        if (!new StreamReader(fs).ReadToEnd().Contains(token, StringComparison.Ordinal)) return true;
+                        File.Delete(info);
+                        deleted = true;
+                    }
+                try { Directory.Delete(folder); }
+                // Fremdes im Ordner (.DS_Store, Thumbs.db …): sonst bliebe eine Sperre ohne info.txt, die niemand mehr übernimmt.
+                // Sicher: eine neue Sperre entsteht erst, wenn der Ordner weg ist, und schreibt zuerst ihre info.txt.
+                catch (IOException) when (deleted && !File.Exists(info)) { Directory.Delete(folder, recursive: true); }
                 return true;
             }
             catch (DirectoryNotFoundException)

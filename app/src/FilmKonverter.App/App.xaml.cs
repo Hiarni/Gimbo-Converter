@@ -156,14 +156,20 @@ public partial class App : Application
             _instance = new SingleInstance(restarted ? TimeSpan.FromSeconds(30) : TimeSpan.Zero);
             if (!_instance.IsFirst)
             {
-                if (_instance.OtherIsElevated)
+                // Mehrfachauswahl startet je Datei einen Prozess: nur der erste zeigt den Hinweis.
+                var firstHint = false;
+                using var hint = _instance.OtherIsElevated ? new Mutex(true, @"Local\GimboKonverter.Hinweis", out firstHint) : null;
+                if (_instance.OtherIsElevated && firstHint)
                     MessageBox.Show(L.T("Gimbo Converter läuft schon mit Administratorrechten und lässt sich von hier aus nicht nach vorne holen. Bitte dort weiterarbeiten oder es zuerst beenden.",
                             "Gimbo Converter is already running with administrator rights and cannot be brought to the front from here. Please continue there or close it first."),
                         Title, MessageBoxButton.OK, MessageBoxImage.Information);
                 _instance.SignalFirst();
                 // Holt die laufende Instanz den Auftrag nicht ab, weil sie gerade beendet wird: selbst übernehmen.
-                if (requestFile is null || _instance.OtherIsElevated || !_instance.TakeOverIfFreed(requestFile, TimeSpan.FromSeconds(15)))
+                // 45 s: Beenden kann Läufe bis zu 3 × 10 s abwarten.
+                if (requestFile is null || _instance.OtherIsElevated || !_instance.TakeOverIfFreed(requestFile, TimeSpan.FromSeconds(45)))
                 {
+                    // Die Instanz mit Adminrechten holt ihn nie ab: sonst liefe er beim nächsten normalen Start ungefragt.
+                    if (_instance.OtherIsElevated && requestFile is not null) try { File.Delete(requestFile); } catch { }
                     _instance.Dispose();
                     _instance = null;
                     Shutdown(0);
@@ -264,7 +270,7 @@ public partial class App : Application
         var keepHidden = e.Args.Contains("--versteckt");
         var keepMinimized = e.Args.Contains("--minimiert");
         var hidden = shellRequest is null && ((StartedByAutostart && s.AutostartMinimized) || s.StartMinimized || toastStart || keepHidden || keepMinimized);
-        if (shellRequest is not null) window.Loaded += (_, _) => ScheduleShellRequests();
+        window.Loaded += (_, _) => ScheduleShellRequests();
         if (hidden && ScreenshotFolder is null)
         {
             // Ganz in den Infobereich nur beim Windows-Start mit "nur im Infobereich" oder wenn Minimieren ohnehin dorthin führt;
@@ -304,7 +310,7 @@ public partial class App : Application
             _shellTimer.Tick += (_, _) =>
             {
                 _shellTimer.Stop();
-                if (MainWindow is not MainWindow w || !w.IsLoaded) { _shellTimer.Start(); return; }
+                if (MainWindow is not MainWindow w || !w.IsLoaded || w.IsClosing || ExitRequested) { _shellTimer.Start(); return; }
                 foreach (var r in ShellRequests.Take(ShellRequests.DefaultFolder))
                 {
                     AppState.Instance.WriteLog($"Rechtsklickmenü: {r.Action}, {r.Paths.Count} Pfad(e)");

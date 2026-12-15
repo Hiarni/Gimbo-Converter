@@ -37,7 +37,7 @@ public static class Download
         using (var probe = new HttpRequestMessage(HttpMethod.Get, url))
         {
             probe.Headers.Range = new RangeHeaderValue(0, 0);
-            using var resp = await http.SendAsync(probe, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            using var resp = await HeadersAsync(http, probe, ct).ConfigureAwait(false);
             if (resp.StatusCode == System.Net.HttpStatusCode.PartialContent && resp.Content.Headers.ContentRange is { Length: long len })
             {
                 total = len;
@@ -53,7 +53,7 @@ public static class Download
         var meter = new Meter(total, onProgress);
         if (!ranges || total < SplitFrom || parts <= 1)
         {
-            await SingleAsync(http, url, file, meter, ct).ConfigureAwait(false);
+            await SingleAsync(http, url, file, meter, total, ct).ConfigureAwait(false);
         }
         else
         {
@@ -95,11 +95,13 @@ public static class Download
         meter.Finish();
     }
 
-    private static async Task SingleAsync(HttpClient http, Uri url, string file, Meter meter, CancellationToken ct)
+    private static async Task SingleAsync(HttpClient http, Uri url, string file, Meter meter, long total, CancellationToken ct)
     {
-        using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        using var get = new HttpRequestMessage(HttpMethod.Get, url);
+        using var resp = await HeadersAsync(http, get, ct).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
-        var expected = resp.Content.Headers.ContentLength;
+        // Ohne Content-Length die Größe aus der Probe: sonst gälte ein abgebrochener Strom als fertig.
+        var expected = resp.Content.Headers.ContentLength ?? (total > 0 ? total : null);
         if (expected is long len) meter.SetTotal(len);
         await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         await using var dst = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -115,6 +117,21 @@ public static class Download
         // Bricht die Verbindung ohne Fehler ab, endet der Strom einfach früher: ohne diese Prüfung gälte der Rest als fertig.
         if (expected is long want && written != want)
             throw new IOException(L.T("Der Download ist unvollständig.", "The download is incomplete."));
+    }
+
+    // Schweigt der Server schon vor den Kopfzeilen, gälte sonst nur HttpClient.Timeout (bis 30 min, je Teil und Versuch).
+    private static async Task<HttpResponseMessage> HeadersAsync(HttpClient http, HttpRequestMessage req, CancellationToken ct)
+    {
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        idle.CancelAfter(IdleTimeout);
+        try
+        {
+            return await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, idle.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new IOException(L.T("Der Server antwortet nicht.", "The server does not respond."));
+        }
     }
 
     private static async Task<int> ReadAsync(Stream src, Memory<byte> buf, CancellationToken ct)
@@ -142,7 +159,7 @@ public static class Download
                 // Wiederholungen gehen über die ursprüngliche Adresse: die signierte Weiterleitung kann inzwischen abgelaufen sein.
                 using var req = new HttpRequestMessage(HttpMethod.Get, attempt == 0 ? url : originalUrl);
                 req.Headers.Range = new RangeHeaderValue(pos, to);
-                using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                using var resp = await HeadersAsync(http, req, ct).ConfigureAwait(false);
                 if (resp.StatusCode != System.Net.HttpStatusCode.PartialContent)
                     throw new IOException(L.T("Der Server liefert keine Teilbereiche.", "The server does not deliver partial ranges."));
                 await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
