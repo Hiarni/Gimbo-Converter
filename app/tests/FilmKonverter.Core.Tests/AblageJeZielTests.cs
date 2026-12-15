@@ -317,6 +317,13 @@ public sealed class AblageJeZielTests
         foreach (var target in new[] { lib.First, lib.Second })
             Assert.True(MarkList.Mark(new LibraryPaths(lib.Source, target, file), "G95", "ueber der Grenze", "CQ 27", 95));
         Assert.Equal(1, ErrorMarks.Add(new LibraryPaths(lib.Source, lib.Second, file), 1234, "Kodieren fehlgeschlagen"));
+        // In beiden Zielen liegt schon eine Ausgabe: beide werden mit umbenannt, nicht nur die im ersten Ziel.
+        foreach (var target in new[] { lib.First, lib.Second })
+        {
+            var output = new LibraryPaths(lib.Source, target, file).Output;
+            Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+            File.WriteAllText(output, "hevc");
+        }
 
         var opt = new RenameOptions
         {
@@ -336,12 +343,20 @@ public sealed class AblageJeZielTests
             Assert.False(MarkList.IsMarked(new LibraryPaths(lib.Source, target, file), "G95"));
         }
         Assert.NotNull(ErrorMarks.Get(new LibraryPaths(lib.Source, lib.Second, renamed), 1234));
+        foreach (var target in new[] { lib.First, lib.Second })
+        {
+            Assert.True(File.Exists(new LibraryPaths(lib.Source, target, renamed).Output), target);
+            Assert.False(File.Exists(new LibraryPaths(lib.Source, target, file).Output), target);
+        }
 
-        // Rückgängig zieht sie in beiden Ablagen zurück.
+        // Rückgängig zieht sie in beiden Ablagen zurück, ebenso beide Ausgaben.
         var journal = Assert.Single(RenamePlanner.Journals([opt.LocalJournalDir])).File;
         Assert.Empty(RenamePlanner.Undo(journal).Errors);
         foreach (var target in new[] { lib.First, lib.Second })
+        {
             Assert.True(MarkList.IsMarked(new LibraryPaths(lib.Source, target, file), "G95"));
+            Assert.True(File.Exists(new LibraryPaths(lib.Source, target, file).Output), target);
+        }
     }
 
     // D6: Das Ziel mit der bisherigen Ablage behält ihren lokalen Spiegel auch ohne gemeinsame Ablage, auch wenn zuerst

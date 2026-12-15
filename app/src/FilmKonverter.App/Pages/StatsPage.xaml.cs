@@ -8,6 +8,7 @@ public partial class StatsPage
         DataContext = AppState.Instance.Statistics;
         Loaded += async (_, _) =>
         {
+            AppState.Instance.Statistics.Keep();
             if (App.ScreenshotFolder is null && AppState.Instance.Statistics.RefreshCommand.CanExecute(null))
                 await AppState.Instance.Statistics.RefreshAsync();
         };

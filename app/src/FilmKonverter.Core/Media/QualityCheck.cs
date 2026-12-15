@@ -27,7 +27,7 @@ public static partial class QualityCheck
     /// </summary>
     public static async Task<SsimResult?> MeasureAsync(FfmpegTools tools, string source, string output, EncodePlan plan,
         int outWidth, int outHeight, double sourceOffset, double outputDuration, int samples, CancellationToken ct, double sampleSeconds = 5,
-        FfmpegRunner? run = null, bool? sourceSeeksByTimestamps = null)
+        FfmpegRunner? run = null, bool? sourceSeeksByTimestamps = null, double? encodeOrigin = null)
     {
         run ??= async (args, token) => (await ProcessRunner.RunAsync(tools.FfmpegPath, args, TimeSpan.FromMinutes(5), token).ConfigureAwait(false)).StdErr;
         if (plan.VideoCopy || outWidth <= 0 || outHeight <= 0 || outputDuration <= 2) return null;
@@ -44,9 +44,11 @@ public static partial class QualityCheck
             // Senkt das Profil die Bildrate, behält die Kodierung ein festes Raster von Quellbildern. Die Probe muss genau auf so
             // einem Bild beginnen, sonst vergleicht sie jedes Mal das Nachbarbild (SSIM fällt bei Bewegung, Kodierung verworfen).
             var src = Fmt.ParseRate(plan.Video.AvgFrameRate);
-            t = plan.OutputFps > 0 && src > plan.OutputFps * 1.01 ? OnOutputGrid(t, plan.OutputFps, src) : MidFrame(t, grid);
+            // Das Raster der Kodierung beginnt an ihrem Sprungpunkt (TS-Proben: vor dem Ausschnitt), nicht unbedingt bei Ausgabezeit 0.
+            var lead = sourceOffset - (encodeOrigin ?? sourceOffset);
+            t = plan.OutputFps > 0 && src > plan.OutputFps * 1.01 ? OnOutputGrid(t + lead, plan.OutputFps, src) - lead : MidFrame(t, grid);
             double? seek = inexact ? await TimestampSeekPointAsync(tools, source, plan.Video.Index, sourceOffset + t, ct).ConfigureAwait(false) : null;
-            var stderr = await run(Args(source, output, plan, outWidth, outHeight, sourceOffset + t, t, len, seek), ct).ConfigureAwait(false);
+            var stderr = await run(Args(source, output, plan, outWidth, outHeight, sourceOffset + t, t, len, seek, encodeOrigin), ct).ConfigureAwait(false);
             var m = SsimAll().Matches(stderr).LastOrDefault();
             if (m is not null && double.TryParse(m.Groups["v"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0)
                 values.Add(v);
@@ -64,22 +66,30 @@ public static partial class QualityCheck
     /// <see cref="TimestampSeekPointAsync"/>), genau geschnitten mit trim im Graphen: Nach -ss tragen die Bilder Zeitstempel
     /// relativ zum Suchpunkt, auch wenn das erste Bild erst später kommt.
     /// </summary>
-    public static string[] Args(string source, string output, EncodePlan plan, int outWidth, int outHeight, double sourceStart, double outputStart, double len, double? timestampSeek = null)
+    public static string[] Args(string source, string output, EncodePlan plan, int outWidth, int outHeight, double sourceStart, double outputStart, double len, double? timestampSeek = null,
+        double? encodeOrigin = null)
     {
         static string N(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+        // round(): setpts schneidet sonst ab, ein Takt zu früh kippt bei 50→25 oder 59,94→29,97 die Wahl von fps= (Gleichstand).
+        static string Shift(double s) => s == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"setpts=PTS{(s < 0 ? "-" : "+")}round({Math.Abs(s):0.###}/TB),");
+        var origin = encodeOrigin ?? sourceStart - outputStart;
         var pre = PreFilter(plan.VideoFilter) is { Length: > 0 } f ? f + "," : "";
         string[] sourceInput;
         var cut = "";
+        // Zeitstempel der Quelle auf den Ursprung der Kodierung zurückschieben: fps= wählt Bilder nach absoluten Zeitstempeln,
+        // nach -ss zählten sie sonst ab dem Suchpunkt, und bei 50→30 o. ä. käme ein anderes Bild heraus. Mit dem Wert, den -ss bekommt.
+        var anchor = Math.Round(sourceStart, 3) - origin;
         if (timestampSeek is double seek)
         {
             seek = Math.Clamp(Math.Round(seek, 3), 0, Math.Max(0, sourceStart));
             var inner = sourceStart - seek;
             sourceInput = seek > 0 ? ["-ss", N(seek), "-t", N(inner + len + 1), "-i", source] : ["-t", N(inner + len + 1), "-i", source];
             cut = string.Create(CultureInfo.InvariantCulture, $"trim=start={inner:0.######}:duration={len:0.######},");
+            anchor = seek - origin;
         }
         else sourceInput = ["-ss", N(sourceStart), "-t", N(len), "-i", source];
         var graph = string.Create(CultureInfo.InvariantCulture,
-            $"[0:{plan.Video.Index}]{cut}{pre}setpts=N/TB,scale={outWidth}:{outHeight}:flags=bicubic,format=yuv420p[a];" +
+            $"[0:{plan.Video.Index}]{cut}{Shift(anchor)}{pre}setpts=N/TB,scale={outWidth}:{outHeight}:flags=bicubic,format=yuv420p[a];" +
             $"[1:v:0]setpts=N/TB,format=yuv420p[b];[a][b]ssim=shortest=1");
         // "-v info" ausdrücklich: das SSIM-Ergebnis steht auf Info-Ebene, und FfmpegRun stellt vorher "-v error" ein.
         return

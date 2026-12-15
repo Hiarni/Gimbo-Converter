@@ -257,7 +257,8 @@ public sealed class AppState
             switch (Settings.FfmpegMode)
             {
                 case FfmpegMode.Custom:
-                    Tools = await FfmpegTools.TryLoadAsync(Settings.FfmpegDir);
+                    var dir = Settings.FfmpegDir;
+                    Tools = await Task.Run(() => FfmpegTools.TryLoadAsync(dir));
                     break;
                 case FfmpegMode.Bundled when bundled is not null:
                     Tools = await FfmpegTools.TryLoadAsync(bundled);

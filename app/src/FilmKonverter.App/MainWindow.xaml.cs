@@ -168,6 +168,9 @@ public partial class MainWindow
                 "The settings could not be read (file locked, e.g. by a virus scanner). To avoid overwriting them, the program saves no changes in this session. Please restart.");
         else
             AppState.Instance.ShowSaveResult();
+        if (AppState.Instance.Store.RestoreFailed is { } restoreFailed)
+            AppState.Instance.Run.SettingsWarning = (AppState.Instance.Run.SettingsWarning is { Length: > 0 } w ? w + "\n\n" : "") + L.T("Die Sicherung der Einstellungen ließ sich nicht übernehmen (Datei gesperrt). Es gelten die bisherigen Einstellungen; bitte das Wiederherstellen wiederholen. ",
+                "The settings backup could not be applied (file locked). The previous settings stay; please restore again. ") + restoreFailed;
         // Start über eine Benachrichtigung: erst wissen, wofür (nur „Zielordner“ beendet das Programm gleich wieder).
         if (CurrentApp is { } started)
         {
@@ -194,16 +197,18 @@ public partial class MainWindow
         var s = AppState.Instance.Settings;
         if (s.AutoStartRun || App.ResumeRun)
         {
-            await Task.Delay(TimeSpan.FromSeconds(App.StartedByAutostart ? 30 : 3));
             var run = AppState.Instance.Run;
-            var waitedSince = DateTime.Now;
-            // Startest du in der Zwischenzeit selbst einen Lauf, übernimmt die Schleife nicht (auch nicht nach deinem Abbruch).
+            // Startest du in der Zwischenzeit selbst einen Lauf, übernimmt die Schleife nicht (auch nicht nach deinem Abbruch,
+            // auch nicht, wenn du schon in der Startphase abbrichst). Schon vor der Wartezeit beobachten.
             var userStarted = false;
             void OnRun(object? _, System.ComponentModel.PropertyChangedEventArgs e)
             {
-                if (e.PropertyName == nameof(run.IsRunning) && run.IsRunning) userStarted = true;
+                if (e.PropertyName is nameof(run.IsRunning) or nameof(run.Starting) && run.IsBusy) userStarted = true;
             }
             run.PropertyChanged += OnRun;
+            try { await Task.Delay(TimeSpan.FromSeconds(App.StartedByAutostart ? 30 : 3)); }
+            catch { run.PropertyChanged -= OnRun; throw; }
+            var waitedSince = DateTime.Now;
             // Wird der automatische Start oder (nach einem Update) der Dauerbetrieb abgeschaltet, nicht trotzdem nachts loslegen.
             // Ein einzelner Lauf ohne Dauerbetrieb wird nach dem Update fortgesetzt wie bisher.
             var continuous = AppState.Instance.Settings.ContinuousMode;

@@ -46,10 +46,9 @@ public sealed class AppSettings
     /// <summary>Gefundene Updates (Gimbo und ffmpeg) ohne Knopfdruck einspielen, sobald nichts bearbeitet wird.</summary>
     public bool AutoInstallUpdates { get; set; }
 
-    /// <summary>Zuletzt automatisch versuchtes Update („ffmpeg“ oder „gimbo-X.Y.Z“) und wann: dasselbe höchstens alle 6 Stunden.</summary>
-    public string AutoUpdateLastAttempt { get; set; } = "";
-
-    public DateTime AutoUpdateLastAttemptUtc { get; set; }
+    /// <summary>Automatisch versuchte Updates („ffmpeg“, „gimbo-X.Y.Z“) und wann: jedes höchstens alle 6 Stunden. Je Art gemerkt,
+    /// sonst überschrieben sich zwei scheiternde Updates und würden alle 5 Minuten neu geladen.</summary>
+    public Dictionary<string, DateTime> AutoUpdateAttempts { get; set; } = [];
 
     /// <summary>Version, die nach dem Update nicht startete: wird nicht mehr automatisch eingespielt, nur noch auf Knopfdruck.</summary>
     public string FailedAppVersion { get; set; } = "";
@@ -158,8 +157,10 @@ public sealed class AppSettings
     {
         Profiles = (Profiles ?? []).Where(p => p is not null).ToList();
         FillNulls(this, CreateDefault());
-        var template = new Profile();
-        foreach (var p in Profiles) FillNulls(p, template);
+        // Auch beim Laden und Wiederherstellen begrenzen, nicht nur beim Import: eine von Hand bearbeitete oder alte Datei
+        // brächte sonst Werte zu ffmpeg, an denen jede Datei scheitert.
+        foreach (var p in Profiles) NormalizeProfile(p);
+        AutoUpdateAttempts ??= [];
         RenamePresets = (RenamePresets ?? []).Where(p => p is not null).ToList();
         RenameMoviePresets = (RenameMoviePresets ?? []).Where(p => p is not null).ToList();
         RenameRecent = (RenameRecent ?? []).Where(p => p is not null).ToList();
@@ -338,6 +339,9 @@ public sealed class SettingsStore
 
     public bool ReadOnlyFallback { get; private set; }
 
+    /// <summary>Die bereitgelegte Sicherung ließ sich beim Start nicht übernehmen (Grund); verworfen, es gelten die bisherigen Einstellungen.</summary>
+    public string? RestoreFailed { get; private set; }
+
     /// <summary>Meldung des letzten gescheiterten Speicherns der Einstellungen (z. B. settings.json gesperrt oder Ordner
     /// schreibgeschützt), null nach einem gelungenen. Die Oberfläche zeigt sie an, statt einer Fehlerbox.</summary>
     public string? LastSaveError { get; private set; }
@@ -351,7 +355,9 @@ public sealed class SettingsStore
         if (!File.Exists(file)) return TryLoadBackup() ?? AppSettings.CreateDefault();
         AppSettings? loaded = null;
         var migrated = false;
-        for (var attempt = 0; attempt < 5 && loaded is null; attempt++)
+        // Gut 10 s: beim Anmelden halten Virenscanner oder Sicherung die Datei manchmal länger, und danach liefe die ganze
+        // (oft wochenlange) Sitzung im Infobereich ohne Speichern.
+        for (var attempt = 0; attempt < 20 && loaded is null; attempt++)
         {
             try
             {
@@ -379,7 +385,7 @@ public sealed class SettingsStore
             }
             catch (IOException)
             {
-                Thread.Sleep(300);
+                Thread.Sleep(500);
             }
             catch (Exception ex) when (ex is NullReferenceException or ArgumentException or InvalidOperationException)
             {
@@ -388,7 +394,7 @@ public sealed class SettingsStore
             }
             catch (UnauthorizedAccessException)
             {
-                Thread.Sleep(300);
+                Thread.Sleep(500);
             }
         }
         if (loaded is not null)
@@ -540,11 +546,13 @@ public sealed class SettingsStore
         {
             if (File.Exists(SettingsFile)) File.Copy(SettingsFile, BeforeRestoreFile, overwrite: true);
             Jobs.FileReplace.SetReadOnly(SettingsFile, false);
-            File.Move(PendingRestoreFile, SettingsFile, overwrite: true);
+            Util.AppUpdate.Retry(() => File.Move(PendingRestoreFile, SettingsFile, overwrite: true), 8);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Bleibt liegen und klappt beim nächsten Start; bis dahin gelten die bisherigen Einstellungen.
+            // Nicht liegen lassen: sonst ersetzte die alte Sicherung Tage später still alles, was seitdem geändert wurde.
+            try { File.Delete(PendingRestoreFile); } catch { }
+            RestoreFailed = ex.Message;
         }
     }
 

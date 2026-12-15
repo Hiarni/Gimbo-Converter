@@ -516,20 +516,24 @@ public sealed partial class LibraryViewModel : ObservableObject
     // true: entfernt, false: gescheitert, null: zu langsam (läuft im Hintergrund weiter, gemeldet).
     private async Task<bool?> ResetRowAsync(ProblemRow row)
     {
-        var ok = await Io.RunAsync<bool?>(() => ProblemFinder.Reset(row.Item), null);
-        if (ok is null) { SlowReset(); return null; }
-        if (!ok.Value) return false;
+        var work = Task.Run(() => ProblemFinder.Reset(row.Item));
+        if (await Task.WhenAny(work, Task.Delay(10000)) != work) { SlowReset(work); return null; }
+        bool ok;
+        try { ok = await work; } catch { ok = false; }
+        if (!ok) return false;
         _allProblems.Remove(row);
         FillProblems();
         return true;
     }
 
-    // Zeitüberschreitung: das Entfernen läuft im Hintergrund weiter. Melden und die Liste neu laden, statt „gescheitert“ zu sagen.
-    private void SlowReset()
+    // Zeitüberschreitung: das Entfernen läuft im Hintergrund weiter. Melden und die Liste erst danach neu laden
+    // (vorher stünden die Einträge wieder da, im Widerspruch zur Meldung).
+    private async void SlowReset(Task work)
     {
-        Message = L.T("Das NAS antwortet langsam: das Entfernen läuft noch. Die Problemliste wird neu geladen.",
-                      "The NAS is slow to respond: removal is still running. The problems list is reloaded.");
-        if (RefreshProblemsCommand.CanExecute(null)) _ = RefreshProblemsAsync();
+        Message = L.T("Das NAS antwortet langsam: das Entfernen läuft noch. Danach wird die Problemliste neu geladen.",
+                      "The NAS is slow to respond: removal is still running. The problems list is reloaded afterwards.");
+        try { await work; } catch { }
+        try { if (RefreshProblemsCommand.CanExecute(null)) await RefreshProblemsAsync(); } catch { }
     }
 
     [RelayCommand]
@@ -540,8 +544,10 @@ public sealed partial class LibraryViewModel : ObservableObject
         var ok = Dialog.Ask(L.T($"{rows.Count} Einträge von der Ausnahmeliste nehmen? Der nächste Lauf versucht diese Dateien erneut. Sinnvoll nach einer Änderung von Qualität oder Grenze.",
                 $"Remove {rows.Count} entries from the skip list? The next run tries these files again. Useful after changing quality or limit."));
         if (!ok) return;
-        var done = await Io.RunAsync<List<ProblemRow>?>(() => rows.Where(r => ProblemFinder.Reset(r.Item)).ToList(), null, 120000);
-        if (done is null) { SlowReset(); return; }
+        var work = Task.Run(() => rows.Where(r => ProblemFinder.Reset(r.Item)).ToList());
+        if (await Task.WhenAny(work, Task.Delay(120000)) != work) { SlowReset(work); return; }
+        List<ProblemRow> done;
+        try { done = await work; } catch { done = []; }
         foreach (var r in done) _allProblems.Remove(r);
         FillProblems();
     }

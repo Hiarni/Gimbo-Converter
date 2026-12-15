@@ -195,7 +195,8 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                 if (plans.TryGetValue(clip, out var cp) && (await tools.ProbeAsync(f, ct))?.Video is { } cv)
                 {
                     observer.Status(L.T($"Messe Bildqualität von {clip} …", $"Measuring picture quality of {clip} …"));
-                    ssim = (await QualityCheck.MeasureAsync(tools, source, f, cp, cv.Width, cv.Height, startSec, len, 3, ct, run: MeasureRunAsync))?.Average;
+                    ssim = (await QualityCheck.MeasureAsync(tools, source, f, cp, cv.Width, cv.Height, startSec, len, 3, ct, run: MeasureRunAsync,
+                        encodeOrigin: _cut is { } c ? LibraryRun.CutOrigin(c) : null))?.Average;
                 }
                 rows.Add(new TestRow(clip, size, ratio, full, f.Equals(reference, StringComparison.OrdinalIgnoreCase)) { File = f, Ssim = ssim });
             }

@@ -549,9 +549,11 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     private bool TryAttempt(string what)
     {
-        if (S.AutoUpdateLastAttempt == what && S.AutoUpdateLastAttemptUtc <= DateTime.UtcNow && DateTime.UtcNow - S.AutoUpdateLastAttemptUtc < TimeSpan.FromHours(6)) return false;
-        S.AutoUpdateLastAttempt = what;
-        S.AutoUpdateLastAttemptUtc = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        foreach (var k in S.AutoUpdateAttempts.Where(a => a.Value > now || now - a.Value >= TimeSpan.FromHours(6)).Select(a => a.Key).ToList())
+            S.AutoUpdateAttempts.Remove(k);
+        if (S.AutoUpdateAttempts.ContainsKey(what)) return false;
+        S.AutoUpdateAttempts[what] = now;
         app.Save();
         return true;
     }
@@ -776,7 +778,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     private void PickAppUpdateFolder()
     {
         var dlg = new Microsoft.Win32.OpenFolderDialog { Title = L.T("Ordner wählen, in den neue Versionen gelegt werden", "Choose the folder new versions are put into") };
-        if (Directory.Exists(AppUpdateFolder)) dlg.InitialDirectory = AppUpdateFolder;
+        if (Io.DirExistsQuick(AppUpdateFolder)) dlg.InitialDirectory = AppUpdateFolder;
         if (dlg.ShowDialog() == true) AppUpdateFolder = dlg.FolderName;
     }
 

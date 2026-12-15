@@ -22,6 +22,23 @@ public class EinstellungenUpdateFixTests
 
     // ---------------- 1: Speichern der Einstellungen ----------------
 
+    // Dreizehnte Prüfung: auch beim Laden (und Wiederherstellen) begrenzen, nicht nur beim Import.
+    [Fact]
+    public void Laden_begrenzt_ungueltige_Profilwerte()
+    {
+        var store = new SettingsStore(Dir());
+        var s = AppSettings.CreateDefault();
+        var p = s.Profiles[0];
+        p.Encoder = EncoderKind.Nvenc;
+        p.TargetCodec = VideoCodec.Hevc;
+        p.Quality = 99;
+        p.Lookahead = 500;
+        store.SaveSettings(s);
+        var loaded = new SettingsStore(store.Folder).LoadSettings().Profiles[0];
+        Assert.Equal(Profile.MaxQuality(EncoderKind.Nvenc, VideoCodec.Hevc), loaded.Quality);
+        Assert.Equal(32, loaded.Lookahead);
+    }
+
     [Fact]
     public void Schreibgeschuetzte_settings_json_wird_trotzdem_gespeichert()
     {

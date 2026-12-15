@@ -543,6 +543,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         // "Abbrechen" auch dann greift; derselbe Token gilt danach fuer den Lauf.
         var cts = new CancellationTokenSource();
         _cts = cts;
+        _kindBeforeStart = _kind;
         Starting = true;
         try
         {
@@ -550,6 +551,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested && !IsRunning)
         {
+            _kind = _kindBeforeStart;
             StatusText = L.T("Start abgebrochen.", "Start cancelled.");
         }
         catch (Exception ex)
@@ -580,6 +582,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
         CancelPending();
         ErrorText = "";
+        StopRequested = false; // vom vorigen Lauf: Meldungen für neue Aufträge in der Startphase sonst „beim nächsten Lauf“
         _lastCancelled = false;
         _lastDiskFull = false;
         _endedWhileWaiting = false;
@@ -689,8 +692,12 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     }
 
     /// <summary>Lauf konnte nicht starten: melden wie ein Fehler im Lauf (Hinweis, Karte am Infobereich) statt nur im Fenster.</summary>
+    // Laufart vor dem Start: scheitert er, gehören die Zahlen weiter zum vorigen Lauf (Karte, Status beim Beenden).
+    private RunKind _kindBeforeStart;
+
     private void StartFailed(string message)
     {
+        if (Starting) _kind = _kindBeforeStart;
         ErrorText = message;
         // „Prüfe den Encoder …“ oder der Status des vorigen Laufs stünden sonst weiter da.
         StatusText = L.T("Bereit", "Ready");

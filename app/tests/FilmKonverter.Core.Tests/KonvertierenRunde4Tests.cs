@@ -387,12 +387,15 @@ public sealed class KonvertierenRunde4Tests(TestMedia m)
         var plan = new EncodePlan(new StreamInfo { Index = 0, CodecType = "video", AvgFrameRate = "24000/1001" }, "bwdif=mode=send_frame", 8, "yuv420p", "main", new AudioPlan([]), "", "");
         var a = QualityCheck.Args("s.mp4", "o.mkv", plan, 640, 360, 10, 10, 5);
         var graph = a[Array.IndexOf(a, "-lavfi") + 1];
-        Assert.Contains("[0:0]bwdif=mode=send_frame,setpts=N/TB,scale=640:360", graph);
+        Assert.Contains("[0:0]setpts=PTS+round(10/TB),bwdif=mode=send_frame,setpts=N/TB,scale=640:360", graph);
         Assert.Contains("[1:v:0]setpts=N/TB,format=yuv420p[b]", graph);
         Assert.Equal("10", a[Array.IndexOf(a, "-ss") + 1]);
         var ts = QualityCheck.Args("s.ts", "o.mkv", plan, 640, 360, 25, 0, 5, timestampSeek: 15);
         Assert.Equal("15", ts[Array.IndexOf(ts, "-ss") + 1]);
-        Assert.Contains("[0:0]trim=start=10:duration=5,bwdif", ts[Array.IndexOf(ts, "-lavfi") + 1]);
+        Assert.Contains("[0:0]trim=start=10:duration=5,setpts=PTS-round(10/TB),bwdif", ts[Array.IndexOf(ts, "-lavfi") + 1]);
+        // TS-Probe: die Kodierung begann am Sprungpunkt 15, nicht beim Ausschnitt 25 -> kein Verschieben.
+        var probe = QualityCheck.Args("s.ts", "o.mkv", plan, 640, 360, 25, 0, 5, timestampSeek: 15, encodeOrigin: 15);
+        Assert.Contains("[0:0]trim=start=10:duration=5,bwdif", probe[Array.IndexOf(probe, "-lavfi") + 1]);
         var mid = QualityCheck.MidFrame(3.5, 24000 / 1001d);
         Assert.Equal(83.5, mid * 24000 / 1001d, 6);
         Assert.Equal(0, QualityCheck.MidFrame(0, 25));

@@ -642,6 +642,9 @@ public sealed class LibraryRun : IFileSkip
 
     private const string SourceChangedReason = "Quelle geändert";
 
+    // Quelle weg, ihr Ordner aber erreichbar: gelöscht oder ersetzt. Ist auch der Ordner weg (NAS kurz aus), wie bisher dulden.
+    private static bool SourceGone(string source) => !File.Exists(source) && Directory.Exists(Path.GetDirectoryName(source));
+
     private const string GoneReason = "nicht mehr vorhanden";
 
     // Beim Bearbeiten stellte sich heraus, dass die Quelle noch geschrieben wird: nicht als erledigt austragen, sondern
@@ -1398,7 +1401,7 @@ public sealed class LibraryRun : IFileSkip
                 return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Kodieren (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "ffmpeg hung while encoding (network or disk?). Discarded, tried again next run.")), null);
             }
             long nowBytes;
-            try { nowBytes = new FileInfo(source).Length; } catch { nowBytes = srcBytes; }
+            try { nowBytes = new FileInfo(source).Length; } catch { nowBytes = SourceGone(source) ? -1 : srcBytes; }
             if (nowBytes != srcBytes)
             {
                 DeleteTempIfOwned(fileLock, paths);
@@ -1635,6 +1638,16 @@ public sealed class LibraryRun : IFileSkip
             if (FileReplace.IsReadOnly(paths.Output))
                 Info(L.T("Hinweis", "Note"), L.T("Die vorhandene Zieldatei ist schreibgeschützt: sie wird ersetzt, die neue Datei bleibt schreibgeschützt.",
                     "The existing target file is read-only: it is replaced, the new file stays read-only."), LineKind.Dim);
+            // Nach Dekodier-Test und SSIM (oft viele Minuten) noch einmal: hat Radarr/Sonarr die Quelle inzwischen ersetzt, gehört das
+            // Ergebnis zu einer Fassung, die es nicht mehr gibt, und die neue würde später als „schon erledigt“ übergangen.
+            long? bytesNow = null;
+            try { bytesNow = new FileInfo(source).Length; } catch { }
+            if (SourceGone(source) || bytesNow is long nb && nb != srcBytes)
+            {
+                DeleteTempIfOwned(fileLock, paths);
+                return (new FileEnd(Outcome.Skipped, L.T("Quelle wurde während der Umwandlung gelöscht oder ersetzt. Ergebnis verworfen, beim nächsten Lauf.",
+                    "Source was deleted or replaced during conversion. Result discarded, next run.")), SourceChangedReason);
+            }
             // Die Zieldatei ist eine Ausgabe dieses Programms; ein Schreibschutz-Attribut daran wird beim Ersetzen beibehalten.
             try { await FileReplace.MoveAsync(paths.Temp, paths.Output, MoveRetryDelay, ct, keepReadOnly: true).ConfigureAwait(false); }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1823,7 +1836,8 @@ public sealed class LibraryRun : IFileSkip
                         return null;
                     }
                     if (!await WaitWhilePausedAsync(token).ConfigureAwait(false) && token.IsCancellationRequested) throw new OperationCanceledException(token);
-                    var q = await QualityCheck.MeasureAsync(_tools, source, output, probePlan, outW, outH, clip.Start, clip.Length, 1, token, clip.Length, MeasureRunner(slot), media.DurationFromTimestamps).ConfigureAwait(false);
+                    var q = await QualityCheck.MeasureAsync(_tools, source, output, probePlan, outW, outH, clip.Start, clip.Length, 1, token, clip.Length, MeasureRunner(slot), media.DurationFromTimestamps,
+                        CutOrigin(cut)).ConfigureAwait(false);
                     FileReplace.TryDelete(output);
                     if (q is null)
                     {
@@ -1881,6 +1895,13 @@ public sealed class LibraryRun : IFileSkip
         if (timestampSeek is not double seek) return (["-ss", S(clip.Start), "-t", S(clip.Length)], []);
         seek = Math.Clamp(Math.Round(seek, 3), 0, clip.Start);
         return (seek > 0 ? ["-ss", S(seek)] : [], ["-ss", S(clip.Start - seek), "-t", S(clip.Length)]);
+    }
+
+    /// <summary>Wo das Raster der Probe-Kodierung beginnt: am -ss vor der Eingabe (TS: der Sprungpunkt vor dem Ausschnitt).</summary>
+    public static double CutOrigin((string[] PreInput, string[] Output) cut)
+    {
+        var i = Array.IndexOf(cut.PreInput, "-ss");
+        return i >= 0 && double.TryParse(cut.PreInput[i + 1], System.Globalization.NumberStyles.Float, Fmt.Inv, out var v) ? v : 0;
     }
 
     /// <summary>Wie <see cref="ProbeCut"/>, ermittelt bei TS/M2TS-Quellen den Sprungpunkt selbst.</summary>

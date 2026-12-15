@@ -153,7 +153,7 @@ public partial class App : Application
         }
         if (ScreenshotFolder is null)
         {
-            _instance = new SingleInstance(restarted ? TimeSpan.FromSeconds(20) : TimeSpan.Zero);
+            _instance = new SingleInstance(restarted ? TimeSpan.FromSeconds(30) : TimeSpan.Zero);
             if (!_instance.IsFirst)
             {
                 if (_instance.OtherIsElevated)
@@ -468,7 +468,15 @@ public partial class App : Application
         if (!CloseMainWindowForExit(quiet)) return false;
         try
         {
-            System.Diagnostics.Process.Start(next);
+            var started = System.Diagnostics.Process.Start(next);
+            // Nach einem Update wartet die neue Version bis zu 20 s auf diese Instanz (Mutex). Endet sie vorher, ist sie abgestürzt,
+            // bevor ihre eigene Rücknahme greifen konnte (Fehler in den Ressourcen, vom Virenscanner beendet).
+            if (next.Arguments.Contains("--nach-update") && started is not null && started.WaitForExit(5000))
+            {
+                // Hat sie sich doch selbst zurückgenommen (.old schon zurückgelegt), läuft die alte Version bereits wieder an.
+                if (!File.Exists(next.FileName + ".old")) { Shutdown(0); return true; }
+                throw new InvalidOperationException(L.T($"Die neue Version endete gleich nach dem Start (Code {started.ExitCode}).", $"The new version ended right after starting (code {started.ExitCode})."));
+            }
         }
         catch (Exception ex)
         {

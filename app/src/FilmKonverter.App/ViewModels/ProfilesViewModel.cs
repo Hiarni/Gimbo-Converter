@@ -237,6 +237,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         {
             if (Selected is null || Selected.Encoder == value) return;
             Selected.Encoder = value;
+            Quality = Selected.Quality; // neu begrenzen: AV1 erlaubt mehr als HEVC (55 bei hevc_nvenc ließe jede Datei scheitern)
             foreach (var n in new[] { nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc), nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice),
                          nameof(QualityLabel), nameof(QualityHint), nameof(SelectedSummary), nameof(HdrHint), nameof(VideoSummary), nameof(CodecHint) })
                 OnPropertyChanged(n);
@@ -260,6 +261,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         {
             if (Selected is null || Selected.TargetCodec == value) return;
             Selected.TargetCodec = value;
+            Quality = Selected.Quality; // neu begrenzen wie beim Encoder
             foreach (var n in new[] { nameof(TargetCodec), nameof(CodecHint), nameof(SelectedSummary), nameof(QualityHint) })
                 OnPropertyChanged(n);
             RefreshListSoon();
@@ -491,7 +493,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
         {
             if (Selected is null) return;
             var t = (value ?? "").Trim().Replace(',', '.');
-            if (double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v))
+            // IsFinite: „nan“ gilt als Zahl, und NaN ließe sich nicht mehr speichern (alle Änderungen der Sitzung gingen verloren).
+            if (double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && double.IsFinite(v))
             {
                 if (v > 1 && v <= 100) v /= 100;
                 Selected.SsimMin = Math.Clamp(v, 0.5, 0.999);
@@ -507,7 +510,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         {
             if (Selected is null) return;
             var t = (value ?? "").Trim().Replace(',', '.');
-            if (double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v))
+            if (double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) && double.IsFinite(v))
             {
                 if (v > 1 && v <= 100) v /= 100;
                 Selected.TargetSsim = Math.Clamp(v, 0.9, 0.999);

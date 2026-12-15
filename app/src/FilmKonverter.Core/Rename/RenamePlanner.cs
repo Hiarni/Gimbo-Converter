@@ -823,19 +823,18 @@ public static partial class RenamePlanner
         moves.Add(new FileMove(item.Source, Swap(item.Source)));
         foreach (var c in Companions(item.Source, folders)) moves.Add(new FileMove(c, Swap(c)));
 
-        if (item.Library is { } lib)
+        if (item.Library is not null)
         {
-            var paths = new LibraryPaths(lib.InputRoot, lib.OutputRoot, item.Source);
-            if (Directory.Exists(lib.OutputRoot) && File.Exists(paths.Output))
-            {
-                moves.Add(new FileMove(paths.Output, Path.Combine(paths.TargetDir, newName + ".mkv")));
-                foreach (var c in Companions(paths.Output, folders)) moves.Add(new FileMove(c, Swap(c)));
-            }
-            // Merkliste und Prüfvermerke liegen im .gimbo der Quelle, nicht im Zielordner: auch ohne Zielordner mitziehen,
-            // ebenso in den Ablagen weiterer Ziele derselben Quelle.
-            foreach (var store in StoresOf(item))
+            // Die Ausgabe in jedem Ziel derselben Quelle umbenennen, nicht nur im ersten. Merkliste und Prüfvermerke liegen im
+            // .gimbo der Quelle, nicht im Zielordner: auch ohne Zielordner mitziehen, ebenso in den Ablagen weiterer Ziele.
+            foreach (var store in DistinctStores(item))
             {
                 var p = new LibraryPaths(store.InputRoot, store.OutputRoot, item.Source);
+                if (Directory.Exists(store.OutputRoot) && File.Exists(p.Output))
+                {
+                    moves.Add(new FileMove(p.Output, Path.Combine(p.TargetDir, newName + ".mkv")));
+                    foreach (var c in Companions(p.Output, folders)) moves.Add(new FileMove(c, Swap(c)));
+                }
                 foreach (var f in MarkList.OwnMarks(p.MarkDir, oldName)) moves.Add(new FileMove(f, Swap(f)));
                 var verifyDir = p.RelativeDir.Length == 0
                     ? DataStore.VerifyMarks(p.OutputRoot)
@@ -881,6 +880,10 @@ public static partial class RenamePlanner
     // Alle Bibliotheken, in deren Ablagen Vermerke dieser Datei liegen können: die gewählte zuerst.
     private static IEnumerable<RenameLibrary> StoresOf(RenameItem item) =>
         item.Library is { } lib ? [lib, .. item.SameSource] : [];
+
+    // Zwei Profile mit derselben Quelle und demselben Ziel: die Ausgabe nur einmal verschieben und sperren.
+    private static IEnumerable<RenameLibrary> DistinctStores(RenameItem item) =>
+        StoresOf(item).DistinctBy(s => s.OutputRoot.TrimEnd('\\', '/'), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Zielordner erreichbar? Fehlt nur der Ordner selbst, sein Elternordner ist aber da und lesbar, wurde noch nichts komprimiert:
@@ -997,9 +1000,9 @@ public static partial class RenamePlanner
                 Conflict(it, L.T($"Eine Begleitdatei mit dem neuen Namen gibt es schon ({busy.New})", $"a companion file with the new name already exists ({busy.New})"));
                 continue;
             }
-            if (it.Library is { } target && !(reachable.TryGetValue(target.OutputRoot, out var up) ? up : reachable[target.OutputRoot] = TargetReachable(target)))
+            if (DistinctStores(it).FirstOrDefault(target => !(reachable.TryGetValue(target.OutputRoot, out var up) ? up : reachable[target.OutputRoot] = TargetReachable(target))) is { } down)
             {
-                Conflict(it, TargetUnreachableText(target));
+                Conflict(it, TargetUnreachableText(down));
                 continue;
             }
             if (BusyInFolder(it.Source))
@@ -1093,32 +1096,36 @@ public static partial class RenamePlanner
         {
             if (ct.IsCancellationRequested) FollowQueue();
             ct.ThrowIfCancellationRequested();
-            FileLock? lk = null, newLk = null;
+            var locks = new List<FileLock>();
             try
             {
-                if (item.Library is { } target && !TargetReachable(target)) throw new IOException(TargetUnreachableText(target));
+                // Jedes Ziel derselben Quelle: dort liegt eine Ausgabe, die mit umbenannt wird (sonst kodierte das zweite Ziel
+                // die Folge unter dem neuen Namen neu, und die alte bliebe als Doppel liegen).
+                foreach (var target in DistinctStores(item))
+                    if (!TargetReachable(target)) throw new IOException(TargetUnreachableText(target));
                 // Vor dem Sperren pruefen: liegt der Zielordner im Quellordner, saehe IsBusy sonst die eigene Sperre.
                 if (SourceBusy(item.Source)) throw new IOException(SourceBusyText);
-                if (item.Library is { } lib && Directory.Exists(lib.OutputRoot))
+                foreach (var lib in DistinctStores(item))
                 {
+                    if (!Directory.Exists(lib.OutputRoot)) continue;
                     var paths = new LibraryPaths(lib.InputRoot, lib.OutputRoot, item.Source);
-                    if (Directory.Exists(paths.TargetDir))
+                    if (!Directory.Exists(paths.TargetDir)) continue;
+                    var lk = FileLock.TryAcquire(paths.Lock, 24, out var owner, "Umbenennen");
+                    if (lk is null) throw new IOException(L.T($"gerade bei {owner} in Arbeit", $"currently in progress on {owner}"));
+                    locks.Add(lk);
+                    if (File.Exists(paths.Temp)) throw new IOException(L.T("wird gerade kodiert (.part.mkv vorhanden)", "being encoded right now (.part.mkv exists)"));
+                    var newLock = Path.Combine(paths.TargetDir, item.NewName + ".lock");
+                    if (!string.Equals(newLock, paths.Lock, StringComparison.OrdinalIgnoreCase))
                     {
-                        lk = FileLock.TryAcquire(paths.Lock, 24, out var owner, "Umbenennen");
-                        if (lk is null) throw new IOException(L.T($"gerade bei {owner} in Arbeit", $"currently in progress on {owner}"));
-                        if (File.Exists(paths.Temp)) throw new IOException(L.T("wird gerade kodiert (.part.mkv vorhanden)", "being encoded right now (.part.mkv exists)"));
-                        var newLock = Path.Combine(paths.TargetDir, item.NewName + ".lock");
-                        if (!string.Equals(newLock, paths.Lock, StringComparison.OrdinalIgnoreCase))
-                        {
-                            // Auch den neuen Namen sperren, solange verschoben wird: sonst koennte ein anderer PC zwischen dem
-                            // Umbenennen der Quelle und dem der Ausgabe unter dem neuen Namen zu kodieren beginnen.
-                            if (File.Exists(newLock)) throw NewNameBusy(newLock);
-                            newLk = FileLock.TryAcquire(newLock, 24, out _, "Umbenennen");
-                            if (newLk is null) throw NewNameBusy(newLock);
-                        }
-                        var newTemp = Path.Combine(paths.TargetDir, item.NewName + ".part.mkv");
-                        if (!string.Equals(newTemp, paths.Temp, StringComparison.OrdinalIgnoreCase) && File.Exists(newTemp))
-                            throw new IOException(L.T($"unter dem neuen Namen wird gerade kodiert ({Path.GetFileName(newTemp)})", $"being encoded under the new name right now ({Path.GetFileName(newTemp)})"));                    }
+                        // Auch den neuen Namen sperren, solange verschoben wird: sonst koennte ein anderer PC zwischen dem
+                        // Umbenennen der Quelle und dem der Ausgabe unter dem neuen Namen zu kodieren beginnen.
+                        var newLk = FileLock.TryAcquire(newLock, 24, out _, "Umbenennen");
+                        if (newLk is null) throw NewNameBusy(newLock);
+                        locks.Add(newLk);
+                    }
+                    var newTemp = Path.Combine(paths.TargetDir, item.NewName + ".part.mkv");
+                    if (!string.Equals(newTemp, paths.Temp, StringComparison.OrdinalIgnoreCase) && File.Exists(newTemp))
+                        throw new IOException(L.T($"unter dem neuen Namen wird gerade kodiert ({Path.GetFileName(newTemp)})", $"being encoded under the new name right now ({Path.GetFileName(newTemp)})"));
                 }
                 if (OtherVideoNamed(item, folders) is { } taken)
                     throw new IOException(L.T($"ein anderes Video heißt schon so: {Path.GetFileName(taken)}", $"another video already has this name: {Path.GetFileName(taken)}"));
@@ -1174,8 +1181,7 @@ public static partial class RenamePlanner
             }
             finally
             {
-                newLk?.Dispose();
-                lk?.Dispose();
+                for (var i = locks.Count - 1; i >= 0; i--) locks[i].Dispose();
                 progress?.Report((++done, list.Count));
             }
         }
@@ -1240,6 +1246,7 @@ public static partial class RenamePlanner
             Add(lib.OutputRoot);
             foreach (var store in StoresOf(it))
             {
+                Add(store.OutputRoot); // Ausgaben weiterer Ziele werden mit umbenannt; Rückgängig muss sie zurückholen dürfen
                 try
                 {
                     Add(DataStore.Root(store.OutputRoot));
@@ -1400,7 +1407,7 @@ public static partial class RenamePlanner
         {
             if (!DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(m.To))) continue;
             // Jede Quelle gehört zur Bibliothek mit dem genauesten Quellordner (wie beim Umbenennen).
-            if (!Equals(LibraryFor(m.To, libs), h)) continue;
+            if (LibraryFor(m.To, libs) is not { } moveLib || !PathText.Same(moveLib.InputRoot, h.InputRoot)) continue;
             if (!Scanner.IsInside(m.To, h.InputRoot) || !sameRoots && Scanner.IsInside(m.To, h.OutputRoot) || DataStore.InStore(h.OutputRoot, m.To)) continue;
             var paths = new LibraryPaths(h.InputRoot, h.OutputRoot, m.To);
             if (!Directory.Exists(paths.TargetDir)) continue;
