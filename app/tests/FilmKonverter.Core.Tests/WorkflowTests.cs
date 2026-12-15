@@ -178,7 +178,9 @@ public sealed class WorkflowTests(TestMedia m)
     {
         var root = Path.Combine(m.Dir, "status-" + Guid.NewGuid().ToString("N")[..6]);
         Assert.True(StatusBoard.Write(root, new PeerStatus { Machine = "PC-1", UpdatedUtc = DateTime.UtcNow, State = PeerState.Running, Done = 3, Total = 10, Files = [new PeerFile { Name = "x.mkv", Percent = 42 }] }));
-        Assert.True(StatusBoard.Write(root, new PeerStatus { Machine = "PC-2", UpdatedUtc = DateTime.UtcNow.AddMinutes(-10), State = PeerState.Idle }));
+        Assert.True(StatusBoard.Write(root, new PeerStatus { Machine = "PC-2", UpdatedUtc = DateTime.UtcNow, State = PeerState.Idle }));
+        // Frische zählt nach der Dateizeit des Speichers, nicht nach der Uhr des schreibenden PCs.
+        File.SetLastWriteTimeUtc(StatusBoard.FileFor(root, "PC-2"), DateTime.UtcNow.AddMinutes(-10));
         var others = StatusBoard.ReadOthers(root, "pc-2");
         var s = Assert.Single(others);
         Assert.Equal("PC-1", s.Machine);

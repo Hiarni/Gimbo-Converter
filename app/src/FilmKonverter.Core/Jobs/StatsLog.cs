@@ -46,7 +46,9 @@ public static class StatsLog
     {
         if (string.IsNullOrWhiteSpace(outputRoot)) return false;
         var bad = Path.GetInvalidFileNameChars();
-        var name = new string(r.Machine.Select(c => bad.Contains(c) ? '_' : c).ToArray()) + ".jsonl";
+        // Eigene Datensätze mit der Kennung der Installation: zwei PCs mit gleichem Namensanfang überschrieben sich sonst im Abgleich.
+        var id = r.Machine == FileLock.ComputerName ? "-" + FileLock.MachineId[..Math.Min(6, FileLock.MachineId.Length)] : "";
+        var name = new string((r.Machine + id).Select(c => bad.Contains(c) ? '_' : c).ToArray()) + ".jsonl";
         var line = JsonSerializer.Serialize(r, Json) + "\n";
         lock (WriteLock)
         {

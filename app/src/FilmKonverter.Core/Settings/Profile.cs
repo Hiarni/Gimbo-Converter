@@ -75,6 +75,9 @@ public sealed class Profile : IJsonOnDeserialized
     public int QpP { get; set; } = 25;
 
     public string NvencPreset { get; set; } = "p7";
+
+    public static readonly string[] NvencPresets = ["p1", "p2", "p3", "p4", "p5", "p6", "p7"];
+    public static readonly string[] QsvPresets = ["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
     public int AqStrength { get; set; } = 8;
     public int Lookahead { get; set; } = 32;
     public string CpuPreset { get; set; } = "medium";

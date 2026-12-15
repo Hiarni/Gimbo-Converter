@@ -130,7 +130,13 @@ public sealed class AppState
         ApplyDataStore();
     }
 
-    public void SaveStats() => Store.SaveStats(Stats);
+    // Hält ein Virenscanner oder eine Sicherung stats.json fest, nur ins Protokoll: eine Ausnahme hier ließe am Lauf-Ende
+    // die Merker für Abbruch und vollen Datenträger ungesetzt, und die Aktion danach (Herunterfahren) liefe trotzdem.
+    public void SaveStats()
+    {
+        try { Store.SaveStats(Stats); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { WriteLog("Statistik nicht gespeichert: " + ex.Message); }
+    }
 
     public string? BundledFolder { get; private set; }
 

@@ -166,6 +166,18 @@ public sealed class AppSettings
         var template = new Profile();
         FillNulls(p, template);
         if (string.IsNullOrWhiteSpace(p.Name)) p.Name = template.Name;
+        // Dieselben Grenzen wie in der Oberfläche: ein Wert außerhalb ließe ffmpeg an jeder Datei scheitern, und nach zwei Läufen
+        // stünde die ganze Sammlung auf „nicht mehr automatisch“.
+        p.Quality = Math.Clamp(p.Quality, 1, Profile.MaxQuality(p.Encoder, p.TargetCodec));
+        p.QpI = Math.Clamp(p.QpI, 0, Profile.MaxQp);
+        p.QpP = Math.Clamp(p.QpP, 0, Profile.MaxQp);
+        p.AqStrength = Math.Clamp(p.AqStrength, 1, 15);
+        p.Lookahead = Math.Clamp(p.Lookahead, 0, 32);
+        p.EarlyAbortPercent = Math.Clamp(p.EarlyAbortPercent, 0, 100);
+        p.MaxFps = Math.Max(0, p.MaxFps);
+        if (p.Extensions.Count == 0) p.Extensions = [.. Profile.DefaultExtensions];
+        if (!Profile.NvencPresets.Contains(p.NvencPreset)) p.NvencPreset = template.NvencPreset;
+        if (!Profile.QsvPresets.Contains(p.QsvPreset)) p.QsvPreset = template.QsvPreset;
     }
 
     private static void FillNulls(object target, object defaults)
@@ -329,7 +341,9 @@ public sealed class SettingsStore
     {
         ApplyPendingRestore();
         var file = ReadPath(SettingsFile);
-        if (!File.Exists(file)) return AppSettings.CreateDefault();
+        // Fehlt die Datei (gelöscht, vom Virenscanner verschoben), erst die Sicherung: sonst wären alle Profile weg, und das
+        // zweite Speichern überschriebe auch noch die Sicherung.
+        if (!File.Exists(file)) return TryLoadBackup() ?? AppSettings.CreateDefault();
         AppSettings? loaded = null;
         var migrated = false;
         for (var attempt = 0; attempt < 5 && loaded is null; attempt++)
@@ -432,17 +446,24 @@ public sealed class SettingsStore
 
     public TotalStats LoadStats()
     {
-        try
+        var file = ReadPath(StatsFile);
+        for (var attempt = 0; ; attempt++)
         {
-            var file = ReadPath(StatsFile);
-            if (File.Exists(file))
-                return JsonSerializer.Deserialize<TotalStats>(File.ReadAllText(file), JsonOptions.Default) ?? new();
+            try
+            {
+                return File.Exists(file) ? JsonSerializer.Deserialize<TotalStats>(File.ReadAllText(file), JsonOptions.Default) ?? new() : new();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 4)
+            {
+                // Kurz von einer Sicherung oder dem Virenscanner gesperrt: das ist keine kaputte Datei, sonst gingen die Gesamtzahlen verloren.
+                Thread.Sleep(250);
+            }
+            catch
+            {
+                TryBackup(file);
+                return new();
+            }
         }
-        catch
-        {
-            TryBackup(ReadPath(StatsFile));
-        }
-        return new();
     }
 
     public void SaveStats(TotalStats stats) => WriteAtomic(StatsFile, JsonSerializer.Serialize(stats, JsonOptions.Default));

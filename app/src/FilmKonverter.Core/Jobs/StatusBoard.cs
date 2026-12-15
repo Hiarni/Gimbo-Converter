@@ -23,6 +23,8 @@ public sealed class PeerFile
 public sealed class PeerStatus
 {
     public string Machine { get; set; } = "";
+    // Kennung der Installation: Windows kürzt Rechnernamen auf 15 Zeichen, zwei PCs können also gleich heißen. Leer bei älteren Versionen.
+    public string Id { get; set; } = "";
     public DateTime UpdatedUtc { get; set; }
     public PeerState State { get; set; }
     public string Profile { get; set; } = "";
@@ -55,7 +57,8 @@ public static class StatusBoard
 
     public static string Folder(string outputRoot) => DataStore.Status(outputRoot);
 
-    public static string FileFor(string outputRoot, string machine) => Path.Combine(Folder(outputRoot), Safe(machine) + ".json");
+    public static string FileFor(string outputRoot, string machine, string id = "") =>
+        Path.Combine(Folder(outputRoot), Safe(machine) + (id.Length > 0 ? "-" + Safe(id[..Math.Min(6, id.Length)]) : "") + ".json");
 
     private static string Safe(string name)
     {
@@ -69,7 +72,8 @@ public static class StatusBoard
         try
         {
             Directory.CreateDirectory(Folder(outputRoot));
-            var file = FileFor(outputRoot, status.Machine);
+            if (status.Machine == FileLock.ComputerName) status.Id = FileLock.MachineId;
+            var file = FileFor(outputRoot, status.Machine, status.Id);
             var tmp = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
             try
             {
@@ -101,7 +105,10 @@ public static class StatusBoard
                 {
                     var s = JsonSerializer.Deserialize<PeerStatus>(File.ReadAllText(f), Json);
                     if (s is null || string.IsNullOrEmpty(s.Machine)) continue;
-                    if (s.Machine.Equals(ownMachine, StringComparison.OrdinalIgnoreCase)) continue;
+                    s.Id ??= "";
+                    if (s.Id.Length > 0 ? s.Id == FileLock.MachineId : s.Machine.Equals(ownMachine, StringComparison.OrdinalIgnoreCase)) continue;
+                    // UpdatedUtc stammt von der Uhr des schreibenden PCs; die Dateizeit des NAS, auf die eigene Uhr umgerechnet, nicht.
+                    try { s.UpdatedUtc = File.GetLastWriteTimeUtc(f) - Scanner.ClockSkew(dir); } catch { }
                     // Fremde Datei (andere Version, von Hand bearbeitet): null würde die Anzeige bei jedem Einlesen abstürzen lassen.
                     s.Profile ??= "";
                     s.Note ??= "";

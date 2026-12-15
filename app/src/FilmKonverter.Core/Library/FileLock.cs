@@ -417,12 +417,11 @@ public sealed class FileLock : IDisposable
     private static DateTime LastSignUtc(string folder)
     {
         var t = Directory.GetCreationTimeUtc(folder);
-        var info = InfoFile(folder);
-        if (File.Exists(info))
-        {
-            var w = File.GetLastWriteTimeUtc(info);
-            if (w > t) t = w;
-        }
+        // Ohne File.Exists: das meldet auch bei einem kurzen SMB-Aussetzer „fehlt“, dann zählte nur die Erstellzeit, und eine
+        // stundenlang laufende Kodierung sähe verwaist aus. Fehlt die Datei wirklich, liefert dies 1601; ein Netzfehler wirft,
+        // und IsStale meldet „nicht verwaist“.
+        var w = File.GetLastWriteTimeUtc(InfoFile(folder));
+        if (w > t) t = w;
         return t;
     }
 

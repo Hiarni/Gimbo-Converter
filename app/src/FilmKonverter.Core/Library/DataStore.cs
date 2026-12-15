@@ -768,7 +768,13 @@ public static class DataStore
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            write(file);
+            try { write(file); }
+            catch (IOException busy) when ((busy.HResult & 0xFFFF) is 32 or 33)
+            {
+                // Ein anderer PC liest den Vermerk gerade: kurz warten, statt die ganze Ablage zwei Minuten als ausgefallen zu werten.
+                Thread.Sleep(200);
+                write(file);
+            }
             Backup(outputRoot, file);
             return true;
         }
@@ -954,6 +960,8 @@ public static class DataStore
         lock (PendingLock) deleted = ReadDeleted(local);
         var failed = new HashSet<string>(PathCmp);
         if (deleted.Count == 0) return failed;
+        // when stammt von der PC-Uhr, die Dateizeit vom NAS: auf eine Uhr bringen.
+        var skew = Scanner.ClockSkew(shared);
         foreach (var (rel, when) in deleted)
         {
             var target = Path.Combine(shared, rel);
@@ -961,7 +969,7 @@ public static class DataStore
             {
                 var fi = new FileInfo(target);
                 // Lange nach dem Löschen neu geschrieben (ein anderer PC, Uhren dürfen etwas abweichen): stehen lassen.
-                if (fi.Exists && fi.LastWriteTimeUtc <= when + TimeSpan.FromMinutes(2)) fi.Delete();
+                if (fi.Exists && fi.LastWriteTimeUtc - skew <= when + TimeSpan.FromMinutes(2)) fi.Delete();
             }
             catch (Exception ex)
             {
@@ -1016,6 +1024,7 @@ public static class DataStore
 
     private static SyncResult SyncShared(string outputRoot, string shared, bool force)
     {
+        var started = DateTime.UtcNow;
         if (SourceOfShared(shared) is not { Length: > 0 } source || !Directory.Exists(source))
         {
             UsableCache.TryRemove(shared, out _);
@@ -1082,7 +1091,7 @@ public static class DataStore
             keep.UnionWith(restoreFailed);
             // Nicht gemeinsam löschbar: auch nicht aus der gemeinsamen Ablage in den Spiegel zurückholen.
             keep.UnionWith(deleteFailed.Where(f => f.StartsWith(MarksName + Path.DirectorySeparatorChar, cmp)).Select(f => f[(MarksName.Length + 1)..]));
-            Mirror(sharedMarks, localMarks, keep);
+            Mirror(sharedMarks, localMarks, keep, started);
             LastMirror[shared] = DateTime.UtcNow;
             if (outages.Count > 0) ClearOffline(local, outages);
         }
@@ -1447,6 +1456,7 @@ public static class DataStore
         // Nur eine kleine Toleranz fuer die grobe Zeitaufloesung der Dateizeiten: kurz vor dem Aussetzer entstandene
         // Sicherungen sollen nicht als dessen Vermerke gelten.
         var slack = TimeSpan.FromMilliseconds(200);
+        var skew = Scanner.ClockSkew(shared);
         foreach (var fi in files)
         {
             var rel = Path.Combine(name, Path.GetRelativePath(from, fi.FullName));
@@ -1463,7 +1473,8 @@ public static class DataStore
                     MergeMarkLines(fi.FullName, t.FullName);
                     continue;
                 }
-                if (t.Exists && t.LastWriteTimeUtc >= w) continue;
+                // t trägt die NAS-Zeit, w die des PCs.
+                if (t.Exists && t.LastWriteTimeUtc - skew >= w) continue;
                 Directory.CreateDirectory(t.DirectoryName!);
                 File.Copy(fi.FullName, t.FullName, overwrite: true);
             }
@@ -1526,7 +1537,8 @@ public static class DataStore
         catch { }
     }
 
-    private static void Mirror(string from, string to, IReadOnlySet<string>? keep = null)
+    // since: lokal danach Geschriebenes (Aussetzer während des Abgleichs) weder überschreiben noch löschen, das kommt beim nächsten dran.
+    private static void Mirror(string from, string to, IReadOnlySet<string>? keep = null, DateTime? since = null)
     {
         if (!Directory.Exists(from)) return;
         var cmp = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
@@ -1542,7 +1554,7 @@ public static class DataStore
         // File.Copy uebernimmt sie, eine aktuelle Sicherung hat also dieselbe.
         foreach (var (rel, src) in source)
         {
-            if (have.TryGetValue(rel, out var l) && l == src) continue;
+            if (have.TryGetValue(rel, out var l) && (l == src || l.Written >= since)) continue;
             if (keep?.Contains(rel) == true) continue;
             try
             {
@@ -1554,7 +1566,7 @@ public static class DataStore
         }
         foreach (var rel in have.Keys)
         {
-            if (source.ContainsKey(rel) || keep?.Contains(rel) == true) continue;
+            if (source.ContainsKey(rel) || keep?.Contains(rel) == true || have[rel].Written >= since) continue;
             try { File.Delete(Path.Combine(to, rel)); } catch { }
         }
         RemoveEmptyDirs(to, keepRoot: true);

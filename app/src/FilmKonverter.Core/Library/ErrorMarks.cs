@@ -11,6 +11,18 @@ public sealed record ErrorMark(string File, string Name, long SourceBytes, int C
 
 public static partial class ErrorMarks
 {
+    // Windows kürzt Rechnernamen auf 15 Zeichen: mit der Kennung der Installation zählen zwei gleich beginnende PCs nicht als einer.
+    // Zeilen älterer Versionen tragen nur den Namen und zählen weiter als eigene.
+    private static string OwnTag => $"{FileLock.ComputerName} ({FileLock.MachineId[..Math.Min(6, FileLock.MachineId.Length)]})";
+
+    private static bool IsOwn(string field) =>
+        field.Trim().Equals(OwnTag, StringComparison.OrdinalIgnoreCase) || field.Trim().Equals(FileLock.ComputerName, StringComparison.OrdinalIgnoreCase);
+
+    private static string MachineOf(string field) => MachineTagRx().Replace(field.Trim(), "");
+
+    [GeneratedRegex(@" \([0-9A-Za-z]{1,6}\)$")]
+    private static partial Regex MachineTagRx();
+
     public const int MaxFailures = 2;
 
     [GeneratedRegex(@"^(?<name>.+)\.fehler_(?<bytes>\d+)\.txt$", RegexOptions.IgnoreCase)]
@@ -34,9 +46,9 @@ public static partial class ErrorMarks
             var lines = File.ReadAllLines(file).Where(l => l.Trim().Length > 0).ToList();
             if (lines.Count == 0) return null;
             var parts = lines[^1].Split(" - ", 4);
-            var own = lines.Count(l => l.Split(" - ", 4) is { Length: > 2 } p && p[2].Trim().Equals(FileLock.ComputerName, StringComparison.OrdinalIgnoreCase));
+            var own = lines.Count(l => l.Split(" - ", 4) is { Length: > 2 } p && IsOwn(p[2]));
             return new ErrorMark(file, name, bytes, lines.Count, File.GetLastWriteTime(file),
-                parts.Length > 2 ? parts[2].Trim() : "", parts.Length > 3 ? parts[3].Trim() : lines[^1].Trim()) { OwnCount = own };
+                parts.Length > 2 ? MachineOf(parts[2]) : "", parts.Length > 3 ? parts[3].Trim() : lines[^1].Trim()) { OwnCount = own };
         }
         catch
         {
@@ -66,7 +78,7 @@ public static partial class ErrorMarks
             var ok = DataStore.WriteFile(p.OutputRoot, f, target =>
             {
                 var lines = File.Exists(target) ? File.ReadAllLines(target).Where(l => l.Trim().Length > 0).ToList() : [];
-                lines.Add($"{lines.Count + 1} - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName} - {text}");
+                lines.Add($"{lines.Count + 1} - {DateTime.Now:yyyy-MM-dd HH:mm} - {OwnTag} - {text}");
                 File.WriteAllLines(target, lines);
                 count = lines.Count;
             });

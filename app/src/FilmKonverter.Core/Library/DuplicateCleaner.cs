@@ -257,6 +257,9 @@ public static class DuplicateCleaner
         if (ka < oa) return L.T($"hat mehr Tonspuren als die kleinere Fassung ({oa} statt {ka})", $"has more audio tracks than the smaller version ({oa} instead of {ka})");
         int kc = keep.Audio.Select(a => a.Channels).DefaultIfEmpty().Max(), oc = other.Audio.Select(a => a.Channels).DefaultIfEmpty().Max();
         if (kc < oc) return L.T($"hat mehr Tonkanäle als die kleinere Fassung ({oc} statt {kc})", $"has more audio channels than the smaller version ({oc} instead of {kc})");
+        // Remux mit DTS-HD MA/TrueHD neben einer kleinen Fassung mit AC3: gleiche Kanäle, aber nicht gleichwertig.
+        int kl = keep.Audio.Count(Encoding.AudioPlanner.IsLossless), ol = other.Audio.Count(Encoding.AudioPlanner.IsLossless);
+        if (kl < ol) return L.T($"hat verlustfreien Ton, die kleinere Fassung nicht ({ol} statt {kl} Spuren)", $"has lossless audio, the smaller version does not ({ol} instead of {kl} tracks)");
         int ks = keep.Subtitles.Count(), os = other.Subtitles.Count();
         if (ks < os) return L.T($"hat mehr Untertitel als die kleinere Fassung ({os} statt {ks})", $"has more subtitles than the smaller version ({os} instead of {ks})");
         var have = LanguagesOf(keep);
@@ -447,7 +450,8 @@ public static class DuplicateCleaner
                 var size = new FileInfo(paths.Output).Length;
                 File.Delete(paths.Output);
                 result.Outputs.Add(paths.Output);
-                try { File.Delete(MarkList.VerifyFile(outputRoot!, paths.Output, size)); } catch { }
+                var verify = MarkList.VerifyFile(outputRoot!, paths.Output, size);
+                try { File.Delete(verify); DataStore.BackupDelete(outputRoot!, verify); } catch { }
             }
             catch (Exception ex)
             {

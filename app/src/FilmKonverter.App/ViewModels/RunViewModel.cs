@@ -1592,10 +1592,10 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     public void RunFinished(RunCounters counters, bool cancelled) => Ui(() =>
     {
-        _app.Stats.EncodeSeconds += counters.EncodeSeconds;
-        _app.SaveStats();
         _lastCounters = counters;
         _lastCancelled |= cancelled;
         _lastDiskFull = counters.DiskFull;
+        _app.Stats.EncodeSeconds += counters.EncodeSeconds;
+        _app.SaveStats();
     });
 }

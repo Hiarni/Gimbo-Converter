@@ -237,7 +237,8 @@ public static class LibraryAnalyzer
             .OrderBy(x => x).ToList();
         var factor = ratios.Count >= 5 ? Math.Clamp(ratios[ratios.Count / 2], 0.25, 4) : 1;
 
-        var all = results.Select(r => r.File.State == AnalysisState.Open && r.Plan is not { VideoCopy: true }
+        // Ohne Laufzeit ist die Schätzung schon die Quellgröße: nicht kalibrieren, sonst schrumpfte sie wieder.
+        var all = results.Select(r => r.File.State == AnalysisState.Open && r.Plan is not { VideoCopy: true } && r.File.DurationSeconds > 0
             ? r.File with { EstimatedBytes = Math.Min(r.File.SourceBytes, (long)(r.File.EstimatedBytes * factor)) }
             : r.File).ToList();
         var list = all.Take(mainCount).ToList();
@@ -327,6 +328,9 @@ public static class LibraryAnalyzer
         if (!d.Encode) return (Make(AnalysisState.Skip, reason: d.Message), media, null);
         if (paths is not null && p.UseMarkList && MarkList.IsMarked(paths, p.MarkTag))
             return (Make(AnalysisState.Skip, reason: L.T("Ausnahmeliste: schon versucht, nicht klein genug.", "Skip list: already tried, not small enough.")), media, d.Plan);
+        // Zu oft gescheitert: der Lauf überspringt sie, also nicht als offen zählen (sonst nie „nichts mehr offen“).
+        if (paths is not null && ErrorMarks.Get(paths, size) is { Blocks: true })
+            return (Make(AnalysisState.Skip, reason: L.T("zu oft fehlgeschlagen, wird nicht mehr automatisch versucht", "failed too often, no longer tried automatically")), media, d.Plan);
         // Ohne Laufzeit (manche TS/AVI) ergäbe die Schätzung 0: die ganze Datei gälte als Ersparnis und die Platzvorschau als gedeckt.
         return (Make(AnalysisState.Open, est: media.DurationSeconds > 0 ? Estimate(media, d.Plan!, p) : size), media, d.Plan);
     }

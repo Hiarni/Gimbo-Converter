@@ -191,9 +191,9 @@ public sealed partial class ProfilesViewModel : ObservableObject
         new(AudioTarget.Ac3, "AC3 (Dolby Digital, max. 640 kbit/s)"),
     ];
 
-    public IReadOnlyList<string> NvencPresets { get; } = ["p1", "p2", "p3", "p4", "p5", "p6", "p7"];
+    public IReadOnlyList<string> NvencPresets { get; } = Profile.NvencPresets;
     public IReadOnlyList<string> CpuPresets { get; } = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
-    public IReadOnlyList<string> QsvPresets { get; } = ["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
+    public IReadOnlyList<string> QsvPresets { get; } = Profile.QsvPresets;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection), nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc),
         nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice), nameof(QualityLabel), nameof(QualityHint), nameof(Basis), nameof(Order), nameof(ExtensionsText),
@@ -471,7 +471,9 @@ public sealed partial class ProfilesViewModel : ObservableObject
         get => Selected?.EarlyAbortPercent ?? 95;
         set
         {
-            if (Selected is null || Selected.EarlyAbortPercent == value) return;
+            // Negativ ergäbe Vermerke wie „G-5“, die die Problemliste nie findet.
+            value = Math.Clamp(value, 0, 100);
+            if (Selected is null || Selected.EarlyAbortPercent == value) { OnPropertyChanged(); return; }
             Selected.EarlyAbortPercent = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(EarlyAbortText));

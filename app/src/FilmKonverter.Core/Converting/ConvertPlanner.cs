@@ -543,6 +543,12 @@ public static class ConvertPlanner
         // ---------------- Nicht erkannte Spuren ----------------
         // ffprobe erkennt manche Spuren beim kurzen Anlesen nicht (z.B. AAC-LATM in TS-Aufnahmen mit sehr hoher Video-Datenrate):
         // ohne Codec lässt sich nichts übernehmen, die Spur entfiele sonst stillschweigend.
+        // Weitere Videospuren (Dolby-Vision-Zusatzschicht einer Blu-ray) und Datenspuren (Kamera-Telemetrie, Zeitcode) übernimmt
+        // die Umwandlung nicht: nicht stillschweigend.
+        var extra = m.Streams.Where(s => s.CodecType == "data" || (s.CodecType == "video" && !s.AttachedPic && s.Index != v.Index)).ToList();
+        if (extra.Count > 0)
+            warnings.Add(L.T($"{extra.Count} weitere Video- oder Datenspur{(extra.Count == 1 ? "" : "en")} entfällt (#{string.Join(", #", extra.Select(s => I(s.Index)))}, z.B. Dolby-Vision-Zusatzschicht, Kamera-Telemetrie, Zeitcode)",
+                             $"{extra.Count} further video or data track{(extra.Count == 1 ? " is" : "s are")} dropped (#{string.Join(", #", extra.Select(s => I(s.Index)))}, e.g. Dolby Vision enhancement layer, camera telemetry, timecode)"));
         var unknown = m.Streams.Where(s => s.CodecType is "" or "unknown").ToList();
         if (unknown.Count > 0)
             warnings.Add(L.T($"{unknown.Count} Spur{(unknown.Count == 1 ? "" : "en")} nicht erkannt, entfällt (#{string.Join(", #", unknown.Select(s => I(s.Index)))}, z.B. Ton in Aufnahmen mit sehr hoher Datenrate)",
@@ -664,9 +670,18 @@ public static class ConvertPlanner
         var a = MainAudio(m, decodableOnly: true);
         if (a is null) return ConvertPlan.Fail(L.T("Keine Tonspur gefunden.", "No audio track found."));
         if (!AudioPlanner.CanDecode(a)) return ConvertPlan.Fail(L.T($"Tonspur nicht lesbar ({CodecName(a.CodecName)}), z.B. AC-4/MPEG-H.", $"Audio track cannot be decoded ({CodecName(a.CodecName)}), e.g. AC-4/MPEG-H."));
-        var output = new List<string> { "-map", "0:" + I(a.Index), "-vn", "-sn", "-dn", "-map_metadata", "0" };
+        // Titelbild (Cover) mitnehmen: MP3 und FLAC können JPEG/PNG einbetten. Bei M4A nur ein Hinweis.
+        var cover = m.Streams.FirstOrDefault(s => s.AttachedPic && s.CodecName is "mjpeg" or "png");
+        var keepCover = cover is not null && target is ConvertTarget.AudioMp3 or ConvertTarget.AudioFlac;
+        var output = new List<string> { "-map", "0:" + I(a.Index) };
+        output.AddRange(keepCover ? ["-map", "0:" + I(cover!.Index), "-c:v", "copy", "-disposition:v", "attached_pic"] : ["-vn"]);
+        output.AddRange(["-sn", "-dn", "-map_metadata", "0"]);
         var changes = new List<string>();
+        var warnings = new List<string>();
+        if (keepCover) changes.Add(L.T("Titelbild übernommen", "cover kept"));
+        else if (m.Streams.Any(s => s.AttachedPic)) warnings.Add(L.T("Titelbild entfällt", "cover is dropped"));
         var ch = a.Channels <= 0 ? 2 : a.Channels;
+        var audioCopied = false;
         switch (target)
         {
             case ConvertTarget.AudioMp3:
@@ -675,7 +690,7 @@ public static class ConvertPlanner
                 changes.Add($"{CodecName(a.CodecName)} → MP3{(ch > 2 ? " Stereo" : "")}");
                 break;
             case ConvertTarget.AudioM4a:
-                if (a.CodecName == "aac" && ch <= 2) { output.AddRange(["-c:a", "copy"]); changes.Add(L.T("AAC kopiert", "AAC copied")); }
+                if (a.CodecName == "aac" && ch <= 2) { output.AddRange(["-c:a", "copy"]); audioCopied = true; changes.Add(L.T("AAC kopiert", "AAC copied")); }
                 else
                 {
                     output.AddRange(["-c:a", "aac", "-b:a", "192k"]);
@@ -685,7 +700,7 @@ public static class ConvertPlanner
                 output.AddRange(["-movflags", "+faststart", "-map_chapters", "0"]);
                 break;
             default:
-                if (a.CodecName == "flac") { output.AddRange(["-c:a", "copy"]); changes.Add(L.T("FLAC kopiert", "FLAC copied")); }
+                if (a.CodecName == "flac") { output.AddRange(["-c:a", "copy"]); audioCopied = true; changes.Add(L.T("FLAC kopiert", "FLAC copied")); }
                 else
                 {
                     output.AddRange(["-c:a", "flac"]);
@@ -697,8 +712,8 @@ public static class ConvertPlanner
         if (count > 1) changes.Add(L.T($"Tonspur „{TrackName(a)}“ von {count}", $"audio track “{TrackName(a)}” of {count}"));
         return new ConvertPlan
         {
-            Extension = Extension(target), Output = output, Changes = changes,
-            HasVideo = false, AudioCount = 1, Encodes = !output.Contains("copy"),
+            Extension = Extension(target), Output = output, Changes = changes, Warnings = warnings,
+            HasVideo = false, AudioCount = 1, Encodes = !audioCopied,
         };
     }
 
