@@ -5,13 +5,17 @@ namespace FilmKonverter.App.Services;
 public static class Autostart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    // Schalter im Task-Manager (Autostart): ein abgeschalteter Eintrag startet trotz Run-Wert nicht.
+    private const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
     private const string ValueName = "Gimbo Converter";
     private static readonly string[] OldValueNames = ["Gimbo Konverter", "GimboKonverter"];
     public const string Argument = "--autostart";
 
     private static string Command => $"\"{Environment.ProcessPath}\" {Argument}";
 
-    public static string? Set(bool enabled)
+    /// <param name="byUser">In den Einstellungen bewusst geschaltet: dann auch den Schalter im Task-Manager zurücksetzen. Beim
+    /// Angleichen nach dem Start nicht, dort bleibt die Wahl im Task-Manager stehen.</param>
+    public static string? Set(bool enabled, bool byUser = false)
     {
         try
         {
@@ -20,6 +24,7 @@ public static class Autostart
                 if (key.GetValue(old) is not null) key.DeleteValue(old);
             if (enabled) key.SetValue(ValueName, Command);
             else if (key.GetValue(ValueName) is not null) key.DeleteValue(ValueName);
+            if (!enabled || byUser) ClearApproved();
             return null;
         }
         catch (Exception ex)
@@ -71,7 +76,23 @@ public static class Autostart
         using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
         if (key is null) return;
         foreach (var name in OldValueNames.Append(ValueName))
-            if (key.GetValue(name) is string cmd && CopyPaths.ExeOf(cmd) is { } exe && CopyPaths.SameFolder(dir, exe)) key.DeleteValue(name);
+            if (key.GetValue(name) is string cmd && CopyPaths.ExeOf(cmd) is { } exe && CopyPaths.SameFolder(dir, exe))
+            {
+                key.DeleteValue(name);
+                if (name == ValueName) ClearApproved();
+            }
+    }
+
+    private static void ClearApproved()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(ApprovedKey, writable: true);
+            if (key?.GetValue(ValueName) is not null) key.DeleteValue(ValueName);
+        }
+        catch
+        {
+        }
     }
 
     private static void RemoveOldNames()

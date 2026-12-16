@@ -1,3 +1,5 @@
+using FilmKonverter.Core.Util;
+
 namespace FilmKonverter.Core.Jobs;
 
 // Ersetzt eine Datei durch das fertige Ergebnis. Hält ein Player, Medienserver oder Virenscanner die alte Datei gerade offen,
@@ -24,7 +26,9 @@ public static class FileReplace
     // keepReadOnly: eine schreibgeschützte Zieldatei (Attribut) wird trotzdem ersetzt, das Attribut kurz entfernt und an der
     // neuen Datei wieder gesetzt. Ohne keepReadOnly scheitert das Ersetzen dann sofort mit ReadOnlyFileException, statt
     // fünfmal als "gerade geöffnet" zu warten.
-    public static async Task MoveAsync(string from, string to, TimeSpan delay, CancellationToken ct, bool keepReadOnly = false)
+    /// <param name="unchanged">Vor jedem weiteren Versuch: ist das Ziel noch die Fassung von vorher? Sonst (ein anderes Programm
+    /// hat es inzwischen neu geschrieben) wird abgebrochen, statt die neue Fassung zu überschreiben.</param>
+    public static async Task MoveAsync(string from, string to, TimeSpan delay, CancellationToken ct, bool keepReadOnly = false, Func<bool>? unchanged = null)
     {
         var readOnly = IsReadOnly(to);
         if (readOnly && !keepReadOnly) throw new ReadOnlyFileException(to);
@@ -43,6 +47,9 @@ public static class FileReplace
                 catch (Exception ex) when (attempt < Attempts && IsInUse(ex))
                 {
                     await Task.Delay(delay, ct).ConfigureAwait(false);
+                    if (unchanged is not null && !unchanged())
+                        throw new IOException(L.T("Die Datei wurde während des Ersetzens von außen geändert. Ergebnis verworfen, die neue Fassung bleibt.",
+                                                  "The file was changed from outside while replacing. Result discarded, the new version stays."));
                 }
             }
         }

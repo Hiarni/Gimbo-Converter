@@ -258,7 +258,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         }
 
         var errors = ArgsBuilder.DecodeErrors(res.ErrorLines);
-        if (res.ErrorLines.Any(l => FfmpegErrors.IsReadError(l) || CannotOpen(l)))
+        if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } readErrors && LibraryRun.IsIoReadError(readErrors) || res.ErrorLines.Any(CannotOpen))
         {
             foreach (var l in res.ErrorLines.TakeLast(5)) observer.Line(new InfoLine("ffmpeg", l, LineKind.Warn));
             return new FileEnd(Outcome.Error, L.T("Lesefehler (Netzwerk?). Nichts verändert, beim nächsten Prüflauf erneut.", "Read error (network?). Nothing changed, checked again next time."));

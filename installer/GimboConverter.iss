@@ -200,6 +200,43 @@ end;
   Benachrichtigungen, soweit sie auf diese Installation zeigen (eine portable Kopie behaelt ihre). Einstellungen, Statistik und
   Vermerke bleiben fuer eine spaetere Installation. Laeuft danach noch etwas aus diesem Ordner, wird es hart beendet
   (samt ffmpeg), sonst bliebe die EXE liegen. }
+{ Ersatz, falls die EXE nicht startet (Virenscanner, fehlt): Rechtsklickmenue und Autostart entfernen, soweit sie in diesen
+  Ordner zeigen. Sonst blieben Eintraege auf eine geloeschte EXE stehen. }
+function PointsHere(const Value: String): Boolean;
+begin
+  Result := Pos(Lowercase(AddBackslash(ExpandConstant('{app}'))), Lowercase(Value)) > 0;
+end;
+
+procedure RemoveMenuKey(const Key: String);
+var
+  Icon: String;
+begin
+  if RegQueryStringValue(HKCU, Key, 'Icon', Icon) and PointsHere(Icon) then
+    RegDeleteKeyIncludingSubkeys(HKCU, Key);
+end;
+
+procedure RemoveLeftovers();
+var
+  Cmd: String;
+begin
+  RemoveMenuKey('Software\Classes\Directory\shell\GimboKonverter');
+  RemoveMenuKey('Software\Classes\SystemFileAssociations\.mkv\shell\GimboKonverter');
+  RemoveMenuKey('Software\Classes\SystemFileAssociations\.m2ts\shell\GimboKonverter');
+  RemoveMenuKey('Software\Classes\SystemFileAssociations\.mp4\shell\GimboKonverter');
+  RemoveMenuKey('Software\Classes\SystemFileAssociations\.avi\shell\GimboKonverter');
+  RemoveMenuKey('Software\Classes\SystemFileAssociations\.ts\shell\GimboKonverter');
+  RemoveMenuKey('Software\Classes\SystemFileAssociations\.m4v\shell\GimboKonverter');
+  RemoveMenuKey('Software\Classes\SystemFileAssociations\.mov\shell\GimboKonverter');
+  RemoveMenuKey('Software\Classes\SystemFileAssociations\.mpg\shell\GimboKonverter');
+  RemoveMenuKey('Software\Classes\SystemFileAssociations\.mpeg\shell\GimboKonverter');
+  RemoveMenuKey('Software\Classes\SystemFileAssociations\.wmv\shell\GimboKonverter');
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Gimbo Converter', Cmd) and PointsHere(Cmd) then
+  begin
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'Gimbo Converter');
+    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run', 'Gimbo Converter');
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Code: Integer;
@@ -208,6 +245,7 @@ begin
   if CurUninstallStep <> usUninstall then
     Exit;
   Exec(ExpandConstant('{app}\{#AppExe}'), '--deinstallieren', ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
+  RemoveLeftovers();
   if FindAppProcesses(ExpandConstant('{app}'), Pids) and (Pids <> '') then
   begin
     Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /T ' + Pids, '', SW_HIDE, ewWaitUntilTerminated, Code);

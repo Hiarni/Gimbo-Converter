@@ -378,15 +378,18 @@ public sealed class LibraryRun : IFileSkip
                     }
                     Counters.Count(end, reason);
                     WriteStats(start, end, reason, facts);
-                    lock (_qLock) _finishedAt[file] = DateTime.UtcNow;
-                    // Beim Bearbeiten doch noch zu neu (wird geschrieben) oder die Quelle hat sich beim Kodieren geändert (wächst noch):
-                    // der Eintrag bleibt und kommt später erneut dran, statt als erledigt ausgetragen zu werden.
-                    if (queueId is not null && end.Outcome == Outcome.Skipped && reason is TooNewReason or SourceChangedReason) QueueFileTooNew(queueId, file);
+                    var tooNew = end.Outcome == Outcome.Skipped && reason is TooNewReason or SourceChangedReason;
                     // Von Hand übersprungen: der Eintrag bleibt (samt Vorrang), die Datei „kommt im nächsten Lauf wieder dran“.
                     // Fehler, der nicht an der Datei lag (NAS hängt, Ziel nicht beschreibbar): der Eintrag bleibt für den nächsten Lauf.
                     // Ungültige Pfade (Ziel außerhalb, Ausgabe gleich Quelle) bessern sich nicht von selbst: austragen, sonst kämen sie ewig wieder.
-                    else if (queueId is not null && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc) && reason != ManualSkipReason
-                             && !(end.Outcome == Outcome.Error && attempt.State.NotTheFile && attempt.Paths.Problem is null)) QueueFileDone(queueId);
+                    var final = !tooNew && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc) && reason != ManualSkipReason
+                                && !(end.Outcome == Outcome.Error && attempt.State.NotTheFile && attempt.Paths.Problem is null);
+                    // Nur Erledigtes deckt einen später eingereihten Eintrag ab; sonst bliebe die Datei trotz Eintrag liegen.
+                    lock (_qLock) { if (final) _finishedAt[file] = DateTime.UtcNow; else _finishedAt.Remove(file); }
+                    // Beim Bearbeiten doch noch zu neu (wird geschrieben) oder die Quelle hat sich beim Kodieren geändert (wächst noch):
+                    // der Eintrag bleibt und kommt später erneut dran, statt als erledigt ausgetragen zu werden.
+                    if (queueId is not null && tooNew) QueueFileTooNew(queueId, file);
+                    else if (queueId is not null && final) QueueFileDone(queueId);
                     _obs.FileFinished(start, end);
                     if (end.Outcome == Outcome.Cancelled) { anyCancelled = true; return; }
                 }
@@ -707,7 +710,8 @@ public sealed class LibraryRun : IFileSkip
                 lock (_qLock) _chosen.Add(single);
                 return new([single], false);
             }
-            if (DateTime.UtcNow - e.AddedUtc < MissingGrace) return new([], true);
+            // Kurzer NAS-Aussetzer: Datei und Ordner fehlen scheinbar, obwohl sie da sind. Dann nicht austragen.
+            if (DateTime.UtcNow - e.AddedUtc < MissingGrace || !NetPath.DirReachable(_p.InputDir, RootTimeout)) return new([], true);
             // Nach der Wartezeit verfällt der Eintrag, aber nicht still.
             _obs.Status(L.T($"{e.Name} ist nicht mehr da (umbenannt, verschoben oder gelöscht?) und wurde aus der Warteschlange genommen.",
                             $"{e.Name} no longer exists (renamed, moved or deleted?) and was removed from the queue."));
@@ -1982,6 +1986,9 @@ public sealed class LibraryRun : IFileSkip
     private static readonly string[] IoReadPatterns =
     [
         "Input/output error",
+        // Windows meldet einen abgerissenen Netzzugriff auch so (ERROR_NETWORK_ACCESS_DENIED, BAD_NETPATH).
+        "Permission denied",
+        "No such file or directory",
         "I/O error",
         "network",
         "Connection reset",

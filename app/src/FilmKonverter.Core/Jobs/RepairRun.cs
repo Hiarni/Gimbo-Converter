@@ -314,7 +314,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             }
 
             var newBytes = new FileInfo(temp).Length;
-            try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct); }
+            try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct, unchanged: () => FileReplace.Stamp(file) == (oldBytes, written)); }
             catch (Exception ex) when (FileReplace.IsInUse(ex) && File.Exists(file))
             {
                 FileReplace.TryDelete(temp);

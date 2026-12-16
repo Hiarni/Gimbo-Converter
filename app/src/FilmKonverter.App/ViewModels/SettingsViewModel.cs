@@ -155,7 +155,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         get => S.StartWithWindows;
         set => Set(S.StartWithWindows, value, v =>
         {
-            var err = Autostart.Set(v);
+            var err = Autostart.Set(v, byUser: true);
             if (err is not null) { Message = L.T("Autostart konnte nicht geändert werden: ", "Could not change autostart: ") + err; return; }
             S.StartWithWindows = v;
             Message = v ? L.T("Startet ab jetzt mit Windows.", "Starts with Windows from now on.") : L.T("Autostart entfernt.", "Autostart removed.");

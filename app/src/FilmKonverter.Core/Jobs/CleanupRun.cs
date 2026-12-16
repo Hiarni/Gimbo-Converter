@@ -569,7 +569,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 FileReplace.TryDelete(temp);
                 return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")));
             }
-            try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct); }
+            try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct, unchanged: () => FileReplace.Stamp(file) == (oldBytes, written)); }
             catch (Exception ex) when (FileReplace.IsInUse(ex) && File.Exists(file))
             {
                 FileReplace.TryDelete(temp);

@@ -100,7 +100,7 @@ internal sealed class NoticeWindow : FlyoutWindow
             act(Notifier.ActionOpen);
         };
         SetCard(card);
-        _timer.Tick += (_, _) => Close();
+        _timer.Tick += (_, _) => { _timer.Stop(); Close(); };
         MouseEnter += (_, _) => _timer.Stop();
         MouseLeave += (_, _) => { _timer.Interval = TimeSpan.FromSeconds(4); _timer.Start(); };
         Closed += (_, _) => _timer.Stop();

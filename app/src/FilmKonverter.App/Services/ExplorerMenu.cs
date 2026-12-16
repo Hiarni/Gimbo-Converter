@@ -63,10 +63,14 @@ public static class ExplorerMenu
     }
 
     /// <summary>Beim Programmstart: Pfad und Sprache der Einträge an die laufende Kopie angleichen (Programm verschoben,
-    /// Update, Sprache gewechselt). Ist nichts eingeschaltet, bleibt die Registrierung unberührt.</summary>
+    /// Update, Sprache gewechselt). Ist nichts eingeschaltet, verschwindet ein Menü dieser Kopie.</summary>
     public static void Sync(IReadOnlyList<string> enabled, Action<string>? log = null)
     {
-        if (enabled.Count == 0) return;
+        if (enabled.Count == 0)
+        {
+            if (CurrentIcon() is { } own && !Autostart.KeepOtherCopy(own)) Remove();
+            return;
+        }
         // Zeigt das Menü auf eine andere, noch vorhandene Kopie (z. B. die Installation, gestartet wurde eine
         // Testkopie aus dem Download-Ordner), bleibt es dort: wie beim Autostart, sonst wechselte es mit jedem Start.
         // Die installierte Kopie übernimmt dagegen ein Menü der portablen (Umstieg auf das Setup), siehe Autostart.KeepOtherCopy.
