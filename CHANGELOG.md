@@ -12,6 +12,53 @@
 
 </div>
 
+## 4.0.0
+
+- Zehn weitere gründliche Prüfungen: über 100 Fehler behoben, vor allem bei Programm- und ffmpeg-Updates, mehreren PCs, Dauerbetrieb und Umbenennen
+- Startet eine neue Version nach dem Update nicht sauber, holt Gimbo die vorherige von selbst zurück
+- Ist der GPU-Encoder belegt (etwa durch ein Spiel) oder startet ffmpeg nicht, hält der Lauf an und versucht es später erneut, statt Filme als fehlerhaft zu vermerken
+- Keine Verteilung über winget mehr: Gimbo gibt es als Setup und als portable ZIP von GitHub
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-30.svg" alt="30 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Startet eine neue Version kurz nach dem Update fehlerhaft, auch erst beim Laden des Fensters, kommt still die vorherige zurück |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Updates aus einem Netzwerkordner werden erst kopiert und dann geprüft, die neue EXE vor dem Tausch fest auf die Platte geschrieben |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Aktion nach dem Lauf: kein Herunterfahren oder Ruhezustand, solange ein Update lädt; der PC bleibt während der Wartezeit wach |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | ffmpeg-Update: lässt sich die neue Fassung nicht starten, läuft die bisherige weiter; eine Rücknahme wird nicht still wieder eingespielt |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Downloads warten nicht mehr bis zu 30 Minuten auf eine Antwort und erkennen einen abgebrochenen Download ohne Längenangabe |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Autostart setzt den Schalter im Task-Manager zurück, ein leeres Rechtsklickmenü wird entfernt, das Setup räumt auch auf, wenn die EXE nicht startet |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Explorer-Aufträge werden nicht während des Beendens abgeholt, der Hinweis auf Administratorrechte kommt nur einmal |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Bricht das Video einer neuen Datei vorzeitig ab, während der Ton bis zum Ende läuft, wird sie verworfen und das Original bleibt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ist der GPU-Encoder belegt (Spiel, OBS) oder der Treiber gestört, hält der Lauf an und versucht es später, statt die Sammlung als fehlerhaft zu vermerken |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Startet ffmpeg nicht, meldet der Dauerbetrieb einen Fehlschlag und versucht es mit Abstand erneut, statt „beendet“ zu zeigen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Reparieren und Nachbessern überschreiben nie eine Datei, die ein anderes Programm zwischendurch neu geschrieben hat |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Prüflauf: kaputte Dateien gelten nicht mehr als Netzwerkfehler, NAS-Papierkorb und Schnappschüsse werden übersprungen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Problemliste ohne Gespensterfehler nach einem Profilwechsel, verwaiste Vermerke blockieren nichts mehr |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Alte Datenraten-Angaben anderer Programme in MKV-Dateien führen nicht mehr zum erneuten Kodieren schon kleiner Dateien |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Reine Ton-MKV (Soundtrack mit Titelbild) gelten nicht mehr als unlesbar, Titelbilder werden ohne Lesen der ganzen Datei übernommen |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | SSIM-Probe bei jeder Bildraten-Senkung auf dem Raster der Kodierung, Hänger-Schutz auch bei TS-Dateien |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Alte AVI-Dateien: reines Ton-Umwandeln scheitert nicht mehr an fehlenden Zeitstempeln, gepackte B-Bilder werden entpackt |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Dolby Vision mit SDR-Basis gilt nicht mehr als HDR, die Bildrate wird auch bei TS/ASF ohne Durchschnittswert erkannt |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Ein kurz belegter Grafikchip schaltet AV1 und 10 Bit nicht mehr für Minuten ab |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Testlauf: Vergleichsausschnitt auch mit Blu-ray-/DVD-Ton und bei MP4 mit Titelbild, Dolby Vision mit zu altem ffmpeg wird klar übersprungen |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Profile: unsinnige Werte aus Import oder Tippfehlern (x265-Voreinstellung, Tonrate, SSIM-Grenzen, Qualitätsausgleich) werden begrenzt |
+| <picture><img src="https://img.shields.io/badge/Kodierung-3B82F6?style=flat-square" alt="Kodierung"></picture> | Schlafzeit des PCs zählt nicht mehr als Kodierzeit, die Hänger-Erkennung übersteht ein Zurückstellen der Uhr |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Sperren: die Freigabe löscht nie die Sperre eines neuen Besitzers, eine gescheiterte Übernahme legt den Ordner zurück |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Warteschlange: kein Austragen bei einem NAS-Aussetzer, nur Erledigtes deckt einen Eintrag ab, keine Sperre ohne Besitzer |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Gemeinsame Ablage: Löschen und Neuschreiben bei ausgeschaltetem „Daten teilen“ werden vorgemerkt, Prüfvermerke angeglichen |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Andere PCs sehen die ffmpeg-Version, mit der ein PC wirklich arbeitet |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Serien: Release-Angaben in Klammern sind kein Folgentitel, Extras keine Specials, Teil 1/2 wird auch hinter 1x02 erkannt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Filmnamen: Ton, Gruppe und Kennungen hinter der Qualität sind keine Fassung, Klammern im Titel bleiben, ANSI-.nfo werden richtig gelesen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Sprachcodes mit Region („de-DE“) werden erkannt, passende Untertitel bleiben erhalten |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Konvertieren: zuverlässigere Hänger-Erkennung, die ffmpeg-Seite friert nicht mehr ein |
+
+</details>
+
 ## 3.2.8
 
 - Acht weitere gründliche Prüfungen: rund 140 Fehler behoben, vor allem bei mehreren PCs, Programm-Updates, Dauerbetrieb und Umbenennen

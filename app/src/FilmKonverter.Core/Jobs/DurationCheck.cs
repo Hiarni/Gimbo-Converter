@@ -21,7 +21,13 @@ public static class DurationCheck
     /// Ton fällt weiter auf.
     /// </summary>
     public static bool Matches(MediaInfo source, MediaInfo output, double tolerance) =>
-        Matches(source, output.DurationSeconds, tolerance) || TracksMatch(source, output, tolerance);
+        !VideoCut(source, output, tolerance)
+        && (Matches(source, output.DurationSeconds, tolerance) || TracksMatch(source, output, tolerance));
+
+    // Video endet früher als in der Quelle, der Ton läuft weiter: die Behälter-Laufzeit (längste Spur) allein verdeckt das.
+    // Der Startversatz der Quelle bleibt wie oben erlaubt.
+    private static bool VideoCut(MediaInfo s, MediaInfo o, double tol) =>
+        s.VideoSeconds > 0 && o.VideoSeconds > 0 && o.VideoSeconds < s.VideoSeconds - Math.Max(0, s.StartSeconds) - tol;
 
     public static bool TracksMatch(MediaInfo source, MediaInfo output, double tolerance)
     {

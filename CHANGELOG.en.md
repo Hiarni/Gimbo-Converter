@@ -12,6 +12,53 @@
 
 </div>
 
+## 4.0.0
+
+- Ten more thorough reviews: over 100 bugs fixed, above all in program and ffmpeg updates, multiple PCs, continuous mode and renaming
+- If a new version does not start cleanly after an update, Gimbo brings back the previous one by itself
+- If the GPU encoder is busy (for example with a game) or ffmpeg does not start, the run stops and tries again later instead of marking films as failed
+- No more distribution via winget: Gimbo comes as a setup and as a portable ZIP from GitHub
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-30.svg" alt="30 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | If a new version fails shortly after an update, even only while loading the window, the previous one comes back silently |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Updates from a network folder are copied first and then verified; the new EXE is written to disk before the swap |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | After-run action: no shutdown or sleep while an update is loading; the PC stays awake during the countdown |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | ffmpeg update: if the new build does not start, the previous one keeps running; a rollback is not silently reinstalled |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Downloads no longer wait up to 30 minutes for an answer and detect an aborted download without a length |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Autostart resets the switch in Task Manager, an empty context menu is removed, the setup also cleans up when the EXE does not start |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Explorer requests are not picked up while exiting, the administrator hint appears only once |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If the video of a new file stops early while the audio runs to the end, the file is discarded and the original is kept |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If the GPU encoder is busy (game, OBS) or the driver is disturbed, the run stops and tries later instead of marking the library as failed |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If ffmpeg does not start, continuous mode reports a failure and retries after a while instead of showing “finished” |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Repair and touch-up never overwrite a file that another program has rewritten in the meantime |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Verify: broken files no longer count as network errors, NAS recycle bins and snapshots are skipped |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Problems list without ghost errors after a profile change, orphaned marks no longer block anything |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Stale bitrate tags from other programs in MKV files no longer cause already small files to be encoded again |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Audio-only MKV files (soundtrack with cover) no longer count as unreadable, covers are taken over without reading the whole file |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | SSIM sample on the encoding's frame grid for every frame rate reduction, stall protection for TS files too |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Old AVI files: audio-only conversion no longer fails on missing timestamps, packed B-frames are unpacked |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Dolby Vision with an SDR base no longer counts as HDR, the frame rate is detected for TS/ASF without an average value too |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | A briefly busy graphics chip no longer switches off AV1 and 10 bit for minutes |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Test run: reference clip also with Blu-ray/DVD audio and for MP4 with a cover, Dolby Vision with a too old ffmpeg is skipped clearly |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Profiles: nonsense values from an import or typos (x265 preset, audio bitrate, SSIM limits, quality adjustment) are clamped |
+| <picture><img src="https://img.shields.io/badge/Encoding-3B82F6?style=flat-square" alt="Encoding"></picture> | Time the PC sleeps no longer counts as encoding time, stall detection survives the clock being set back |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Locks: releasing never deletes a new owner's lock, a failed takeover puts the folder back |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Queue: no removal during a NAS outage, only finished work covers an entry, no lock without an owner |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Shared store: deletes and rewrites while “Share data” is off are queued, verify marks are aligned |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Other PCs see the ffmpeg version a PC is really working with |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Series: release info in brackets is no episode title, extras are no specials, part 1/2 is detected after 1x02 too |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Film names: audio, group and tags after the quality are no edition, brackets in the title stay, ANSI .nfo files are read correctly |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Language codes with a region (“de-DE”) are recognised, matching subtitles are kept |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Convert: more reliable stall detection, the ffmpeg page no longer freezes |
+
+</details>
+
 ## 3.2.8
 
 - Eight more thorough reviews: about 140 bugs fixed, mainly with several PCs, program updates, continuous mode and renaming

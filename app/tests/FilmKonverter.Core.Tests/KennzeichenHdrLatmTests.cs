@@ -196,6 +196,8 @@ public sealed class KennzeichenHdrLatmTests
         // Abgeschnittenes Video oder abgeschnittener Ton fällt weiter auf.
         Assert.NotNull(FileConverter.DurationMismatch(M(5, 5, 5), M(6, 4, 5, "matroska,webm"), copy));
         Assert.NotNull(FileConverter.DurationMismatch(M(5, 5, 5), M(6, 5, 3, "matroska,webm"), copy));
+        // Video bricht ab, der Ton läuft bis zum Ende: gleiche Behälter-Laufzeit, trotzdem unvollständig.
+        Assert.NotNull(FileConverter.DurationMismatch(M(5, 5, 5), M(5, 3, 5), copy));
         // Ohne Spurlaufzeiten bleibt es bei der Behälter-Laufzeit.
         Assert.NotNull(FileConverter.DurationMismatch(M(5, 0, 0), M(6, 0, 0, "matroska,webm"), copy));
         Assert.False(DurationCheck.TracksMatch(M(5, 0, 5), M(6, 0, 0), 0.5));
