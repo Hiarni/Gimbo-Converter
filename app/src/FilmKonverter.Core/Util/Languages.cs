@@ -87,6 +87,7 @@ public static class Languages
     public static string Normalize(string? code)
     {
         var c = (code ?? "").Trim().ToLowerInvariant();
+        if (c.IndexOfAny(['-', '_']) is > 0 and var cut) c = c[..cut];
         return Alias.TryGetValue(c, out var canon) ? canon : c;
     }
 

@@ -149,7 +149,24 @@ public sealed class AppState
     public static string FfmpegUpdateRoot =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboKonverter", "ffmpeg-update");
 
+    private readonly SemaphoreSlim _bundledLock = new(1, 1);
+
+    /// <summary>Nur einmal gleichzeitig: ein zweites Entpacken löschte sonst den Ordner, den das erste gerade lädt.</summary>
     public async Task<string?> EnsureBundledAsync()
+    {
+        if (BundledFolder is not null) return BundledFolder;
+        await _bundledLock.WaitAsync();
+        try
+        {
+            return await EnsureBundledCoreAsync();
+        }
+        finally
+        {
+            _bundledLock.Release();
+        }
+    }
+
+    private async Task<string?> EnsureBundledCoreAsync()
     {
         if (BundledFolder is not null) return BundledFolder;
         if (EmbeddedFolder is null)

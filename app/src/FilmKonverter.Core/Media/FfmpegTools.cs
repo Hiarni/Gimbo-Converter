@@ -104,7 +104,7 @@ public sealed partial class FfmpegTools
     public static readonly TimeSpan CapsRetryAfter = TimeSpan.FromMinutes(10);
 
     // Uhr für die Wiederholung (Tests stellen sie vor).
-    public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
+    public Func<DateTime> Clock { get; set; } = () => DateTime.UnixEpoch.AddMilliseconds(Environment.TickCount64);
 
     private sealed class CapsEntry(Func<Task<(Encoding.EncodeCaps Caps, bool Final)>> detect, DateTime created)
     {
@@ -186,6 +186,11 @@ public sealed partial class FfmpegTools
             else
             {
                 var t = await TestCodecAsync(name, tenBit: kind == EncoderKind.Cpu).ConfigureAwait(false);
+                if (!t.Ok && kind != EncoderKind.Cpu)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                    t = await TestCodecAsync(name).ConfigureAwait(false);
+                }
                 if (kind != EncoderKind.Cpu) eightBitOk = t.Ok;
                 if (!t.Ok)
                 {
@@ -199,7 +204,8 @@ public sealed partial class FfmpegTools
             // 10 Bit zuerst; scheitert es, entscheidet der 8-Bit-Test: läuft 8 Bit, kann die Karte kein 10 Bit (neu prüfen nach
             // CapsRetryAfter, falls nur kurz alle Sitzungen belegt waren). Scheitert auch 8 Bit, ist nichts bekannt: wie früher 10 Bit.
             if (!(await TestCodecAsync(name, tenBit: true).ConfigureAwait(false)).Ok
-                && (eightBitOk ?? (await TestCodecAsync(name).ConfigureAwait(false)).Ok))
+                && (eightBitOk ?? (await TestCodecAsync(name).ConfigureAwait(false)).Ok)
+                && !(await TestCodecAsync(name, tenBit: true).ConfigureAwait(false)).Ok)
             {
                 caps = caps with { HwTenBit = false };
                 final = false;

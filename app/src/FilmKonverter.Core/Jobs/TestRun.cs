@@ -104,6 +104,12 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                 observer.FileFinished(start, new FileEnd(Outcome.Skipped, decision.Message));
                 return rows;
             }
+            if (decision.Plan is { } dv && dv.Video.HasDolbyVision && !tools.CanStripDolbyVision)
+            {
+                observer.FileFinished(start, new FileEnd(Outcome.Skipped, L.T($"Dolby Vision: mit ffmpeg {tools.Version} nicht sauber umwandelbar (die DV-Kennung bliebe ohne DV-Daten stehen). Das integrierte ffmpeg kann es.",
+                    $"Dolby Vision: cannot be converted cleanly with ffmpeg {tools.Version} (the DV flag would remain without DV data). The bundled ffmpeg can do it.")));
+                return rows;
+            }
 
             var dir = TestFolder(source);
             Directory.CreateDirectory(dir);
@@ -120,7 +126,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
 
             var reference = Path.Combine(dir, "00_Quelle.mkv");
             await WaitWhilePausedAsync(ct);
-            var refOk = await CutReferenceAsync(source, reference, ss, tt, ct);
+            var (refOk, refWithAudio) = await CutReferenceAsync(source, reference, media.Video?.Index ?? 0, ss, tt, ct);
             if (!refOk) observer.Line(new InfoLine("00_Quelle", L.T("Referenz-Ausschnitt fehlgeschlagen, Vergleichswerte fehlen.", "Reference clip failed, comparison values are missing."), LineKind.Warn));
 
             var plans = new Dictionary<string, EncodePlan>(StringComparer.OrdinalIgnoreCase);
@@ -180,7 +186,9 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
 
             double? refRate = refOk ? await VideoRateAsync(reference, ct) : null;
             double? refTotal = refOk ? await RateAsync(reference, ct) : null;
-            var videoShare = refRate is double vr && refTotal is double tr && tr > 0 ? Math.Clamp(vr / tr, 0, 1) : 1;
+            var videoShare = refWithAudio
+                ? (refRate is double vr && refTotal is double tr && tr > 0 ? Math.Clamp(vr / tr, 0, 1) : 1)
+                : (media.VideoRate.Kbit is double mv && media.TotalRateKbit is double mt && mt > 0 ? Math.Clamp(mv / mt, 0, 1) : 1);
             var files = Directory.GetFiles(dir, "*.mkv")
                 .Where(f => (refOk && f.Equals(reference, StringComparison.OrdinalIgnoreCase)) || plans.ContainsKey(Path.GetFileNameWithoutExtension(f)))
                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
@@ -229,19 +237,21 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
         return await RunTrackedAsync(run, new SyncProgress<ProgressInfo>(pi => observer.Progress(clipName, pi with { FileFraction = RunProgress.ClipFraction(clipIndex, clipCount, pi.Fraction) })), ct);
     }
 
-    private async Task<bool> CutReferenceAsync(string source, string reference, string ss, string tt, CancellationToken ct)
+    private async Task<(bool Ok, bool WithAudio)> CutReferenceAsync(string source, string reference, int videoIndex, string ss, string tt, CancellationToken ct)
     {
-        // Erst mit Untertiteln, sonst ohne: mov_text (MP4) lässt sich nicht nach MKV kopieren.
-        foreach (var subs in new[] { true, false })
+        string[] pre = Path.GetExtension(source).ToLowerInvariant() is ".avi" or ".divx" or ".xvid" ? ["-fflags", "+genpts"] : [];
+        // Erst mit Untertiteln, dann ohne (mov_text passt nicht in MKV), zuletzt nur das Video (LPCM, pcm_dvd, s302m passen auch nicht).
+        foreach (var (subs, audio) in new[] { (true, true), (false, true), (false, false) })
         {
             FileReplace.TryDelete(reference);
             var r = await ProcessRunner.RunAsync(tools.FfmpegPath,
-                ["-hide_banner", "-v", "error", "-nostdin", "-y", "-ss", ss, "-t", tt, "-i", source, "-map", "0:v:0", "-map", "0:a?", .. subs ? new[] { "-map", "0:s?" } : [], "-c", "copy", reference],
+                ["-hide_banner", "-v", "error", "-nostdin", "-y", "-ss", ss, "-t", tt, .. pre, "-i", source, "-map", "0:" + videoIndex.ToString(Fmt.Inv),
+                 .. audio ? new[] { "-map", "0:a?" } : [], .. subs ? new[] { "-map", "0:s?" } : [], "-c", "copy", reference],
                 TimeSpan.FromMinutes(10), ct, Priority);
-            if (r.ExitCode == 0 && File.Exists(reference)) return true;
+            if (r.ExitCode == 0 && File.Exists(reference)) return (true, audio);
         }
         FileReplace.TryDelete(reference);
-        return false;
+        return (false, false);
     }
 
     private async Task<double?> VideoRateAsync(string file, CancellationToken ct)

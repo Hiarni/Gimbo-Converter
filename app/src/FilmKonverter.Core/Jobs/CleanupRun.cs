@@ -412,7 +412,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 media = await tools.ProbeAsync(file, ct);
                 if (media is not null) Cache?.Put(file, media);
             }
-            if (media?.Video is null) return Plain(new FileEnd(Outcome.Error, L.T("Datei nicht lesbar.", "File not readable.")));
+            if (media is null) return Plain(new FileEnd(Outcome.Error, L.T("Datei nicht lesbar.", "File not readable.")));
+            if (media.Video is null) return Plain(new FileEnd(Outcome.Skipped, L.T("Keine Videospur.", "No video track.")));
             var plan = Analyze(media, profile, rules, playabilityOnly);
 
             FileResult? Stop(TouchUpPlan p)
@@ -452,7 +453,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             if (fi.Length != seen.Length || fi.LastWriteTimeUtc != seen.LastWriteTimeUtc)
                 return Plain(new FileEnd(Outcome.Skipped, L.T("Datei hat sich gerade geändert, beim nächsten Mal.", "File just changed, next time.")));
             media = await tools.ProbeAsync(file, ct);
-            if (media?.Video is null) return Plain(new FileEnd(Outcome.Error, L.T("Datei nicht lesbar.", "File not readable.")));
+            if (media is null) return Plain(new FileEnd(Outcome.Error, L.T("Datei nicht lesbar.", "File not readable.")));
+            if (media.Video is null) return Plain(new FileEnd(Outcome.Skipped, L.T("Keine Videospur.", "No video track.")));
             Cache?.Put(file, media);
             plan = Analyze(media, profile, rules, playabilityOnly);
             if (Stop(plan) is { } nothing) return nothing;
@@ -642,7 +644,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         var toPng = !MkvCoverMimes.Contains(mime);
         string[] output = toPng
             ? ["-frames:v", "1", "-c:v", "png", "-f", "image2", "-update", "1", target]
-            : ["-c", "copy", "-f", "data", target];
+            : ["-frames:v", "1", "-c", "copy", "-f", "data", target];
         var r = await ProcessRunner.RunAsync(tools.FfmpegPath,
             ["-hide_banner", "-v", "error", "-nostdin", "-y", "-i", file, "-map", "0:" + pic.Index.ToString(Fmt.Inv), .. output],
             TimeSpan.FromMinutes(10), ct);

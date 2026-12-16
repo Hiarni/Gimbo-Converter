@@ -77,6 +77,7 @@ public sealed class Profile : IJsonOnDeserialized
     public string NvencPreset { get; set; } = "p7";
 
     public static readonly string[] NvencPresets = ["p1", "p2", "p3", "p4", "p5", "p6", "p7"];
+    public static readonly string[] CpuPresets = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
     public static readonly string[] QsvPresets = ["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
     public int AqStrength { get; set; } = 8;
     public int Lookahead { get; set; } = 32;
@@ -176,7 +177,8 @@ public sealed class Profile : IJsonOnDeserialized
     private Profile WithQuality(int d)
     {
         var c = Clone();
-        c.Quality = Math.Clamp(Quality + d, 0, MaxQuality(Encoder, TargetCodec));
+        d = Math.Clamp(d, -20, 20);
+        c.Quality = Math.Clamp(Quality + d, 1, MaxQuality(Encoder, TargetCodec));
         c.QpI = Math.Clamp(QpI + d, 0, MaxQp);
         c.QpP = Math.Clamp(QpP + d, 0, MaxQp);
         return c;

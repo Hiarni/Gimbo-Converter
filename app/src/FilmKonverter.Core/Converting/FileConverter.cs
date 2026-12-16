@@ -322,7 +322,8 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         }
         RunResult res;
         using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        var lastSign = DateTime.UtcNow;
+        static TimeSpan Mono() => TimeSpan.FromMilliseconds(Environment.TickCount64);
+        var lastSign = Mono();
         var stalled = false;
         var watch = Task.Run(async () =>
         {
@@ -331,13 +332,13 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
             while (!jobCts.IsCancellationRequested)
             {
                 var delay = TimeSpan.FromSeconds(Math.Min(5, StallTimeout.TotalSeconds / 4));
-                var before = DateTime.UtcNow;
+                var before = Mono();
                 try { await Task.Delay(delay, jobCts.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return; }
                 // Viel länger als geplant: der PC hat geschlafen, das ist kein Hängen.
-                if (_paused || run.IsPaused || DateTime.UtcNow - before > delay + StallTimeout / 2)
+                if (_paused || run.IsPaused || Mono() - before > delay + StallTimeout / 2)
                 {
-                    lastSign = DateTime.UtcNow;
+                    lastSign = Mono();
                     // Angehalten: die Zwischendatei frisch halten, sonst hielten Umbenennen und Duplikate sie nach einer Stunde für einen Rest.
                     if (DateTime.UtcNow - touched > TimeSpan.FromMinutes(10))
                     {
@@ -349,14 +350,14 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
                 // Lebenszeichen auch ohne Fortschrittszeilen: +faststart schreibt die Datei am Ende um, ohne zu melden
                 var now = FileReplace.Stamp(temp);
                 // Nur echte Werte: ein wackliges NAS (mal lesbar, mal nicht) zählte sonst bei jedem Wechsel als Lebenszeichen.
-                if (now.Bytes >= 0 && now != seen) { if (seen is not null) lastSign = DateTime.UtcNow; seen = now; }
-                if (DateTime.UtcNow - lastSign > StallTimeout) { stalled = true; jobCts.Cancel(); return; }
+                if (now.Bytes >= 0 && now != seen) { if (seen is not null) lastSign = Mono(); seen = now; }
+                if (Mono() - lastSign > StallTimeout) { stalled = true; jobCts.Cancel(); return; }
             }
         }, CancellationToken.None);
         try
         {
             // Nur ein Block mit neuem Stand ist ein Lebenszeichen: ffmpeg ab 7 meldet auch bei hängendem NAS jede Sekunde denselben Stand.
-            res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => { if (pi.Advanced) lastSign = DateTime.UtcNow; observer?.Progress(job, pi); }), jobCts.Token).ConfigureAwait(false);
+            res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => { if (pi.Advanced) lastSign = Mono(); observer?.Progress(job, pi); }), jobCts.Token).ConfigureAwait(false);
         }
         finally
         {

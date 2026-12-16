@@ -70,7 +70,8 @@ public sealed class FfmpegRun
     private volatile bool _paused;
     private readonly Stopwatch _sw = new();
 
-    public double ActiveSeconds => _sw.Elapsed.TotalSeconds;
+    public double ActiveSeconds => (_sw.Elapsed - TimeSpan.FromTicks(Interlocked.Read(ref _sleptTicks))).TotalSeconds;
+    private long _sleptTicks;
 
     public FfmpegRun(string ffmpegPath, IReadOnlyList<string> args, RunOptions options)
     {
@@ -180,7 +181,7 @@ public sealed class FfmpegRun
                 var final = values[key] == "end";
                 var advanced = sign.Next(values, final);
                 if (advanced) Interlocked.Exchange(ref lastSign, sw.Elapsed.Ticks);
-                var info = Compute(values, sw.Elapsed.TotalSeconds, final, _opt.DurationSeconds, _opt.SourceFps, fixedBytes) with { Advanced = advanced };
+                var info = Compute(values, ActiveSeconds, final, _opt.DurationSeconds, _opt.SourceFps, fixedBytes) with { Advanced = advanced };
                 progress?.Report(info);
 
                 if (!final && _opt.EarlyAbortPercent > 0 && _opt.SourceBytes > 0
@@ -264,7 +265,11 @@ public sealed class FfmpegRun
             var active = _sw.Elapsed;
             // Viel länger gewartet als geplant: der PC hat geschlafen (Deckel zu, Ruhezustand), die Uhr lief weiter. Neu anfangen,
             // sonst gälte ffmpeg beim Aufwachen als hängend, und Stunden an Kodierung wären verloren.
-            if (active - before > poll + limit / 2) fileSign = active;
+            if (active - before > poll + limit / 2)
+            {
+                fileSign = active;
+                Interlocked.Add(ref _sleptTicks, (active - before - poll).Ticks);
+            }
             var now = Jobs.FileReplace.Stamp(_opt.StallWatchFile ?? "");
             // Nur gültige Stände: ein NAS-Aussetzer meldet „fehlt“ (-1) oder einen Lesefehler (-2). Sonst hielte das Hin und Her
             // zwischen Aussetzer und echtem Stand ein Hängen ewig am Leben. Das erste Entstehen der Datei zählt weiter.

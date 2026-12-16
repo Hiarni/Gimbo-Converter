@@ -22,6 +22,7 @@ public static class ArgsBuilder
         if (!plan.VideoCopy && plan.HwFrames == Planner.CudaHwFrames) a.AddRange(CudaInput);
         else if (p.HardwareDecode && !plan.VideoCopy) a.AddRange(["-hwaccel", "auto"]);
         if (preInput is not null) a.AddRange(preInput);
+        if (plan.VideoCopy && System.IO.Path.GetExtension(input).ToLowerInvariant() is ".avi" or ".divx" or ".xvid") a.AddRange(["-fflags", "+genpts"]);
         a.AddRange(["-i", input]);
 
         a.AddRange(["-map", "0:" + I(plan.Video.Index)]);
@@ -46,6 +47,7 @@ public static class ArgsBuilder
             case (EncoderKind)(-1):
                 a.AddRange(["-c:v", "copy"]);
                 if (plan.FixLevel is { } fix) bsf.Add("hevc_metadata=level=" + I(fix.Idc));
+                if (plan.Video.CodecName.Equals("mpeg4", StringComparison.OrdinalIgnoreCase)) bsf.Add("mpeg4_unpack_bframes");
                 break;
             case EncoderKind.Nvenc:
                 a.AddRange([

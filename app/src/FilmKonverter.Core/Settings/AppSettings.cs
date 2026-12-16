@@ -185,6 +185,9 @@ public sealed class AppSettings
         if (p.Extensions.Count == 0) p.Extensions = [.. Profile.DefaultExtensions];
         if (!Profile.NvencPresets.Contains(p.NvencPreset)) p.NvencPreset = template.NvencPreset;
         if (!Profile.QsvPresets.Contains(p.QsvPreset)) p.QsvPreset = template.QsvPreset;
+        if (!Profile.CpuPresets.Contains(p.CpuPreset)) p.CpuPreset = template.CpuPreset;
+        p.SsimMin = Math.Clamp(p.SsimMin, 0.5, 0.999);
+        p.TargetSsim = Math.Clamp(p.TargetSsim, 0.9, 0.999);
     }
 
     private static void FillNulls(object target, object defaults)

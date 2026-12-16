@@ -75,6 +75,8 @@ public sealed class RunCounters
     public int TooNew { get; set; }
     public int WouldChange { get; set; }
     public bool DiskFull { get; set; }
+    /// <summary>Lauf angehalten, weil es nicht weitergehen konnte (z. B. ffmpeg startet nicht): der Grund, sonst null.</summary>
+    public string? HaltText { get; set; }
     public long GainBytes { get; set; }
     public double EncodeSeconds { get; set; }
     public DateTime Started { get; } = DateTime.Now;

@@ -108,7 +108,7 @@ public sealed class MediaInfo
     public IEnumerable<StreamInfo> Attachments => Streams.Where(s => s.CodecType == "attachment");
     public bool HasAudio => Audio.Any();
 
-    public double Fps => Fmt.ParseRate(Video?.AvgFrameRate);
+    public double Fps => Fmt.ParseRate(Video?.AvgFrameRate) is > 0 and var a ? a : Fmt.ParseRate(Video?.RFrameRate) is > 0 and <= 240 and var r ? r : 0;
 
     /// <summary>Laufzeit der Videospur; 0 = unbekannt.</summary>
     public double VideoSeconds => Video?.DurationSeconds ?? 0;
@@ -129,10 +129,10 @@ public sealed class MediaInfo
         get
         {
             var v = Video;
-            if (v?.KnownRateKbit is double known) return (known, v.RateSource);
+            if (v?.KnownRateKbit is double known && (v.BitRate > 0 || TotalRateKbit is not double whole || known <= whole)) return (known, v.RateSource);
             if (TotalRateKbit is not double total) return (null, "unbekannt");
             var other = Streams.Where(s => s.CodecType is "audio" or "subtitle").Sum(s => s.KnownRateKbit ?? 0);
-            return (Math.Max(0, total - other), "geschaetzt");
+            return other < total ? (total - other, "geschaetzt") : (null, "unbekannt");
         }
     }
 
@@ -142,7 +142,7 @@ public sealed class MediaInfo
         {
             var v = Video;
             if (v is null) return HdrKind.None;
-            if (v.SideDataTypes.Any(t => t.Contains("DOVI", StringComparison.OrdinalIgnoreCase))) return HdrKind.DolbyVision;
+            if (v.DvCompatibility != 2 && v.SideDataTypes.Any(t => t.Contains("DOVI", StringComparison.OrdinalIgnoreCase))) return HdrKind.DolbyVision;
             if (v.ColorTransfer.Equals("smpte2084", StringComparison.OrdinalIgnoreCase)) return HdrKind.Pq;
             if (v.ColorTransfer.Equals("arib-std-b67", StringComparison.OrdinalIgnoreCase)) return HdrKind.Hlg;
             return HdrKind.None;

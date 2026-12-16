@@ -313,6 +313,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             }
             var counters = _library.Counters;
             if (!continuous || ct.IsCancellationRequested || StopRequested || counters.DiskFull) break;
+            // Angehalten (ffmpeg startet nicht): wie ein gescheiterter Durchlauf melden und mit Abstand erneut versuchen.
+            failed ??= counters.HaltText?.Replace(L.T(" Lauf angehalten.", " Run stopped."), "");
 
             failures = failed is null ? 0 : failures + 1;
             var rescan = Math.Max(1, rescanSetting);
@@ -407,6 +409,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private void BeginPass(Profile profile, int pass, string? notice)
     {
+        // Ein angehaltener früherer Durchlauf gilt nicht für den ganzen Lauf (sonst bliebe die Aktion danach für immer aus).
+        _lastCancelled = _cts?.IsCancellationRequested == true;
         _betweenPasses = false;
         _waitingIdle = false;
         _runProfile = profile;
@@ -641,6 +645,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         IsPaused = false;
         StopRequested = false;
         RunningFfmpeg = tools.FfmpegPath;
+        _runFfmpegVersion = tools.Version;
         var started = DateTime.UtcNow;
         string? error = null;
         try
@@ -731,13 +736,15 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
         else
         {
-            if (!_lastDiskFull) StatusText = RunTexts.FinishStatus(_kind, stopped, _tally, c, _queueLeft);
+            // Angehalten mit Grund (Speicher voll, ffmpeg startet nicht): der Grund bleibt stehen.
+            if (!_lastDiskFull && Halt(c) is null) StatusText = RunTexts.FinishStatus(_kind, stopped, _tally, c, _queueLeft);
             RunTitle = (stopped ? L.T("Angehalten", "Stopped") : L.T("Fertig", "Done")) + " · " + _runName;
         }
         var since = RunTexts.SinceStart(_tally);
         _app.WriteLog($"=== Ende ({StatusText}) {RunTexts.SummaryLine(_kind, _tally, c)}, gewonnen {RunTexts.Gain(_tally.GainBytes)}" + (since.Length > 0 ? " | " + since : ""));
         if (error is not null) Notify?.Invoke(L.T("Gimbo Konverter – Fehler", "Gimbo Converter – error"), error, true);
         else if (_lastDiskFull) Notify?.Invoke(L.T("Gimbo Konverter – Speicher voll", "Gimbo Converter – disk full"), StatusText, true);
+        else if (Halt(c) is { } halt) Notify?.Invoke(L.T("Gimbo Konverter – angehalten", "Gimbo Converter – stopped"), halt, true);
         else if (_app.Settings.Notifications && !stopped)
         {
             var hint = _tally.Done == 0 ? RunTexts.FinishHint(_kind, false, _tally, c, _queueLeft).Trim() : "";
@@ -790,6 +797,10 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     private string _runName = "";
     private bool _lastDiskFull;
 
+    // Zwischen zwei Durchläufen ist ein Anhalten schon als „nächster Versuch um …“ gemeldet; ein Stopp dann ist ein normaler Stopp.
+    private string? Halt(RunCounters? c) => _betweenPasses ? null : c?.HaltText;
+    private string? _runFfmpegVersion;
+
     // ---------------- Aktion nach dem Lauf (Standby, Herunterfahren ...) ----------------
 
     private CancellationTokenSource? _pendingCts;
@@ -802,6 +813,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         : _app.Repair.IsRunning ? L.T("das Reparieren", "the repair")
         : _app.Rename.IsExecuting ? L.T("das Umbenennen", "the renaming")
         : _app.Library.IsBusy ? L.T("die Arbeit auf der Seite „Bibliothek“", "the work on the “Library” page")
+        : _app.UpdateInProgress ? L.T("das Update", "the update")
         : null;
 
     private async void StartAfterRunAction()
@@ -1170,7 +1182,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         Errors = CountErrors,
         GainBytes = _kind is RunKind.Library or RunKind.Queue ? _tally.TotalGainBytes : 0,
         Version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "",
-        Ffmpeg = _app.Tools?.Version ?? "",
+        Ffmpeg = (IsRunning ? _runFfmpegVersion : null) ?? _app.Tools?.Version ?? "",
         Files = running ? Slots.Where(x => x.Busy).Select(x => x.ToPeer()).ToList() : [],
     };
 
@@ -1384,7 +1396,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             foreach (var i in items) Peers.Add(i);
         }
         HasPeers = Peers.Count > 0;
-        var own = _app.Tools?.Version ?? "";
+        var own = (IsRunning ? _runFfmpegVersion : null) ?? _app.Tools?.Version ?? "";
         FfmpegNotice = StatusBoard.FfmpegNotice(StatusBoard.FfmpegMismatches(list, own, now), own);
     }
 

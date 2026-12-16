@@ -293,11 +293,11 @@ public static partial class AudioPlanner
             {
                 var br = c switch
                 {
-                    >= 6 => profile.AudioBitrateKbit,
+                    >= 6 => Math.Clamp(profile.AudioBitrateKbit, 192, 6144),
                     >= 3 => 448,
                     2 => 256,
                     1 => 128,
-                    _ => profile.AudioBitrateKbit,
+                    _ => Math.Clamp(profile.AudioBitrateKbit, 192, 6144),
                 };
                 if (ac3) br = Math.Min(br, 640);
                 var codec = ac3 ? "ac3" : "eac3";

@@ -192,7 +192,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
     ];
 
     public IReadOnlyList<string> NvencPresets { get; } = Profile.NvencPresets;
-    public IReadOnlyList<string> CpuPresets { get; } = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
+    public IReadOnlyList<string> CpuPresets { get; } = Profile.CpuPresets;
     public IReadOnlyList<string> QsvPresets { get; } = Profile.QsvPresets;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSelection), nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc),

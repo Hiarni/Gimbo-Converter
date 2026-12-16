@@ -325,11 +325,33 @@ public sealed partial class FfmpegViewModel : ObservableObject
             var folder = await FfmpegUpdate.InstallAsync(http, _offer, AppState.FfmpegUpdateRoot, reference, progress, detail: detail);
             if (Blocked(auto))
             {
-                UpdateText = L.T("Inzwischen wurde ein Vorgang gestartet. Das Update liegt bereit: bitte danach noch einmal „Aktualisieren“.",
-                                 "A task was started in the meantime. The update is ready: please press “Update” again afterwards.");
+                try { Directory.Delete(folder, recursive: true); } catch { }
+                UpdateText = L.T("Inzwischen wurde ein Vorgang gestartet. Bitte danach noch einmal „Aktualisieren“.",
+                                 "A task was started in the meantime. Please press “Update” again afterwards.");
                 return;
             }
-            await _app.SwitchBundledAsync(folder, _app.Settings.FfmpegUpdateDir);
+            // Erst prüfen, dann umstellen: das Umstellen räumt die vorletzte Fassung weg, die für „Zurück“ bleiben soll.
+            if (await FfmpegTools.TryLoadAsync(folder) is null)
+            {
+                try { Directory.Delete(folder, recursive: true); } catch { }
+                UpdateText = L.T($"Die neue Version {_offer.Version} ließ sich nicht starten, die bisherige läuft weiter.",
+                                 $"The new version {_offer.Version} could not be started, the previous one keeps running.");
+                _app.WriteLog($"ffmpeg-Update: {_offer.Version} nicht ladbar, bisherige Fassung bleibt");
+                return;
+            }
+            var oldUpdate = _app.Settings.FfmpegUpdateDir;
+            await _app.SwitchBundledAsync(folder, oldUpdate);
+            // 4: Lässt sich die neue Fassung nicht laden (Virenscanner hält sie), fiele Gimbo still auf die integrierte zurück.
+            if (!string.Equals(_app.BundledFolder, folder, StringComparison.OrdinalIgnoreCase))
+            {
+                await _app.SwitchBundledAsync(oldUpdate, "");
+                await BundledToolsAsync();
+                UpdateText = L.T($"Die neue Version {_offer.Version} ließ sich nicht starten, die bisherige läuft weiter.",
+                                 $"The new version {_offer.Version} could not be started, the previous one keeps running.");
+                _app.WriteLog($"ffmpeg-Update: {_offer.Version} nicht ladbar, bisherige Fassung bleibt");
+                Refresh();
+                return;
+            }
             _app.WriteLog($"ffmpeg-Update: integriertes ffmpeg ist jetzt {_offer.Version} ({folder})");
             UpdateAvailable = false;
             await BundledToolsAsync();

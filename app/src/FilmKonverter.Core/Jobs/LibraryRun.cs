@@ -1029,6 +1029,14 @@ public sealed class LibraryRun : IFileSkip
         return string.Join('\n', res.ErrorLines);
     };
 
+    // Zweimal mit Abstand: nach einem Treiber-Reset (den die Datei selbst ausgelöst haben kann) läuft der Encoder ein paar Sekunden nicht.
+    private async Task<bool> GpuEncoderWorksAsync(string encoder, CancellationToken ct)
+    {
+        if ((await _tools.TestCodecAsync(encoder, ct).ConfigureAwait(false)).Ok) return true;
+        await Task.Delay(TimeSpan.FromSeconds(5), ct).ConfigureAwait(false);
+        return (await _tools.TestCodecAsync(encoder, ct).ConfigureAwait(false)).Ok;
+    }
+
     /// <summary>Größter Wert von „trim=start=…“ in den Argumenten (Sekunden), 0 wenn keiner.</summary>
     public static double TrimStart(IEnumerable<string> args) =>
         System.Text.RegularExpressions.Regex.Matches(string.Join(' ', args), @"trim=start=([0-9]+(?:\.[0-9]+)?)")
@@ -1444,6 +1452,12 @@ public sealed class LibraryRun : IFileSkip
                 {
                     state.NotTheFile = true;
                     return (new FileEnd(Outcome.Error, L.T("Schreibfehler im Ziel (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "Write error in the target (network or disk?). Discarded, tried again next run.")), null);
+                }
+                if (!plan.VideoCopy && ep.Encoder != EncoderKind.Cpu && !await GpuEncoderWorksAsync(FfmpegTools.EncoderName(ep), ct).ConfigureAwait(false))
+                {
+                    state.NotTheFile = true;
+                    Halt(L.T("Der GPU-Encoder ist gerade nicht verfügbar (belegt oder Treiberproblem). Lauf angehalten.", "The GPU encoder is not available right now (busy or driver problem). Run stopped."));
+                    return (new FileEnd(Outcome.Error, L.T("Kodieren fehlgeschlagen: der GPU-Encoder ist gerade nicht verfügbar.", "Encoding failed: the GPU encoder is not available right now.")), null);
                 }
                 return (new FileEnd(Outcome.Error, L.T($"Kodieren fehlgeschlagen (Exit-Code {res.ExitCode}).", $"Encoding failed (exit code {res.ExitCode}).")), null);
             }
@@ -1977,6 +1991,7 @@ public sealed class LibraryRun : IFileSkip
     {
         if (_halt) return;
         _halt = true;
+        Counters.HaltText = text;
         _obs.Status(text);
     }
 
