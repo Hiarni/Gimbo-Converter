@@ -12,6 +12,10 @@
 
 </div>
 
+## 4.0.2
+
+- Wird ein Programm-Update angeboten, zeigt Gimbo in den Einstellungen gleich darunter, was neu ist: die Hauptpunkte der neuen Version und die Zahl der Fehlerbehebungen, aus den Release-Notizen auf GitHub
+
 ## 4.0.1
 
 - Programm-Updates sind jetzt mit dem Gimbo-Schlüssel signiert. Gimbo installiert ein Update von GitHub nur, wenn die Signatur zur Prüfsumme passt; ein übernommenes GitHub-Konto allein kann so kein falsches Update verteilen. Das Update auf 4.0.1 selbst läuft noch ohne diese Prüfung

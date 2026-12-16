@@ -12,6 +12,10 @@
 
 </div>
 
+## 4.0.2
+
+- When a program update is offered, Gimbo now shows right below it in the settings what is new: the main points of the new version and the number of fixes, taken from the release notes on GitHub
+
 ## 4.0.1
 
 - Program updates are now signed with the Gimbo key. Gimbo installs an update from GitHub only if the signature matches the checksum, so a hijacked GitHub account alone cannot ship a fake update. The update to 4.0.1 itself still runs without this check

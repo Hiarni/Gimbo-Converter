@@ -313,6 +313,7 @@ public class AppUpdateTests : TempDirs
         var r = AppUpdate.ParseGitHub(json, pub)!;
         Assert.Equal("2.2.0", r.VersionText);
         Assert.Equal(Sha, r.Sha256);
+        Assert.StartsWith("Notizen", r.Notes);
         Assert.EndsWith("Gimbo-Converter-v2.2.0.zip", r.ZipUrl!.ToString());
         Assert.Null(AppUpdate.ParseGitHub(json.Replace("\"prerelease\":false", "\"prerelease\":true"), pub));
         Assert.Null(AppUpdate.ParseGitHub(json.Replace("https://", "http://"), pub));
@@ -331,6 +332,18 @@ public class AppUpdateTests : TempDirs
          "assets":[{"name":"{{asset}}","digest":"sha256:ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
                     "browser_download_url":"https://github.com/Hiarni/Gimbo-Converter/releases/download/v2.2.0/{{asset}}"}]}
         """;
+
+    [Fact]
+    public void Update_zeigt_die_Neuerungen_aus_den_Release_Notizen()
+    {
+        const string notes = "### <img alt=\"DE\"> Deutsch\r\n\r\n* Neu: **Signatur** für [Updates](https://x)\r\n* Zweiter Punkt\r\n\r\n<details>\r\n| Bereich | Was |\r\n|---|---|\r\n"
+                             + "| <picture>a</picture> | Fix eins |\r\n| <picture>b</picture> | Fix zwei |\r\n</details>\r\n\r\n**Setup** (empfohlen): …\r\n"
+                             + "### <img alt=\"GB\"> English\r\n\r\n* New: signature\r\n\r\n| <picture>a</picture> | fix |\r\n\r\n<!-- gimbo-signature\r\nGimbo-Converter-v2.2.0.zip abc=\r\n-->\r\n";
+        Assert.Equal("Das ist neu in 2.2.0:\n✓  Neu: Signatur für Updates\n✓  Zweiter Punkt\nund 2 Fehlerbehebungen", ReleaseNotes.Summary(notes, "2.2.0"));
+        Assert.Equal("Das ist neu in 2.2.1:\n1 Fehlerbehebung", ReleaseNotes.Summary("### Deutsch\n| <picture>a</picture> | Fix |\n### English\n", "2.2.1"));
+        Assert.Equal("", ReleaseNotes.Summary(null, "2.2.0"));
+        Assert.Equal("", ReleaseNotes.Summary("Nur Text", "2.2.0"));
+    }
 
     [Fact]
     public void Update_ohne_passende_Gimbo_Signatur_wird_abgelehnt()

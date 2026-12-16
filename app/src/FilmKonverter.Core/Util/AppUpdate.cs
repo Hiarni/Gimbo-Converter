@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace FilmKonverter.Core.Util;
 
-public sealed record AppRelease(Version Version, string Source, Uri? ZipUrl = null, string? LocalFile = null, string? Sha256 = null)
+public sealed record AppRelease(Version Version, string Source, Uri? ZipUrl = null, string? LocalFile = null, string? Sha256 = null, string? Notes = null)
 {
     public string VersionText => Version.ToString(3);
 }
@@ -56,6 +56,7 @@ public static partial class AppUpdate
         if (root.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True) return null;
         var version = ParseVersion(root.TryGetProperty("tag_name", out var tag) ? tag.GetString() : null);
         if (version is null || !root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
+        var notes = root.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.String ? body.GetString() : null;
         foreach (var a in assets.EnumerateArray())
         {
             var name = a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
@@ -68,10 +69,10 @@ public static partial class AppUpdate
             if (sha is not { Length: 64 } || !sha.All(char.IsAsciiHexDigit)) continue;
             // Die Prüfsumme zählt nur mit Gimbo-Signatur, und nur für ein Paket genau dieser Version.
             if (!name.Contains("-" + tag.GetString(), StringComparison.OrdinalIgnoreCase)
-                || !IsSigned(root.TryGetProperty("body", out var body) ? body.GetString() : null, name, sha, publicKey))
+                || !IsSigned(notes, name, sha, publicKey))
                 throw new InvalidOperationException(L.T($"Das Update auf Version {version.ToString(3)} hat keine gültige Gimbo-Signatur und wird darum nicht installiert.",
                                                         $"The update to version {version.ToString(3)} has no valid Gimbo signature, so it will not be installed."));
-            return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha);
+            return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha, Notes: notes);
         }
         return null;
     }

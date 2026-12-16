@@ -217,6 +217,7 @@
                             </StackPanel>
                         </c:SettingCard>
                     </c:SettingGroup>
+                    <c:UiInfoBar Margin="0,0,0,8" Symbol="Sparkle24" Text="{Binding AppUpdateNotes}" Tone="Accent" />
                     <ProgressBar Margin="2,0,2,8" Height="4" Maximum="100" Value="{Binding AppUpdateProgress}" Visibility="{Binding AppUpdating, Converter={StaticResource BoolVis}}" />
                     <c:SettingGroup>
                         <c:SettingCard Header="{l:T 'Täglich nach Updates suchen', 'Check for updates daily'}" Description="{l:T 'Einmal am Tag, auch wenn das Programm durchläuft: neue Versionen von Gimbo und vom integrierten ffmpeg. Gemeldet wird auf der Startseite und im Infobereich, installiert wird auf Knopfdruck oder automatisch (siehe unten).', 'Once a day, also while the program keeps running: new versions of Gimbo and the built-in ffmpeg. Shown on the start page and in the notification area, installed on request or automatically (see below).'}" Icon="CalendarClock24">

@@ -365,6 +365,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     [ObservableProperty] private string _appUpdateText = L.T("Noch nicht gesucht.", "Not checked yet.");
     [ObservableProperty] private bool _appUpdateAvailable;
+    /// <summary>Hauptpunkte der angebotenen Version aus den Release-Notizen (leer ohne Angebot oder ohne Notizen, etwa aus dem Update-Ordner).</summary>
+    [ObservableProperty] private string _appUpdateNotes = "";
     [ObservableProperty] private bool _appUpdating;
     [ObservableProperty] private double _appUpdateProgress;
 
@@ -414,6 +416,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         S.LastAppUpdateCheckUtc = DateTime.UtcNow;
         (_appOffer, AppUpdateText) = await FindOwnUpdateAsync();
         AppUpdateAvailable = _appOffer is not null;
+        AppUpdateNotes = ReleaseNotes.Summary(_appOffer?.Notes, _appOffer?.VersionText ?? "");
     }
 
     private bool _dailyBusy;
@@ -436,6 +439,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             {
                 (_appOffer, AppUpdateText) = await FindOwnUpdateAsync();
                 AppUpdateAvailable = _appOffer is not null;
+                AppUpdateNotes = ReleaseNotes.Summary(_appOffer?.Notes, _appOffer?.VersionText ?? "");
                 if (_appOffer is { } o)
                     notes.Add(L.T($"Gimbo {o.VersionText} (Einstellungen → Daten und Info → Jetzt aktualisieren)", $"Gimbo {o.VersionText} (Settings → Data and info → Update now)"));
             }
