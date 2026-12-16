@@ -12,6 +12,10 @@
 
 </div>
 
+## 4.0.1
+
+- Programm-Updates sind jetzt mit dem Gimbo-Schlüssel signiert. Gimbo installiert ein Update von GitHub nur, wenn die Signatur zur Prüfsumme passt; ein übernommenes GitHub-Konto allein kann so kein falsches Update verteilen. Das Update auf 4.0.1 selbst läuft noch ohne diese Prüfung
+
 ## 4.0.0
 
 - Zehn weitere gründliche Prüfungen: über 100 Fehler behoben, vor allem bei Programm- und ffmpeg-Updates, mehreren PCs, Dauerbetrieb und Umbenennen

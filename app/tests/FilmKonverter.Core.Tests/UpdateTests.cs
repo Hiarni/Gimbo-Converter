@@ -307,19 +307,45 @@ public class AppUpdateTests : TempDirs
     [Fact]
     public void GitHub_Antwort_wird_gelesen()
     {
-        const string json = """
-            {"tag_name":"v2.2.0","draft":false,"prerelease":false,
-             "assets":[{"name":"Gimbo-Converter-v2.2.0.zip","digest":"sha256:ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
-                        "browser_download_url":"https://github.com/Hiarni/Gimbo-Converter/releases/download/v2.2.0/Gimbo-Converter-v2.2.0.zip"}]}
-            """;
-        var r = AppUpdate.ParseGitHub(json)!;
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var pub = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+        var json = ReleaseJson(Signed(key, ("Gimbo-Converter-v2.2.0.zip", Sha)));
+        var r = AppUpdate.ParseGitHub(json, pub)!;
         Assert.Equal("2.2.0", r.VersionText);
-        Assert.Equal("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789", r.Sha256);
+        Assert.Equal(Sha, r.Sha256);
         Assert.EndsWith("Gimbo-Converter-v2.2.0.zip", r.ZipUrl!.ToString());
-        Assert.Null(AppUpdate.ParseGitHub(json.Replace("\"prerelease\":false", "\"prerelease\":true")));
-        Assert.Null(AppUpdate.ParseGitHub(json.Replace("https://", "http://")));
-        Assert.Null(AppUpdate.ParseGitHub(json.Replace("\"digest\":\"sha256:", "\"x\":\"")));
-        Assert.Null(AppUpdate.ParseGitHub(json.Replace("sha256:ABCDEF", "sha256:ABCDE")));
+        Assert.Null(AppUpdate.ParseGitHub(json.Replace("\"prerelease\":false", "\"prerelease\":true"), pub));
+        Assert.Null(AppUpdate.ParseGitHub(json.Replace("https://", "http://"), pub));
+        Assert.Null(AppUpdate.ParseGitHub(json.Replace("\"digest\":\"sha256:", "\"x\":\""), pub));
+        Assert.Null(AppUpdate.ParseGitHub(json.Replace("sha256:ABCDEF", "sha256:ABCDE"), pub));
+    }
+
+    private const string Sha = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+
+    private static string Signed(ECDsa key, params (string Name, string Sha)[] packages) =>
+        "Notizen\n\n<!-- gimbo-signature\n" + string.Join("\n", packages.Select(p =>
+            $"{p.Name} {Convert.ToBase64String(key.SignData(System.Text.Encoding.UTF8.GetBytes($"{p.Name}\n{p.Sha}"), HashAlgorithmName.SHA256))}")) + "\n-->\n";
+
+    private static string ReleaseJson(string body, string asset = "Gimbo-Converter-v2.2.0.zip") => $$"""
+        {"tag_name":"v2.2.0","draft":false,"prerelease":false,"body":{{System.Text.Json.JsonSerializer.Serialize(body)}},
+         "assets":[{"name":"{{asset}}","digest":"sha256:ABCDEF0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+                    "browser_download_url":"https://github.com/Hiarni/Gimbo-Converter/releases/download/v2.2.0/{{asset}}"}]}
+        """;
+
+    [Fact]
+    public void Update_ohne_passende_Gimbo_Signatur_wird_abgelehnt()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var pub = Convert.ToBase64String(key.ExportSubjectPublicKeyInfo());
+        foreach (var json in new[]
+        {
+            ReleaseJson("Notizen ohne Signatur"),
+            ReleaseJson(Signed(key, ("Gimbo-Converter-v2.2.0.zip", new string('e', 64)))),     // Signatur über eine andere Prüfsumme
+            ReleaseJson(Signed(key, ("Gimbo-Converter-v2.1.0.zip", Sha)), "Gimbo-Converter-v2.1.0.zip"), // altes Paket unter neuem Tag
+        })
+            Assert.Contains("Gimbo", Assert.Throws<InvalidOperationException>(() => AppUpdate.ParseGitHub(json, pub)).Message);
+        // Mit einem fremden Schlüssel signiert: der eingebaute Gimbo-Schlüssel passt nicht.
+        Assert.Throws<InvalidOperationException>(() => AppUpdate.ParseGitHub(ReleaseJson(Signed(key, ("Gimbo-Converter-v2.2.0.zip", Sha)))));
     }
 
     [Fact]

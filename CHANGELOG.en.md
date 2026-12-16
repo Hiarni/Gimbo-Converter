@@ -12,6 +12,10 @@
 
 </div>
 
+## 4.0.1
+
+- Program updates are now signed with the Gimbo key. Gimbo installs an update from GitHub only if the signature matches the checksum, so a hijacked GitHub account alone cannot ship a fake update. The update to 4.0.1 itself still runs without this check
+
 ## 4.0.0
 
 - Ten more thorough reviews: over 100 bugs fixed, above all in program and ffmpeg updates, multiple PCs, continuous mode and renaming

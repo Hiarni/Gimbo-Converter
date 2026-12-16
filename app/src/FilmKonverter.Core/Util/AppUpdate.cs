@@ -48,7 +48,7 @@ public static partial class AppUpdate
         return ParseGitHub(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
     }
 
-    public static AppRelease? ParseGitHub(string json)
+    public static AppRelease? ParseGitHub(string json, string publicKey = ReleasePublicKey)
     {
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
@@ -66,9 +66,38 @@ public static partial class AppUpdate
             var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..].ToLowerInvariant() : null;
             // Ohne gültige Prüfsumme kein Programm-Update von GitHub (wie beim ffmpeg-Update): sonst würde die EXE ungeprüft ersetzt.
             if (sha is not { Length: 64 } || !sha.All(char.IsAsciiHexDigit)) continue;
+            // Die Prüfsumme zählt nur mit Gimbo-Signatur, und nur für ein Paket genau dieser Version.
+            if (!name.Contains("-" + tag.GetString(), StringComparison.OrdinalIgnoreCase)
+                || !IsSigned(root.TryGetProperty("body", out var body) ? body.GetString() : null, name, sha, publicKey))
+                throw new InvalidOperationException(L.T($"Das Update auf Version {version.ToString(3)} hat keine gültige Gimbo-Signatur und wird darum nicht installiert.",
+                                                        $"The update to version {version.ToString(3)} has no valid Gimbo signature, so it will not be installed."));
             return new AppRelease(version, "GitHub", ZipUrl: uri, Sha256: sha);
         }
         return null;
+    }
+
+    /// <summary>Öffentlicher Teil des gemeinsamen Gimbo-Release-Schlüssels (ECDSA P-256). Der private bleibt am PC des Maintainers,
+    /// ein übernommenes GitHub-Konto allein kann so kein Update verteilen.</summary>
+    public const string ReleasePublicKey =
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY17IkfehibhVpfmGC4h0kt1b6QXaCzVynZzdr0Ibz7iSvvnkT+8VSGMuR5zUBccxXTsyIMCxtP+lw90BXVDVWg==";
+
+    /// <summary>Signatur über „&lt;Paketname&gt;\n&lt;sha256&gt;“ aus dem Block „&lt;!-- gimbo-signature“ am Ende der Release-Notizen.</summary>
+    public static bool IsSigned(string? notes, string assetName, string sha256, string publicKey)
+    {
+        if (string.IsNullOrEmpty(notes)) return false;
+        var match = Regex.Match(notes, $@"^{Regex.Escape(assetName)} ([A-Za-z0-9+/]+={{0,2}})\s*$", RegexOptions.Multiline);
+        if (!match.Success) return false;
+        try
+        {
+            using var key = ECDsa.Create();
+            key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKey), out _);
+            return key.VerifyData(System.Text.Encoding.UTF8.GetBytes($"{assetName}\n{sha256.ToLowerInvariant()}"),
+                Convert.FromBase64String(match.Groups[1].Value), HashAlgorithmName.SHA256);
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException)
+        {
+            return false;
+        }
     }
 
     public static AppRelease? CheckFolder(string? folder)
