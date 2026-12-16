@@ -78,8 +78,11 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             try { AppState.Instance.WriteLog("ABSTURZ " + args.ExceptionObject); } catch { }
+            // Der Prozess endet gleich: kurz nach einem Update die alte Version zurücklegen und starten.
+            if (args.IsTerminating) StartOldVersion(late: true);
         };
 
+        _args = e.Args;
         try
         {
             StartUp(e, restarted);
@@ -88,38 +91,7 @@ public partial class App : Application
         {
             // Ohne Fenster würde der Prozess unsichtbar weiterlaufen und den Mutex halten.
             try { AppState.Instance.WriteLog("STARTFEHLER " + ex); } catch { }
-            // Startet die gerade eingesetzte Version nicht, die alte zurücklegen und starten: sonst stünde ein PC mit
-            // automatischen Updates still (die alte liegt noch als .old da, gelöscht wird sie erst nach gelungenem Start).
-            string? rollback = null;
-            if (ScreenshotFolder is null && _instance is not null && Environment.ProcessPath is { } failed && File.Exists(failed + ".old"))
-            {
-                try
-                {
-                    Core.Util.AppUpdate.Unswap(failed);
-                    rollback = failed;
-                    AppState.Instance.WriteLog("Neue Version startet nicht: alte Version zurückgelegt und neu gestartet");
-                }
-                catch { }
-            }
-            if (rollback is not null)
-            {
-                Tray?.Dispose();
-                Tray = null;
-                _instance?.Dispose();
-                _instance = null;
-                try
-                {
-                    var psi = new System.Diagnostics.ProcessStartInfo(rollback) { UseShellExecute = false };
-                    foreach (var a in e.Args.Where(a => a != "--nach-update").Append("--restart").Distinct()) psi.ArgumentList.Add(a);
-                    // Die alte Version merkt sich diese, sonst spielte das tägliche Auto-Update sie immer wieder ein.
-                    psi.ArgumentList.Add(FailedUpdateArg);
-                    psi.ArgumentList.Add(SettingsViewModel_Version());
-                    System.Diagnostics.Process.Start(psi);
-                }
-                catch { }
-                Shutdown(1);
-                return;
-            }
+            if (TryRollback()) return;
             if (ScreenshotFolder is not null)
             {
                 try { File.WriteAllText(Path.Combine(ScreenshotFolder, "FEHLER.txt"), ex.ToString()); } catch { }
@@ -139,6 +111,7 @@ public partial class App : Application
 
     private void StartUp(StartupEventArgs e, bool restarted)
     {
+        _rollbackUntil = DateTime.UtcNow.AddMinutes(3);
         // Aufruf aus dem Rechtsklickmenü: Auftrag ablegen. Läuft das Programm schon, holt die laufende Instanz ihn ab
         // (der Explorer startet je gewählter Datei einen Prozess, so landen alle in einer Auswahl).
         var shellRequest = ScreenshotFolder is null ? ShellRequests.Parse(e.Args) : null;
@@ -265,10 +238,19 @@ public partial class App : Application
         // Erst nach gelungenem Start: bis dahin bleibt die alte Version als .old für die Rücknahme liegen (siehe OnStartup).
         if (ScreenshotFolder is null && Environment.ProcessPath is { } exe)
         {
-            Core.Util.AppUpdate.CleanupOld(exe);
-            // Die alte Version beendet sich nach einem Update erst Sekunden später: sonst bliebe .old liegen und ein späterer,
-            // ganz anderer Startfehler nähme diese funktionierende Version zurück.
-            if (File.Exists(exe + ".old")) _ = Task.Delay(TimeSpan.FromSeconds(30)).ContinueWith(_ => Core.Util.AppUpdate.CleanupOld(exe), TaskScheduler.Default);
+            if (!File.Exists(exe + ".old") && !File.Exists(exe + ".new")) Core.Util.AppUpdate.CleanupOld(exe);
+            // Nach einem Update: .old bleibt 2 Minuten für die Rücknahme (auch Fehler beim Laden des Fensters), dann bis zu 10 Minuten
+            // lang erneut versuchen (die alte bzw. gescheiterte Version beendet sich erst Sekunden später). Bliebe .old liegen, nähme
+            // ein späterer, ganz anderer Fehler diese funktionierende Version zurück.
+            else _ = Task.Run(async () =>
+            {
+                await Task.Delay(TimeSpan.FromMinutes(2));
+                for (var i = 0; i < 16 && (File.Exists(exe + ".old") || File.Exists(exe + ".new")); i++)
+                {
+                    if (!AppState.Instance.UpdateInProgress) Core.Util.AppUpdate.CleanupOld(exe);
+                    await Task.Delay(TimeSpan.FromSeconds(30));
+                }
+            });
         }
     }
 
@@ -506,6 +488,59 @@ public partial class App : Application
     private static string SettingsViewModel_Version() => typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
 
     private bool _ranAsMain;
+    private string[] _args = [];
+    private int _rolledBack;
+    private DateTime _rollbackUntil;
+
+    /// <summary>Gerade wird zur alten Version zurückgewechselt: das Fenster schließt ohne Rückfrage und ohne zu speichern.</summary>
+    public bool RollingBack => Volatile.Read(ref _rolledBack) == 1;
+
+    /// <summary>
+    /// Startet die gerade eingesetzte Version nicht richtig, die alte zurücklegen und starten: sonst stünde ein PC mit
+    /// automatischen Updates still. Die alte liegt nach einem Update noch einige Minuten als .old da (siehe StartUp).
+    /// </summary>
+    /// <param name="late">Fehler nach dem Start (Fenster, andere Threads): nur in den ersten Minuten nach einem Update-Neustart,
+    /// sonst nähme ein liegengebliebenes .old bei irgendeinem späteren Fehler eine funktionierende Version zurück.</param>
+    private bool StartOldVersion(bool late = false)
+    {
+        if (ScreenshotFolder is not null || _instance is null || Environment.ProcessPath is not { } failed || !File.Exists(failed + ".old")) return false;
+        if (late && (!_args.Contains("--nach-update") || DateTime.UtcNow > _rollbackUntil)) return false;
+        if (Interlocked.Exchange(ref _rolledBack, 1) == 1) return true;
+        try
+        {
+            Core.Util.AppUpdate.Unswap(failed);
+            AppState.Instance.WriteLog("Neue Version startet nicht: alte Version zurückgelegt und neu gestartet");
+        }
+        catch
+        {
+            Volatile.Write(ref _rolledBack, 0);
+            return false;
+        }
+        // Nicht mehr speichern: die alte Version liest gleich die Einstellungen und vermerkt die gescheiterte Version.
+        _ranAsMain = false;
+        try { _instance?.Dispose(); } catch { }
+        _instance = null;
+        try
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo(failed) { UseShellExecute = false };
+            foreach (var a in _args.Where(a => a != "--nach-update").Append("--restart").Distinct()) psi.ArgumentList.Add(a);
+            // Die alte Version merkt sich diese, sonst spielte das tägliche Auto-Update sie immer wieder ein.
+            psi.ArgumentList.Add(FailedUpdateArg);
+            psi.ArgumentList.Add(SettingsViewModel_Version());
+            System.Diagnostics.Process.Start(psi);
+        }
+        catch { }
+        return true;
+    }
+
+    private bool TryRollback(bool late = false)
+    {
+        if (!StartOldVersion(late)) return false;
+        Tray?.Dispose();
+        Tray = null;
+        Shutdown(1);
+        return true;
+    }
 
     protected override void OnExit(ExitEventArgs e)
     {
@@ -526,7 +561,9 @@ public partial class App : Application
             Shutdown(1);
             return;
         }
-        MessageBox.Show(e.Exception.Message, Title + L.T(" – unerwarteter Fehler", " – unexpected error"), MessageBoxButton.OK, MessageBoxImage.Error);
         e.Handled = true;
+        // Kurz nach einem Update (z. B. Fehler beim Laden des Fensters): zurück zur alten Version statt einer Meldung in der Nacht.
+        if (TryRollback(late: true)) return;
+        MessageBox.Show(e.Exception.Message, Title + L.T(" – unerwarteter Fehler", " – unexpected error"), MessageBoxButton.OK, MessageBoxImage.Error);
     }
 }

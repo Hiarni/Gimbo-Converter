@@ -340,6 +340,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                     if (now.Any(e => !known.Contains(e.Id))) break;
                 }
             }
+            // Lädt gerade ein Update (oft länger als die Pause): abwarten, sonst verwürfe es sich und käme erst nach 6 h wieder.
+            var updateSince = DateTime.UtcNow;
+            while (!ct.IsCancellationRequested && !StopRequested && DateTime.UtcNow - updateSince < TimeSpan.FromMinutes(30) && await OnUiAsync(() => _app.UpdateInProgress))
+            {
+                try { await Task.Delay(1000, ct); }
+                catch (OperationCanceledException) { break; }
+            }
             if (ct.IsCancellationRequested || StopRequested) break;
             if (!await OnUiAsync(() => _app.Settings.ContinuousMode))
             {

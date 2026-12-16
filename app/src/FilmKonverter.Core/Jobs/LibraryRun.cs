@@ -1022,10 +1022,18 @@ public sealed class LibraryRun : IFileSkip
     {
         // Mit trim, aber ohne -ss vor der Quelle: ffmpeg dekodiert bis zum Ausschnitt durch, der Fortschritt steht so lange still.
         var fromStart = args.Any(a => a.Contains("trim=start=", StringComparison.Ordinal)) && !args.TakeWhile(a => a != "-i").Contains("-ss");
-        var res = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, args, new RunOptions { Priority = Priority, StallTimeout = fromStart ? null : StallTimeout }), "SSIM", false, token).ConfigureAwait(false);
+        // Hänger-Schutz um die Zeit bis zum Ausschnitt verlängert (mindestens halbe Echtzeit): ohne ihn hinge der Platz bei einem NAS-Hänger für immer.
+        var stall = fromStart ? StallTimeout + TimeSpan.FromSeconds(2 * TrimStart(args)) : StallTimeout;
+        var res = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, args, new RunOptions { Priority = Priority, StallTimeout = stall }), "SSIM", false, token).ConfigureAwait(false);
         if (res.Cancelled) throw new OperationCanceledException(token);
         return string.Join('\n', res.ErrorLines);
     };
+
+    /// <summary>Größter Wert von „trim=start=…“ in den Argumenten (Sekunden), 0 wenn keiner.</summary>
+    public static double TrimStart(IEnumerable<string> args) =>
+        System.Text.RegularExpressions.Regex.Matches(string.Join(' ', args), @"trim=start=([0-9]+(?:\.[0-9]+)?)")
+            .Select(m => double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
+            .DefaultIfEmpty(0).Max();
 
     private bool EnoughSpace(out string text)
     {
@@ -1551,7 +1559,7 @@ public sealed class LibraryRun : IFileSkip
                 try
                 {
                     q = await QualityCheck.MeasureAsync(_tools, source, paths.Temp, plan, sv.Width, sv.Height, 0, outInfo.DurationSeconds > 0 ? outInfo.DurationSeconds : media.DurationSeconds, _p.SsimSamples, ct,
-                        run: MeasureRunner(slot)).ConfigureAwait(false);
+                        run: MeasureRunner(slot), sourceSeeksByTimestamps: media.DurationFromTimestamps).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -1817,7 +1825,7 @@ public sealed class LibraryRun : IFileSkip
                     var stage = L.T($"Zielqualität {prof.QualityValueText} · {i + 1}/{clips.Count}", $"Target quality {prof.QualityValueText} · {i + 1}/{clips.Count}");
                     var cut = cuts[i] ??= await ProbeCutAsync(_tools, source, media, probePlan.Video.Index, clip, token).ConfigureAwait(false);
                     var res = await EncodeProbeAsync(prof, probePlan, source, output, clip, cut, media, slot, stage, token).ConfigureAwait(false);
-                    if (!res.Success && !res.Cancelled && res.Started && probePlan.HwFrames is not null && !cpuFallbackTried)
+                    if (!res.Success && !res.Cancelled && !res.Stalled && res.Started && probePlan.HwFrames is not null && !cpuFallbackTried)
                     {
                         cpuFallbackTried = true;
                         if (Planner.DecideWithoutGpu(media, _p, caps).Plan is { } cpu)
@@ -1923,7 +1931,7 @@ public sealed class LibraryRun : IFileSkip
             SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps,
             Priority = Priority,
             // Ohne Sprungpunkt (TS-Rückfall) dekodiert ffmpeg bis zum Ausschnitt durch, ohne dass sich der Fortschritt bewegt.
-            StallTimeout = preInput.Length == 0 && outCut.Length > 0 && clip.Start > 0 ? null : StallTimeout,
+            StallTimeout = preInput.Length == 0 && outCut.Length > 0 && clip.Start > 0 ? StallTimeout + TimeSpan.FromSeconds(2 * clip.Start) : StallTimeout,
         });
         return await RunFfmpegAsync(slot, run, stage, true, ct).ConfigureAwait(false);
     }

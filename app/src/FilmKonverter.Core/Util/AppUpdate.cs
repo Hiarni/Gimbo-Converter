@@ -127,7 +127,13 @@ public static partial class AppUpdate
             {
                 // Seit der Suche können Stunden vergangen sein: wird inzwischen eine neuere Datei hineinkopiert, nicht die halbe nehmen.
                 if (Library.Scanner.StillBeingWritten(local)) throw StillCopying();
-                source = local;
+                // Erst kopieren, dann Prüfsumme und Entpacken auf derselben Kopie: ersetzt ein anderer PC die Datei dazwischen,
+                // würde sonst eine ungeprüfte Fassung eingesetzt.
+                download = Path.Combine(dir, $".gimbo-update-{Guid.NewGuid().ToString("N")[..6]}{Path.GetExtension(local)}");
+                var stamp = Jobs.FileReplace.Stamp(local);
+                File.Copy(local, download);
+                if (Jobs.FileReplace.Stamp(local) != stamp || new FileInfo(download).Length != stamp.Bytes) throw StillCopying();
+                source = download;
             }
             else if (release.ZipUrl is { } url && http is not null)
             {
@@ -171,6 +177,7 @@ public static partial class AppUpdate
             }
             // Eine schreibgeschützte Quelle vererbt das Attribut; als EXE ließe sie sich beim nächsten Update nicht mehr löschen.
             Jobs.FileReplace.SetReadOnly(newExe, false);
+            Retry(() => { using var fs = new FileStream(newExe, FileMode.Open, FileAccess.ReadWrite); fs.Flush(flushToDisk: true); });
 
             CheckExe(newExe);
             var got = ExeVersion(newExe);

@@ -477,7 +477,7 @@ public partial class MainWindow
     private void OnClosing(object? sender, CancelEventArgs e)
     {
         if (App.ScreenshotFolder is not null) return;
-        if (CurrentApp?.SessionIsEnding == true) return;
+        if (CurrentApp?.SessionIsEnding == true || CurrentApp?.RollingBack == true) return;
         IsClosing = true;
         try
         {
