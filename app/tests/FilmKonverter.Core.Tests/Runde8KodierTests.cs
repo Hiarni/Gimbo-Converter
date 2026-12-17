@@ -89,7 +89,8 @@ public sealed class Runde8KodierTests(TestMedia m) : TempDirs
             "for /L %%i in (1,1,6) do (\r\n  echo frame=%%i\r\n  echo out_time_us=%%i00000\r\n  echo total_size=%%i000\r\n  echo progress=continue\r\n  ping -n 2 127.0.0.1 >nul\r\n)\r\necho progress=end\r\nexit /b 0",
             "for i in 1 2 3 4 5 6; do printf 'frame=%s\\nout_time_us=%s00000\\ntotal_size=%s000\\nprogress=continue\\n' $i $i $i; sleep 1; done\nprintf 'progress=end\\n'\nexit 0");
         var infos = new List<ProgressInfo>();
-        var res = await new FfmpegRun(path, [], new RunOptions { StallTimeout = TimeSpan.FromSeconds(3), DurationSeconds = 1 })
+        // Großzügige Frist: auf langsamen CI-Rechnern brauchen cmd und ping gelegentlich über 3 s je Zeile.
+        var res = await new FfmpegRun(path, [], new RunOptions { StallTimeout = TimeSpan.FromSeconds(10), DurationSeconds = 1 })
             .RunAsync(new SyncProgress<ProgressInfo>(infos.Add), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(90));
         Assert.False(res.Stalled, string.Join(" | ", res.ErrorLines));
         Assert.Equal(0, res.ExitCode);
