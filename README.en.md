@@ -44,7 +44,8 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 | **Context menu** | “Gimbo Converter” submenu in Explorer on video files and folders: compress, convert, rename, repair, check, touch up, analyse, test encode, each function can be switched on separately, no admin rights |
 | **Notification area** | Card with progress on click, double-click opens the window, menu with pause, stop, “afterwards” (sleep, hibernate, shut down), profile switch and folders, Windows notifications with result and buttons |
 | **Background** | Starts with Windows, continuous mode, time window, pauses for games and videos in full screen or while someone is using the PC, waits when the network drive is briefly gone or the GPU encoder is busy (for example with a game) and tries again later, notifications to the phone (ntfy or Discord) |
-| **Updates** | Checks daily for new versions of Gimbo and the built-in ffmpeg (from GitHub, with checksum, version check and Gimbo signature: an update without a matching signature is not installed) and shows beforehand what is new. Installs on request or, if you like, automatically as soon as nothing is being processed, in continuous mode in the break between two passes; then it carries on by itself. Installed with the setup, Gimbo also keeps its entry under “Apps” up to date. For several PCs also an update folder on the network, ffmpeg can be switched back to the previous version. If a new version does not start cleanly, Gimbo brings back the previous one by itself. All settings and profiles can be backed up to one file and restored, for example for a reinstall or a second PC |
+| **Updates** | Checks daily for new versions of Gimbo and the built-in ffmpeg and shows beforehand what is new. Installs on request or automatically as soon as nothing is being processed (in continuous mode in the break between two passes), then carries on by itself. Installed with the setup, its entry under “Apps” stays up to date too. For several PCs also an update folder on the network, ffmpeg can be switched back to the previous version |
+| **Settings** | Light or dark theme or follow Windows, German or English, back up all settings and profiles to one file and restore them, for example for a reinstall or a second PC |
 
 ## What you can rely on
 
@@ -52,6 +53,7 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 - **Every new file is checked:** all tracks present, same duration, decodes without errors (by default from start to end, can be changed in the profile).
 - **No duplicate work:** each file is handled by one PC only. If one fails, the others take over.
 - **TV friendly, and HDR stays HDR:** the media server does not have to transcode.
+- **Safe updates:** every update is checked with its checksum and the Gimbo signature, an update without a matching signature is not installed. If a new version does not start cleanly, Gimbo brings back the previous one by itself.
 
 ## Screenshots
 

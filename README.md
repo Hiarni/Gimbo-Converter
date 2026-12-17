@@ -44,7 +44,8 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 | **Rechtsklickmenü** | Untermenü „Gimbo Konverter“ im Explorer an Videodateien und Ordnern: Komprimieren, Konvertieren, Umbenennen, Reparieren, Prüfen, Nachbessern, Analysieren, Testkodierung, jede Funktion einzeln einschaltbar, ohne Adminrechte |
 | **Infobereich** | Karte mit Fortschritt per Klick, Doppelklick öffnet das Fenster, Menü mit Pause, Stopp, „Danach“ (Standby, Ruhezustand, Herunterfahren), Profilwechsel und Ordnern, Windows-Benachrichtigungen mit Ergebnis und Knöpfen |
 | **Hintergrund** | Start mit Windows, Dauerbetrieb, Zeitfenster, Pause bei Spielen und Filmen im Vollbild oder solange jemand am PC arbeitet, wartet bei kurz fehlendem Netzlaufwerk oder belegtem GPU-Encoder (etwa durch ein Spiel) und versucht es später erneut, Benachrichtigung aufs Handy (ntfy oder Discord) |
-| **Updates** | Sucht täglich nach neuen Versionen von Gimbo und vom eingebauten ffmpeg (von GitHub, mit Prüfsumme, Versionsprüfung und Gimbo-Signatur: ein Update ohne passende Signatur wird nicht installiert) und zeigt vorher, was neu ist. Installiert auf Knopfdruck oder auf Wunsch automatisch, sobald gerade nichts bearbeitet wird, im Dauerbetrieb in der Pause zwischen zwei Durchläufen; danach geht es von selbst weiter. Als Setup installiert, hält Gimbo dabei auch den Eintrag unter „Apps“ aktuell. Für mehrere PCs zusätzlich ein Update-Ordner im Netzwerk, ffmpeg lässt sich auf die vorherige Version zurückstellen. Startet eine neue Version nicht sauber, holt Gimbo die vorherige von selbst zurück. Alle Einstellungen und Profile lassen sich in einer Datei sichern und wiederherstellen, etwa für eine Neuinstallation oder einen zweiten PC |
+| **Updates** | Sucht täglich nach neuen Versionen von Gimbo und vom eingebauten ffmpeg und zeigt vorher, was neu ist. Installiert auf Knopfdruck oder automatisch, sobald gerade nichts bearbeitet wird (im Dauerbetrieb in der Pause zwischen zwei Durchläufen), und macht danach von selbst weiter. Als Setup installiert, bleibt auch der Eintrag unter „Apps“ aktuell. Für mehrere PCs zusätzlich ein Update-Ordner im Netzwerk, ffmpeg lässt sich auf die vorherige Version zurückstellen |
+| **Einstellungen** | Helles oder dunkles Design oder wie Windows, Deutsch oder Englisch, alle Einstellungen und Profile in einer Datei sichern und wiederherstellen, etwa für eine Neuinstallation oder einen zweiten PC |
 
 ## Darauf ist Verlass
 
@@ -52,6 +53,7 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 - **Jede neue Datei wird geprüft:** alle Spuren vorhanden, gleiche Laufzeit, fehlerfrei dekodierbar (standardmäßig von Anfang bis Ende, im Profil umschaltbar).
 - **Keine Doppelarbeit:** Jede Datei bearbeitet nur ein PC. Fällt einer aus, übernehmen die anderen.
 - **Fernsehtauglich und HDR bleibt HDR:** Der Medienserver muss nicht umrechnen.
+- **Sichere Updates:** Jedes Update wird mit Prüfsumme und Gimbo-Signatur geprüft, ein Update ohne passende Signatur wird nicht installiert. Startet eine neue Version nicht sauber, holt Gimbo die vorherige von selbst zurück.
 
 ## Screenshots
 
