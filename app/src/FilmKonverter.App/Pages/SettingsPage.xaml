@@ -216,8 +216,10 @@
                                 <ui:Button Margin="8,0,0,0" Command="{Binding CancelAppUpdateCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Dismiss24}" Visibility="{Binding AppUpdating, Converter={StaticResource BoolVis}}" />
                             </StackPanel>
                         </c:SettingCard>
+                        <c:SettingCard Header="{Binding AppUpdateNotesTitle}" Icon="Sparkle24" Sub="True" Visibility="{Binding AppUpdateAvailable, Converter={StaticResource BoolVis}}" Wide="True">
+                            <TextBlock FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" LineHeight="20" Text="{Binding AppUpdateNotes}" TextWrapping="Wrap" />
+                        </c:SettingCard>
                     </c:SettingGroup>
-                    <c:UiInfoBar Margin="0,0,0,8" Symbol="Sparkle24" Text="{Binding AppUpdateNotes}" Tone="Accent" />
                     <ProgressBar Margin="2,0,2,8" Height="4" Maximum="100" Value="{Binding AppUpdateProgress}" Visibility="{Binding AppUpdating, Converter={StaticResource BoolVis}}" />
                     <c:SettingGroup>
                         <c:SettingCard Header="{l:T 'Täglich nach Updates suchen', 'Check for updates daily'}" Description="{l:T 'Einmal am Tag, auch wenn das Programm durchläuft: neue Versionen von Gimbo und vom integrierten ffmpeg. Gemeldet wird auf der Startseite und im Infobereich, installiert wird auf Knopfdruck oder automatisch (siehe unten).', 'Once a day, also while the program keeps running: new versions of Gimbo and the built-in ffmpeg. Shown on the start page and in the notification area, installed on request or automatically (see below).'}" Icon="CalendarClock24">
@@ -233,6 +235,48 @@
                             </DockPanel>
                         </c:SettingCard>
                     </c:SettingGroup>
+                    <!-- eingebauter Changelog (wie Gimbo Defragger): installierte Version und alle früheren, je zum Aufklappen -->
+                    <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Changelog', 'Changelog'}" />
+                    <StackPanel Margin="0,0,0,8">
+                        <StackPanel.Resources>
+                            <DataTemplate x:Key="ChangelogBody">
+                                <StackPanel Margin="4,0,0,0">
+                                    <ItemsControl ItemsSource="{Binding Points}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Margin="0,2" FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding StringFormat='✓  {0}'}" TextWrapping="Wrap" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Margin="0,10,0,2" FontWeight="SemiBold" Style="{StaticResource Muted}" Text="{Binding FixTitle}" Visibility="{Binding FixTitle, Converter={StaticResource TextVis}}" />
+                                    <ItemsControl ItemsSource="{Binding Fixes}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Margin="0,1" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding StringFormat='•  {0}'}" TextWrapping="Wrap" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </StackPanel.Resources>
+                        <ui:CardExpander x:Name="CurrentChangelogCard" Margin="0,0,0,4" Header="{Binding CurrentChangelogTitle}" Icon="{ui:SymbolIcon DocumentBulletList24}">
+                            <ContentControl Content="{Binding CurrentChangelog}" ContentTemplate="{StaticResource ChangelogBody}" Focusable="False" />
+                        </ui:CardExpander>
+                        <ui:CardExpander x:Name="EarlierChangelogCard" Header="{Binding EarlierChangelogTitle}" Icon="{ui:SymbolIcon History24}">
+                            <ItemsControl ItemsSource="{Binding EarlierChangelog}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Expander Margin="0,0,0,4">
+                                            <Expander.Header>
+                                                <TextBlock FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis"><Run FontWeight="SemiBold" Text="{Binding Version, Mode=OneWay}" /><Run Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Teaser, Mode=OneWay, StringFormat='  ·  {0}'}" /></TextBlock>
+                                            </Expander.Header>
+                                            <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ChangelogBody}" Focusable="False" />
+                                        </Expander>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ui:CardExpander>
+                    </StackPanel>
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Über', 'About'}" />
                     <Border Padding="20,18" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
                         <DockPanel>

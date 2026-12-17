@@ -12,6 +12,10 @@
 
 </div>
 
+## 4.0.4
+
+- Built-in changelog under Settings → Data and info: the installed version and all earlier ones to expand, with every fix. What is new in an offered update now shows right inside the “Program update” box (as in Gimbo Defragger)
+
 ## 4.0.3
 
 - New program icon without the small G in the top left, matching the rest of the Gimbo family

@@ -12,7 +12,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>GimboKonverter</AssemblyName>
     <RootNamespace>FilmKonverter.App</RootNamespace>
-    <Version>4.0.3</Version>
+    <Version>4.0.4</Version>
     <Product>Gimbo Converter</Product>
     <AssemblyTitle>Gimbo Converter</AssemblyTitle>
     <Company>Hiarni</Company>
@@ -50,6 +50,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FilmKonverter.Core\FilmKonverter.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- eingebauter Changelog unter Einstellungen → Daten und Info -->
+    <EmbeddedResource Include="..\..\..\CHANGELOG.md" LogicalName="Changelog.de.md" />
+    <EmbeddedResource Include="..\..\..\CHANGELOG.en.md" LogicalName="Changelog.en.md" WithCulture="false" />
   </ItemGroup>
 
 </Project>

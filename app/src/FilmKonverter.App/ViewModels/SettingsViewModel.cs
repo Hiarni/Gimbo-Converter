@@ -367,6 +367,29 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     [ObservableProperty] private bool _appUpdateAvailable;
     /// <summary>Hauptpunkte der angebotenen Version aus den Release-Notizen (leer ohne Angebot oder ohne Notizen, etwa aus dem Update-Ordner).</summary>
     [ObservableProperty] private string _appUpdateNotes = "";
+    [ObservableProperty] private string _appUpdateNotesTitle = "";
+
+    /// <summary>Neuerungen des angebotenen Updates aus den Release-Notizen (wie Gimbo Defragger).</summary>
+    public void ShowUpdateNotes()
+    {
+        AppUpdateNotesTitle = L.T($"Neuerungen in {_appOffer?.VersionText}", $"What's new in {_appOffer?.VersionText}");
+        AppUpdateNotes = ReleaseNotes.Summary(_appOffer?.Notes);
+    }
+
+    private IReadOnlyList<ChangelogEntry>? _changelog;
+
+    /// <summary>Der eingebaute Changelog (GitHub behält nur das neueste Release), neueste Version zuerst.</summary>
+    public IReadOnlyList<ChangelogEntry> Changelog => _changelog ??= LoadChangelog();
+    public ChangelogEntry? CurrentChangelog => Changelog.Count > 0 ? Changelog[0] : null;
+    public IEnumerable<ChangelogEntry> EarlierChangelog => Changelog.Skip(1);
+    public string CurrentChangelogTitle => L.T($"Neuerungen in {CurrentChangelog?.Version}", $"What's new in {CurrentChangelog?.Version}");
+    public string EarlierChangelogTitle => L.T($"Frühere Versionen · {Math.Max(0, Changelog.Count - 1)}", $"Earlier versions · {Math.Max(0, Changelog.Count - 1)}");
+
+    private static IReadOnlyList<ChangelogEntry> LoadChangelog()
+    {
+        using var stream = typeof(SettingsViewModel).Assembly.GetManifestResourceStream(L.German ? "Changelog.de.md" : "Changelog.en.md");
+        return stream is null ? [] : ReleaseNotes.ParseChangelog(new StreamReader(stream).ReadToEnd());
+    }
     [ObservableProperty] private bool _appUpdating;
     [ObservableProperty] private double _appUpdateProgress;
 
@@ -416,7 +439,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         S.LastAppUpdateCheckUtc = DateTime.UtcNow;
         (_appOffer, AppUpdateText) = await FindOwnUpdateAsync();
         AppUpdateAvailable = _appOffer is not null;
-        AppUpdateNotes = ReleaseNotes.Summary(_appOffer?.Notes, _appOffer?.VersionText ?? "");
+        ShowUpdateNotes();
     }
 
     private bool _dailyBusy;
@@ -439,7 +462,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             {
                 (_appOffer, AppUpdateText) = await FindOwnUpdateAsync();
                 AppUpdateAvailable = _appOffer is not null;
-                AppUpdateNotes = ReleaseNotes.Summary(_appOffer?.Notes, _appOffer?.VersionText ?? "");
+                ShowUpdateNotes();
                 if (_appOffer is { } o)
                     notes.Add(L.T($"Gimbo {o.VersionText} (Einstellungen → Daten und Info → Jetzt aktualisieren)", $"Gimbo {o.VersionText} (Settings → Data and info → Update now)"));
             }

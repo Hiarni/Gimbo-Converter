@@ -12,6 +12,10 @@
 
 </div>
 
+## 4.0.4
+
+- Eingebauter Changelog unter Einstellungen → Daten und Info: die installierte Version und alle früheren zum Aufklappen, mit allen Fehlerbehebungen. Die Neuerungen eines angebotenen Updates stehen jetzt direkt im Kasten „Programm-Update“ (wie bei Gimbo Defragger)
+
 ## 4.0.3
 
 - Neues Programmsymbol ohne das kleine G oben links, passend zur übrigen Gimbo-Familie

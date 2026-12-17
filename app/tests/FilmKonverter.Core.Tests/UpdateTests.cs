@@ -339,10 +339,27 @@ public class AppUpdateTests : TempDirs
         const string notes = "### <img alt=\"DE\"> Deutsch\r\n\r\n* Neu: **Signatur** für [Updates](https://x)\r\n* Zweiter Punkt\r\n\r\n<details>\r\n| Bereich | Was |\r\n|---|---|\r\n"
                              + "| <picture>a</picture> | Fix eins |\r\n| <picture>b</picture> | Fix zwei |\r\n</details>\r\n\r\n**Setup** (empfohlen): …\r\n"
                              + "### <img alt=\"GB\"> English\r\n\r\n* New: signature\r\n\r\n| <picture>a</picture> | fix |\r\n\r\n<!-- gimbo-signature\r\nGimbo-Converter-v2.2.0.zip abc=\r\n-->\r\n";
-        Assert.Equal("Das ist neu in 2.2.0:\n✓  Neu: Signatur für Updates\n✓  Zweiter Punkt\nund 2 Fehlerbehebungen", ReleaseNotes.Summary(notes, "2.2.0"));
-        Assert.Equal("Das ist neu in 2.2.1:\n1 Fehlerbehebung", ReleaseNotes.Summary("### Deutsch\n| <picture>a</picture> | Fix |\n### English\n", "2.2.1"));
-        Assert.Equal("", ReleaseNotes.Summary(null, "2.2.0"));
-        Assert.Equal("", ReleaseNotes.Summary("Nur Text", "2.2.0"));
+        Assert.Equal("✓  Neu: Signatur für Updates\n✓  Zweiter Punkt\nund 2 Fehlerbehebungen", ReleaseNotes.Summary(notes));
+        Assert.Equal("1 Fehlerbehebung", ReleaseNotes.Summary("### Deutsch\n| <picture>a</picture> | Fix |\n### English\n"));
+        Assert.Equal("Keine Versionshinweise verfügbar.", ReleaseNotes.Summary(null));
+        Assert.Equal("Keine Versionshinweise verfügbar.", ReleaseNotes.Summary("Nur Text"));
+    }
+
+    [Fact]
+    public void Eingebauter_Changelog_liest_jede_Version_in_beiden_Sprachen()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "CHANGELOG.md"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var de = ReleaseNotes.ParseChangelog(File.ReadAllText(Path.Combine(dir!.FullName, "CHANGELOG.md")));
+        var en = ReleaseNotes.ParseChangelog(File.ReadAllText(Path.Combine(dir.FullName, "CHANGELOG.en.md")));
+        Assert.True(de.Count > 30);
+        Assert.Equal(de.Select(e => e.Version), en.Select(e => e.Version));
+        Assert.Equal(de.Select(e => (e.Points.Length, e.Fixes.Length)), en.Select(e => (e.Points.Length, e.Fixes.Length)));
+        Assert.All(de, e => Assert.True(e.Points.Length + e.Fixes.Length > 0, e.Version));
+        var v400 = de.Single(e => e.Version == "4.0.0");
+        Assert.Equal((4, 30), (v400.Points.Length, v400.Fixes.Length));
+        Assert.DoesNotContain(de.SelectMany(e => e.Points.Concat(e.Fixes)), p => p.Contains("**") || p.Contains('|') || p.Contains("<picture"));
     }
 
     [Fact]
