@@ -12,6 +12,10 @@
 
 </div>
 
+## 4.0.3
+
+- New program icon without the small G in the top left, matching the rest of the Gimbo family
+
 ## 4.0.2
 
 - When a program update is offered, Gimbo now shows right below it in the settings what is new: the main points of the new version and the number of fixes, taken from the release notes on GitHub

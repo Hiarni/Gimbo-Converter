@@ -12,6 +12,10 @@
 
 </div>
 
+## 4.0.3
+
+- Neues Programmsymbol ohne das kleine G oben links, passend zur übrigen Gimbo-Familie
+
 ## 4.0.2
 
 - Wird ein Programm-Update angeboten, zeigt Gimbo in den Einstellungen gleich darunter, was neu ist: die Hauptpunkte der neuen Version und die Zahl der Fehlerbehebungen, aus den Release-Notizen auf GitHub
