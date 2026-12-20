@@ -120,6 +120,9 @@ public sealed record ScanResult(List<string> Files, int Excluded, int TooSmall, 
 {
     public List<string> DroppedDuplicates { get; init; } = [];
 
+    // Per Muster ausgeschlossene Dateien (die Analyse zeigt die Beispiel-Clips darunter, ohne ein zweites Mal zu suchen).
+    public List<string> ExcludedFiles { get; init; } = [];
+
     // Pfade mit Punkt oder Leerzeichen am Ende eines Ordner- oder Dateinamens: Windows öffnet dort eine andere Datei.
     public int OddNames { get; init; }
 
@@ -327,6 +330,7 @@ public static class Scanner
         var now = DateTime.UtcNow + skew;
         var candidates = new List<(FileInfo Fi, bool Fresh)>();
         int excluded = 0, small = 0, fresh = 0, odd = 0;
+        var excludedFiles = new List<string>();
         DateTime? firstReady = null, lastReady = null;
         // FileInfo aus der Aufzählung bringt Größe und Zeiten schon mit: kein zweiter Zugriff je Datei auf dem NAS.
         // Junctions und Ordner-Links nicht betreten: sonst fände die Suche dieselben Filme doppelt (zweimal kodiert) oder liefe bei
@@ -350,7 +354,7 @@ public static class Scanner
             // Die Aufzählung liefert den echten Namen ("Serie."), jedes Öffnen über ihn landet aber in "Serie" (auch
             // GetRelativePath und FileInfo kürzen ihn schon). Der Anfang (root) ist von der Aufzählung bereits bereinigt.
             if (HasTrailingDotOrSpace(f)) { odd++; continue; }
-            if (patterns.Count > 0 && patterns.Any(p => WildcardMatch(Path.GetFileName(f), p))) { excluded++; continue; }
+            if (patterns.Count > 0 && patterns.Any(p => WildcardMatch(Path.GetFileName(f), p))) { excluded++; excludedFiles.Add(f); continue; }
             long len;
             try { len = fi.Length; } catch { continue; }
             var tooSmall = filter.MinBytes > 0 && len < filter.MinBytes;
@@ -424,7 +428,7 @@ public static class Scanner
         };
         return new ScanResult(sorted.Select(x => x.FullName).ToList(), excluded, small, fresh, dupes)
         {
-            DroppedDuplicates = dropped, OddNames = odd, FreshFirstReadyUtc = firstReady, FreshLastReadyUtc = lastReady,
+            DroppedDuplicates = dropped, ExcludedFiles = excludedFiles, OddNames = odd, FreshFirstReadyUtc = firstReady, FreshLastReadyUtc = lastReady,
         };
     }
 

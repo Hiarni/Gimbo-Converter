@@ -281,12 +281,13 @@ jobs:
           [IO.File]::WriteAllText((Join-Path $PWD 'notes.md'), $notes, [Text.UTF8Encoding]::new($false))
           # Das Release entsteht als Entwurf: veröffentlicht wird es erst, wenn die Prüfsummen am PC des Maintainers
           # signiert sind (GitHub-Tools\release-signing). Ohne Signatur nimmt die App das Update nicht an.
-          # Gibt es das Release schon (z. B. erneuter Lauf), Dateien ersetzen, Notizen erneuern und zurück auf Entwurf; der Tag bleibt.
+          # Gibt es das Release schon (z. B. erneuter Lauf): erst zurück auf Entwurf, dann Dateien ersetzen; der Tag bleibt.
+          # Andersherum stünden kurz neue, noch unsignierte Dateien in einem veröffentlichten Release.
           $PSNativeCommandUseErrorActionPreference = $false
           gh release view "$env:VERSION" --json tagName 2>&1 | Out-Null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload "$env:VERSION" $setup $zip --clobber
-            if ($LASTEXITCODE -eq 0) { gh release edit "$env:VERSION" --notes-file notes.md --draft=true }
+            gh release edit "$env:VERSION" --notes-file notes.md --draft=true
+            if ($LASTEXITCODE -eq 0) { gh release upload "$env:VERSION" $setup $zip --clobber }
           } else {
             $extra = @()
             if ($env:PRERELEASE -eq 'true') { $extra += '--prerelease' }

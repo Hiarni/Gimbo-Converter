@@ -539,11 +539,13 @@ public sealed class DeepReviewTests(TestMedia m)
     [Fact]
     public void Abgeschnittene_Laufzeit_wird_erkannt()
     {
-        Assert.NotNull(LibraryRun.DurationMismatch(20, 10));
-        Assert.NotNull(LibraryRun.DurationMismatch(2700, 2600));
-        Assert.Null(LibraryRun.DurationMismatch(2700, 2690));
-        Assert.Null(LibraryRun.DurationMismatch(4, 2));
-        Assert.Null(LibraryRun.DurationMismatch(0, 100));
+        // Dieselbe Prüfung wie im Lauf (DurationCheck), keine eigene Toleranz nur für Tests.
+        static MediaInfo M(double d) => new() { DurationSeconds = d, FormatName = "matroska,webm" };
+        Assert.NotNull(LibraryRun.DurationMismatch(M(20), M(10)));
+        Assert.NotNull(LibraryRun.DurationMismatch(M(2700), M(2600)));
+        Assert.NotNull(LibraryRun.DurationMismatch(M(600), M(598)));
+        Assert.Null(LibraryRun.DurationMismatch(M(2700), M(2696)));
+        Assert.Null(LibraryRun.DurationMismatch(M(0), M(100)));
     }
 
     [Fact]

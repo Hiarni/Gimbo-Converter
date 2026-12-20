@@ -367,7 +367,9 @@ public sealed partial class ProfilesViewModel : ObservableObject
             var n = string.IsNullOrWhiteSpace(value) ? L.T("Profil", "Profile") : value.Trim();
             if (n == Selected.Name) return;
             var wasSelected = _app.Settings.SelectedProfile.Equals(Selected.Name, StringComparison.OrdinalIgnoreCase);
+            var oldName = Selected.Name;
             Selected.Name = UniqueName(n, Selected);
+            _app.RenameSnapshot(oldName, Selected.Name);
             if (wasSelected) _app.Settings.SelectedProfile = Selected.Name;
             Persist();
             RefreshList();

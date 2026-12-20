@@ -257,11 +257,18 @@ public sealed class FfmpegRun
         var poll = TimeSpan.FromMilliseconds(Math.Clamp(limit.TotalMilliseconds / 4, 50, 5000));
         var seen = Jobs.FileReplace.Stamp(_opt.StallWatchFile ?? "");
         var fileSign = TimeSpan.Zero;
+        var touched = DateTime.UtcNow;
         while (!stop.IsCancellationRequested)
         {
             var before = _sw.Elapsed;
             try { await Task.Delay(poll, stop).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
+            // Angehalten: die Zwischendatei frisch halten, sonst hielten Umbenennen und Duplikate sie nach einer Stunde für einen Rest.
+            if (_paused && _opt.StallWatchFile is { Length: > 0 } watched && DateTime.UtcNow - touched > TimeSpan.FromMinutes(10))
+            {
+                touched = DateTime.UtcNow;
+                try { File.SetLastWriteTimeUtc(watched, touched); } catch { }
+            }
             var active = _sw.Elapsed;
             // Viel länger gewartet als geplant: der PC hat geschlafen (Deckel zu, Ruhezustand), die Uhr lief weiter. Neu anfangen,
             // sonst gälte ffmpeg beim Aufwachen als hängend, und Stunden an Kodierung wären verloren.

@@ -100,7 +100,6 @@ public sealed class MediaInfo
 
     public long FileWriteTicks { get; init; }
     public List<StreamInfo> Streams { get; init; } = [];
-    public Dictionary<string, string> FormatTags { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
     public StreamInfo? Video => Streams.FirstOrDefault(s => s.CodecType == "video" && !s.AttachedPic);
     public IEnumerable<StreamInfo> Audio => Streams.Where(s => s.CodecType == "audio");
@@ -168,7 +167,6 @@ public sealed class MediaInfo
         double duration = 0, start = 0;
         var formatName = "";
         long size = fileSize;
-        var formatTags = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (root.TryGetProperty("format", out var fmt))
         {
             duration = Fmt.ParseDouble(Str(fmt, "duration"), 0);
@@ -176,7 +174,6 @@ public sealed class MediaInfo
             formatName = Str(fmt, "format_name");
             var s = Fmt.ParseDouble(Str(fmt, "size"), 0);
             if (s > 0) size = (long)s;
-            ReadTags(fmt, formatTags);
         }
 
         var streams = new List<StreamInfo>();
@@ -239,7 +236,7 @@ public sealed class MediaInfo
             }
         }
         if (!(duration > 0)) duration = streamDuration;
-        return new MediaInfo { Path = path, DurationSeconds = duration, StartSeconds = start, FormatName = formatName, SizeBytes = size, FileWriteTicks = fileWriteTicks, Streams = streams, FormatTags = formatTags };
+        return new MediaInfo { Path = path, DurationSeconds = duration, StartSeconds = start, FormatName = formatName, SizeBytes = size, FileWriteTicks = fileWriteTicks, Streams = streams };
     }
 
     private static double StreamDuration(JsonElement st, Dictionary<string, string> tags)

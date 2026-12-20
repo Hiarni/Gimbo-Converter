@@ -18,7 +18,7 @@
                 Seitenbreite wie in Gimbo Backup: Der Inhalt jeder Seite steht in einer mittigen Spalte. Im schmalen Fenster füllt
                 sie die Breite, auf Breitbild wächst sie nur bis zur Höchstbreite und bleibt mittig; die Bildlaufleiste der Seite
                 bleibt am Fensterrand. Schmal: Einstellungen und Formulare, Mittel: Liste mit Bearbeitung daneben, Breit: Übersichten
-                und Listen. Gemeinsame Regeln aller Gimbo-Programme: Claude-Global\Gimbo-Oberflaeche.md
+                und Listen. Gleiche Regeln in allen Gimbo-Programmen.
             -->
             <sys:Double x:Key="PageNarrow">1000</sys:Double>
             <sys:Double x:Key="PageMedium">1280</sys:Double>

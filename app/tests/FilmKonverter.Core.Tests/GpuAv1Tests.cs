@@ -185,17 +185,6 @@ public sealed class GpuAv1PlanTests
             Planner.SupportedSourceDepth("yuv422p10le"), Planner.SupportedSourceDepth("yuv420p12le")));
     }
 
-    [Fact]
-    public void Dekodiertest_mit_Grafikkarte_und_Fehlstart_Erkennung()
-    {
-        Assert.Equal(new[] { "-hide_banner", "-v", "error", "-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-i", "F", "-map", "0:v:0", "-f", "null", "NUL" },
-            ArgsBuilder.BuildDecodeTest("F", true, "NUL", "cuda").ToArray());
-        Assert.Equal(new[] { "-hide_banner", "-v", "error", "-i", "F", "-map", "0:v:0", "-f", "null", "NUL" }, ArgsBuilder.BuildDecodeTest("F", true, "NUL").ToArray());
-        Assert.True(ArgsBuilder.IsHwaccelFailure(["[h264 @ 0x1] Hardware is lacking required capabilities", "[h264 @ 0x1] Failed setup for format cuda: hwaccel initialisation returned error."]));
-        Assert.True(ArgsBuilder.IsHwaccelFailure(["Device creation failed: -542398533."]));
-        Assert.False(ArgsBuilder.IsHwaccelFailure(["[hevc @ 0x6] Could not find ref with POC 12"]));
-    }
-
     // ---------------- AV1 ----------------
 
     [Fact]
@@ -609,28 +598,5 @@ public sealed class GpuHardwareTests(TestMedia m)
         Assert.Contains(rec.Lines, l => l.Label == "HDR" && l.Text.Contains("übernommen"));
         Assert.Contains(rec.Lines, l => l.Label == "Test" && l.Text.Contains("keine Fehler"));
         if (end.Outcome == Outcome.Encoded) Assert.Equal(("av1", HdrKind.Pq), (o!.Video!.CodecName, o.Hdr));
-    }
-
-    [SkippableFact]
-    public async Task Dekodiertest_auf_der_Karte_findet_Fehler_und_laeuft_bei_Fehlstart_mit_dem_Prozessor()
-    {
-        Skip.IfNot(await NvidiaAsync(), "Keine NVIDIA-Karte.");
-        var ok = await MakeAsync("gpu-dec.mkv", "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=24", "-t", "2", "-c:v", "hevc_nvenc", "-cq", "30");
-        var r = await ProcessRunnerRun(ArgsBuilder.BuildDecodeTest(ok, true, FfmpegTools.NullTarget, "cuda"));
-        Assert.Equal(0, r.ExitCode);
-        Assert.Empty(ArgsBuilder.DecodeErrors(r.Lines));
-        // 4:2:2 kann NVDEC nicht: ffmpeg meldet die Hardware, das ist der Fall für den zweiten Versuch ohne Karte.
-        var yuv422 = await MakeAsync("gpu-422.mkv", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24", "-t", "1", "-pix_fmt", "yuv422p", "-c:v", "libx264", "-preset", "ultrafast");
-        var hw = await ProcessRunnerRun(ArgsBuilder.BuildDecodeTest(yuv422, true, FfmpegTools.NullTarget, "cuda"));
-        Assert.True(ArgsBuilder.IsHwaccelFailure(hw.Lines), string.Join(" / ", hw.Lines));
-        var cpu = await ProcessRunnerRun(ArgsBuilder.BuildDecodeTest(yuv422, true, FfmpegTools.NullTarget));
-        Assert.Equal(0, cpu.ExitCode);
-        Assert.Empty(ArgsBuilder.DecodeErrors(cpu.Lines));
-    }
-
-    private async Task<(int ExitCode, List<string> Lines)> ProcessRunnerRun(List<string> args)
-    {
-        var r = await Util.ProcessRunner.RunAsync(m.Tools.FfmpegPath, ["-nostdin", .. args], TimeSpan.FromMinutes(2));
-        return (r.ExitCode, r.StdErr.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList());
     }
 }

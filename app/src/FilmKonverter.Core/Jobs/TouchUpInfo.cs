@@ -5,13 +5,6 @@ namespace FilmKonverter.Core.Jobs;
 
 public static class TouchUpInfo
 {
-    public static bool SameFolder(string? a, string? b)
-    {
-        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
-        try { return string.Equals(Path.GetFullPath(a.Trim()).TrimEnd('\\', '/'), Path.GetFullPath(b.Trim()).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase); }
-        catch { return false; }
-    }
-
     public static bool IsProfileTarget(string? folder, Profile? profile) =>
         string.IsNullOrWhiteSpace(folder) || (profile is not null && Library.Scanner.IsInside(folder.Trim(), profile.OutputDir));
 

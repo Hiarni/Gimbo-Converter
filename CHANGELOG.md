@@ -12,6 +12,35 @@
 
 </div>
 
+## 4.0.5
+
+- Eine weitere gründliche Prüfung: 15 Fehler behoben, vor allem bei mehreren PCs am NAS, beim Umbenennen und in der Warteschlange
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-15.svg" alt="15 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Vermerke aus einem NAS-Aussetzer erreichen die anderen PCs schon während eines Dauerlaufs, nicht erst an dessen Ende; sie bearbeiten diese Filme nicht mehr doppelt |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ein einzelner zu langer Dateiname schaltet die gemeinsame Ablage nicht mehr zwei Minuten lang für alle Vermerke ab |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Statistik zurücksetzen nimmt die Uhr des Servers: geht ein PC vor, verschwinden keine Einträge der anderen PCs mehr |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Lese- oder Schreibfehler am Netz führen nicht mehr zu einem stundenlangen zweiten Versuch auf dem Prozessor |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Umbenennen und Rückgängig starten nicht mehr in einem Ordner, in dem gerade ein Lauf beginnt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Die Vorschau liest jeden Ordner nur noch einmal: bei vielen Begleitdateien auf dem NAS kein Einfrieren mehr |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | „In Arbeit“ zeigt die Vorschau für alle Ziele derselben Quelle, nicht erst beim Umbenennen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Sehr lange neue Namen werden gekürzt, die Folgenangabe (S01E02) bleibt dabei erhalten |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Die Liste zum Rückgängigmachen lädt schneller und zeigt die 200 neuesten Läufe je Ordner |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Profil umbenennen behält die Warnung „Speicherplatz wird knapp“ |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Die Analyse liest die Bibliothek nur noch einmal, auch mit Ausschlussmustern wie *sample* |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Die Größenschätzung wird nicht mehr von doppelten Quellen (Film.avi neben Film.mkv) verzerrt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine Datei, die während des Kodierens eingereiht wurde, kommt danach nicht noch einmal dran |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | „Verarbeitet“ steht nicht mehr über „Gesamt“, wenn eine eingereihte Datei zurückgestellt wurde |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Wird ein Release neu gebaut, ist es sofort wieder ein Entwurf: installierte Programme sehen nie ungeprüfte Dateien |
+
+</details>
+
 ## 4.0.4
 
 - Eingebauter Changelog unter Einstellungen → Daten und Info: die installierte Version und alle früheren zum Aufklappen, mit allen Fehlerbehebungen. Die Neuerungen eines angebotenen Updates stehen jetzt direkt im Kasten „Programm-Update“ (wie bei Gimbo Defragger)

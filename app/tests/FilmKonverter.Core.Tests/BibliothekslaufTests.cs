@@ -229,7 +229,6 @@ public sealed class BibliothekslaufTests(TestMedia m)
         Assert.NotNull(LibraryRun.DurationMismatch(M(13, 2.995), M(11.5)));
         Assert.Null(LibraryRun.DurationMismatch(M(2700, format: "mpegts"), M(2690)));
         Assert.NotNull(LibraryRun.DurationMismatch(M(2700, format: "mpegts"), M(2600)));
-        Assert.Null(LibraryRun.DurationMismatch(2700, 2690));
     }
 
     [Fact]

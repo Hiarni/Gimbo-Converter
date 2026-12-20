@@ -206,6 +206,13 @@ public sealed class LibraryRun : IFileSkip
                     if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false)) return;
                     if (StopAfterCurrent || _halt || ct.IsCancellationRequested) return;
                     if (!await WaitForRootsAsync(ct).ConfigureAwait(false)) return;
+                    // Vermerke aus einem Aussetzer der Ablage gleich teilen, nicht erst am Laufende: sonst bearbeiten andere PCs
+                    // diese Dateien in einem Dauerlauf tagelang noch einmal, und dieser PC liest so lange den Stand vom Laufbeginn.
+                    if (DateTime.UtcNow - _lastPendingSync >= PendingSyncEvery && DataStore.HasPending(_p.OutputDir))
+                    {
+                        _lastPendingSync = DateTime.UtcNow;
+                        await Task.Run(() => DataStore.Sync(_p.OutputDir), ct).ConfigureAwait(false);
+                    }
                     // Das Warten auf Quelle und Ziel kann Stunden dauern: danach das Zeitfenster erneut prüfen (Platz folgt direkt).
                     if (!WindowOpen()) continue;
                     if (!EnoughSpace(out var spaceText))
@@ -422,6 +429,9 @@ public sealed class LibraryRun : IFileSkip
 
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
     private readonly object _qLock = new();
+    // Wie oft ein Lauf höchstens offene Vermerke aus einem Aussetzer der Ablage abgleicht (Tests: kürzer).
+    public static TimeSpan PendingSyncEvery { get; set; } = TimeSpan.FromMinutes(1);
+    private DateTime _lastPendingSync;
     private readonly HashSet<string> _claimed = new(PathComparer);
     // Über einen Eintrag der Warteschlange übernommen (nicht aus der normalen Liste).
     private readonly HashSet<string> _qClaimedFiles = new(PathComparer);
@@ -514,7 +524,13 @@ public sealed class LibraryRun : IFileSkip
                                 if (!_qClaimedFiles.Contains(f)) _qKeep.Add(e.Id);
                                 continue;
                             }
-                            if (done >= _qSeenAt.GetValueOrDefault(e.Id, DateTime.MinValue)) continue;
+                            // Eingereiht ist der Eintrag spätestens beim ersten Lesen, oft schon früher (AddedUtc): sonst gälte ein Eintrag,
+                            // der während des Kodierens dazukam und erst danach gelesen wurde, als später und die Datei käme doppelt dran.
+                            // AddedUtc nur von diesem PC: die Uhr eines anderen kann nachgehen, dann fiele ein echter neuer Auftrag weg.
+                            var seen = _qSeenAt.GetValueOrDefault(e.Id, DateTime.MinValue);
+                            if (e.AddedUtc > DateTime.MinValue && e.AddedUtc < seen && e.AddedBy.Equals(FileLock.ComputerName, StringComparison.OrdinalIgnoreCase))
+                                seen = e.AddedUtc;
+                            if (done >= seen) continue;
                             _finishedAt.Remove(f);
                             again = true;
                         }
@@ -662,6 +678,9 @@ public sealed class LibraryRun : IFileSkip
             _claimed.Remove(file);
             _qClaimedFiles.Remove(file);
             _finishedAt.Remove(file);
+            // Der Versuch zählte schon als verarbeitet: kommt die Datei wieder dran, zählt sie auch in der Gesamtzahl noch einmal,
+            // sonst stünde „Verarbeitet“ über „Gesamt“.
+            _counted.Remove(file);
             _qKeep.Add(id);
             _qRetryAt[id] = RetryAt(null);
             _qWaitFor.Add(id);
@@ -2181,13 +2200,6 @@ public sealed class LibraryRun : IFileSkip
         if (why.Count == 0 && !sourceChecked)
             return new ExistingCheck(false, text + L.T("   » Quelle nicht lesbar, Laufzeit nicht prüfbar", "   » source not readable, duration cannot be checked"), false) { SourceUnknown = true };
         return why.Count == 0 ? new ExistingCheck(true, text + "   » ok", false) : new ExistingCheck(false, text + L.T("   » neu kodieren: ", "   » re-encode: ") + string.Join(", ", why), unreadable);
-    }
-
-    public static string? DurationMismatch(double source, double output)
-    {
-        if (source <= 0 || output <= 0) return null;
-        var tol = Math.Max(3, source * 0.015);
-        return Math.Abs(source - output) > tol ? MismatchText(source, output) : null;
     }
 
     public static string? DurationMismatch(MediaInfo source, MediaInfo output, double? tolerance = null)

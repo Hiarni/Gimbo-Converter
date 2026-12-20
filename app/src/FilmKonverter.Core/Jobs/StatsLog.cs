@@ -83,13 +83,15 @@ public static class StatsLog
     public static int Archive(IEnumerable<string> outputRoots)
     {
         var n = 0;
-        var now = DateTime.UtcNow;
-        var stamp = now.ToLocalTime().ToString("yyyy-MM-dd_HH-mm-ss");
+        var stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
         foreach (var root in outputRoots.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             lock (WriteLock)
             {
                 var (dir, backup) = DataStore.StatsDirs(root);
+                // Zeit des Zurücksetzens nach der Uhr des Servers: ginge dieser PC vor, verschwänden sonst die Einträge
+                // der anderen PCs aus der Zeit bis dahin für immer.
+                var now = Scanner.ServerUtcNow(dir);
                 try
                 {
                     if (Directory.Exists(dir))

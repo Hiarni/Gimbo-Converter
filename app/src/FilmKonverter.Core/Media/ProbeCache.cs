@@ -142,7 +142,6 @@ public sealed class ProbeCache
 
     private static void Trim(MediaInfo m)
     {
-        m.FormatTags.Clear();
         foreach (var s in m.Streams)
         {
             foreach (var k in s.Tags.Keys.ToList())

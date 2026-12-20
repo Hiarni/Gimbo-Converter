@@ -507,6 +507,8 @@ public static partial class RenamePlanner
     public static void Render(IEnumerable<RenameItem> items, string template, bool initial = false)
     {
         var usesSeries = UsesSeries(template);
+        // Ein Ordnerinhalt je Anzeige: sonst listete jeder Eintrag mit Begleitdateien seinen Ordner neu auf (auf dem NAS O(n²)).
+        var folders = new FolderFiles();
         foreach (var it in items)
         {
             it.Notes.Clear();
@@ -524,7 +526,7 @@ public static partial class RenamePlanner
                 {
                     // Wie beim Umbenennen (Moves): ist der Zielname schon belegt, bleibt die Begleitdatei liegen. Nur was wirklich
                     // verschoben wird, zählt als Änderung, sonst stünde der Eintrag nach jedem Lauf wieder als „sicher“ da.
-                    var movable = MovableOrphanFiles(it);
+                    var movable = MovableOrphanFiles(it, folders);
                     it.MovableOrphans = movable.Count;
                     if (movable.Count > 0)
                         it.Notes.Add(movable.Count == 1
@@ -632,7 +634,24 @@ public static partial class RenamePlanner
         name = Regex.Replace(name, @"(\s*[-–—]\s*){2,}", " - ");
         name = Regex.Replace(name, @"\s{2,}", " ").Trim(' ', '-', '.', '_', '–', '—');
         name = Regex.Replace(name, @"\s+[-–—]$", "");
-        return Sanitize(name);
+        return Sanitize(Shorten(name));
+    }
+
+    // Höchstlänge eines neuen Namens: Begleitdateien (".de.forced.srt") und die Vermerke der Bibliothek
+    // (".ok_G3_<Größe>_<Größe>.txt") hängen noch etwas an, und mehr als 255 Zeichen je Name kann Windows nicht.
+    public const int MaxNameLength = 180;
+
+    private static string Shorten(string name)
+    {
+        if (name.Length <= MaxNameLength) return name;
+        // Die Folgenangabe bleibt: ohne sie erkennten Plex, Jellyfin und das Umbenennen selbst die Folge nicht mehr.
+        var ep = Regex.Match(name, @"\bS\d{1,3}E\d{1,4}(?:-?E\d{1,4})*\b", RegexOptions.IgnoreCase);
+        var cut = ep.Success && ep.Index + ep.Length > MaxNameLength
+            ? Cut(name, MaxNameLength - ep.Length - 3).TrimEnd(' ', '-', '.', '_', '–', '—') + " - " + ep.Value
+            : Cut(name, MaxNameLength);
+        return cut.TrimEnd(' ', '-', '.', '_', '–', '—');
+
+        static string Cut(string s, int n) => char.IsHighSurrogate(s[n - 1]) ? s[..(n - 1)] : s[..n];
     }
 
     public static string Sanitize(string name)
@@ -804,11 +823,11 @@ public static partial class RenamePlanner
         return videoKey.Length == 0 || videoKey.Contains(orphanKey, StringComparison.Ordinal) || orphanKey.Contains(videoKey, StringComparison.Ordinal);
     }
 
-    private static List<string> MovableOrphanFiles(RenameItem item)
+    private static List<string> MovableOrphanFiles(RenameItem item, FolderFiles folders)
     {
         try
         {
-            return Moves(item).Select(m => m.From).Where(f => item.Orphans.Any(o => string.Equals(o.File, f, StringComparison.OrdinalIgnoreCase))).ToList();
+            return Moves(item, folders).Select(m => m.From).Where(f => item.Orphans.Any(o => string.Equals(o.File, f, StringComparison.OrdinalIgnoreCase))).ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -1013,14 +1032,15 @@ public static partial class RenamePlanner
                 Conflict(it, SourceBusyText);
                 continue;
             }
-            if (it.Library is { } lib && Directory.Exists(lib.OutputRoot))
+            // Jedes Ziel derselben Quelle, wie beim Umbenennen: sonst stünde der Eintrag als „bereit“ da und scheiterte erst dort.
+            foreach (var lib in DistinctStores(it))
             {
+                if (!Directory.Exists(lib.OutputRoot)) continue;
                 var paths = new LibraryPaths(lib.InputRoot, lib.OutputRoot, it.Source);
-                if (Directory.Exists(paths.Lock) || File.Exists(paths.Temp))
-                {
-                    var owner = FileLock.ReadOwner(paths.Lock);
-                    Conflict(it, owner.Length > 0 ? L.T($"gerade bei {owner} in Arbeit", $"currently in progress on {owner}") : L.T("wird gerade kodiert", "being encoded right now"));
-                }
+                if (!Directory.Exists(paths.Lock) && !File.Exists(paths.Temp)) continue;
+                var owner = FileLock.ReadOwner(paths.Lock);
+                Conflict(it, owner.Length > 0 ? L.T($"gerade bei {owner} in Arbeit", $"currently in progress on {owner}") : L.T("wird gerade kodiert", "being encoded right now"));
+                break;
             }
         }
     }
@@ -1302,20 +1322,35 @@ public static partial class RenamePlanner
         var result = new List<JournalEntry>();
         foreach (var dir in journalDirs.Where(d => !string.IsNullOrEmpty(d)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            foreach (var f in SafeEnum(dir!, "*.jsonl"))
+            // Nur die neuesten: Protokolle sammeln sich über Jahre an, und jedes einzelne läge übers Netz.
+            foreach (var f in NewestFirst(SafeEnum(dir!, "*.jsonl")).Take(MaxJournals))
             {
                 try
                 {
-                    var lines = File.ReadAllLines(f);
-                    if (lines.Length == 0) continue;
-                    var h = JsonSerializer.Deserialize<JournalHeader>(lines[0]);
+                    // Gestreamt statt ganz geladen: von den Zeilen zählt nur die Anzahl.
+                    using var lines = File.ReadLines(f).GetEnumerator();
+                    if (!lines.MoveNext()) continue;
+                    var h = JsonSerializer.Deserialize<JournalHeader>(lines.Current);
                     if (h is null) continue;
-                    result.Add(new JournalEntry(f, h.Time, h.Computer, lines.Length - 1, f.EndsWith(".rueckgaengig.jsonl", StringComparison.OrdinalIgnoreCase), h.InputRoot));
+                    var moves = 0;
+                    while (lines.MoveNext()) moves++;
+                    result.Add(new JournalEntry(f, h.Time, h.Computer, moves, f.EndsWith(".rueckgaengig.jsonl", StringComparison.OrdinalIgnoreCase), h.InputRoot));
                 }
                 catch { }
             }
         }
         return result.OrderByDescending(j => j.Time).ToList();
+    }
+
+    public const int MaxJournals = 200;
+
+    private static IEnumerable<string> NewestFirst(IEnumerable<string> files) =>
+        files.Select(f => (File: f, Time: SafeTime(f))).OrderByDescending(x => x.Time).Select(x => x.File);
+
+    private static DateTime SafeTime(string file)
+    {
+        try { return File.GetLastWriteTimeUtc(file); }
+        catch { return DateTime.MinValue; }
     }
 
     public static int DeleteJournals(IEnumerable<string> files)

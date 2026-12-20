@@ -30,7 +30,8 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
             OnStart?.Invoke(start);
         }
         public void Line(InfoLine line) => OnLine?.Invoke(line);
-        public void Progress(string stage, ProgressInfo info) { }
+        public Action<string>? OnProgress { get; set; }
+        public void Progress(string stage, ProgressInfo info) => OnProgress?.Invoke(stage);
         public void FileFinished(FileStart start, FileEnd end) => Files.Enqueue((start, end));
         public void RunFinished(RunCounters counters, bool cancelled)
         {
@@ -115,8 +116,9 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         // Früher wurde der Eintrag hier als erledigt ausgetragen, die Datei kam erst beim nächsten Rechtsklick dran.
         Assert.Equal(Outcome.Encoded, ends[1].Outcome);
         Assert.Empty(WorkQueue.Read(output));
-        // Dieselbe Datei zählt in der Gesamtzahl nur einmal.
-        Assert.Equal(1, obs.Counters!.Total);
+        // Zwei Versuche, zwei verarbeitet: die Gesamtzahl zählt den zweiten mit, sonst stünde „Verarbeitet“ über „Gesamt“.
+        Assert.Equal(2, obs.Counters!.Total);
+        Assert.Equal(obs.Counters.Total, obs.Counters.Processed);
     }
 
     // ---------------- S2: junge kleine Datei ohne Sperre, Uhr des Servers ----------------
@@ -218,6 +220,32 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         // Früher: 1 von 1, 2 von 2, 3 von 3 (100 %, 50 %, 67 % …).
         Assert.Equal(new[] { 3, 3, 3 }, obs.Starts.Select(s => s.Total).ToArray());
         Assert.Equal(3, obs.Counters!.Total);
+    }
+
+    // ---------------- Sperre geht beim Kodieren an einen anderen PC ----------------
+
+    [Fact]
+    public async Task Uebernimmt_ein_anderer_PC_die_Sperre_beim_Kodieren_wird_das_Ergebnis_verworfen()
+    {
+        var (p, input, output) = Library("Film.mkv");
+        var paths = new LibraryPaths(input, output, Path.Combine(input, "Film.mkv"));
+        var obs = new Obs();
+        var taken = 0;
+        // Mitten im Kodieren schreibt ein anderer PC seine Kennung in die Sperre (z. B. nach einem NAS-Aussetzer für verwaist gehalten).
+        obs.OnProgress = _ =>
+        {
+            if (Directory.Exists(paths.Lock) && Interlocked.Exchange(ref taken, 1) == 0)
+                File.WriteAllText(Path.Combine(paths.Lock, "info.txt"), "PC-2\nfremde-kennung\n");
+        };
+        await new LibraryRun(p, m.Tools, obs) { Cache = null, WriteStatsLog = false }
+            .RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
+        Assert.Equal(1, taken);
+        var end = Assert.Single(obs.Files).End;
+        // Das eigene Ergebnis darf die Datei des anderen PCs nicht überschreiben.
+        Assert.Equal(Outcome.OtherPc, end.Outcome);
+        Assert.False(File.Exists(paths.Output), end.Message);
+        // Die Sperre gehört weiter dem anderen PC: dieser Lauf räumt sie nicht weg.
+        Assert.Contains("fremde-kennung", File.ReadAllText(Path.Combine(paths.Lock, "info.txt")));
     }
 
     // ---------------- S5: Datei verschwindet während des Laufs ----------------

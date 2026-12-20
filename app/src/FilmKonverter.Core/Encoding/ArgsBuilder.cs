@@ -165,24 +165,11 @@ public static class ArgsBuilder
     public static List<string> DecodeErrors(IEnumerable<string> lines) =>
         lines.Where(l => !l.TrimStart().StartsWith("[null @", StringComparison.Ordinal)).ToList();
 
-    // hwaccel "cuda": dekodiert auf der NVIDIA-Karte (deutlich schneller). Fehlermeldungen zur Hardware selbst
-    // (siehe IsHwaccelFailure) heißen: noch einmal mit dem Prozessor prüfen.
-    public static List<string> BuildDecodeTest(string file, bool full, string nullTarget, string? hwaccel = null)
+    public static List<string> BuildDecodeTest(string file, bool full, string nullTarget)
     {
-        var a = new List<string> { "-hide_banner", "-v", "error" };
-        if (hwaccel == Planner.CudaHwFrames) a.AddRange(CudaInput);
-        a.AddRange(["-i", file, "-map", "0:v:0"]);
+        var a = new List<string> { "-hide_banner", "-v", "error", "-i", file, "-map", "0:v:0" };
         if (!full) a.AddRange(["-frames:v", "10"]);
         a.AddRange(["-f", "null", nullTarget]);
         return a;
     }
-
-    // Meldungen, bei denen die Hardware-Dekodierung (nicht die Datei) das Problem ist.
-    public static bool IsHwaccelFailure(IEnumerable<string> lines) => lines.Any(l =>
-        l.Contains("hwaccel", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("cuda", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("nvdec", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("Hardware is lacking", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("hardware device", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("Device creation failed", StringComparison.OrdinalIgnoreCase));
 }

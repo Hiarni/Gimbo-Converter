@@ -32,6 +32,15 @@ public sealed class AppState
         Core.Library.SpaceForecast.Save(Store.SnapshotsFile, Snapshots);
     }
 
+    /// <summary>Profil umbenannt: der Stand der letzten Analyse zieht mit, sonst fehlte die Warnung „Speicherplatz wird knapp“
+    /// bis zur nächsten Analyse, und der alte Eintrag bliebe für immer in der Datei.</summary>
+    public void RenameSnapshot(string oldName, string newName)
+    {
+        if (string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase) || !Snapshots.Remove(oldName, out var snap)) return;
+        snap.Profile = newName;
+        SaveSnapshot(snap);
+    }
+
     public void ApplyDataStore()
     {
         Core.Library.DataStore.Configure(

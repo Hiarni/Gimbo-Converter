@@ -203,12 +203,8 @@ public static class LibraryAnalyzer
         }), ct).ConfigureAwait(false);
         var files = scan.Files.Concat(scan.DroppedDuplicates).ToList();
         var mainCount = scan.Files.Count;
-        if (filter.ExcludePatterns.Length > 0)
-        {
-            var known = new HashSet<string>(files, OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-            var everything = await Task.Run(() => Scanner.Find(root, new ScanFilter { Extensions = filter.Extensions, ExcludeDir = filter.ExcludeDir }), ct).ConfigureAwait(false);
-            files.AddRange(everything.Files.Concat(everything.DroppedDuplicates).Where(f => !known.Contains(f) && DuplicateNames.IsSample(f)));
-        }
+        // Wer sie per Muster ausschließt, sieht die Beispiel-Clips trotzdem (zum Aufräumen). Aus derselben Suche, kein zweiter Durchlauf.
+        files.AddRange(scan.ExcludedFiles.Where(DuplicateNames.IsSample));
         var caps = await tools.EncodeCapsAsync(p, ct).ConfigureAwait(false);
         var results = new (AnalyzedFile File, MediaInfo? Media, EncodePlan? Plan)[files.Count];
         var perDir = files.GroupBy(f => Path.GetDirectoryName(f) ?? "", StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
@@ -230,7 +226,8 @@ public static class LibraryAnalyzer
                 if (n % 10 == 0 || n == files.Count) progress?.Report(new AnalyzeProgress(n, files.Count, Path.GetRelativePath(p.InputDir, f)));
             }).ConfigureAwait(false);
 
-        var ratios = results
+        // Nur die Hauptliste: ein verworfener Doppelter (Film.avi neben dem fertigen Film.mkv) verzerrte sonst den Faktor.
+        var ratios = results.Take(mainCount)
             .Where(r => r.File.State == AnalysisState.Done && r.Media is not null && r.Plan is { VideoCopy: false } && r.File.OutputBytes > 0)
             .Select(r => r.File.OutputBytes / (double)Math.Max(1, Estimate(r.Media!, r.Plan!, p)))
             .Where(x => x is > 0.05 and < 20)

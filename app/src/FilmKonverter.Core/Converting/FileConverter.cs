@@ -256,7 +256,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
     {
         var lines = errorLines.ToList();
         if (lines.Any(l => l.Contains("Error opening input", StringComparison.OrdinalIgnoreCase))) return false;
-        return FfmpegErrors.IsDiskFull(lines) || lines.Any(l => OutputErrorPatterns.Any(p => l.Contains(p, StringComparison.OrdinalIgnoreCase)));
+        return FfmpegErrors.IsDiskFull(lines) || FfmpegErrors.IsWriteError(lines) || lines.Any(l => OutputErrorPatterns.Any(p => l.Contains(p, StringComparison.OrdinalIgnoreCase)));
     }
 
     private async Task<(ConvertResult? Fail, AttemptEnd End, List<string> Notes)> AttemptAsync(ConvertJob job, string src, string temp, MediaInfo media, ConvertPlan plan,
@@ -271,8 +271,12 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         if (!res.Success || !File.Exists(temp))
         {
             var why = res.ErrorLines.LastOrDefault(l => !l.StartsWith("Conversion failed", StringComparison.OrdinalIgnoreCase)) ?? $"Exit-Code {res.ExitCode}";
+            // Erst das Ziel: "Error writing trailer: Input/output error" enthält auch ein Lese-Muster, liegt aber am Ziel (wie im Lauf).
             if (IsOutputError(res.ErrorLines))
                 return (new ConvertResult(Outcome.Error, L.T($"Ziel nicht beschreibbar: {why}", $"Target not writable: {why}")), AttemptEnd.OutputError, []);
+            // Netz oder Datenträger der Quelle: der Prozessor-Weg läse dieselben Fehler, kein stundenlanger Zweitversuch.
+            if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } failedRead)
+                return (new ConvertResult(Outcome.Error, L.T($"Lesefehler in der Quelle: {failedRead[0]}", $"Read error in the source: {failedRead[0]}")), AttemptEnd.ReadError, []);
             return (new ConvertResult(Outcome.Error, L.T($"ffmpeg-Fehler: {why}", $"ffmpeg error: {why}")), AttemptEnd.FfmpegFailed, []);
         }
         if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } read)
@@ -314,58 +318,24 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
             DurationSeconds = media.DurationSeconds,
             SourceFps = plan.HasVideo ? media.Fps : 0,
             Priority = opt.Priority,
+            StallTimeout = StallTimeout,
+            StallWatchFile = temp,
         });
         lock (_lock)
         {
             _running.Add(run);
             if (_paused) run.Pause();
         }
-        RunResult res;
-        using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        static TimeSpan Mono() => TimeSpan.FromMilliseconds(Environment.TickCount64);
-        var lastSign = Mono();
-        var stalled = false;
-        var watch = Task.Run(async () =>
-        {
-            (long, DateTime)? seen = null;
-            var touched = DateTime.UtcNow;
-            while (!jobCts.IsCancellationRequested)
-            {
-                var delay = TimeSpan.FromSeconds(Math.Min(5, StallTimeout.TotalSeconds / 4));
-                var before = Mono();
-                try { await Task.Delay(delay, jobCts.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) { return; }
-                // Viel länger als geplant: der PC hat geschlafen, das ist kein Hängen.
-                if (_paused || run.IsPaused || Mono() - before > delay + StallTimeout / 2)
-                {
-                    lastSign = Mono();
-                    // Angehalten: die Zwischendatei frisch halten, sonst hielten Umbenennen und Duplikate sie nach einer Stunde für einen Rest.
-                    if (DateTime.UtcNow - touched > TimeSpan.FromMinutes(10))
-                    {
-                        touched = DateTime.UtcNow;
-                        try { File.SetLastWriteTimeUtc(temp, touched); } catch { }
-                    }
-                    continue;
-                }
-                // Lebenszeichen auch ohne Fortschrittszeilen: +faststart schreibt die Datei am Ende um, ohne zu melden
-                var now = FileReplace.Stamp(temp);
-                // Nur echte Werte: ein wackliges NAS (mal lesbar, mal nicht) zählte sonst bei jedem Wechsel als Lebenszeichen.
-                if (now.Bytes >= 0 && now != seen) { if (seen is not null) lastSign = Mono(); seen = now; }
-                if (Mono() - lastSign > StallTimeout) { stalled = true; jobCts.Cancel(); return; }
-            }
-        }, CancellationToken.None);
         try
         {
-            // Nur ein Block mit neuem Stand ist ein Lebenszeichen: ffmpeg ab 7 meldet auch bei hängendem NAS jede Sekunde denselben Stand.
-            res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => { if (pi.Advanced) lastSign = Mono(); observer?.Progress(job, pi); }), jobCts.Token).ConfigureAwait(false);
+            // Hängen erkennt FfmpegRun (Fortschritt, Wachsen der Zwischendatei, Pause und Ruhezustand), wie in Bibliothek und Reparieren.
+            var res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer?.Progress(job, pi)), ct).ConfigureAwait(false);
+            return (res, res.Stalled);
         }
         finally
         {
             lock (_lock) _running.Remove(run);
-            jobCts.Cancel();
-            await watch.ConfigureAwait(false);
         }
-        return (res, stalled);
     }
 
     private async Task<(string? Problem, MediaInfo? Output)> CheckAsync(string file, MediaInfo source, ConvertPlan plan, CancellationToken ct)

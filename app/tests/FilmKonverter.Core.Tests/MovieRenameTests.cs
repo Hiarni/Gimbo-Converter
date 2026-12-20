@@ -122,4 +122,16 @@ public sealed class MovieRenameTests
         Assert.Equal(RenameStatus.Check, inc.Status);
         Assert.Equal("Traumreise", inc.NewName);
     }
+
+    [Fact]
+    public void Ein_sehr_langer_neuer_Name_wird_gekuerzt_und_behaelt_die_Folge()
+    {
+        var series = string.Join(" ", Enumerable.Repeat("Sehr langer Serientitel", 12));
+        var name = RenamePlanner.BuildName("{Serie} - S{S}E{E} - {Titel}", new EpisodeInfo { Series = series, Season = 1, Episode = 2, Title = "Pilot" });
+        Assert.True(name.Length <= RenamePlanner.MaxNameLength, name.Length.ToString());
+        Assert.Contains("S01E02", name);
+        Assert.False(name.EndsWith(' ') || name.EndsWith('-'), name);
+        // Kurze Namen bleiben unverändert.
+        Assert.Equal("Serie - S01E02 - Pilot", RenamePlanner.BuildName("{Serie} - S{S}E{E} - {Titel}", new EpisodeInfo { Series = "Serie", Season = 1, Episode = 2, Title = "Pilot" }));
+    }
 }

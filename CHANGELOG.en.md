@@ -12,6 +12,35 @@
 
 </div>
 
+## 4.0.5
+
+- Another thorough review: 15 bugs fixed, mainly with several PCs on a NAS, renaming and the queue
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-15.svg" alt="15 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Marks written during a NAS outage reach the other PCs during a long run, not only at its end; they no longer process these films twice |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | A single file name that is too long no longer switches off the shared store for all marks for two minutes |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Resetting the statistics uses the server's clock: if one PC runs fast, entries of the other PCs no longer disappear |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Network read or write errors no longer lead to an hours-long second attempt on the CPU |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Renaming and undo no longer start in a folder where a run is just starting |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | The preview reads each folder only once: no more freezing with many companion files on a NAS |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | The preview shows “in progress” for every target of the same source, not only when renaming |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Very long new names are shortened while keeping the episode tag (S01E02) |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | The undo list loads faster and shows the 200 newest runs per folder |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Renaming a profile keeps the “running out of space” warning |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The analysis reads the library only once, also with exclude patterns such as *sample* |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The size estimate is no longer skewed by duplicate sources (Film.avi next to Film.mkv) |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A file queued while it was being encoded is not processed again afterwards |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | “Processed” no longer exceeds “Total” when a queued file was put back |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | When a release is rebuilt it becomes a draft first: installed copies never see unverified files |
+
+</details>
+
 ## 4.0.4
 
 - Built-in changelog under Settings → Data and info: the installed version and all earlier ones to expand, with every fix. What is new in an offered update now shows right inside the “Program update” box (as in Gimbo Defragger)

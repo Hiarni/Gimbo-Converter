@@ -581,7 +581,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             if (OperatingSystem.IsWindows()) { try { File.SetCreationTimeUtc(file, created); } catch { } }
             try { File.SetLastWriteTimeUtc(file, TouchedTime(written)); } catch { }
             if (o is not null)
-                Cache?.Put(file, new MediaInfo { Path = file, DurationSeconds = o.DurationSeconds, StartSeconds = o.StartSeconds, SizeBytes = newBytes, Streams = o.Streams, FormatTags = o.FormatTags });
+                Cache?.Put(file, new MediaInfo { Path = file, DurationSeconds = o.DurationSeconds, StartSeconds = o.StartSeconds, SizeBytes = newBytes, Streams = o.Streams });
             var relTarget = targetRel is not null ? Path.Combine(targetRel, Path.GetRelativePath(root, file))
                 : Scanner.IsInside(file, profile.OutputDir) ? Path.GetRelativePath(profile.OutputDir, file)
                 : null;
@@ -690,10 +690,6 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             TimeSpan.FromSeconds(Math.Max(1800, bytes / 5_000_000)), ct, priority).ConfigureAwait(false);
         return long.TryParse(r.StdOut.Trim().TrimEnd(','), out var n) ? n : -1;
     }
-
-    public static HevcLevel.Level? LevelFix(MediaInfo media) => HevcLevel.FixFor(media);
-
-    public static string LevelText(int idc) => HevcLevel.Text(idc);
 
     // Auch für die Reparatur: deren Ergebnis hat eine neue Größe und würde sonst erneut geprüft und womöglich neu kodiert.
     public static void UpdateMarks(Profile profile, string relTarget, long oldBytes, long newBytes)

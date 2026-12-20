@@ -229,6 +229,8 @@ public static class WorkQueue
                 {
                     there.Id = Guid.NewGuid().ToString("N")[..10];
                     there.AddedUtc = DateTime.UtcNow;
+                    // Zeit und PC gehören zusammen: der Lauf vertraut AddedUtc nur, wenn der Eintrag von ihm selbst stammt.
+                    there.AddedBy = machine;
                     continue;
                 }
                 list.Add(new QueueEntry { Relative = r, AddedBy = machine, AddedUtc = DateTime.UtcNow, IsFile = isFile });

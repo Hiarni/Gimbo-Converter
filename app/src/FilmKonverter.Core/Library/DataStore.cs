@@ -800,21 +800,24 @@ public static class DataStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             if (SharedRoot(outputRoot) is not { } shared || LocalTwin(outputRoot, file) is not { } local) return false;
-            UsableCache[shared] = (false, DateTime.UtcNow);
-            // Root vermerkt den Aussetzer (lokal ab jetzt), der naechste Abgleich uebernimmt den Vermerk.
-            if (!PathCmp.Equals(Root(outputRoot), LocalRoot(outputRoot))) return false;
-            LogSyncError(LocalRoot(outputRoot), $"{file}: {ex.Message} (lokal geschrieben)");
+            // Erst lokal schreiben: scheitert auch das (Name zu lang, ungültiges Zeichen), liegt es an dieser Datei, nicht am
+            // gemeinsamen Ordner. Der bleibt dann für alle anderen Vermerke dieses PCs erreichbar, statt zwei Minuten lang wegzufallen.
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(local)!);
                 write(local);
-                NotePending(outputRoot, local);
-                return true;
             }
             catch
             {
+                LogSyncError(LocalRoot(outputRoot), $"{file}: {ex.Message}");
                 return false;
             }
+            UsableCache[shared] = (false, DateTime.UtcNow);
+            // Root vermerkt den Aussetzer (lokal ab jetzt), der naechste Abgleich uebernimmt den Vermerk.
+            if (!PathCmp.Equals(Root(outputRoot), LocalRoot(outputRoot))) return false;
+            LogSyncError(LocalRoot(outputRoot), $"{file}: {ex.Message} (lokal geschrieben)");
+            NotePending(outputRoot, local);
+            return true;
         }
         catch
         {

@@ -796,9 +796,10 @@ public sealed partial class RenameViewModel : ObservableObject
         var answer = Dialog.Ask(L.T($"{Items(selected.Count)} umbenennen?\n\nBegleitdateien (.nfo, Untertitel, Bilder){(inLib ? ", die komprimierten Dateien im Ziel und die Konverter-Vermerke" : "")} werden mit umbenannt. Ordner bleiben unverändert.\n\nAlles lässt sich unten über „Rückgängig“ zurücknehmen.",
                 $"Rename {Items(selected.Count)}?\n\nCompanion files (.nfo, subtitles, images){(inLib ? ", the compressed files in the target and the converter notes" : "")} are renamed too. Folders stay unchanged.\n\nEverything can be reverted below via \"Undo\"."));
         if (!answer) return;
-        if (BlockedByRun(selected.SelectMany(s => RenameGuard.Touched(s.Item)))) return;
-
         if (!await IdleAfterValidationAsync()) return;
+        // Erst nach dem Warten auf die Prüfung, ohne await bis IsExecuting: sonst könnte in der Wartezeit ein geplanter Lauf
+        // in diesen Ordnern starten (er sieht IsExecuting noch nicht).
+        if (BlockedByRun(selected.SelectMany(s => RenameGuard.Touched(s.Item)))) return;
         // Nach der Pruefung: was inzwischen zum Konflikt wurde oder einen anderen Namen bekam als bestaetigt, bleibt liegen.
         // Umbenannt wird auf Kopien, damit Eingaben waehrenddessen den Lauf nicht veraendern.
         var run = selected.Where(s => s.Item.Selected && s.Item.CanRename && string.Equals(s.Item.NewName, s.Name, StringComparison.Ordinal))
@@ -923,6 +924,8 @@ public sealed partial class RenameViewModel : ObservableObject
         }
         var answer = Dialog.Ask(L.T($"Diesen Lauf rückgängig machen?\n\n{j.Text}", $"Undo this run?\n\n{j.Text}"));
         if (!answer) return;
+        if (!await IdleAfterValidationAsync()) return;
+        // Nach dem Warten auf die Prüfung, wie beim Umbenennen: zwischen dieser Prüfung und IsExecuting darf kein Lauf starten.
         if (_app.Run.IsBusy)
         {
             files ??= await Io.RunAsync(() => RenameGuard.JournalFiles(j.File), null, 15000);
@@ -932,7 +935,6 @@ public sealed partial class RenameViewModel : ObservableObject
                 return;
             }
         }
-        if (!await IdleAfterValidationAsync()) return;
         IsBusy = true;
         IsExecuting = true;
         string msg;
