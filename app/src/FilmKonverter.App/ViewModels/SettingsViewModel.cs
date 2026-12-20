@@ -109,15 +109,12 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         OnPropertyChanged(name);
     }
 
-    /// <summary>Für begrenzte Zahlen: meldet immer eine Änderung, damit das Feld den begrenzten Wert zeigt
-    /// (Eingabe 0 → 1 bei schon gespeicherter 1 sähe Set sonst nicht als Änderung, im Feld bliebe 0 stehen).</summary>
+    /// <summary>Für begrenzte Zahlen: meldet immer eine Änderung, damit das Feld den begrenzten Wert zeigt (Eingabe 0 → 1 bei gespeicherter 1 bliebe sonst als 0 stehen).</summary>
     private void SetClamped(int current, int value, Action<int> apply, [CallerMemberName] string? name = null)
     {
         Set(current, value, apply, name);
         OnPropertyChanged(name);
     }
-
-    // ---------------- Darstellung ----------------
 
     public ThemeMode Theme
     {
@@ -134,8 +131,6 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             if (System.Windows.Application.Current?.MainWindow is MainWindow mw && mw.RootNavigation.IsPaneOpen != v) mw.RootNavigation.IsPaneOpen = v;
         });
     }
-
-    // ---------------- Start und Hintergrund ----------------
 
     public bool ShowTrayIcon
     {
@@ -193,8 +188,6 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     public bool MinimizeToTray { get => S.MinimizeToTray; set => Set(S.MinimizeToTray, value, v => S.MinimizeToTray = v); }
     public bool CloseToTray { get => S.CloseToTray; set => Set(S.CloseToTray, value, v => S.CloseToTray = v); }
     public bool AutoStartRun { get => S.AutoStartRun; set => Set(S.AutoStartRun, value, v => S.AutoStartRun = v); }
-
-    // ---------------- Arbeitsweise ----------------
 
     public WorkPriority Priority { get => S.Priority; set => Set(S.Priority, value, v => S.Priority = v); }
     public bool PreventSleep { get => S.PreventSleep; set => Set(S.PreventSleep, value, v => S.PreventSleep = v); }
@@ -282,8 +275,6 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     public AfterRunAction AfterRun { get => S.AfterRun; set => Set(S.AfterRun, value, v => S.AfterRun = v); }
 
-    // ---------------- Hinweise ----------------
-
     public bool Notifications { get => S.Notifications; set => Set(S.Notifications, value, v => S.Notifications = v); }
     public bool NotifyEachFile { get => S.NotifyEachFile; set => Set(S.NotifyEachFile, value, v => S.NotifyEachFile = v); }
     public bool TaskbarProgress
@@ -337,8 +328,6 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         set => SetClamped(S.LogRetentionDays, Math.Max(0, value), v => S.LogRetentionDays = v);
     }
 
-    // ---------------- Daten ----------------
-
     public string DataFolder => App.ScreenshotFolder is null ? app.Store.Folder : @"C:\Users\Gimbo\AppData\Roaming\GimboKonverter";
     public string ComputerName => App.ScreenshotFolder is null ? Environment.MachineName : "PC-1";
     public string AppVersion => typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3) ?? "";
@@ -359,8 +348,6 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         OnPropertyChanged(nameof(ScheduleText));
     }
 
-    // ---------------- Programm-Update ----------------
-
     private AppRelease? _appOffer;
 
     [ObservableProperty] private string _appUpdateText = L.T("Noch nicht gesucht.", "Not checked yet.");
@@ -369,7 +356,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     [ObservableProperty] private string _appUpdateNotes = "";
     [ObservableProperty] private string _appUpdateNotesTitle = "";
 
-    /// <summary>Neuerungen des angebotenen Updates aus den Release-Notizen (wie Gimbo Defragger).</summary>
+    /// <summary>Neuerungen des angebotenen Updates aus den Release-Notizen.</summary>
     public void ShowUpdateNotes()
     {
         AppUpdateNotesTitle = L.T($"Neuerungen in {_appOffer?.VersionText}", $"What's new in {_appOffer?.VersionText}");
@@ -492,9 +479,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     private bool _autoBusy;
 
-    /// <summary>Einstellung „Updates automatisch installieren“: spielt gefundene Updates ein, sobald nichts bearbeitet wird
-    /// (nach der täglichen Suche und alle paar Minuten). ffmpeg zuerst, es braucht keinen Neustart. Dieselbe Version wird
-    /// höchstens alle 6 Stunden versucht (gespeichert, damit ein scheiterndes Update keine Neustart-Schleife auslöst).</summary>
+    /// <summary>Spielt gefundene Updates ein, sobald nichts bearbeitet wird; ffmpeg zuerst (kein Neustart). Dieselbe Version höchstens alle 6 Stunden, damit ein scheiterndes Update keine Neustart-Schleife auslöst.</summary>
     public async Task AutoInstallAsync()
     {
         // Ohne tägliche Suche ist der Schalter in den Einstellungen ausgegraut: dann auch nichts von selbst einspielen.
@@ -521,8 +506,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         }
     }
 
-    // Startete diese Version zuletzt nicht: eine Woche nur auf Knopfdruck. Danach wieder automatisch (es kann ein kurzer
-    // Virenscanner-Zugriff gewesen sein, oder dieselbe Nummer wurde neu veröffentlicht).
+    // Startete diese Version zuletzt nicht: eine Woche nur auf Knopfdruck, danach wieder automatisch (vielleicht nur ein kurzer Virenscanner-Zugriff).
     private bool FailedRecently(string version) => version == S.FailedAppVersion
         && S.FailedAppVersionUtc <= DateTime.UtcNow && DateTime.UtcNow - S.FailedAppVersionUtc < TimeSpan.FromDays(7);
 
@@ -537,13 +521,11 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         return true;
     }
 
-    /// <summary>Neustart nach einem automatischen Update: ein verstecktes Fenster bleibt versteckt, ein wartender Dauerbetrieb
-    /// wird ohne Rückfrage beendet und nach dem Neustart fortgesetzt.</summary>
+    /// <summary>Neustart nach einem automatischen Update: ein verstecktes Fenster bleibt versteckt, ein wartender Dauerbetrieb wird ohne Rückfrage beendet und danach fortgesetzt.</summary>
     private string AutoRestartArgs()
     {
         var args = "";
-        // Versteckt (Infobereich) und in der Taskleiste minimiert getrennt: sonst verschwände ein minimiertes Fenster nach dem
-        // Neustart im Infobereich, auch wenn Minimieren dort nicht hinführt.
+        // Versteckt und minimiert getrennt: sonst verschwände ein minimiertes Fenster nach dem Neustart im Infobereich, auch wenn Minimieren dort nicht hinführt.
         if (System.Windows.Application.Current?.MainWindow is { } w)
         {
             if (!w.IsVisible) args += " --versteckt";
@@ -567,14 +549,12 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         return args.Trim();
     }
 
-    // Ein laufendes ffmpeg-Update zählt immer: der Neustart bräche es mitten im Entpacken ab (das eigene Programm-Update nimmt
-    // ignoreUpdateBusy beim automatischen Update aus, nicht das von ffmpeg).
+    // Ein laufendes ffmpeg-Update zählt immer, der Neustart bräche es mitten im Entpacken ab (ignoreUpdateBusy gilt nur für das eigene Programm-Update).
     private bool AppBlocked(bool auto) => (auto ? !app.MayAutoUpdate(ignoreUpdateBusy: true) : app.WorkInProgress) || app.Ffmpeg.Updating;
 
     private CancellationTokenSource? _appUpdateCts;
 
-    /// <summary>Das Programm-Update wird geladen und geprüft (noch nicht eingesetzt). Beim Beenden in dieser Zeit fragt das Fenster nach;
-    /// danach wird ohne Rückfrage getauscht und neu gestartet.</summary>
+    /// <summary>Das Programm-Update wird geladen und geprüft: beim Beenden fragt das Fenster nach, danach wird ohne Rückfrage getauscht und neu gestartet.</summary>
     public bool AppUpdateLoading { get; private set; }
 
     /// <summary>Bricht ein laufendes Laden des Programm-Updates ab (beim Beenden).</summary>
@@ -595,8 +575,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     [RelayCommand]
     private Task InstallAppUpdateAsync() => InstallAppCoreAsync(auto: false);
 
-    /// <summary>Knopf „Jetzt aktualisieren“ in der Benachrichtigung. Die bleibt Tage im Infocenter; nach einem Neustart (oder wenn
-    /// Windows Gimbo erst für den Klick startet) ist das gefundene Update nicht mehr im Speicher: dann erst suchen.</summary>
+    /// <summary>Knopf „Jetzt aktualisieren“ der Benachrichtigung: die bleibt Tage im Infocenter, nach einem Neustart ist das Update nicht mehr im Speicher, dann erst suchen.</summary>
     public async Task InstallFromNoticeAsync()
     {
         try
@@ -641,15 +620,12 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             var loading = AppUpdateText;
             var progress = new Progress<double>(p => AppUpdateProgress = p * 100);
             var detail = new Progress<string>(d => AppUpdateText = loading + " " + d);
-            // Im Hintergrund: aus dem Update-Ordner (ohne .sha256) gäbe es sonst kein echtes await, und Kopieren bzw. Entpacken
-            // der großen EXE vom Netzlaufwerk liefe auf dem UI-Thread (Fenster hängt, „Abbrechen“ geht nicht).
+            // Im Hintergrund: aus dem Update-Ordner (ohne .sha256) gäbe es kein echtes await, und Kopieren der großen EXE vom Netzlaufwerk liefe auf dem UI-Thread.
             newExe = await Task.Run(() => AppUpdate.PrepareAsync(http, offer, exe, progress, cts.Token, detail));
-            // Ist gerade die Beenden-Rückfrage offen („Gerade wird ein Update geladen …“), deren Antwort abwarten: „Ja“ bricht das
-            // Update ab (nichts geändert), „Nein“ lässt es weiterlaufen. Ein Neustart jetzt würde scheitern und das Update verwerfen.
+            // Ist die Beenden-Rückfrage offen, deren Antwort abwarten („Ja“ bricht das Update ab); ein Neustart jetzt würde scheitern und das Update verwerfen.
             while (System.Windows.Application.Current?.MainWindow is MainWindow { IsClosing: true } && !cts.IsCancellationRequested)
                 await Task.Delay(200);
-            // Wie bei Defragger und Backup: geladen und geprüft wird ohne weitere Rückfrage eingesetzt und neu gestartet
-            // (der Klick auf „Jetzt aktualisieren“ war die Zustimmung). Hat inzwischen eine Arbeit begonnen, bleibt alles beim Alten.
+            // Geladen und geprüft wird ohne weitere Rückfrage eingesetzt und neu gestartet (der Klick war die Zustimmung); hat inzwischen eine Arbeit begonnen, bleibt alles beim Alten.
             if (cts.IsCancellationRequested)
             {
                 AppUpdateText = L.T("Update abgebrochen, es wurde nichts geändert.", "Update cancelled, nothing was changed.");
@@ -843,11 +819,7 @@ public static class ThemeHelper
             : Wpf.Ui.Appearance.ApplicationTheme.Dark);
     }
 
-    /// <summary>
-    /// Sonst Windows-Akzent. Im Screenshot-Modus immer das Gimbo-Türkis (Windows-Akzent #00B7C3, Abstufungen wie beim Systemakzent),
-    /// damit die README-Bilder überall gleich aussehen; der GitHub-Build hätte sonst das Windows-Blau. Der Akzent wird vor dem
-    /// Designwechsel gesetzt, weil ThemeBrushes beim Wechsel die Akzentflächen nachbessert.
-    /// </summary>
+    /// <summary>Im Screenshot-Modus immer Gimbo-Türkis (#00B7C3) statt Windows-Akzent, damit die README-Bilder überall gleich aussehen; der Akzent wird vor dem Designwechsel gesetzt, weil ThemeBrushes dabei die Akzentflächen nachbessert.</summary>
     private static void ApplyTheme(Wpf.Ui.Appearance.ApplicationTheme theme)
     {
         if (App.ScreenshotFolder is null)

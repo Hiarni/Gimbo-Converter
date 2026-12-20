@@ -2,7 +2,7 @@ using FilmKonverter.Core.Jobs;
 
 namespace FilmKonverter.Core.Tests;
 
-// Achtzehnte Prüfung nach 3.2.8: Hänger-Schutz beim Durchdekodieren bis zum Ausschnitt.
+// Hänger-Schutz beim Durchdekodieren bis zum Ausschnitt.
 public sealed class AchtzehnteFixTests
 {
     [Theory]

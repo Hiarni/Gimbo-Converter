@@ -5,7 +5,7 @@ using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Tests;
 
-// Sechzehnte Prüfung nach 3.2.8: Downloads ohne Antwort oder ohne Länge, Freigabe einer Sperre.
+// Downloads ohne Antwort oder ohne Länge, Freigabe einer Sperre.
 public sealed class SechzehnteFixTests : TempDirs
 {
     private sealed class Handler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler

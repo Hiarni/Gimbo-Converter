@@ -36,8 +36,6 @@ public sealed class EinzeldateienTests(TestMedia m)
         return target;
     }
 
-    // ---------------- Auswahl ----------------
-
     [Fact]
     public void Auswahl_ohne_Doppelte_mit_ungeeigneten_und_fehlenden_und_gemeinsamem_Ordner()
     {
@@ -80,8 +78,6 @@ public sealed class EinzeldateienTests(TestMedia m)
         Assert.True(new QueueEntry { Relative = "Film.webm" }.LooksLikeFile(["webm"]));
     }
 
-    // ---------------- Vorziehen: nur Dateien in der Warteschlange ----------------
-
     [Fact]
     public async Task Warteschlange_nur_mit_Dateien_kodiert_genau_diese_und_wird_leer()
     {
@@ -117,8 +113,6 @@ public sealed class EinzeldateienTests(TestMedia m)
         Assert.False(File.Exists(Path.Combine(output, rels[1])));
         Assert.Empty(WorkQueue.Read(output));
     }
-
-    // ---------------- Nachbessern ----------------
 
     [Fact]
     public async Task Nachbessern_bearbeitet_nur_die_ausgewaehlten_Dateien()
@@ -196,8 +190,6 @@ public sealed class EinzeldateienTests(TestMedia m)
         Assert.Contains("der Auswahl (1 Datei)", foreign);
         Assert.Contains("keine Kopie aufbewahrt", foreign);
     }
-
-    // ---------------- Prüflauf ----------------
 
     [Fact]
     public async Task Pruefen_einzelner_Dateien_verschiebt_nur_im_Ziel_und_vermerkt_nur_dort()

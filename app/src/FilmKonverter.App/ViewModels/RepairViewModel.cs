@@ -142,8 +142,6 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         Priority = _app.FfmpegPriority,
     };
 
-    // ---------------- Dateien ----------------
-
     [RelayCommand]
     private void AddFiles()
     {
@@ -328,8 +326,6 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         Summary = string.Join(" · ", parts);
     }
 
-    // ---------------- Lauf ----------------
-
     [RelayCommand]
     private async Task StartAsync()
     {
@@ -479,8 +475,6 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         }
     }
 
-    // ---------------- Rueckmeldungen (aus Hintergrund-Threads) ----------------
-
     private static void Ui(Action a)
     {
         var d = System.Windows.Application.Current?.Dispatcher;
@@ -551,8 +545,6 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         });
         TotalPercent = sum / _active.Count;
     }
-
-    // ---------------- Screenshot-Demo ----------------
 
     public void FillDemo()
     {

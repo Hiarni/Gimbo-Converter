@@ -198,10 +198,7 @@ public sealed partial class ToolsViewModel : ObservableObject
     private string _shellKind = "";
     private DateTime _shellAt;
 
-    /// <summary>
-    /// Bei großen Auswahlen kommen die Aufträge des Explorers in mehreren Schüben kurz hintereinander: die ergänzen sich
-    /// (wie bei Umbenennen), statt dass der letzte Schub die Auswahl ersetzt. Ein späterer Auftrag fängt neu an.
-    /// </summary>
+    /// <summary>Bei großen Auswahlen kommen die Aufträge des Explorers in Schüben kurz hintereinander: die ergänzen sich, statt dass der letzte die Auswahl ersetzt; ein späterer Auftrag fängt neu an.</summary>
     private List<string> CollectShell(string kind, IReadOnlyList<string> paths)
     {
         var now = DateTime.UtcNow;

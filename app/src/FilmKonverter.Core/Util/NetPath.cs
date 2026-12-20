@@ -1,13 +1,11 @@
 namespace FilmKonverter.Core.Util;
 
-// Erreichbarkeit von Ordnern (NAS, Netzlaufwerk) mit Zeitlimit: Directory.Exists hängt auf einer weggefallenen
-// SMB-Freigabe sonst bis zu einer Minute.
+// Erreichbarkeit von Ordnern (NAS, Netzlaufwerk) mit Zeitlimit: Directory.Exists hängt auf einer weggefallenen SMB-Freigabe sonst bis zu einer Minute.
 public static class NetPath
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(15);
 
-    // Proben auf eigenem Thread statt im Threadpool: ist der Pool ausgelastet, startete die Probe sonst erst nach dem
-    // Zeitlimit, und ein erreichbarer Ordner galt als weg.
+    // Proben auf eigenem Thread: im ausgelasteten Threadpool startete die Probe sonst erst nach dem Zeitlimit.
     public static Task<T> OnOwnThread<T>(Func<T> probe) =>
         Task.Factory.StartNew(probe, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 

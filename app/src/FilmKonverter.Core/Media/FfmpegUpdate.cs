@@ -37,10 +37,7 @@ public static class FfmpegUpdate
         return http;
     }
 
-    /// <summary>
-    /// Neuestes Release des Spiegels. Ist er nicht erreichbar, fliegt die Ausnahme (die Oberfläche meldet „Update-Quelle nicht erreichbar“);
-    /// null heißt: erreichbar, aber ohne passendes Paket mit Prüfsumme.
-    /// </summary>
+    /// <summary>Neuestes Release des Spiegels; nicht erreichbar wirft, null heißt erreichbar, aber ohne passendes Paket mit Prüfsumme.</summary>
     public static async Task<FfmpegRelease?> CheckAsync(HttpClient http, CancellationToken ct = default)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -96,11 +93,8 @@ public static class FfmpegUpdate
     public static bool IsUpgradeToFull(FfmpegRelease release, string? current) =>
         IsNewer(release, current) && !IsFullBuild(current);
 
-    /// <summary>
-    /// Macht das eingebettete ffmpeg (Ordnername aus version.txt) einen heruntergeladenen Stand (Ordnername des Updates) überflüssig?
-    /// Bei gleicher Version zählt die Variante: ein geladener voller Build bleibt vor einem eingebetteten Essentials-Build (ältere EXE),
-    /// ein eingebetteter voller Build ersetzt einen geladenen Essentials-Build (alte Update-Ordner heißen nur „9.1“).
-    /// </summary>
+    /// <summary>Macht das eingebettete ffmpeg einen geladenen Stand überflüssig? Bei gleicher Version zählt die Variante: ein voller Build
+    /// geht vor Essentials (alte Update-Ordner heißen nur „9.1“).</summary>
     public static bool EmbeddedSupersedes(string embeddedFolderName, string updateFolderName)
     {
         if (FfmpegLocator.ParseVersion(embeddedFolderName) is not { } emb || FfmpegLocator.ParseVersion(updateFolderName) is not { } upd) return false;
@@ -122,9 +116,7 @@ public static class FfmpegUpdate
                                                     "The downloaded file is damaged (checksum mismatch). Nothing was changed."));
     }
 
-    /// <summary>
-    /// Alle Dateien aus dem Ordner von ffmpeg im Paket (bin: ffmpeg, ffprobe und die gemeinsamen DLLs), ohne ffplay.
-    /// </summary>
+    /// <summary>Alle Dateien aus dem ffmpeg-Ordner im Paket (ffmpeg, ffprobe und die gemeinsamen DLLs), ohne ffplay.</summary>
     public static List<ZipArchiveEntry> BinEntries(ZipArchive zip)
     {
         var exe = OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
@@ -189,12 +181,8 @@ public static class FfmpegUpdate
         }
     }
 
-    /// <summary>
-    /// Legt den fertig geprüften Ordner <paramref name="temp"/> unter <paramref name="target"/> ab. Gibt es den Ordner schon
-    /// (dieselbe Version noch einmal geladen), wird er erst beiseitegelegt statt gelöscht: ist er belegt (ffmpeg läuft daraus),
-    /// bliebe er sonst halb gelöscht und unbrauchbar. Lässt er sich nicht beiseitelegen, kommt die neue Fassung unter
-    /// einen eigenen Namen. Gibt den tatsächlichen Ordner zurück.
-    /// </summary>
+    /// <summary>Legt den geprüften Ordner <paramref name="temp"/> unter <paramref name="target"/> ab. Ein vorhandener gleicher Ordner wird
+    /// beiseitegelegt statt gelöscht (läuft ffmpeg daraus, bliebe er sonst halb gelöscht), notfalls kommt die neue Fassung unter eigenen Namen.</summary>
     public static string Place(string temp, string target, string stamp)
     {
         // Frisch entpackt hält der Virenscanner die Dateien oft kurz fest: mehrmals versuchen.
@@ -272,11 +260,7 @@ public static class FfmpegUpdate
         catch { }
     }
 
-    /// <summary>
-    /// Entfernt liegen gebliebene Downloads („download-*.zip“) und halb entpackte Ordner („*.tmp-*“, „*.alt-*“) abgebrochener
-    /// Updates (Absturz, Beenden während des Ladens), die älter als <paramref name="olderThan"/> sind. Eine gerade
-    /// geschriebene Datei ist gesperrt und bleibt.
-    /// </summary>
+    /// <summary>Entfernt Reste abgebrochener Updates („download-*.zip“, „*.tmp-*“, „*.alt-*“) älter als <paramref name="olderThan"/>; gerade geschriebene Dateien sind gesperrt und bleiben.</summary>
     public static void CleanupDownloads(string root, TimeSpan olderThan)
     {
         try

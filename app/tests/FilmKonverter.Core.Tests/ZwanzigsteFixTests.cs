@@ -4,7 +4,7 @@ using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Tests;
 
-// Zwanzigste Prüfung nach 3.2.8: Medienangaben und Profilgrenzen.
+// Medienangaben und Profilgrenzen.
 public sealed class ZwanzigsteFixTests
 {
     private static MediaInfo Media(StreamInfo v, long size = 0, double seconds = 0, params StreamInfo[] more) =>

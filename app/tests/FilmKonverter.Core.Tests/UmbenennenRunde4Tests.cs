@@ -3,7 +3,7 @@ using FilmKonverter.Core.Rename;
 
 namespace FilmKonverter.Core.Tests;
 
-// Bugsuche Runde 4 (Umbenennen): Serienfolgen im Modus Filme, verlorene Fassungen, Teile, Jahr zuerst, flache Ordner,
+// Umbenennen: Serienfolgen im Modus Filme, verlorene Fassungen, Teile, Jahr zuerst, flache Ordner,
 // Samples, Gedankenstriche, Doppelfolgen mit &/+, Begleitdateien, fehlende Folgen gemischter Ordner.
 public sealed class UmbenennenRunde4Tests
 {

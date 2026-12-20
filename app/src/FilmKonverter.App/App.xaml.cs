@@ -18,7 +18,6 @@ public partial class App : Application
     /// <summary>Neustart nach einem automatischen Update: der vorher wartende Dauerbetrieb läuft weiter.</summary>
     public static bool ResumeRun { get; private set; }
 
-    /// <summary>Pfad der laufenden EXE.</summary>
     public static string? ExePath { get; } = Environment.ProcessPath;
 
     private SingleInstance? _instance;
@@ -49,8 +48,7 @@ public partial class App : Application
         base.OnStartup(e);
         if (e.Args.Contains(InstallInfo.UninstallArg))
         {
-            // Vom Setup beim Entfernen gestartet: ohne Fenster und ohne Einstellungen zu laden aufräumen. Läuft diese Installation
-            // noch, zuerst sanft beenden (eine portable Kopie an anderem Ort läuft weiter).
+            // Vom Setup beim Entfernen gestartet: ohne Fenster und ohne Einstellungen aufräumen; läuft diese Installation noch, zuerst sanft beenden.
             InstallInfo.CloseRunning(ExePath);
             InstallInfo.Cleanup(ExePath);
             Shutdown(0);
@@ -112,8 +110,7 @@ public partial class App : Application
     private void StartUp(StartupEventArgs e, bool restarted)
     {
         _rollbackUntil = DateTime.UtcNow.AddMinutes(3);
-        // Aufruf aus dem Rechtsklickmenü: Auftrag ablegen. Läuft das Programm schon, holt die laufende Instanz ihn ab
-        // (der Explorer startet je gewählter Datei einen Prozess, so landen alle in einer Auswahl).
+        // Aufruf aus dem Rechtsklickmenü: Auftrag ablegen, eine laufende Instanz holt ihn ab (der Explorer startet je gewählter Datei einen Prozess).
         var shellRequest = ScreenshotFolder is null ? ShellRequests.Parse(e.Args) : null;
         string? requestFile = null;
         if (shellRequest is not null)
@@ -164,8 +161,7 @@ public partial class App : Application
             app.Run.UpdateNotice = L.T($"Das Update auf {s.FailedAppVersion} ließ sich nicht starten, die bisherige Version läuft weiter.",
                 $"The update to {s.FailedAppVersion} could not start, the previous version keeps running.");
         }
-        // Einstellungen nicht lesbar (Ersatzwerte, nur lesen): nichts nach außen angleichen, sonst würden Autostart, Rechtsklickmenü
-        // und Startmenü-Eintrag nach Standardwerten statt nach den echten Einstellungen umgestellt.
+        // Einstellungen nicht lesbar (Ersatzwerte): nichts nach außen angleichen, sonst würden Autostart, Rechtsklickmenü und Startmenü-Eintrag auf Standardwerte umgestellt.
         var trusted = ScreenshotFolder is null && !app.Store.ReadOnlyFallback;
         app.Store.CleanLogs(s.LogRetentionDays);
         if (trusted) Autostart.Sync(s.StartWithWindows);
@@ -188,8 +184,7 @@ public partial class App : Application
                 LogSink = app.WriteLog,
                 Enrich = n => n.Kind == NoticeKind.Update ? n with { CanInstallUpdate = app.SettingsPage.AppUpdateAvailable } : n,
             };
-            // Erst anmelden, dann zeigen: Kommt das Symbol erst später (Explorer antwortet beim Windows-Start nicht), erfährt
-            // es das Fenster und versteckt sich erst dann in den Infobereich.
+            // Erst anmelden, dann zeigen: kommt das Symbol später (Explorer antwortet beim Windows-Start nicht), versteckt sich das Fenster erst dann.
             Tray.AvailableChanged += window.OnTrayAvailableChanged;
             Tray.Visible = s.ShowTrayIcon;
             // Anmelden (Klicks auf Benachrichtigungen kommen an) erst, wenn das Fenster steht; nach Start per Benachrichtigung gleich.
@@ -225,9 +220,7 @@ public partial class App : Application
         window.Loaded += (_, _) => ScheduleShellRequests();
         if (hidden && ScreenshotFolder is null)
         {
-            // Ganz in den Infobereich nur beim Windows-Start mit "nur im Infobereich" oder wenn Minimieren ohnehin dorthin führt;
-            // sonst minimiert in der Taskleiste. Startet Windows das Programm für einen Klick auf eine Benachrichtigung,
-            // entscheidet die Aktion (Öffnen holt das Fenster, „Zielordner“ öffnet nur den Ordner).
+            // Ganz in den Infobereich nur beim Windows-Start mit „nur im Infobereich“ oder wenn Minimieren dorthin führt, sonst minimiert; bei Start per Benachrichtigung entscheidet die Aktion.
             // Versteckt wird erst, wenn das Symbol wirklich da ist (MainWindow.OnLoaded), sonst bleibt es in der Taskleiste.
             window.StartHidden = s.ShowTrayIcon && ((StartedByAutostart && s.AutostartMinimized) || s.MinimizeToTray || toastStart || keepHidden);
             window.WindowState = WindowState.Minimized;
@@ -239,9 +232,7 @@ public partial class App : Application
         if (ScreenshotFolder is null && Environment.ProcessPath is { } exe)
         {
             if (!File.Exists(exe + ".old") && !File.Exists(exe + ".new")) Core.Util.AppUpdate.CleanupOld(exe);
-            // Nach einem Update: .old bleibt 2 Minuten für die Rücknahme (auch Fehler beim Laden des Fensters), dann bis zu 10 Minuten
-            // lang erneut versuchen (die alte bzw. gescheiterte Version beendet sich erst Sekunden später). Bliebe .old liegen, nähme
-            // ein späterer, ganz anderer Fehler diese funktionierende Version zurück.
+            // Nach einem Update bleibt .old 2 Minuten für die Rücknahme, dann bis zu 10 Minuten Löschversuche; bliebe es liegen, nähme ein späterer Fehler diese funktionierende Version zurück.
             else _ = Task.Run(async () =>
             {
                 await Task.Delay(TimeSpan.FromMinutes(2));
@@ -283,16 +274,12 @@ public partial class App : Application
         _shellTimer.Start();
     }
 
-    // ---------------- Start durch Klick auf eine Benachrichtigung ----------------
-
     private readonly TaskCompletionSource _toastSettled = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _toastLaunchPending;
     private bool _exitAfterToastFolder;
     private DispatcherTimer? _toastLaunchTimer;
 
-    /// <summary>Fertig, sobald klar ist, wofür Windows das Programm über eine Benachrichtigung gestartet hat (sonst sofort).
-    /// Bis dahin wartet der Programmstart mit Arbeit (Werkzeuge, Update-Suche, automatischer Laufstart), damit ein Start nur
-    /// für „Zielordner“ nichts anstößt, bevor sich das Programm wieder beendet.</summary>
+    /// <summary>Fertig, sobald klar ist, wofür Windows das Programm über eine Benachrichtigung gestartet hat: bis dahin wartet der Start mit Arbeit, damit ein Start nur für „Zielordner“ nichts anstößt.</summary>
     public Task ToastSettled => _toastSettled.Task;
 
     private void BeginToastLaunch(Core.Settings.AppSettings s)
@@ -331,8 +318,7 @@ public partial class App : Application
             HandleNoticeAction(action, path);
             return;
         }
-        // Alles außer „Zielordner“ zeigt das Fenster: dann nicht erst noch verstecken. Ausgeführt wird erst, wenn das Fenster
-        // geladen ist (beim Start über eine Benachrichtigung meldet Windows den Klick schon vorher).
+        // Alles außer „Zielordner“ zeigt das Fenster; ausgeführt wird erst nach dem Laden (beim Start über eine Benachrichtigung meldet Windows den Klick schon vorher).
         if (action != Notifier.ActionFolder) w.StartHidden = false;
         w.WhenReady(() => HandleNoticeAction(action, path));
     }
@@ -366,7 +352,7 @@ public partial class App : Application
         }
     }
 
-    /// <summary>„Lauf fertig“ mit Zahlen, Bild und Knopf „Zielordner“; andere Meldungen des Laufs wie bisher.</summary>
+    /// <summary>„Lauf fertig“ mit Zahlen, Bild und Knopf „Zielordner“; andere Meldungen des Laufs unverändert.</summary>
     private static Notice RunNotice(AppState app, string title, string text, bool warn)
     {
         var run = app.Run;
@@ -398,8 +384,7 @@ public partial class App : Application
         Shutdown(0);
     }
 
-    /// <summary>Schließt das Hauptfenster zum Beenden. false, wenn das Schließen abgelehnt wurde oder schon eine
-    /// Beenden-Rückfrage offen ist (die entscheidet dann; ein zweites Close() würde mitten im Schließen werfen).</summary>
+    /// <summary>Schließt das Hauptfenster zum Beenden; false, wenn abgelehnt oder schon eine Beenden-Rückfrage offen ist (ein zweites Close() würde mitten im Schließen werfen).</summary>
     private bool CloseMainWindowForExit(bool quiet = false)
     {
         if (MainWindow is not MainWindow w || w.ClosedForReal) { ExitRequested = true; return true; }
@@ -425,8 +410,7 @@ public partial class App : Application
 
     public void Restart() => Restart(null);
 
-    /// <summary>Schließt das Fenster und startet neu. Gibt false zurück, wenn das Schließen abgebrochen wurde.
-    /// quiet: ohne Rückfrage wegen eines (dafür schon abgebrochenen) Laufs, siehe <see cref="MainWindow.QuietExit"/>.</summary>
+    /// <summary>Schließt das Fenster und startet neu; false, wenn abgebrochen. quiet: ohne Rückfrage, siehe <see cref="MainWindow.QuietExit"/>.</summary>
     public bool Restart(string? extra, bool quiet = false) =>
         ExitAndStart(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart" + (extra is null ? "" : " " + extra)) { UseShellExecute = false }, quiet);
 
@@ -442,8 +426,7 @@ public partial class App : Application
         try
         {
             var started = System.Diagnostics.Process.Start(next);
-            // Nach einem Update wartet die neue Version bis zu 20 s auf diese Instanz (Mutex). Endet sie vorher, ist sie abgestürzt,
-            // bevor ihre eigene Rücknahme greifen konnte (Fehler in den Ressourcen, vom Virenscanner beendet).
+            // Nach einem Update wartet die neue Version bis zu 20 s auf diese Instanz; endet sie vorher, ist sie abgestürzt, bevor ihre Rücknahme greifen konnte.
             if (next.Arguments.Contains("--nach-update") && started is not null && started.WaitForExit(5000))
             {
                 // Hat sie sich doch selbst zurückgenommen (.old schon zurückgelegt), läuft die alte Version bereits wieder an.
@@ -454,8 +437,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             try { AppState.Instance.WriteLog("Neustart fehlgeschlagen: " + ex.Message); } catch { }
-            // Nach einem Update (z.B. vom Virenscanner blockierte neue EXE): alte Version zurücklegen und starten, sonst bliebe
-            // der PC ohne lauffähiges Programm, und nachts stünde ein Meldungsfenster, das niemand wegklickt.
+            // Neue EXE startet nicht (z. B. vom Virenscanner blockiert): alte Version zurücklegen und starten, sonst bliebe der PC ohne lauffähiges Programm.
             if (next.Arguments.Contains("--nach-update") && File.Exists(next.FileName + ".old"))
             {
                 try
@@ -495,12 +477,8 @@ public partial class App : Application
     /// <summary>Gerade wird zur alten Version zurückgewechselt: das Fenster schließt ohne Rückfrage und ohne zu speichern.</summary>
     public bool RollingBack => Volatile.Read(ref _rolledBack) == 1;
 
-    /// <summary>
-    /// Startet die gerade eingesetzte Version nicht richtig, die alte zurücklegen und starten: sonst stünde ein PC mit
-    /// automatischen Updates still. Die alte liegt nach einem Update noch einige Minuten als .old da (siehe StartUp).
-    /// </summary>
-    /// <param name="late">Fehler nach dem Start (Fenster, andere Threads): nur in den ersten Minuten nach einem Update-Neustart,
-    /// sonst nähme ein liegengebliebenes .old bei irgendeinem späteren Fehler eine funktionierende Version zurück.</param>
+    /// <summary>Startet die gerade eingesetzte Version nicht richtig, die alte (.old, liegt nach einem Update noch einige Minuten da) zurücklegen und starten.</summary>
+    /// <param name="late">Fehler nach dem Start: nur in den ersten Minuten nach einem Update-Neustart, sonst nähme ein liegengebliebenes .old eine funktionierende Version zurück.</param>
     private bool StartOldVersion(bool late = false)
     {
         if (ScreenshotFolder is not null || _instance is null || Environment.ProcessPath is not { } failed || !File.Exists(failed + ".old")) return false;

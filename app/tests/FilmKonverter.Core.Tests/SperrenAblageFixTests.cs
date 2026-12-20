@@ -34,8 +34,6 @@ public sealed class SperrenAblageFixTests
     private static string Shared((string Source, string Target) lib, params string[] rel) =>
         Path.Combine([lib.Source, DataStore.SharedFolder, DataStore.InnerFolder, .. rel]);
 
-    // ---------------- Sperre: verloren oder nur nicht pruefbar ----------------
-
     [Fact]
     public void Ziel_weg_heisst_Sperre_unbekannt_und_die_Freigabe_wird_nachgeholt()
     {
@@ -95,8 +93,6 @@ public sealed class SperrenAblageFixTests
         // Die fremde Sperre bleibt liegen.
         Assert.True(Directory.Exists(lockDir));
     }
-
-    // ---------------- Ablage faellt zwischen Pruefung und Schreiben weg ----------------
 
     [Fact]
     public void Schreibfehler_im_gemeinsamen_Ordner_schreibt_lokal_und_der_Abgleich_holt_es_nach()
@@ -185,8 +181,6 @@ public sealed class SperrenAblageFixTests
         Assert.Equal(b, DataStore.SourceOf(output));
     }
 
-    // ---------------- Warteschlange ----------------
-
     [Fact]
     public void Warteschlange_verwirft_Pfade_ausserhalb_der_Quelle_und_behaelt_unbekannte_Felder()
     {
@@ -225,8 +219,6 @@ public sealed class SperrenAblageFixTests
         Assert.NotNull(new LibraryPaths(lib.Source, lib.Source, same).Problem);
     }
 
-    // ---------------- Ziel im Quellbaum unter anderer Schreibweise ----------------
-
     [SkippableFact]
     public void Ziel_im_Quellbaum_wird_auch_unter_anderer_Schreibweise_ausgelassen()
     {
@@ -253,8 +245,6 @@ public sealed class SperrenAblageFixTests
         Assert.Empty(Directory.GetFiles(input, ".gimbo-ort-*"));
     }
 
-    // ---------------- Begleitdateien ----------------
-
     [Fact]
     public void Begleitdateien_mit_Kodi_Bildern_mka_mks_und_edl_werden_mitkopiert()
     {
@@ -270,8 +260,6 @@ public sealed class SperrenAblageFixTests
         Assert.Equal(wanted.Length, Sidecars.Copy(source, dst));
         Assert.Equal(wanted.OrderBy(x => x, StringComparer.Ordinal), Directory.GetFiles(dst).Select(f => Path.GetFileName(f)!).OrderBy(x => x, StringComparer.Ordinal));
     }
-
-    // ---------------- Schreibschutz ----------------
 
     [Fact]
     public async Task Schreibgeschuetzte_Zieldatei_wird_ersetzt_und_bleibt_schreibgeschuetzt()
@@ -296,8 +284,6 @@ public sealed class SperrenAblageFixTests
         Assert.Equal(t, File.GetLastWriteTimeUtc(target));
         File.SetAttributes(target, FileAttributes.Normal);
     }
-
-    // ---------------- Kodierung: Pixelformat, Probe-Ausschnitte, Zielqualität ----------------
 
     [Fact]
     public void Vollbereich_8_Bit_Ausgabe_gilt_als_richtiges_Pixelformat()

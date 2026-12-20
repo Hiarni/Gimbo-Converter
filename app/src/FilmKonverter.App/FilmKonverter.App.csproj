@@ -27,8 +27,7 @@
     <PackageReference Include="Microsoft.Toolkit.Uwp.Notifications" Version="7.1.3" />
   </ItemGroup>
 
-  <!-- Windows-Benachrichtigungen brauchen die Windows-SDK-Projektion (TargetFramework mit Windows-Version). Sie wird selten
-       genutzt: nicht vorkompilieren (ReadyToRun), sonst würde die EXE deutlich größer. -->
+  <!-- Benachrichtigungen brauchen die Windows-SDK-Projektion; nicht vorkompilieren (ReadyToRun), sonst wird die EXE deutlich größer. -->
   <ItemGroup>
     <PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" />
   </ItemGroup>

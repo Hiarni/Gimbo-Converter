@@ -205,8 +205,6 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         UpdateSummary();
     }
 
-    // ---------------- Faehigkeiten dieses PCs ----------------
-
     public async Task<ConvertCaps?> EnsureCapsAsync()
     {
         var tools = await _app.EnsureToolsAsync();
@@ -256,8 +254,6 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         UpdateSummary();
     }
 
-    // ---------------- Dateien ----------------
-
     [RelayCommand]
     private void AddFiles()
     {
@@ -271,8 +267,6 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         if (last is not null && Io.DirExistsQuick(last, 800)) dlg.InitialDirectory = last;
         if (dlg.ShowDialog() == true) _ = AddSourcesAsync(dlg.FileNames);
     }
-
-    // ---------------- Lauf ----------------
 
     [RelayCommand]
     private void AddFolder()
@@ -507,8 +501,7 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         }
 
         _jobRows.Clear();
-        // Aufträge für die ganze Liste, damit die Zielnamen („Film (2).mp4“) bei jedem Lauf gleich vergeben werden. Sonst bekäme
-        // eine erneut gestartete zweite „Film.mkv“ den Namen der schon fertigen ersten und meldete „Gibt es schon“.
+        // Aufträge für die ganze Liste, damit die Zielnamen („Film (2).mp4“) bei jedem Lauf gleich vergeben werden, sonst meldete eine erneut gestartete zweite „Film.mkv“ „Gibt es schon“.
         var all = Rows.Where(r => r.Media is not null).Select((r, i) => (Row: r, Job: new ConvertJob(i, r.Source, r.BaseDir, r.Media))).ToList();
         var chosen = rows.ToHashSet();
         var jobs = new List<ConvertJob>();
@@ -629,8 +622,6 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         }
     }
 
-    // ---------------- Rueckmeldungen (aus Hintergrund-Threads) ----------------
-
     private static void Ui(Action a)
     {
         var d = System.Windows.Application.Current?.Dispatcher;
@@ -694,8 +685,6 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         });
         TotalPercent = sum / _jobRows.Count;
     }
-
-    // ---------------- Screenshot-Demo ----------------
 
     public void FillDemo()
     {

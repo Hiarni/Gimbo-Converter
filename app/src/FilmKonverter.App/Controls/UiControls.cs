@@ -123,7 +123,7 @@ public sealed class UiChip : Border
     }
 }
 
-/// <summary>Seitenkopf: Symbol in einer getönten Kachel, Titel, Untertitel; rechts optional eigener Inhalt (z. B. eine Auswahl).</summary>
+/// <summary>Seitenkopf; rechts optional eigener Inhalt (z. B. eine Auswahl).</summary>
 public sealed class UiPageHeader : ContentControl
 {
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(UiPageHeader), new PropertyMetadata(""));
@@ -165,10 +165,7 @@ public sealed class UiSection : ContentControl
     public object? HeaderContent { get => GetValue(HeaderContentProperty); set => SetValue(HeaderContentProperty, value); }
 }
 
-/// <summary>
-/// Hinweisband: getönter Grund, Symbol im Kreis, Text; rechts optional ein Knopf (Inhalt des Elements). Blendet beim Erscheinen sanft ein.
-/// Ohne Text (und ohne <see cref="AlwaysVisible"/>) ist es ausgeblendet, damit eine Bindung an eine leere Meldung genügt.
-/// </summary>
+/// <summary>Hinweisband; ohne Text (und ohne <see cref="AlwaysVisible"/>) ausgeblendet, damit eine Bindung an eine leere Meldung genügt.</summary>
 [System.Windows.Markup.ContentProperty(nameof(Action))]
 public sealed class UiInfoBar : Border
 {
@@ -269,8 +266,7 @@ public sealed class UiDot : Border
     private void Update() => SetResourceReference(BackgroundProperty, UiTheme.Key(Tone));
 }
 
-/// <summary>Leerzustand zum Hineinziehen: gestrichelter Rahmen, großes Symbol, Titel, Untertitel; Content z. B. Knöpfe.
-/// <see cref="IsActive"/> hebt die Fläche hervor, solange etwas darübergezogen wird.</summary>
+/// <summary>Leerzustand zum Hineinziehen; <see cref="IsActive"/> hebt die Fläche hervor, solange etwas darübergezogen wird.</summary>
 public sealed class UiDropZone : ContentControl
 {
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(UiDropZone), new PropertyMetadata(""));

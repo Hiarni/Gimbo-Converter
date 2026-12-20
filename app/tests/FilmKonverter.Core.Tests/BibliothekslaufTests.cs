@@ -38,8 +38,6 @@ public sealed class BibliothekslaufTests(TestMedia m)
     private Task<FfmpegTools> WrappedFfmpeg(string body) =>
         ScriptFfmpeg.CreateAsync(Path.Combine(m.Dir, "wrapb-" + Guid.NewGuid().ToString("N")[..6]), m.Tools, body);
 
-    // ---------------- Fehlversuche ----------------
-
     [Fact]
     public async Task Zwei_Fehlversuche_dann_Ruhe_bis_erneut_versuchen_und_eine_geaenderte_Quelle_zaehlt_neu()
     {
@@ -92,8 +90,6 @@ public sealed class BibliothekslaufTests(TestMedia m)
         Assert.Single(Problems());
     }
 
-    // ---------------- Nur Ton ----------------
-
     [Fact]
     public async Task Erfolg_loescht_den_Vermerk_und_eine_gezielt_gewaehlte_Datei_wird_trotz_Vermerk_versucht()
     {
@@ -120,8 +116,6 @@ public sealed class BibliothekslaufTests(TestMedia m)
         Assert.Null(ErrorMarks.Get(paths, size));
     }
 
-    // ---------------- Lesefehler und Laufzeit ----------------
-
     [Fact]
     public void Vermerk_haelt_Zahl_Zeit_PC_und_Grund()
     {
@@ -143,8 +137,6 @@ public sealed class BibliothekslaufTests(TestMedia m)
         Assert.Equal(1, ErrorMarks.Clear(paths));
         Assert.Null(ErrorMarks.Get(paths, 123));
     }
-
-    // ---------------- Noch zu neu, HDR-Hinweis ----------------
 
     [Fact]
     public async Task Nur_Ton_Kopie_darf_groesser_sein_als_die_Quelle_und_wird_nicht_vermerkt()
@@ -269,8 +261,6 @@ public sealed class BibliothekslaufTests(TestMedia m)
         var hint = rec.Lines.Any(l => l.Label == "HDR" && l.Text.Contains("MaxCLL"));
         Assert.Equal(m.Tools.Major is > 0 and < 8, hint);
     }
-
-    // ---------------- Kaputte Zieldatei, Umgebungsfehler, Sperrübernahme ----------------
 
     [Fact]
     public async Task Abgeschnittene_Zieldatei_wird_trotz_Ausnahmeliste_und_Fruehabbruch_ersetzt_und_als_ok_vermerkt()

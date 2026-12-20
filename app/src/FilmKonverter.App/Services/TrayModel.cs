@@ -40,8 +40,7 @@ public sealed record RunCounts(int Compressed, int Ok, int Skipped, int Errors, 
     public bool HasGain => Gain.Length > 0 && Gain != "0 MB";
 }
 
-/// <summary>Momentaufnahme des Programms für Karte und Menü am Infobereich. Reine Daten, damit Karte, Menü und
-/// Screenshot-Modus ohne laufenden Lauf (und ohne echte Einstellungen) gezeigt werden können.</summary>
+/// <summary>Momentaufnahme für Karte und Menü am Infobereich; reine Daten, damit auch der Screenshot-Modus sie zeigen kann.</summary>
 public sealed record TrayState
 {
     public TrayPhase Phase { get; init; }
@@ -62,7 +61,6 @@ public sealed record TrayState
     public string Update { get; init; } = "";
     public string OtherWork { get; init; } = "";
 
-    // Menü
     public bool CanStart { get; init; }
     public bool CanPause { get; init; }
     public bool CanStop { get; init; }
@@ -75,8 +73,7 @@ public sealed record TrayState
 
     public bool Active => Phase is not TrayPhase.Ready;
 
-    /// <summary>Phase aus dem Zustand des Laufs. Sind alle laufenden Dateien einzeln angehalten, steht der Lauf genauso wie bei
-    /// „Pause“ (früher zeigte die Karte dann „Kodieren“ mit der alten Restzeit).</summary>
+    /// <summary>Phase aus dem Zustand des Laufs; sind alle laufenden Dateien einzeln angehalten, gilt das wie „Pause“.</summary>
     /// <param name="busy">Lauf startet oder läuft</param>
     /// <param name="files">laufende Dateien</param>
     /// <param name="held">davon einzeln angehalten</param>
@@ -87,8 +84,7 @@ public sealed record TrayState
         : files == 0 ? TrayPhase.Waiting
         : TrayPhase.Running;
 
-    /// <summary>In der Startphase (Encoder-Test, Abgleich) gehören Zähler, Prozent und Dateien noch zum vorigen Lauf:
-    /// nicht zeigen, sonst stünde dort z. B. „120 von 120 Dateien · 100 %“, obwohl der neue Lauf noch gar nicht begonnen hat.</summary>
+    /// <summary>In der Startphase gehören Zähler, Prozent und Dateien noch zum vorigen Lauf: nicht zeigen, sonst stünde dort z. B. „120 von 120 Dateien · 100 %“.</summary>
     public TrayState WithoutOldRun() => Phase != TrayPhase.Starting ? this : this with
     {
         Done = 0,
@@ -148,8 +144,7 @@ public sealed record TrayState
     private static string N(int n) => n.ToString("N0", Fmt.De);
 }
 
-/// <summary>Was Karte und Menü am Infobereich vom Programm brauchen. Das Programm liefert echte Daten,
-/// der Screenshot-Modus Beispieldaten.</summary>
+/// <summary>Was Karte und Menü vom Programm brauchen; der Screenshot-Modus liefert Beispieldaten.</summary>
 public interface ITrayHost
 {
     TrayState State();

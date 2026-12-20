@@ -3,9 +3,8 @@ using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Jobs;
 
-// Gezielt ausgewählte Einzeldateien (Nachbessern, Prüflauf): bereinigt, ohne Doppelte, sortiert. Unpassende Endungen,
-// Arbeitsdateien, Dateien in Arbeitsordnern des Zielordners (_Test, _Pruefung, _Originale ...) und Pfade, die Windows
-// anders öffnen würde, zählen als ungeeignet, fehlende Dateien als nicht gefunden; beides wird im Lauf als ausgelassen gemeldet.
+// Bereinigt, ohne Doppelte, sortiert. Unpassende Endungen, Arbeitsdateien und -ordner sowie Pfade, die Windows anders öffnen
+// würde, zählen als ungeeignet, fehlende als nicht gefunden; beides meldet der Lauf als ausgelassen.
 public sealed record PickedFiles(List<string> Files, int Unsuitable, int Missing, string? CommonFolder)
 {
     // Teil von Unsuitable: in einem Arbeitsordner des Zielordners.

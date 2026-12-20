@@ -4,7 +4,7 @@ using FilmKonverter.Core.Rename;
 
 namespace FilmKonverter.Core.Tests;
 
-// Neunte Prüfung nach 3.2.7: Titel beim Umbenennen, .nfo-Staffel, Statusdateien gleichnamiger PCs.
+// Titel beim Umbenennen, .nfo-Staffel, Statusdateien gleichnamiger PCs.
 [Collection("DataStoreLocal")]
 public sealed class NeunteFixTests
 {

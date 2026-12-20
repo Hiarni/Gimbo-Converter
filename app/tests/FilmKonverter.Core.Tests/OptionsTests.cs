@@ -66,8 +66,8 @@ public sealed class OptionsTests
         Assert.Equal("neu.mkv", Path.GetFileName(byDate.Files[0]));
     }
 
-    // Fehler aus der Praxis (3.2.0): Ein Film wurde gerade auf die Freigabe kopiert, der Lauf sah ihn noch fast leer und
-    // meldete "1 zu klein" statt "zu neu". Damit fiel er endgültig weg, statt beim nächsten Lauf dranzukommen.
+    // Ein gerade auf die Freigabe kopierter, noch fast leerer Film gilt als "zu neu", nicht als "zu klein": sonst fiele er
+    // endgültig weg, statt beim nächsten Lauf dranzukommen.
     [Fact]
     public void Eine_noch_entstehende_Datei_ist_zu_neu_und_nicht_zu_klein()
     {

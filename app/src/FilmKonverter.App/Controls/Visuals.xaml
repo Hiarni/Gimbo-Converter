@@ -4,11 +4,7 @@
     xmlns:l="clr-namespace:FilmKonverter.App"
     xmlns:c="clr-namespace:FilmKonverter.App.Controls"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
-    <!--
-        Gemeinsame Bausteine für Start, Statistik und Bibliothek: Kennzahlkarten, Chips, Kartenköpfe.
-        Die Seiten binden dieses Wörterbuch in Page.Resources ein. Farben nur über Tones/ThemeColors
-        oder WPF-UI-Ressourcen, damit helles und dunkles Design stimmen.
-    -->
+    <!-- Farben nur über Tones/ThemeColors oder WPF-UI-Ressourcen, damit helles und dunkles Design stimmen. -->
 
     <c:TintConverter x:Key="Tint" />
     <c:ReadableConverter x:Key="Readable" />
@@ -134,7 +130,6 @@
         </Setter>
     </Style>
 
-    <!-- Legende neben einem Ringdiagramm (LegendRow: Farbe, Name, Wert, Anteil) -->
     <DataTemplate x:Key="LegendTemplate">
         <Grid Margin="0,4" Background="Transparent" ToolTip="{Binding Tooltip}">
             <Grid.ColumnDefinitions>
@@ -150,7 +145,6 @@
         </Grid>
     </DataTemplate>
 
-    <!-- Leerzustand: großes Symbol im getönten Kreis, Überschrift, Erklärung -->
     <Style x:Key="EmptyIcon" TargetType="Grid">
         <Setter Property="Width" Value="64" />
         <Setter Property="Height" Value="64" />
@@ -173,7 +167,6 @@
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
     </Style>
 
-    <!-- Kennzahl als neutrale Pille: graue Beschriftung, Wert in Textfarbe -->
     <Style x:Key="MetricPill" TargetType="Border">
         <Setter Property="Margin" Value="0,0,8,8" />
         <Setter Property="Padding" Value="10,4,10,5" />
@@ -193,7 +186,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
     </Style>
 
-    <!-- Karte wie ui:Card, aber mit etwas runderen Ecken und ohne Hover-Effekt -->
+    <!-- wie ui:Card, aber mit runderen Ecken und ohne Hover-Effekt -->
     <Style x:Key="Panel" TargetType="Border">
         <Setter Property="Padding" Value="18,14" />
         <Setter Property="Margin" Value="0,0,0,12" />

@@ -3,10 +3,7 @@ using System.Windows.Controls;
 
 namespace FilmKonverter.App.Controls;
 
-/// <summary>
-/// Ein Kasten, in dem mehrere Einstellungen als Zeilen mit Trennlinie untereinander stehen (wie in den Windows-Einstellungen
-/// und im Gimbo Defragger). Jede SettingCard darin erbt <see cref="GroupedProperty"/> und zeichnet sich als Zeile.
-/// </summary>
+/// <summary>Kasten mit Einstellungen als Zeilen mit Trennlinie; jede SettingCard darin erbt <see cref="GroupedProperty"/> und zeichnet sich als Zeile.</summary>
 public sealed class SettingGroup : ItemsControl
 {
     public static readonly DependencyProperty GroupedProperty =

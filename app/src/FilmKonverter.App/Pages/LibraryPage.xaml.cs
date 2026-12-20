@@ -13,11 +13,7 @@ public partial class LibraryPage
         };
     }
 
-    /// <summary>
-    /// Die Übersicht füllt die Fensterhöhe, damit die Liste darin selbst scrollt. Brauchen Kennzahlen und Verteilungen
-    /// (schmale Fenster: mehrere Zeilen) mehr Platz, wächst die Mindesthöhe mit, die Liste behält mindestens 260 px
-    /// und der ganze Reiter scrollt.
-    /// </summary>
+    /// <summary>Die Übersicht füllt die Fensterhöhe, damit die Liste selbst scrollt; brauchen Kennzahlen mehr Platz, behält die Liste mindestens 260 px und der Reiter scrollt.</summary>
     private void OnOverviewPartSized(object sender, System.Windows.SizeChangedEventArgs e)
     {
         static double H(System.Windows.FrameworkElement x) => x.IsVisible ? x.ActualHeight + x.Margin.Top + x.Margin.Bottom : 0;

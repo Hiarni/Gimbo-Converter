@@ -193,8 +193,6 @@ public sealed partial class FfmpegViewModel : ObservableObject
         await LoadAsync();
     }
 
-    // ---------------- Integriertes ffmpeg aktualisieren ----------------
-
     private FfmpegRelease? _offer;
     private bool _checkedThisSession;
 
@@ -278,8 +276,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            // Wie CheckQuietAsync breit fangen (z. B. JsonException bei kaputter Antwort, IO-Fehler):
-            // sonst bliebe "Suche …" stehen und die globale Fehlerbox erschiene.
+            // Breit fangen (z. B. JsonException bei kaputter Antwort, IO-Fehler), sonst bliebe "Suche …" stehen und die globale Fehlerbox erschiene.
             UpdateAvailable = false;
             UpdateText = L.T("Update-Suche fehlgeschlagen: ", "Update check failed: ") + ex.Message;
             _app.WriteLog("ffmpeg-Update: Suche fehlgeschlagen: " + ex.Message);
@@ -289,9 +286,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
     [RelayCommand]
     private Task InstallUpdateAsync() => InstallCoreAsync(auto: false);
 
-    /// <summary>Ein gefundenes Update ohne Knopfdruck einspielen (Einstellung „Updates automatisch installieren“).
-    /// Im Dauerbetrieb zwischen zwei Durchläufen erlaubt: der laufende Lauf arbeitet mit dem bisherigen ffmpeg weiter,
-    /// das bleibt als „vorherige Version“ liegen.</summary>
+    /// <summary>Ein gefundenes Update ohne Knopfdruck einspielen; im Dauerbetrieb zwischen zwei Durchläufen erlaubt, der Lauf arbeitet mit dem bisherigen ffmpeg weiter.</summary>
     public async Task<bool> InstallAutomaticallyAsync()
     {
         if (_offer is null || !UpdateAvailable || Updating || !_app.MayAutoUpdate()) return false;

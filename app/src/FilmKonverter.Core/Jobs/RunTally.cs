@@ -4,7 +4,7 @@ public sealed class RunTally
 {
     public int Pass { get; private set; } = 1;
 
-    // ---------------- aktueller Durchlauf ----------------
+    // Aktueller Durchlauf.
     public int Done { get; private set; }
     public int New { get; private set; }
     public int Ok { get; private set; }
@@ -13,14 +13,13 @@ public sealed class RunTally
     public int Errors { get; private set; }
     public long GainBytes { get; private set; }
 
-    // ---------------- seit dem Start des Laufs ----------------
+    // Seit dem Start des Laufs.
     public int TotalNew { get; private set; }
     public long TotalGainBytes { get; private set; }
 
     public void Count(FileEnd end)
     {
-        // Abgebrochen ist nicht erledigt: Die Datei kommt beim nächsten Lauf wieder dran. Als erledigt gezählt stand eine
-        // abgebrochene einzelne Datei auf „1 / 1“ und 100 %, und die Anteile der Kennzahlen ergaben zusammen keine 100 %.
+        // Abgebrochen ist nicht erledigt: die Datei kommt beim nächsten Lauf wieder dran (sonst „1 / 1“ und 100 %).
         if (end.Outcome == Outcome.Cancelled) return;
         Done++;
         switch (end.Outcome)

@@ -65,7 +65,7 @@ public static partial class AppUpdate
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) continue;
             var digest = a.TryGetProperty("digest", out var g) ? g.GetString() : null;
             var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..].ToLowerInvariant() : null;
-            // Ohne gültige Prüfsumme kein Programm-Update von GitHub (wie beim ffmpeg-Update): sonst würde die EXE ungeprüft ersetzt.
+            // Ohne gültige Prüfsumme kein Programm-Update von GitHub: sonst würde die EXE ungeprüft ersetzt.
             if (sha is not { Length: 64 } || !sha.All(char.IsAsciiHexDigit)) continue;
             // Die Prüfsumme zählt nur mit Gimbo-Signatur, und nur für ein Paket genau dieser Version.
             if (!name.Contains("-" + tag.GetString(), StringComparison.OrdinalIgnoreCase)
@@ -77,8 +77,7 @@ public static partial class AppUpdate
         return null;
     }
 
-    /// <summary>Öffentlicher Teil des gemeinsamen Gimbo-Release-Schlüssels (ECDSA P-256). Der private bleibt am PC des Maintainers,
-    /// ein übernommenes GitHub-Konto allein kann so kein Update verteilen.</summary>
+    /// <summary>Öffentlicher Teil des gemeinsamen Gimbo-Release-Schlüssels (ECDSA P-256); der private bleibt beim Maintainer, ein übernommenes GitHub-Konto allein kann so kein Update verteilen.</summary>
     public const string ReleasePublicKey =
         "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY17IkfehibhVpfmGC4h0kt1b6QXaCzVynZzdr0Ibz7iSvvnkT+8VSGMuR5zUBccxXTsyIMCxtP+lw90BXVDVWg==";
 
@@ -108,8 +107,7 @@ public static partial class AppUpdate
         {
             if (!Directory.Exists(folder)) return null;
             var found = new List<AppRelease>();
-            // Wird gerade hineinkopiert (noch zum Schreiben offen): nie anbieten. Die Version steht schon am Anfang der EXE,
-            // eine halbe Datei startete nicht mehr.
+            // Wird gerade hineinkopiert (noch zum Schreiben offen): nie anbieten, eine halbe EXE startete nicht.
             static bool Arriving(string f) => Library.Scanner.StillBeingWritten(f);
             foreach (var zip in Directory.EnumerateFiles(folder, "Gimbo-Converter*.zip").Concat(Directory.EnumerateFiles(folder, "Gimbo-Konverter*.zip")))
                 if (ParseVersion(Path.GetFileNameWithoutExtension(zip)) is { } v && !Arriving(zip)) found.Add(new AppRelease(v, folder, LocalFile: zip));
@@ -157,8 +155,7 @@ public static partial class AppUpdate
             {
                 // Seit der Suche können Stunden vergangen sein: wird inzwischen eine neuere Datei hineinkopiert, nicht die halbe nehmen.
                 if (Library.Scanner.StillBeingWritten(local)) throw StillCopying();
-                // Erst kopieren, dann Prüfsumme und Entpacken auf derselben Kopie: ersetzt ein anderer PC die Datei dazwischen,
-                // würde sonst eine ungeprüfte Fassung eingesetzt.
+                // Erst kopieren, dann Prüfsumme und Entpacken auf derselben Kopie: sonst könnte ein anderer PC dazwischen eine ungeprüfte Fassung unterschieben.
                 download = Path.Combine(dir, $".gimbo-update-{Guid.NewGuid().ToString("N")[..6]}{Path.GetExtension(local)}");
                 var stamp = Jobs.FileReplace.Stamp(local);
                 File.Copy(local, download);
@@ -279,9 +276,7 @@ public static partial class AppUpdate
         }
     }
 
-    /// <summary>Macht <see cref="Swap"/> rückgängig: die neue Datei wird wieder zu .new, die alte (laufende) wieder zur EXE.
-    /// Scheitert der zweite Schritt, kommt die neue Datei zurück an den Platz der EXE, damit nie gar keine EXE dasteht;
-    /// die Ausnahme wird danach weitergereicht (Zustand dann wie nach <see cref="Swap"/>).</summary>
+    /// <summary>Macht <see cref="Swap"/> rückgängig; scheitert der zweite Schritt, kommt die neue Datei zurück an den Platz der EXE, damit nie gar keine EXE dasteht.</summary>
     public static void Unswap(string exePath)
     {
         var old = exePath + ".old";

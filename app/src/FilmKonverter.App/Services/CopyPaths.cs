@@ -1,7 +1,6 @@
 namespace FilmKonverter.App.Services;
 
-// Reine Pfadlogik für installierte und portable Kopie (ohne Registry): entscheidet beim Deinstallieren und Start, welcher
-// Autostart- oder Menüeintrag zu welcher Kopie gehört. Im Testprojekt direkt eingebunden.
+// Reine Pfadlogik (ohne Registry): welcher Autostart- oder Menüeintrag zu welcher Kopie gehört. Im Testprojekt direkt eingebunden.
 internal static class CopyPaths
 {
     /// <summary>EXE aus einem Befehl wie <c>"C:\x\Gimbo.exe" --tray</c> oder <c>C:\x\Gimbo.exe --tray</c>.</summary>

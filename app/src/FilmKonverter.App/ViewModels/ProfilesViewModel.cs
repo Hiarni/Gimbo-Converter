@@ -228,8 +228,6 @@ public sealed partial class ProfilesViewModel : ObservableObject
     public string SelectedSummary => Selected is null ? "" :
         $"{Selected.QualityText} · {(Selected.LimitsResolution ? $"max. {Selected.MaxWidth}x{Selected.MaxHeight}" : L.T("Originalgröße", "original size"))}";
 
-    // ---------------- Proxys mit Aenderungsmeldung ----------------
-
     public EncoderKind Encoder
     {
         get => Selected?.Encoder ?? EncoderKind.Nvenc;
@@ -245,8 +243,6 @@ public sealed partial class ProfilesViewModel : ObservableObject
             _ = CheckCodecAsync();
         }
     }
-
-    // ---------------- Video-Codec (HEVC / AV1) ----------------
 
     public IReadOnlyList<CodecOption> Codecs { get; } =
     [
@@ -337,10 +333,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
 
     private System.Windows.Threading.DispatcherTimer? _listTimer;
 
-    /// <summary>
-    /// Die Profilliste links zeigt Qualität und Encoder; Profile melden Änderungen nicht selbst, also die Liste kurz nach der
-    /// letzten Änderung neu aufbauen (gesammelt: ein Schieberegler ändert den Wert bei jedem Schritt).
-    /// </summary>
+    /// <summary>Profile melden Änderungen nicht selbst: die Liste links kurz nach der letzten Änderung neu aufbauen (gesammelt, ein Schieberegler ändert bei jedem Schritt).</summary>
     private void RefreshListSoon()
     {
         if (_listTimer is null)
@@ -526,8 +519,6 @@ public sealed partial class ProfilesViewModel : ObservableObject
               "AMD (AMF): HDR is kept if the graphics card encodes 10 bit and ffmpeg is version 8 or newer (checked when the run starts). Otherwise HDR sources are skipped.")
         : "";
 
-    // ---------------- Befehle ----------------
-
     private void Persist()
     {
         _app.Settings.Profiles = Items.ToList();
@@ -704,9 +695,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         return dlg.ShowDialog() == true ? dlg.FolderName : null;
     }
 
-    // Reselect und RefreshList setzen das Feld absichtlich direkt: dasselbe Profil bleibt gewählt,
-    // nur die Anzeige (Liste, gebundene Felder) wird aufgefrischt. Ueber die Eigenschaft liefen sonst
-    // OnSelectedChanging/OnSelectedChanged (Speichern, Pruefen, Ziel-Ansichten) bei jedem Auffrischen mit.
+    // Reselect und RefreshList setzen das Feld absichtlich direkt: über die Eigenschaft liefen sonst bei jedem Auffrischen OnSelectedChanging/OnSelectedChanged (Speichern, Pruefen, Ziel-Ansichten) mit.
 #pragma warning disable MVVMTK0034
     private void Reselect()
     {

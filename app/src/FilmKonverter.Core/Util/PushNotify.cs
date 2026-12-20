@@ -2,10 +2,7 @@ using System.Net.Http.Json;
 
 namespace FilmKonverter.Core.Util;
 
-/// <summary>
-/// Benachrichtigung aufs Handy: ntfy (z. B. https://ntfy.sh/mein-thema oder ein eigener ntfy-Server)
-/// oder ein Discord-Webhook. Die Adresse trägt der Nutzer selbst ein, ohne Adresse wird nichts gesendet.
-/// </summary>
+/// <summary>Benachrichtigung aufs Handy über ntfy oder einen Discord-Webhook; ohne vom Nutzer eingetragene Adresse wird nichts gesendet.</summary>
 public static class PushNotify
 {
     public enum Kind { None, Ntfy, Discord }
@@ -30,8 +27,7 @@ public static class PushNotify
         var topic = cut >= 0 ? path[(cut + 1)..] : "";
         if (topic.Length == 0 || topic.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))) return null;
 
-        // Anmeldung: ntfy nimmt ?auth=<Base64 des Authorization-Headers>; benutzer:passwort@ sendet HttpClient nicht von selbst.
-        // Beides wird zum Authorization-Header, damit es beim Senden an die Server-Adresse (ohne Thema im Pfad) nicht verloren geht.
+        // ntfy nimmt ?auth=<Base64>, benutzer:passwort@ sendet HttpClient nicht von selbst: beides wird zum Authorization-Header, der auch ohne Thema im Pfad erhalten bleibt.
         string? authorization = null;
         var keep = new List<string>();
         foreach (var part in uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))

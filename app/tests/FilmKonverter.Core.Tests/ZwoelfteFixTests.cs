@@ -3,7 +3,7 @@ using FilmKonverter.Core.Media;
 
 namespace FilmKonverter.Core.Tests;
 
-// Zwölfte/dreizehnte Prüfung: SSIM-Probe bei gesenkter Bildrate.
+// SSIM-Probe bei gesenkter Bildrate.
 [Collection("media")]
 public sealed class ZwoelfteFixTests(TestMedia m)
 {

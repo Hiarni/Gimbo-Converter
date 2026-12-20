@@ -36,7 +36,6 @@ internal static class TestTemp
         return root;
     }
 
-    /// <summary>Löscht den Ordner dieses Laufs (am Ende aller Tests).</summary>
     public static void DeleteRun() => Delete(Root);
 
     /// <summary>Neuer, noch nicht angelegter Pfad unter dem Lauf-Ordner.</summary>

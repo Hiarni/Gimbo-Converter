@@ -79,8 +79,7 @@ public static class ArgsBuilder
                     "-profile:v", av1 ? "main" : ten ? "main10" : "main",
                     "-pix_fmt", ten ? "p010le" : "nv12",
                 ]);
-                // av1_amf: B-Frames brauchen -max_b_frames (sonst wirkt -bf nicht) und ein eigenes -qp_b, sonst nimmt der Treiber
-                // seinen Standard-QP und Profil/Zielqualität wirken nicht auf sie. hevc_amf kennt keine B-Frame-Optionen: -bf 0.
+                // av1_amf: ohne -max_b_frames wirkt -bf nicht, ohne -qp_b nimmt der Treiber seinen Standard-QP; hevc_amf kennt keine B-Frames.
                 a.AddRange(av1 && plan.AmfBFrames ? AmfAv1BFrameArgs(p.QpP) : ["-bf", "0"]);
                 if (!av1)
                 {

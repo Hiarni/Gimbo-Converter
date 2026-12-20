@@ -34,8 +34,7 @@ public sealed partial class RenameRow : ObservableObject
     [ObservableProperty] private bool _selected;
     [ObservableProperty] private string _newName;
 
-    // Zaehlen Eingaben des Benutzers mit. Hintergrund-Pruefungen rechnen auf Kopien und uebernehmen ihr Ergebnis nur in
-    // Zeilen, die seitdem nicht bearbeitet wurden.
+    // Zaehlen Eingaben des Benutzers mit: Hintergrund-Pruefungen uebernehmen ihr Ergebnis nur in Zeilen, die seitdem nicht bearbeitet wurden.
     public int NameVersion { get; private set; }
     public int SelectVersion { get; private set; }
 
@@ -62,8 +61,7 @@ public sealed partial class RenameRow : ObservableObject
         _owner.Revalidate(this);
     }
 
-    // Ergebnis einer Hintergrund-Pruefung (auf der Kopie 'copy', begonnen bei den Staenden nameVersion/selectVersion)
-    // uebernehmen. false: die Zeile wurde inzwischen umbenannt, das Ergebnis gilt nicht mehr.
+    // Ergebnis einer Hintergrund-Pruefung (auf 'copy', begonnen bei nameVersion/selectVersion) uebernehmen; false: die Zeile wurde inzwischen umbenannt.
     public bool Apply(RenameItem copy, int nameVersion, int selectVersion)
     {
         if (NameVersion != nameVersion) return false;
@@ -134,8 +132,6 @@ public sealed partial class RenameViewModel : ObservableObject
         new("all", L.T("Alle", "All")),
     ];
 
-    // ---------------- Vorlagen ----------------
-
     public ObservableCollection<PresetItem> Presets { get; } = [];
 
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(DeletePresetCommand))] private PresetItem? _selectedPreset;
@@ -202,8 +198,6 @@ public sealed partial class RenameViewModel : ObservableObject
               "{Titel} title · {Jahr} year · {Edition} edition (Extended, Director’s Cut, Uncut …) · {Teil} part of multi-part movies (otherwise automatically \"- CD1\"). Empty placeholders disappear with brackets and separators.")
         : L.T("{S} {E} Staffel/Folge zweistellig · {Staffel} {Folge} ohne führende Null · {Titel} · {Serie} · {Jahr}. Leere Platzhalter entfallen samt Trennzeichen.",
               "{S} {E} season/episode two digits · {Staffel} {Folge} without leading zero · {Titel} title · {Serie} series · {Jahr} year. Empty placeholders disappear with their separators.");
-
-    // ---------------- Serien oder Filme ----------------
 
     public IReadOnlyList<KindOption> Kinds { get; } =
     [
@@ -290,8 +284,6 @@ public sealed partial class RenameViewModel : ObservableObject
 
     public bool HasSources => Sources.Count > 0;
 
-    // ---------------- Schema ----------------
-
     public string Template
     {
         get => Kind == RenameKind.Movies ? _app.Settings.RenameMovieTemplate : _app.Settings.RenameTemplate;
@@ -350,8 +342,7 @@ public sealed partial class RenameViewModel : ObservableObject
 
     partial void OnSeriesFilterChanged(string value) => Reanalyze();
 
-    // Schalter und Serienfilter wirken schon beim Analysieren (welche Dateien, .nfo-Titel, ob das Ziel mitgezogen wird):
-    // die gezeigte Liste, die umbenannt würde, muss danach neu entstehen. Sonst gälte beim Umbenennen der alte Stand.
+    // Schalter und Serienfilter wirken schon beim Analysieren: die Liste muss danach neu entstehen, sonst gälte beim Umbenennen der alte Stand.
     private void Reanalyze()
     {
         if (Sources.Count == 0) return;
@@ -375,8 +366,6 @@ public sealed partial class RenameViewModel : ObservableObject
     };
 
     private string LocalJournalDir => Path.Combine(_app.Store.Folder, "Umbenennungen");
-
-    // ---------------- Quellen ----------------
 
     [RelayCommand]
     private void AddFolder()
@@ -449,9 +438,7 @@ public sealed partial class RenameViewModel : ObservableObject
         else if (Working) _reanalyze = true;
     }
 
-    // Gewählte Dateien (Rechtsklick, Ziehen, „Dateien …“) heißen nach dem Umbenennen oder Rückgängig anders: die Quellen auf den
-    // neuen Namen umschreiben, sonst fände die Analyse danach nichts mehr (oder bei Groß/Klein den alten Namen) und die alte
-    // Liste bliebe mit „Umbenennen“ stehen.
+    // Gewählte Dateien heißen nach dem Umbenennen oder Rückgängig anders: Quellen auf den neuen Namen umschreiben, sonst fände die Analyse nichts mehr und die alte Liste bliebe stehen.
     private void FollowSources(IReadOnlyCollection<(string From, string To)> moved)
     {
         if (moved.Count == 0) return;
@@ -472,8 +459,6 @@ public sealed partial class RenameViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSources));
         AnalyzeCommand.NotifyCanExecuteChanged();
     }
-
-    // ---------------- Analyse und Vorschau ----------------
 
     private bool Matches(RenameRow r)
     {
@@ -589,8 +574,7 @@ public sealed partial class RenameViewModel : ObservableObject
     // Zeilen, die neu geprüft werden wollen (Wert: danach auswählen). Läuft gerade etwas, wird nur vorgemerkt.
     private readonly Dictionary<RenameRow, bool> _revalidate = [];
 
-    // Prüfen läuft im Hintergrund (Datei- und Zielordner-Prüfungen können auf einem toten NAS hängen), ohne die Namensfelder
-    // zu sperren. Andere Aktionen warten so lange.
+    // Prüfen läuft im Hintergrund (Prüfungen können auf einem toten NAS hängen), ohne die Namensfelder zu sperren; andere Aktionen warten so lange.
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AnalyzeCommand), nameof(ExecuteCommand), nameof(UndoCommand), nameof(DeleteJournalCommand), nameof(DeleteAllJournalsCommand))] private bool _isValidating;
 
     private bool Working => IsBusy || IsValidating;
@@ -612,8 +596,7 @@ public sealed partial class RenameViewModel : ObservableObject
             try
             {
                 var rows = batch.Select(b => b.Key).ToHashSet();
-                // Auf Kopien rechnen und das Ergebnis danach hier (UI-Thread) uebernehmen: die Namensfelder bleiben bedienbar,
-                // eine Eingabe waehrenddessen wird so nicht ueberschrieben, sondern danach erneut geprueft.
+                // Auf Kopien rechnen und hier (UI-Thread) uebernehmen: eine Eingabe waehrenddessen wird nicht ueberschrieben, sondern danach erneut geprueft.
                 var all = Rows.ToList();
                 var snap = all.ToDictionary(r => r, r => (Copy: r.Item.Clone(), Name: r.NameVersion, Sel: r.SelectVersion));
                 var items = all.Select(r => snap[r].Copy).ToList();
@@ -699,8 +682,6 @@ public sealed partial class RenameViewModel : ObservableObject
         SuggestedKind = RenamePlanner.SuggestedKind(Rows.Select(r => r.Item).ToList(), Kind);
     }
 
-    // ---------------- Hinweis: falscher Modus ----------------
-
     // Sieht die Mehrheit nach der anderen Art aus (Serienfolgen im Modus Filme, Filme mit Jahr im Modus Serien)?
     [ObservableProperty, NotifyPropertyChangedFor(nameof(KindHint), nameof(KindHintButton), nameof(HasKindHint))] private RenameKind? _suggestedKind;
 
@@ -780,8 +761,6 @@ public sealed partial class RenameViewModel : ObservableObject
         catch { }
     }
 
-    // ---------------- Ausfuehren und rueckgaengig ----------------
-
     private bool CanExecute() => !Working && SelectedCount > 0;
 
     [ObservableProperty] private bool _isExecuting;
@@ -797,8 +776,7 @@ public sealed partial class RenameViewModel : ObservableObject
                 $"Rename {Items(selected.Count)}?\n\nCompanion files (.nfo, subtitles, images){(inLib ? ", the compressed files in the target and the converter notes" : "")} are renamed too. Folders stay unchanged.\n\nEverything can be reverted below via \"Undo\"."));
         if (!answer) return;
         if (!await IdleAfterValidationAsync()) return;
-        // Erst nach dem Warten auf die Prüfung, ohne await bis IsExecuting: sonst könnte in der Wartezeit ein geplanter Lauf
-        // in diesen Ordnern starten (er sieht IsExecuting noch nicht).
+        // Erst nach dem Warten auf die Prüfung, ohne await bis IsExecuting: sonst könnte in der Wartezeit ein geplanter Lauf in diesen Ordnern starten.
         if (BlockedByRun(selected.SelectMany(s => RenameGuard.Touched(s.Item)))) return;
         // Nach der Pruefung: was inzwischen zum Konflikt wurde oder einen anderen Namen bekam als bestaetigt, bleibt liegen.
         // Umbenannt wird auf Kopien, damit Eingaben waehrenddessen den Lauf nicht veraendern.

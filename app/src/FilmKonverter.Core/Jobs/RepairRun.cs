@@ -149,7 +149,7 @@ public static class RepairPlanner
 
 public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
 {
-    // Wie Prüflauf und Nachbessern: hängt ffmpeg (z. B. NAS hängt beim Lesen), wird es beendet und das Original bleibt.
+    // Hängt ffmpeg (z. B. NAS hängt beim Lesen), wird es beendet und das Original bleibt.
     // Sonst stünde die Reparatur ewig, und der Herzschlag hielte die Sperre für alle anderen PCs frisch.
     public TimeSpan? StallTimeout { get; init; } = TimeSpan.FromMinutes(15);
 
@@ -286,8 +286,8 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
                                                                    $"Discarded: read error, the file was not read completely ({readErrors[0]}). The original stays."));
             }
 
-            // MP4: der Muxer schaltet die erste Untertitelspur ein, wenn keine Standard ist (-disposition hilft dort nicht). Wie beim
-            // Konvertieren die Kennzeichen des Originals nachziehen, sonst blendeten Player nach der Reparatur Untertitel ein.
+            // MP4: der Muxer schaltet die erste Untertitelspur ein, wenn keine Standard ist (-disposition hilft dort nicht).
+            // Kennzeichen des Originals nachziehen, sonst blendeten Player nach der Reparatur Untertitel ein.
             if (RepairPlanner.IsMp4(file) && media.Subtitles.Select(s => s.IsDefault).ToList() is { Count: > 0 } subDefaults && subDefaults.Any(d => !d))
                 Converting.Mp4TrackFlags.ApplySubtitleEnabled(temp, subDefaults);
 
@@ -300,7 +300,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             }
             if (lk.Check() is var lockState && lockState != LockState.Owned)
             {
-                // Der Temp-Name ist für alle PCs gleich: nach einer Übernahme nur die eigene Fassung löschen (wie CleanupRun).
+                // Der Temp-Name ist für alle PCs gleich: nach einer Übernahme nur die eigene Fassung löschen.
                 if (FileReplace.Stamp(temp) == own) FileReplace.TryDelete(temp);
                 problem ??= lockState == LockState.Unknown
                     ? L.T("Sperre nicht prüfbar, der Ordner ist gerade nicht erreichbar (Netzwerk?)", "lock cannot be checked, the folder is not reachable right now (network?)")
@@ -395,7 +395,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         try { dec = await run.RunAsync(null, ct); }
         finally { lock (_pauseLock) _current = null; }
         if (dec.Cancelled) throw new OperationCanceledException(ct);
-        // Wie CleanupRun: eine hängende oder nicht gestartete Prüfung sagt nichts über die Datei, darf also nicht als „beschädigt“ zählen.
+        // Eine hängende oder nicht gestartete Prüfung sagt nichts über die Datei, darf also nicht als „beschädigt“ zählen.
         if (dec.Stalled || !dec.Started)
             throw new IOException(L.T("Dekodierprüfung hängt oder startete nicht (Netzwerk?), Original bleibt", "decoding check stalled or did not start (network?), the original stays"));
         return dec.Started && dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.ErrorLines).Count == 0;

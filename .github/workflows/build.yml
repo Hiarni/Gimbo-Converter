@@ -12,11 +12,11 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Versionsnummer fuer ein Release, z.B. v1.0.0 (leer = nur bauen)'
+        description: 'Versionsnummer fuer ein Release (leer = nur bauen)'
         required: false
         default: ''
 
-# Ein neuer Push bricht den alten Lauf desselben Zweigs ab; Tag-Builds und Releases von Hand laufen immer zu Ende.
+# Tag-Builds und Releases von Hand laufen immer zu Ende.
 concurrency:
   group: build-${{ github.ref }}-${{ inputs.version || 'ci' }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && !inputs.version }}
@@ -25,10 +25,9 @@ permissions:
   contents: read
 
 env:
-  # ffmpeg-Version vom gyan.dev-Spiegel (GyanD/codexffmpeg), z. B. '8.0.1'. Leer = neueste, bei Fehlern die vorletzte.
-  # Festlegen hier oder als Repository-Variable FFMPEG_VERSION (Settings > Secrets and variables > Actions > Variables).
+  # ffmpeg vom gyan.dev-Spiegel (GyanD/codexffmpeg); Repository-Variable leer = neueste, bei Fehlern die vorletzte.
   FFMPEG_VERSION: ${{ vars.FFMPEG_VERSION }}
-  # Erwartete SHA256 des full_build-shared-ZIPs dieser Version (Repository-Variable FFMPEG_SHA256). Gesetzt: jede andere Datei bricht den Build ab.
+  # Gesetzt: ein ZIP mit anderer SHA256 bricht den Build ab.
   FFMPEG_SHA256: ${{ vars.FFMPEG_SHA256 }}
   DOTNET_NOLOGO: 'true'
 
@@ -111,7 +110,7 @@ jobs:
           $missing = @($FfmpegRequired | Where-Object { $f.All -notcontains $_ })
           if ($missing.Count -gt 0) { throw "Dem ffmpeg-Build fehlt: $($missing -join ', ')" }
 
-          # Eingebettet werden ffmpeg.exe, ffprobe.exe und alle DLLs aus bin (ohne ffplay.exe), dazu version.txt (Ordnername beim Entpacken).
+          # version.txt = Ordnername beim Entpacken.
           $ver = $env:FFMPEG_BUILD
           if (-not $ver) { throw 'FFMPEG_BUILD fehlt' }
           $tmp = Join-Path $env:RUNNER_TEMP 'ffbundle'
@@ -119,7 +118,6 @@ jobs:
           Copy-Item (Join-Path $dir 'ffmpeg.exe'), (Join-Path $dir 'ffprobe.exe') $tmp
           Copy-Item (Join-Path $dir '*.dll') $tmp
           [IO.File]::WriteAllText((Join-Path $tmp 'version.txt'), $ver)
-          # Das Buendel selbst pruefen: alle noetigen DLLs da, ffmpeg und ffprobe starten aus diesem Ordner, Pflichtteile vorhanden.
           $problems = @(Test-FfmpegFolder $tmp)
           if ($problems.Count -gt 0) { throw "ffmpeg-Buendel unvollstaendig: $($problems -join '; ')" }
           Compress-Archive -Path (Join-Path $tmp '*') -DestinationPath 'app/src/FilmKonverter.App/ffmpeg-bundle.zip' -CompressionLevel Optimal -Force
@@ -166,12 +164,11 @@ jobs:
           foreach ($lang in 'de', 'en') {
             $shots = Join-Path $PWD "screenshots\$lang"
             $p = Start-Process -FilePath 'publish\Gimbo Converter.exe' -ArgumentList '--screenshots', "`"$shots`"", '--lang', $lang -PassThru
-            # Haengt das Programm, wird es samt aller Unterprozesse (ffmpeg) beendet.
             if (-not $p.WaitForExit(300000)) { $p.Kill($true); throw "Programm haengt ($lang, keine Antwort nach 300 s)" }
             if (Test-Path "$shots\FEHLER.txt") { Get-Content "$shots\FEHLER.txt"; throw "Fehler beim Start der Oberflaeche ($lang)" }
             if ($p.ExitCode -ne 0) { throw "Exit-Code $($p.ExitCode) ($lang)" }
             Get-ChildItem $shots | Format-Table Name, Length
-            # Ins Log nur die README-Bilder (showcase); alle Seiten liegen im Artefakt "Screenshots".
+            # Ins Log nur die README-Bilder; alle Seiten liegen im Artefakt.
             if (Test-Path "$shots\showcase") {
               foreach ($f in Get-ChildItem "$shots\showcase" -Filter *.png) {
                 $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
@@ -182,7 +179,7 @@ jobs:
             }
           }
 
-      # Fuer ein Release muessen Setup und ZIP ankommen (der Release-Job holt sie hier ab), sonst darf das Hochladen scheitern.
+      # Nur fuer ein Release Pflicht: der Release-Job holt Setup und ZIP hier ab.
       - uses: actions/upload-artifact@v7
         continue-on-error: ${{ steps.version.outputs.version == '' }}
         with:
@@ -207,7 +204,6 @@ jobs:
     if: needs.windows.outputs.version != ''
     runs-on: windows-latest
     timeout-minutes: 15
-    # Nur hier Schreibrecht: Release anlegen bzw. die Datei ersetzen.
     permissions:
       contents: write
     steps:
@@ -224,9 +220,7 @@ jobs:
           VERSION: ${{ needs.windows.outputs.version }}
           PRERELEASE: ${{ needs.windows.outputs.prerelease }}
         run: |
-          # Notizen aus CHANGELOG.md (Deutsch) und CHANGELOG.en.md (Englisch), Abschnitt "## X.Y.Z"
           $ver = $env:VERSION -replace '^v', ''
-          # Hauptpunkte ("- ") und den aufklappbaren Block <details> ... </details> mit den Fehlerbehebungen
           function Get-Section($file) {
             $on = $false; $d = $false
             foreach ($line in Get-Content $file -Encoding utf8) {
@@ -251,7 +245,7 @@ jobs:
           $defix = @(Get-FixBlock 'CHANGELOG.md')
           $enfix = @(Get-FixBlock 'CHANGELOG.en.md')
           $rows = { param($b) @($b | Where-Object { $_ -match '^\| <' }).Count }
-          # Eine Version darf auch nur Fehlerbehebungen haben (nur der <details>-Block, kein Hauptpunkt)
+          # Eine Version darf auch nur Fehlerbehebungen haben.
           if (($de.Count -eq 0 -and (& $rows $defix) -eq 0) -or $de.Count -ne $en.Count -or (& $rows $defix) -ne (& $rows $enfix)) {
             Write-Output "::error::$ver fehlt in CHANGELOG.md/CHANGELOG.en.md oder die Punkte passen nicht zusammen."
             exit 1
@@ -266,12 +260,12 @@ jobs:
             $de
             ''
             Get-Fixes $defix
-            "**Setup** (empfohlen): ``Gimbo-Converter-Setup-$env:VERSION.exe`` ausführen, installiert für den angemeldeten Benutzer ohne Administratorrechte, mit Startmenü-Eintrag und Deinstallation. **Portabel**: ``Gimbo-Converter-$env:VERSION.zip`` entpacken und ``Gimbo Converter.exe`` starten.", ''
+            "**Setup** ausführen (empfohlen) oder die **ZIP** entpacken und ``Gimbo Converter.exe`` starten.", ''
             '### <img src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg" width="18" alt="GB"> English', ''
             $en
             ''
             Get-Fixes $enfix
-            "**Setup** (recommended): run ``Gimbo-Converter-Setup-$env:VERSION.exe``, installs for the signed-in user without administrator rights, with a Start menu entry and uninstaller. **Portable**: unzip ``Gimbo-Converter-$env:VERSION.zip`` and run ``Gimbo Converter.exe``.", ''
+            "Run the **setup** (recommended) or unzip the **ZIP** and run ``Gimbo Converter.exe``.", ''
             '---', ''
             '| Datei / File | SHA-256 |', '|---|---|'
             "| ``$setup`` | ``$((Get-FileHash $setup -Algorithm SHA256).Hash.ToLower())`` |"
@@ -279,10 +273,8 @@ jobs:
             "<img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1e9-1f1ea.svg' width='18' alt='DE'> [Einrichtung]($url/README.md) · [Alle Änderungen]($url/CHANGELOG.md) &nbsp;·&nbsp; <img src='https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/svg/1f1ec-1f1e7.svg' width='18' alt='GB'> [Setup]($url/README.en.md) · [Changelog]($url/CHANGELOG.en.md)"
           ) -join "`n"
           [IO.File]::WriteAllText((Join-Path $PWD 'notes.md'), $notes, [Text.UTF8Encoding]::new($false))
-          # Das Release entsteht als Entwurf: veröffentlicht wird es erst, wenn die Prüfsummen am PC des Maintainers
-          # signiert sind (GitHub-Tools\release-signing). Ohne Signatur nimmt die App das Update nicht an.
-          # Gibt es das Release schon (z. B. erneuter Lauf): erst zurück auf Entwurf, dann Dateien ersetzen; der Tag bleibt.
-          # Andersherum stünden kurz neue, noch unsignierte Dateien in einem veröffentlichten Release.
+          # Entwurf, bis die Prüfsummen lokal signiert sind; ohne Signatur nimmt die App kein Update an.
+          # Erneuter Lauf: erst Entwurf, dann Dateien ersetzen, sonst stünden kurz unsignierte Dateien öffentlich.
           $PSNativeCommandUseErrorActionPreference = $false
           gh release view "$env:VERSION" --json tagName 2>&1 | Out-Null
           if ($LASTEXITCODE -eq 0) {

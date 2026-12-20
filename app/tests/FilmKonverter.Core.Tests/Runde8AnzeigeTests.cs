@@ -4,12 +4,10 @@ using FilmKonverter.Core.Media;
 
 namespace FilmKonverter.Core.Tests;
 
-/// <summary>Fehlersuche Runde 8: Anzeige des Laufs (Ring, Karte und Menü am Infobereich, Kennzahlen) und Rechtsklick-Aufträge.</summary>
+/// <summary>Anzeige des Laufs (Ring, Karte und Menü am Infobereich, Kennzahlen) und Rechtsklick-Aufträge.</summary>
 public sealed class Runde8AnzeigeTests
 {
     private static ProgressInfo Pi(double fraction, double eta = 100) => new(fraction, 0, 0, 0, 1, 0, 0, 0, eta, 0, false);
-
-    // ---------------- T1: Anteil der Datei je Laufart ----------------
 
     [Fact]
     public void Komprimieren_zaehlt_nur_das_Kodieren_die_Pruefung_danach_haelt_den_Wert()
@@ -51,8 +49,6 @@ public sealed class Runde8AnzeigeTests
         Assert.Equal(-1, Pi(0.2).FileFraction);
     }
 
-    // ---------------- T3: abgebrochen ist nicht erledigt ----------------
-
     [Fact]
     public void Abgebrochene_Datei_zaehlt_nicht_als_erledigt()
     {
@@ -72,8 +68,6 @@ public sealed class Runde8AnzeigeTests
         Assert.StartsWith("1 komprimiert · 0 bereits vorhanden · 1 übersprungen · 0 Fehler", RunTexts.SummaryLine(RunKind.Library, t, null));
         Assert.Equal("Angehalten.", RunTexts.FinishStatus(RunKind.Queue, cancelled: true, t, new RunCounters()));
     }
-
-    // ---------------- T4: Restzeit ohne Wartezeiten ----------------
 
     [Fact]
     public void Uhr_steht_solange_keine_Datei_laeuft()
@@ -96,8 +90,6 @@ public sealed class Runde8AnzeigeTests
         // 3,5 von 10 Dateien in 35 Minuten Arbeit → noch 65 Minuten (mit den 10 Stunden Warten wären es über 20 Stunden).
         Assert.Equal(65 * 60, TrayEstimate.Remaining(10, 3, [(0.5, 100)], c.Elapsed(t))!.Value, 3);
     }
-
-    // ---------------- T6, T7, T8: Phase, Menüzeile, Startphase ----------------
 
     [Fact]
     public void Menue_zeigt_Wartet_statt_Laeuft()
@@ -152,8 +144,6 @@ public sealed class Runde8AnzeigeTests
         Assert.Null(TrayEstimate.Remaining(5, 3, [(0.4, -1), (0.7, 120)], TimeSpan.FromMinutes(40)));
         Assert.Equal(300, TrayEstimate.Remaining(5, 3, [(0.4, 300), (0.7, 120)], TimeSpan.FromMinutes(40))!.Value, 3);
     }
-
-    // ---------------- S8: Rechtsklick-Aufträge ----------------
 
     private static readonly (string, string)[] Roots =
     [

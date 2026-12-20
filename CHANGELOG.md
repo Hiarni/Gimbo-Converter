@@ -14,7 +14,7 @@
 
 ## 4.0.5
 
-- Eine weitere gründliche Prüfung: 15 Fehler behoben, vor allem bei mehreren PCs am NAS, beim Umbenennen und in der Warteschlange
+- Gründliche Prüfung: 15 Fehler behoben, vor allem bei mehreren PCs am NAS, beim Umbenennen und in der Warteschlange
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-15.svg" alt="15 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -43,26 +43,27 @@
 
 ## 4.0.4
 
-- Eingebauter Changelog unter Einstellungen → Daten und Info: die installierte Version und alle früheren zum Aufklappen, mit allen Fehlerbehebungen. Die Neuerungen eines angebotenen Updates stehen jetzt direkt im Kasten „Programm-Update“ (wie bei Gimbo Defragger)
+- Eingebauter Changelog unter Einstellungen → Daten und Info
+- Die Neuerungen eines angebotenen Updates stehen direkt im Kasten „Programm-Update“
 
 ## 4.0.3
 
-- Neues Programmsymbol ohne das kleine G oben links, passend zur übrigen Gimbo-Familie
+- Neues Programmsymbol ohne das kleine G, passend zur übrigen Gimbo-Familie
 
 ## 4.0.2
 
-- Wird ein Programm-Update angeboten, zeigt Gimbo in den Einstellungen gleich darunter, was neu ist: die Hauptpunkte der neuen Version und die Zahl der Fehlerbehebungen, aus den Release-Notizen auf GitHub
+- Bei einem angebotenen Update zeigt Gimbo in den Einstellungen, was neu ist
 
 ## 4.0.1
 
-- Programm-Updates sind jetzt mit dem Gimbo-Schlüssel signiert. Gimbo installiert ein Update von GitHub nur, wenn die Signatur zur Prüfsumme passt; ein übernommenes GitHub-Konto allein kann so kein falsches Update verteilen. Das Update auf 4.0.1 selbst läuft noch ohne diese Prüfung
+- Programm-Updates sind mit dem Gimbo-Schlüssel signiert und werden nur mit passender Signatur installiert
 
 ## 4.0.0
 
-- Zehn weitere gründliche Prüfungen: über 100 Fehler behoben, vor allem bei Programm- und ffmpeg-Updates, mehreren PCs, Dauerbetrieb und Umbenennen
-- Startet eine neue Version nach dem Update nicht sauber, holt Gimbo die vorherige von selbst zurück
-- Ist der GPU-Encoder belegt (etwa durch ein Spiel) oder startet ffmpeg nicht, hält der Lauf an und versucht es später erneut, statt Filme als fehlerhaft zu vermerken
-- Keine Verteilung über winget mehr: Gimbo gibt es als Setup und als portable ZIP von GitHub
+- Zehn gründliche Prüfungen: über 100 Fehler behoben, vor allem bei Updates, mehreren PCs, Dauerbetrieb und Umbenennen
+- Startet eine neue Version nach dem Update nicht sauber, holt Gimbo die vorherige zurück
+- Ist der GPU-Encoder belegt oder startet ffmpeg nicht, versucht es der Lauf später erneut, statt Filme als Fehler zu werten
+- Kein winget mehr: Gimbo gibt es als Setup und als portable ZIP von GitHub
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-30.svg" alt="30 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -106,7 +107,7 @@
 
 ## 3.2.8
 
-- Acht weitere gründliche Prüfungen: rund 140 Fehler behoben, vor allem bei mehreren PCs, Programm-Updates, Dauerbetrieb und Umbenennen
+- Acht gründliche Prüfungen: rund 140 Fehler behoben, vor allem bei mehreren PCs, Updates, Dauerbetrieb und Umbenennen
 - Ordner-Verknüpfungen (Junctions) führen nicht mehr zu doppelt kodierten Filmen oder endloser Suche
 
 <details>
@@ -148,7 +149,7 @@
 
 ## 3.2.7
 
-- Zweite gründliche Prüfung: Fehler beim Prüflauf, Kodieren, in der Warteschlange, beim Umbenennen und beim Herunterfahren nach dem Lauf behoben
+- Gründliche Prüfung: Fehler bei Prüflauf, Kodieren, Warteschlange, Umbenennen und Herunterfahren behoben
 - Dateien mit zwei Videospuren verlieren keine Spur mehr
 
 <details>
@@ -178,7 +179,7 @@
 
 ## 3.2.6
 
-- Gründliche Prüfung des ganzen Programms: Fehler beim Nachbessern, Prüfen, Reparieren, Konvertieren, Umbenennen und Wiederherstellen behoben
+- Gründliche Prüfung: Fehler beim Nachbessern, Prüfen, Reparieren, Konvertieren, Umbenennen und Wiederherstellen behoben
 - Umbenennen großer Ordner auf dem NAS ist deutlich schneller
 
 <details>
@@ -204,16 +205,16 @@
 
 ## 3.2.5
 
-- Helles Design mit mehr Kontrast: grauer Seitengrund mit weißen Karten, sichtbare Rahmen, Trennlinien und Knopfumrisse, dunklere Nebentexte
+- Helles Design mit mehr Kontrast: grauer Seitengrund, weiße Karten, sichtbare Rahmen und dunklere Nebentexte
 
 ## 3.2.4
 
-- Einstellungen sichern und wiederherstellen: alle Einstellungen und Profile in einer Datei (Einstellungen → Daten und Info); beim Wiederherstellen startet Gimbo neu, der alte Stand bleibt als Sicherung erhalten
+- Alle Einstellungen und Profile in einer Datei sichern und wiederherstellen (Einstellungen → Daten und Info)
 
 ## 3.2.3
 
 - Scrollen ohne Springen: Listen und Seiten scrollen gleichmäßig, ein Klick verschiebt die Seite nicht mehr
-- Umbenennen: Knopf „Aktualisieren“ neben „Ordner …“ und „Dateien …“ (auch F5) liest die gewählten Ordner neu ein
+- Umbenennen: Knopf „Aktualisieren“ (auch F5) liest die gewählten Ordner neu ein
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-4.svg" alt="4 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -231,10 +232,9 @@
 
 ## 3.2.2
 
-- Gründliche Fehlersuche: Netzaussetzer und hängende NAS zählen nicht mehr als Fehlversuch, und frisch angekommene Dateien warten zuverlässig
-- Nach einem Update über winget oder das Setup startet Gimbo wieder von selbst, und Deinstallieren lässt eine portable Kopie in Ruhe
-- Der Fortschritt im Infobereich stimmt jetzt auch bei Prüflauf, Nachbessern und Testmodus
-- Hinweis: Beim ersten Lauf nach dem Update liest Gimbo die Bibliothek einmal neu ein (für die zusätzlichen Spur-Kennzeichen)
+- Netzaussetzer und hängende NAS zählen nicht mehr als Fehlversuch, frisch angekommene Dateien warten zuverlässig
+- Nach einem Update startet Gimbo wieder von selbst, Deinstallieren lässt eine portable Kopie in Ruhe
+- Der Fortschritt im Infobereich stimmt auch bei Prüflauf, Nachbessern und Testmodus
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-41.svg" alt="41 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -289,7 +289,7 @@
 
 ## 3.2.1
 
-- Frisch kopierte Filme werden nicht mehr als „zu klein“ ausgelassen, und der Fortschritt im Infobereich zählt die laufende Datei mit
+- Frisch kopierte Filme gelten nicht mehr als „zu klein“, der Fortschritt im Infobereich zählt die laufende Datei mit
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -305,8 +305,8 @@
 
 ## 3.2.0
 
-- Neues App-Icon: eigene Farbe und großes Motiv, in Taskleiste und Infobereich klar zu unterscheiden
-- Mehrere Profile mit derselben Quelle, aber verschiedenen Zielordnern haben jetzt je eine eigene Ablage: Fehlversuche, Warteschlange, Prüfvermerke und Statistik des einen Ziels gelten nicht mehr für das andere. Dafür liegt im Zielordner ein kleiner versteckter Ordner `.gimbo` mit einer Kennung, an der jeder PC das Ziel erkennt
+- Neues App-Icon: eigene Farbe und großes Motiv, in Taskleiste und Infobereich gut zu unterscheiden
+- Profile mit derselben Quelle, aber verschiedenen Zielen haben je eine eigene Ablage (Ordner `.gimbo` im Ziel)
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-1.svg" alt="1 Fehlerbehebung – Liste anzeigen"></picture></summary>
@@ -321,11 +321,12 @@
 
 ## 3.1.0
 
-- Neu als Setup und Hauptdownload: installiert für den angemeldeten Benutzer ohne Administratorrechte, mit Startmenü-Eintrag und Deinstallation unter „Apps“ (entfernt auch Autostart und Explorer-Menü, Einstellungen und Statistik bleiben). Die portable ZIP gibt es weiterhin, `winget install Hiarni.GimboConverter` installiert künftig das Setup
+- Neu als Hauptdownload: Setup ohne Administratorrechte, mit Startmenü-Eintrag und Deinstallation unter „Apps“
+- Die portable ZIP gibt es weiterhin
 
 ## 3.0.6
 
-- Gründliche Fehlersuche: Umbenennen hält die Liste nach dem Umbenennen aktuell und ordnet Begleitdateien auch in Ordnern mit mehreren Serien richtig zu. Automatische Updates laufen im Dauerbetrieb ohne Hänger durch, und mehrere PCs verlieren bei Netzaussetzern keine Vermerke und keine Statistik mehr
+- Gründliche Fehlersuche beim Umbenennen, bei automatischen Updates im Dauerbetrieb und bei mehreren PCs
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-53.svg" alt="53 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -392,11 +393,11 @@
 
 ## 3.0.5
 
-- Programm-Update ohne Rückfrage am Ende: Nach einem Klick auf „Jetzt aktualisieren“ lädt und prüft Gimbo die neue Version, setzt sie ein und startet von selbst neu, wie Gimbo Defragger und Gimbo Backup. Beginnt während des Ladens eine Arbeit, bleibt alles beim Alten
+- Programm-Update ohne Rückfrage: Gimbo lädt und prüft die neue Version, setzt sie ein und startet neu
 
 ## 3.0.4
 
-- Gründliche Fehlersuche: Überspringen und Anhalten einzelner Dateien treffen jetzt immer die gemeinte Datei, auch während Wartezeiten und automatischer Pausen. Das Rechtsklickmenü nimmt große Auswahlen vollständig an, die Profile zeigen Änderungen sofort, und Gimbo startet sauber, auch wenn schon eine Kopie mit Administratorrechten läuft
+- Gründliche Fehlersuche, vor allem beim Überspringen und Anhalten einzelner Dateien und im Rechtsklickmenü
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-26.svg" alt="26 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -436,24 +437,21 @@
 
 ## 3.0.3
 
-- Ruhigere Einstellungen: Was zusammengehört, steht in einem gemeinsamen Kasten mit feinen Trennlinien, die Symbole sind schlicht grau statt in bunten Kreisen. Einstellungen, die von der Zeile darüber abhängen, sind eingerückt, so sieht man sofort, was wozu gehört. Gilt für Einstellungen, Profile und ffmpeg; Farbe zeigt nur noch, was etwas bedeutet, etwa Schalter oder ob ffmpeg gefunden wurde
+- Ruhigere Einstellungen: Zusammengehöriges in einem Kasten, schlichte graue Symbole, abhängige Zeilen eingerückt
 
 ## 3.0.2
 
-- Fenstergröße zurücksetzen: Unter Einstellungen → Start und Fenster stellt „Zurücksetzen“ die ursprüngliche Größe wieder her, mittig auf dem Bildschirm, auf dem das Fenster gerade ist (auch aus maximiert, passend zur Skalierung des Bildschirms). Größe und Lage merkt sich Gimbo wie bisher von selbst
+- „Zurücksetzen“ unter Einstellungen → Start und Fenster stellt die ursprüngliche Fenstergröße wieder her
 
 ## 3.0.1
 
-- Aufgeräumter auf großen Bildschirmen: Der Inhalt aller Seiten steht in einer mittigen Spalte, die im kleinen Fenster die ganze Breite nutzt und auf Breitbild nur so breit wird, wie es sich gut lesen lässt (Einstellungen schmal, Übersichten und Listen breiter). Kopf, Reiter und Karten schließen bündig ab, Dateien lassen sich weiter überall auf der Seite ablegen
+- Auf großen Bildschirmen steht der Inhalt aller Seiten in einer mittigen Spalte mit gut lesbarer Breite
 
 ## 3.0.0
 
-- Einzelne Dateien steuern: Jede laufende Datei auf der Startseite hat „Anhalten“ und „Überspringen“. Überspringen bricht nur diese Datei ab, sie bleibt unverändert ohne Fehlvermerk und kommt im nächsten Lauf wieder dran; die Arbeit geht mit der nächsten Datei weiter. Das geht beim Komprimieren, im Prüflauf und beim Nachbessern, Anhalten bei mehreren gleichzeitigen Dateien nur für die eine
-- Rechtsklickmenü im Explorer: ein Untermenü „Gimbo Konverter“ an Videodateien und Ordnern mit Komprimieren, Konvertieren, Umbenennen, Reparieren, Prüfen, Nachbessern, Bibliothek analysieren und Testkodierung, jede Funktion in den Einstellungen einzeln wählbar. Mehrere markierte Dateien landen als eine Auswahl im Programm
-- Quelle frei wählbar: Die Bibliothek analysiert auf Wunsch nur einen Ordner, etwa eine Serie oder Staffel im Quellordner (mit Abgleich gegen das Ziel), oder einen Ordner außerhalb jedes Profils, dessen Dateien „kodieren“ an Konvertieren übergibt. Der Prüflauf nimmt jetzt auch einen beliebigen Ordner
-- Jede laufende Datei zeigt, wie lange sie schon bearbeitet wird („Läuft seit“); die Position im Film heißt jetzt „Stelle“. Unter „Über“ führen Knöpfe zu GitHub, zu den Änderungen und zu den Downloads
-- Startseite übersichtlicher: Die laufenden Dateien stehen direkt unter dem Fortschrittsring. Jede Karte zeigt groß den Dateinamen und darunter den Ordner, dazu immer Quelle und Ziel; Datenrate, Ton und Untertitel klappen per Klick auf. Restzeit und erwartete Größe sind hervorgehoben, die übrigen Werte stehen dezent in einer Zeile
-- Kürzere Knopfleiste: ein Knopf für Start und Pause, „Stoppen“ als Menü (nach den laufenden Dateien oder sofort), die Profilauswahl nur, solange nichts läuft. Andere PCs und Warteschlange stehen nebeneinander, der Verlauf zeigt bei komprimierten Dateien das Ergebnis („2,5 GB → 1,0 GB · −61 %“) statt noch einmal den Pfad
+- Laufende Dateien einzeln anhalten oder überspringen, beim Komprimieren, im Prüflauf und beim Nachbessern
+- Rechtsklickmenü im Explorer mit allen Funktionen, und die Bibliothek analysiert auf Wunsch einen beliebigen Ordner
+- Übersichtlichere Startseite und kürzere Knopfleiste, jede laufende Datei zeigt, wie lange sie schon läuft
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-9.svg" alt="9 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -476,19 +474,18 @@
 
 ## 2.8.2
 
-- Infobereich: Die Karte mit dem Fortschritt erscheint erst beim Linksklick aufs Symbol, nicht mehr schon beim Darüberfahren, und bleibt offen, bis man daneben klickt. Ein Doppelklick öffnet das Fenster, beim Darüberfahren zeigt Windows nur den kurzen Tooltip mit dem Stand
+- Infobereich: Die Fortschrittskarte öffnet sich per Linksklick statt beim Darüberfahren, Doppelklick öffnet das Fenster
 
 ## 2.8.1
 
-- Über winget installierbar: `winget install Hiarni.GimboConverter` (sobald Microsoft das Paket freigegeben hat), danach `gimbo-converter` starten; beim ersten Start legt Gimbo einen Eintrag im Startmenü an
-- Über winget installiert, aktualisiert sich Gimbo auch über winget: „Jetzt aktualisieren“ beendet Gimbo, ruft `winget upgrade` auf und startet danach neu. Eine neue Version, die Microsoft noch prüft, wird nur angekündigt
-- Neue Einstellung „Updates automatisch installieren“: Neue Versionen von Gimbo und ffmpeg werden ohne Knopfdruck eingespielt, sobald gerade nichts bearbeitet wird, im Dauerbetrieb in der Pause zwischen zwei Durchläufen. Gimbo startet dafür kurz neu, bleibt dabei im Infobereich und setzt den Dauerbetrieb fort
-- Eigenes Symbol im Infobereich, in der Karte, im Hinweisfenster und in den Windows-Benachrichtigungen: das blaue Filmfeld aus der Mitte des App-Icons statt des ganzen Logos. Es ist neben der Uhr gut zu erkennen und nicht mit anderen Gimbo-Programmen zu verwechseln
+- Über winget installierbar und aktualisierbar
+- Neue Einstellung „Updates automatisch installieren“ für Gimbo und ffmpeg, im Dauerbetrieb zwischen zwei Durchläufen
+- Eigenes Symbol im Infobereich und in Benachrichtigungen: das blaue Filmfeld aus dem App-Icon
 
 ## 2.7.0
 
-- Einzelne Dateien wählen: „Vorziehen“ nimmt Ordner oder Dateien, Nachbessern und Prüflauf arbeiten auch mit ausgewählten Dateien, ffmpeg lässt sich direkt über die ffmpeg.exe wählen
-- Helles und dunkles Design überarbeitet: alle Texte gut lesbar (Kontrast nach WCAG), Hinweisbänder passend zum Design, ein Wechsel greift sofort überall
+- Einzelne Dateien wählen: Vorziehen, Nachbessern und Prüflauf nehmen auch Dateien, ffmpeg direkt über die ffmpeg.exe
+- Helles und dunkles Design überarbeitet: alle Texte gut lesbar (Kontrast nach WCAG), ein Wechsel greift sofort
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-16.svg" alt="16 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -518,11 +515,9 @@
 
 ## 2.6.0
 
-- Neue Optik: Start, Statistik und Bibliothek mit Diagrammen, Fortschrittsring und farbigen Kennzahlen, alle Seiten mit einheitlichen Köpfen, Karten und farbigen Chips
-- Infobereich: Beim Darüberfahren zeigt eine Karte Fortschritt, Restzeit und laufende Dateien, das Rechtsklick-Menü kann jetzt Pause bei PC-Nutzung, „Danach“, Profilwechsel und Ordner öffnen
-- Hinweise kommen als Windows-Benachrichtigung, nach dem Lauf mit farbigem Ergebnisbalken und den Knöpfen „Öffnen“ und „Zielordner“
-- Eindeutige Symbole: gleiche Aktion, gleiches Symbol, jeder Symbol-Knopf erklärt sich per Tooltip
-- Ohne laufenden Lauf begrüßt die Startseite mit der Gesamtersparnis, Konvertieren und Reparieren haben Auswahlkarten und eine Fläche zum Hineinziehen
+- Neue Optik: Start, Statistik und Bibliothek mit Diagrammen, Fortschrittsring und einheitlichen Karten
+- Infobereich mit Fortschrittskarte und erweitertem Rechtsklick-Menü
+- Hinweise als Windows-Benachrichtigung, nach dem Lauf mit Ergebnis und den Knöpfen „Öffnen“ und „Zielordner“
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-5.svg" alt="5 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -541,9 +536,9 @@
 
 ## 2.5.2
 
-- Umbenennen erkennt Serienfolgen im Modus Filme (und Filme im Modus Serien) und bietet den Wechsel an. Fassungen wie Extended oder Director's Cut bleiben im Namen erhalten
-- Rückfragen erscheinen in der Sprache und im Design des Programms, das helle Design ist überall gut lesbar
-- Mehrere PCs: Ein kurzer Ausfall des Ziels oder der gemeinsamen Ablage kostet keine Sperren, Vermerke oder Statistik mehr
+- Umbenennen erkennt Serienfolgen im Modus Filme und umgekehrt, Fassungen wie Extended bleiben im Namen
+- Rückfragen in Sprache und Design des Programms, das helle Design ist überall gut lesbar
+- Mehrere PCs: Ein kurzer Ausfall des Ziels oder der Ablage kostet keine Sperren, Vermerke oder Statistik mehr
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-35.svg" alt="35 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -592,8 +587,8 @@
 
 ## 2.5.1
 
-- Das eingebaute ffmpeg ist jetzt der volle Build: AV1 über den Prozessor und die HDR-Umrechnung auf der Grafikkarte funktionieren damit überall, ohne eigenes ffmpeg. Auch das ffmpeg-Update im Programm lädt ab jetzt den vollen Build
-- Untertitel bleiben aus, wenn sie in der Quelle aus waren: ffmpeg hatte bei mehreren Spuren ohne Standard von sich aus die erste eingeschaltet
+- Das eingebaute ffmpeg ist der volle Build: AV1 über den Prozessor und HDR-Umrechnung auf der Grafikkarte gehen überall
+- Untertitel bleiben aus, wenn sie in der Quelle aus waren
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-20.svg" alt="20 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -627,15 +622,9 @@
 
 ## 2.5.0
 
-- Schneller mit NVIDIA: Dekodieren, Deinterlacing und Verkleinern laufen auf der Grafikkarte, 4K → 1080p etwa viermal so schnell. Klappt es bei einer Datei nicht, wird sie automatisch auf dem normalen Weg kodiert
-- AV1 als Ziel wählbar (im Profil unter „Qualität“): Dateien etwa 20–30 % kleiner bei ähnlicher Qualität. Für NVIDIA ab RTX 40, Intel Arc, AMD RX 7000 oder den Prozessor; AV1 spielen nur neuere Fernseher und Player ab
-- Neu: Zielqualität je Datei (Profil → Erweitert). Gimbo sucht an kurzen Ausschnitten den sparsamsten Qualitätswert, der die gewünschte Bildqualität (SSIM) noch hält. Leichte Inhalte wie Zeichentrick oder Sitcoms werden dadurch deutlich kleiner
-- AMD kodiert 10 Bit und behält HDR, wenn die Grafikkarte es kann (wird beim Lauf geprüft)
-- Konvertieren: HDR nach SDR wird auf der Grafikkarte umgerechnet, etwa dreimal so schnell und mit besserer Farbumsetzung
-- Neu: Benachrichtigung aufs Handy über ntfy oder Discord (Einstellungen → Hinweise und Darstellung)
-- Netzlaufwerk: Ist die NAS kurz weg, wartet der Lauf und macht danach weiter, statt Dateien als Fehler zu werten. Hinweis, wenn andere PCs eine andere ffmpeg-Version nutzen
-- Nach dem Kodieren wird geprüft, ob die HDR-Helligkeitsangaben in der neuen Datei angekommen sind
-- Schnellerer Programmstart, Grundlage jetzt .NET 10
+- Schneller mit NVIDIA: Dekodieren und Verkleinern auf der Grafikkarte, 4K → 1080p etwa viermal so schnell
+- AV1 als Ziel wählbar und Zielqualität je Datei (SSIM) für deutlich kleinere Dateien
+- Benachrichtigung aufs Handy über ntfy oder Discord, und der Lauf wartet, wenn die NAS kurz weg ist
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-29.svg" alt="29 Fehlerbehebungen – Liste anzeigen"></picture></summary>
@@ -683,17 +672,17 @@
 ## 2.4.1
 
 - Fenstergröße, Position und maximierter Zustand bleiben beim nächsten Start erhalten
-- Der Programmname folgt der Sprache: „Gimbo Konverter“ auf Deutsch, „Gimbo Converter“ auf Englisch. Die Programmdatei heißt jetzt `Gimbo Converter.exe`
-- Beim Update aus dem Programm behält die Datei ihren bisherigen Namen, Verknüpfungen und Autostart funktionieren weiter
+- Der Programmname folgt der Sprache, die Programmdatei heißt `Gimbo Converter.exe`
+- Beim Update behält die Datei ihren Namen, Verknüpfungen und Autostart funktionieren weiter
 
 ## 2.4.0
 
-- Neu: Seite „Reparieren“. Macht fertige Dateien wieder direkt abspielbar: ein zu hoher HEVC-Level wird verlustfrei korrigiert, Ton, den Fernseher nicht können (DTS, TrueHD, FLAC …), wird nach AC3 oder E-AC3 umgewandelt
-- Für MKV und MP4, Ordner oder Dateien per Ziehen, Vorschau je Datei, Ersetzen erst nach strenger Prüfung
+- Neue Seite „Reparieren“: korrigiert zu hohe HEVC-Level verlustfrei und wandelt DTS, TrueHD oder FLAC nach AC3/E-AC3
+- Für MKV und MP4, mit Vorschau je Datei, ersetzt wird erst nach strenger Prüfung
 
 ## 2.3.5
 
-- Updates kommen jetzt direkt vom umbenannten Projekt Gimbo-Converter
+- Updates kommen direkt vom umbenannten Projekt Gimbo-Converter
 
 <details>
 <summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>

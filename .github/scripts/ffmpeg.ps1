@@ -1,5 +1,4 @@
-# Hilfsfunktionen für den Build (PowerShell 7): ffmpeg vom gyan.dev-Spiegel laden, prüfen und Programme mit Zeitgrenze starten.
-# Einbinden mit: . ./.github/scripts/ffmpeg.ps1
+# Build-Hilfen (PowerShell 7): ffmpeg laden und prüfen. Einbinden mit: . ./.github/scripts/ffmpeg.ps1
 
 $FfmpegRepo = 'GyanD/codexffmpeg'
 
@@ -11,7 +10,6 @@ $FfmpegRequired  = 'libsvtav1','libplacebo','scale_cuda','bwdif_cuda','hevc_nven
 # DLLs des shared-Builds, ohne die ffmpeg.exe/ffprobe.exe nicht starten (Versionsnummer im Namen wechselt).
 $FfmpegDllPatterns = 'avcodec-*.dll','avformat-*.dll','avutil-*.dll','avfilter-*.dll','avdevice-*.dll','swscale-*.dll','swresample-*.dll'
 
-# Wiederholt einen Schritt bei Fehlern (Netz), mit wachsender Pause.
 function Invoke-Retry([scriptblock]$Action, [string]$What, [int]$Tries = 4) {
   for ($i = 1; ; $i++) {
     try { return & $Action }
@@ -55,8 +53,7 @@ function Get-FfmpegFeatures([string]$Ffmpeg) {
   [pscustomobject]@{ Enc = $enc; Flt = $flt; Bsf = $bsf; All = @($enc) + @($flt) + @($bsf) }
 }
 
-# Prüft einen Ordner mit ffmpeg.exe, ffprobe.exe und DLLs: alles da, beide starten von dort, Pflichtteile vorhanden.
-# Gibt die Liste der Mängel zurück (leer = in Ordnung).
+# Gibt die Mängel eines ffmpeg-Ordners zurück (leer = in Ordnung).
 function Test-FfmpegFolder([string]$Dir) {
   $problems = [System.Collections.Generic.List[string]]::new()
   foreach ($exe in 'ffmpeg.exe', 'ffprobe.exe') {
@@ -103,8 +100,7 @@ function Get-FfmpegCandidates([string]$Version) {
   @($latest) + @($previous | Where-Object { $_ })
 }
 
-# Lädt das full_build-shared-ZIP eines Releases (SHA256 aus dem Asset-Digest), entpackt es und prüft den bin-Ordner.
-# Gibt den bin-Ordner zurück oder wirft mit dem Grund.
+# Lädt und prüft das full_build-shared-ZIP; gibt den bin-Ordner zurück oder wirft mit dem Grund.
 function Install-FfmpegRelease($Release) {
   $name = "ffmpeg-$($Release.tag_name)-full_build-shared.zip"
   $asset = @($Release.assets | Where-Object { $_.name -eq $name }) | Select-Object -First 1

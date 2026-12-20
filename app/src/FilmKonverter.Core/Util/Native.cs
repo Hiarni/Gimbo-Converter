@@ -36,8 +36,6 @@ public static partial class Native
     [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     private static partial int mkdir(string path, int mode);
 
-    // ---------------- Anhalten / Fortsetzen ----------------
-
     [LibraryImport("ntdll.dll")]
     private static partial int NtSuspendProcess(IntPtr processHandle);
 
@@ -73,8 +71,6 @@ public static partial class Native
         }
     }
 
-    // ---------------- Freier Speicher ----------------
-
     [LibraryImport("kernel32.dll", EntryPoint = "GetDiskFreeSpaceExW", StringMarshalling = StringMarshalling.Utf16, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetDiskFreeSpaceExW(string directory, out ulong freeForUser, out ulong total, out ulong totalFree);
@@ -103,8 +99,6 @@ public static partial class Native
         }
     }
 
-    // ---------------- Prioritaet ----------------
-
     public static void SetPriority(Process p, ProcessPriorityClass priority)
     {
         try
@@ -115,8 +109,6 @@ public static partial class Native
         {
         }
     }
-
-    // ---------------- ffmpeg endet mit dem Programm ----------------
 
     private const int JobObjectExtendedLimitInformation = 9;
     private const uint JobObjectLimitKillOnJobClose = 0x2000;

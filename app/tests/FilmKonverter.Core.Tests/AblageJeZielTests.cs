@@ -5,8 +5,8 @@ using FilmKonverter.Core.Rename;
 
 namespace FilmKonverter.Core.Tests;
 
-// L1: Zwei Profile mit derselben Quelle, aber verschiedenen Zielen teilten sich eine Ablage (Fehlversuche, Warteschlange,
-// Prüfvermerke, Statistik). Jetzt hat jedes Ziel seine eigene; dasselbe Ziel unter anderem Pfad (anderer PC) teilt weiter.
+// Jedes Ziel hat eine eigene Ablage (Fehlversuche, Warteschlange, Prüfvermerke, Statistik), auch bei gleicher Quelle;
+// dasselbe Ziel unter anderem Pfad (anderer PC) teilt sie.
 [Collection("DataStoreLocal")]
 public sealed class AblageJeZielTests
 {
@@ -192,8 +192,8 @@ public sealed class AblageJeZielTests
 
     private static string TargetIdFile(string target) => Path.Combine(target, DataStore.SharedFolder, DataStore.TargetIdName);
 
-    // D1: Fehlt der Zielordner beim ersten Zugriff, ist die Zuordnung ungeklärt (vorläufig die bisherige Ablage). Legt der
-    // Lauf ihn an, gilt sofort die richtige Ablage, nicht erst nach zwei Minuten mitten im Lauf.
+    // Fehlt der Zielordner beim ersten Zugriff, gilt vorläufig die bisherige Ablage; legt der Lauf ihn an, gilt sofort
+    // die richtige, nicht erst nach zwei Minuten mitten im Lauf.
     [Fact]
     public void Legt_der_Lauf_den_Zielordner_an_gilt_sofort_die_eigene_Ablage()
     {
@@ -212,7 +212,7 @@ public sealed class AblageJeZielTests
         }
     }
 
-    // D1: Bleibt die Zuordnung zu Beginn eines Laufs ungeklärt, wechselt die Ablage nicht mitten im Lauf, sondern danach.
+    // Bleibt die Zuordnung zu Beginn eines Laufs ungeklärt, wechselt die Ablage nicht mitten im Lauf, sondern danach.
     [Fact]
     public void Eine_ungeklaerte_Zuordnung_wechselt_nicht_mitten_im_Lauf()
     {
@@ -241,7 +241,7 @@ public sealed class AblageJeZielTests
         }
     }
 
-    // D2: Viele Zugriffe gleichzeitig entscheiden einmal und alle gleich.
+    // Viele Zugriffe gleichzeitig entscheiden einmal und alle gleich.
     [Fact]
     public void Gleichzeitige_Zugriffe_bekommen_dieselbe_Ablage()
     {
@@ -256,7 +256,7 @@ public sealed class AblageJeZielTests
         Assert.StartsWith(Others(lib), roots.First());
     }
 
-    // D3: Eine leere Kennungsdatei (Aussetzer beim Anlegen) heilt nach einer Weile, im Ziel wie in der bisherigen Ablage.
+    // Eine leere Kennungsdatei (Aussetzer beim Anlegen) heilt nach einer Weile, im Ziel wie in der bisherigen Ablage.
     [Fact]
     public void Leere_Kennungsdateien_heilen()
     {
@@ -279,12 +279,11 @@ public sealed class AblageJeZielTests
         Assert.Equal(id, File.ReadAllText(owner).Trim());
         Assert.Equal(Main(lib), DataStore.Root(lib.First));
         Assert.StartsWith(Others(lib), DataStore.Root(lib.Second));
-        // Keine Hilfsdateien vom Anlegen übrig.
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(idFile)!, "*.tmp"));
     }
 
-    // D4: Ist die Quelle nicht beschreibbar (hier: .gimbo ist eine Datei), entscheidet dieser PC lokal; die Ziele teilen
-    // sich trotzdem keine Ablage.
+    // Quelle nicht beschreibbar (hier: .gimbo ist eine Datei): dieser PC entscheidet lokal, die Ziele teilen trotzdem
+    // keine Ablage.
     [Fact]
     public void Schreibgeschuetzte_Quelle_die_Ziele_bekommen_trotzdem_getrennte_lokale_Ablagen()
     {
@@ -302,7 +301,7 @@ public sealed class AblageJeZielTests
         Assert.Null(ErrorMarks.Get(Paths(lib.Source, lib.Second), 1234));
     }
 
-    // D5: Umbenennen zieht die Vermerke in den Ablagen aller Ziele derselben Quelle mit.
+    // Umbenennen zieht die Vermerke in den Ablagen aller Ziele derselben Quelle mit.
     [Fact]
     public void Umbenennen_zieht_die_Vermerke_aller_Ziele_derselben_Quelle_mit()
     {
@@ -359,7 +358,7 @@ public sealed class AblageJeZielTests
         }
     }
 
-    // D6: Das Ziel mit der bisherigen Ablage behält ihren lokalen Spiegel auch ohne gemeinsame Ablage, auch wenn zuerst
+    // Das Ziel mit der bisherigen Ablage behält ihren lokalen Spiegel auch ohne gemeinsame Ablage, auch wenn zuerst
     // ein anderes Ziel fragt; jedes Ziel behält beim Umschalten seinen lokalen Ordner.
     [Fact]
     public void Umschalten_von_Daten_teilen_laesst_jedem_Ziel_seinen_lokalen_Ordner()
@@ -395,8 +394,8 @@ public sealed class AblageJeZielTests
         Assert.Equal(ownerLocal, DataStore.LocalRoot(lib.Second));
     }
 
-    // D7: Fehlt .gimbo im Ziel (gelöscht), stellt dieser PC die bekannte Kennung wieder her, statt die Ablage verwaisen zu
-    // lassen; auch mit einer Zuordnung aus 3.2.0, die nur das Kürzel kennt.
+    // Fehlt .gimbo im Ziel (gelöscht), stellt dieser PC die bekannte Kennung wieder her, statt die Ablage verwaisen zu
+    // lassen; auch mit einer älteren Zuordnung, die nur das Kürzel kennt.
     [Fact]
     public void Geloeschte_Kennung_im_Ziel_wird_wiederhergestellt()
     {
@@ -416,7 +415,7 @@ public sealed class AblageJeZielTests
         Assert.Equal(second, DataStore.Root(lib.Second));
         Assert.Equal(id1, File.ReadAllText(TargetIdFile(lib.First)).Trim());
 
-        // Wie nach 3.2.0: die volle Kennung ist auf diesem PC nicht gemerkt.
+        // Ältere Zuordnung: die volle Kennung ist auf diesem PC nicht gemerkt.
         var places = Path.Combine(DataStore.LocalBase, "ablage-ziele.txt");
         File.WriteAllLines(places, File.ReadAllLines(places).Where(l => !l.StartsWith("kennung|", StringComparison.Ordinal)));
         Directory.Delete(Path.Combine(lib.First, DataStore.SharedFolder), recursive: true);
@@ -427,7 +426,7 @@ public sealed class AblageJeZielTests
         Assert.Equal(id1, File.ReadAllText(TargetIdFile(lib.First)).Trim());
     }
 
-    // D8: Die Übernahme gilt auch lokal als erledigt (ein gerade nicht lesbarer Vermerk in der gemeinsamen Ablage bringt
+    // Die Übernahme gilt auch lokal als erledigt (ein gerade nicht lesbarer Vermerk in der gemeinsamen Ablage bringt
     // gelöschte Vermerke nicht zurück), und eine dauerhaft nicht kopierbare Datei hält sie nicht für immer offen.
     [Fact]
     public void Uebernahme_auch_lokal_erledigt_und_nicht_endlos_wiederholt()

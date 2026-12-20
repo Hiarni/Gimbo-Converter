@@ -84,8 +84,7 @@ public static class StatusBoard
             {
                 try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
             }
-            // Danach (beim Beenden bleibt wenig Zeit, der eigene Status geht vor): nach dem Umbenennen des Rechners oder dem
-            // Update auf Dateinamen mit Kennung läge sonst die alte Datei weiter da und erschiene eine Stunde lang als weiterer PC.
+            // Danach (beim Beenden bleibt wenig Zeit): nach dem Umbenennen des Rechners erschiene die alte Datei sonst eine Stunde als weiterer PC.
             if (status.Id.Length > 0)
                 foreach (var old in Directory.EnumerateFiles(Folder(outputRoot), "*.json"))
                     if (!old.Equals(file, StringComparison.OrdinalIgnoreCase) && IsOwnOld(old, status.Machine)) { try { File.Delete(old); } catch { } }

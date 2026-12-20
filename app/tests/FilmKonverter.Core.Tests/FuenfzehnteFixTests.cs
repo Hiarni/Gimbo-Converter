@@ -7,7 +7,7 @@ using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Tests;
 
-// Fünfzehnte Prüfung nach 3.2.8: Serien-Titel und -Teile, Bonusordner, Nachbessern-Vermerk, Discord-Pings.
+// Serien-Titel und -Teile, Bonusordner, Nachbessern-Vermerk, Discord-Pings.
 [Collection("DataStoreLocal")]
 public sealed class FuenfzehnteFixTests
 {

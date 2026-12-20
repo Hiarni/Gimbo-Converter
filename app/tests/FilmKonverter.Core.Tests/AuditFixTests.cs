@@ -4,7 +4,7 @@ using FilmKonverter.Core.Rename;
 
 namespace FilmKonverter.Core.Tests;
 
-// Funde der Prüfung nach 3.2.5: Umbenennen, Rückgängig, Prüflauf, Pfade der installierten/portablen Kopie.
+// Umbenennen, Rückgängig, Prüflauf, Pfade der installierten/portablen Kopie.
 public sealed class AuditFixTests
 {
     private static string NewDir()
@@ -50,7 +50,6 @@ public sealed class AuditFixTests
         Assert.True(File.Exists(v));
         Assert.True(File.Exists(nfo));
         Assert.False(File.Exists(Path.Combine(dir, "Neu.mkv")));
-        // Rückgängig hat danach nichts mehr zu tun.
         Assert.Equal(0, RenamePlanner.Undo(r.Journal!).Renamed);
         Assert.True(File.Exists(v));
     }

@@ -8,7 +8,7 @@ using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Tests;
 
-/// <summary>Einstellungen speichern und lesen, Profil-Import, Programm- und ffmpeg-Update (Bugsuche Runde 4).</summary>
+/// <summary>Einstellungen speichern und lesen, Profil-Import, Programm- und ffmpeg-Update.</summary>
 public class EinstellungenUpdateFixTests
 {
     private static string Dir()
@@ -20,9 +20,7 @@ public class EinstellungenUpdateFixTests
 
     private static bool IsReadOnly(string f) => (File.GetAttributes(f) & FileAttributes.ReadOnly) != 0;
 
-    // ---------------- 1: Speichern der Einstellungen ----------------
-
-    // Dreizehnte Prüfung: auch beim Laden (und Wiederherstellen) begrenzen, nicht nur beim Import.
+    // Auch beim Laden (und Wiederherstellen) begrenzen, nicht nur beim Import.
     [Fact]
     public void Laden_begrenzt_ungueltige_Profilwerte()
     {
@@ -111,8 +109,6 @@ public class EinstellungenUpdateFixTests
         Assert.Empty(Directory.GetFiles(store.Folder, "*.tmp"));
     }
 
-    // ---------------- 8: von Hand bearbeitete settings.json ----------------
-
     [Fact]
     public void Kommentar_Komma_und_falsche_Typen_kosten_nur_das_Feld()
     {
@@ -156,8 +152,6 @@ public class EinstellungenUpdateFixTests
         Assert.DoesNotContain(".x", new Profile().Extensions);
         Assert.Equal(p.Quality, p.Clone().Quality);
     }
-
-    // ---------------- 5: Profil-Import ----------------
 
     [Theory]
     [InlineData("{}")]
@@ -248,8 +242,6 @@ public class EinstellungenUpdateFixTests
         }
     }
 
-    // ---------------- 2, 3, 6: Programm-Update ----------------
-
     private static string AppDir(out string exe)
     {
         var app = Dir();
@@ -335,8 +327,6 @@ public class EinstellungenUpdateFixTests
         Assert.Equal(2, File.ReadAllBytes(newExe)[5]);
     }
 
-    // ---------------- 3, 9: ffmpeg-Update ----------------
-
     [Fact]
     public void Aufraeumen_entfernt_liegen_gebliebene_ffmpeg_Downloads()
     {
@@ -395,8 +385,6 @@ public class EinstellungenUpdateFixTests
         Assert.True(FfmpegUpdate.IsFullBuild(Path.GetFileName(placed)));
         Assert.Equal(new Version(9, 1, 0), FfmpegLocator.ParseVersion(Path.GetFileName(placed)));
     }
-
-    // ---------------- 13: Download ohne Teilbereiche ----------------
 
     private sealed class ShortHandler(byte[] body, long announced) : HttpMessageHandler
     {

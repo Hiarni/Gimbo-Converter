@@ -45,8 +45,6 @@ public static class DataStore
         Share = share;
     }
 
-    // ---------------- Welche Quelle gehoert zu welchem Ziel ----------------
-
     private static readonly ConcurrentDictionary<string, string[]> Sources = new(PathCmp);
 
     // Die Quelle wird auch als Pfad zurückgegeben (Ablage in der Quelle): "M:\" darf nicht zu "M:" (laufwerksrelativ) werden.
@@ -69,9 +67,8 @@ public static class DataStore
         }
     }
 
-    // Laufende Laeufe (Bibliothek, Nachbessern) halten ihr Paar Ziel/Quelle fest: aendert sich das Profil waehrend eines
-    // Laufs, landeten die Vermerke der gerade bearbeiteten Datei sonst in einem verwaisten lokalen Ordner. Solange ein
-    // Lauf ein Ziel haelt, bleibt dessen Zuordnung unveraendert; die neue gilt, sobald der letzte Lauf es freigibt.
+    // Laufende Laeufe halten ihr Paar Ziel/Quelle fest: aendert sich das Profil waehrend eines Laufs, landeten die Vermerke sonst
+    // in einem verwaisten lokalen Ordner. Die neue Zuordnung gilt, sobald der letzte Lauf das Ziel freigibt.
     private static readonly object ActiveLock = new();
     private static readonly Dictionary<string, (string Input, int Count)> Active = new(PathCmp);
     private static List<(string OutputRoot, string InputRoot)>? _lastRelink;
@@ -150,8 +147,6 @@ public static class DataStore
         return cut >= 0 ? p[(cut + 1)..] : p;
     }
 
-    // ---------------- Orte ----------------
-
     private static readonly ConcurrentDictionary<string, string> Keys = new(StringComparer.Ordinal);
 
     public static string Key(string path) => Keys.GetOrAdd(path ?? "", static root =>
@@ -195,15 +190,10 @@ public static class DataStore
 
     private static string? SourceOfShared(string shared) => HiddenOfShared(shared) is { } hidden ? Path.GetDirectoryName(hidden) : null;
 
-    // ---------------- Mehrere Ziele derselben Quelle ----------------
-
-    // Die Ablage liegt in der Quelle. Teilen sich Profile (auf einem oder mehreren PCs) eine Quelle, schreiben aber in
-    // verschiedene Ziele, bekommt jedes Ziel eine eigene Ablage: sonst gälten Fehlversuche, Warteschlange, Prüfvermerke und
-    // Statistik des einen Ziels auch für das andere. Ein Ziel erkennt sich über alle PCs an seiner Kennung
-    // (<Ziel>\.gimbo\ziel.txt), denn jeder PC darf es unter einem anderen Pfad sehen (\\nas\Filme, Z:\Filme).
-    // Die bisherige Ablage (metadata) behält das Ziel, das sie zuerst beansprucht (metadata\ziel.txt); jedes weitere Ziel
-    // bekommt .gimbo\ziele\<Kennung> und übernimmt beim ersten Abgleich einmal die Vermerke der bisherigen Ablage, ohne
-    // Fehlversuche und Ausnahmeliste (die gehörten zu einem anderen Ziel, oft einem anderen Encoder). Ältere Versionen schreiben weiter in metadata.
+    // Die Ablage liegt in der Quelle. Teilen sich Profile eine Quelle, schreiben aber in verschiedene Ziele, bekommt jedes Ziel eine eigene
+    // Ablage, erkannt über alle PCs an seiner Kennung (<Ziel>\.gimbo\ziel.txt), da jeder PC es unter anderem Pfad sehen darf (\\nas\Filme, Z:\Filme).
+    // Die bisherige Ablage (metadata) behält das erste Ziel (metadata\ziel.txt); weitere bekommen .gimbo\ziele\<Kennung> und übernehmen
+    // einmal deren Vermerke, ohne Fehlversuche und Ausnahmeliste. Ältere Versionen schreiben weiter in metadata.
     public const string TargetIdName = "ziel.txt";
     private const string OtherTargets = "ziele";
     private const string CopiedFile = "uebernommen.txt";
@@ -265,9 +255,8 @@ public static class DataStore
         }
     }
 
-    // Gilt die gemerkte Zuordnung noch? Sicher entschiedene für die Laufzeit, unsichere eine Weile. Hält ein Lauf das Ziel,
-    // bleibt auch eine unsichere bis zu seinem Ende: sonst wechselte die Ablage mitten im Lauf (Warteschlange, Vermerke der
-    // gerade bearbeiteten Datei an zwei Orten).
+    // Gilt die gemerkte Zuordnung noch? Sicher entschiedene für die Laufzeit, unsichere eine Weile; hält ein Lauf das Ziel, bis zu
+    // seinem Ende, sonst wechselte die Ablage mitten im Lauf.
     private static Place? Known(string key, string outputRoot)
     {
         if (!Places.TryGetValue(key, out var known)) return null;
@@ -302,9 +291,8 @@ public static class DataStore
             var main = Path.Combine(src, SharedFolder, InnerFolder);
             if (!Directory.Exists(main) && !Prepare(main))
             {
-                // Quelle nicht beschreibbar: lokal entscheiden wie ohne gemeinsame Ablage, sonst teilten sich alle Ziele die
-                // lokale Ablage. Unsicher (wird wieder geprüft), damit ein kurzer Netzfehler nicht über die Zuordnung in der
-                // Quelle hinweggeht; ein auf diesem PC schon entschiedener Stand geht vor.
+                // Quelle nicht beschreibbar: lokal entscheiden, sonst teilten sich alle Ziele die lokale Ablage. Unsicher (wird wieder
+                // geprüft), damit ein kurzer Netzfehler nicht über die Zuordnung in der Quelle hinweggeht.
                 return (remembered is not null ? remembered.Own : LocalOwns(src, id, outputRoot) ? null : own, false);
             }
             var file = Path.Combine(main, TargetIdName);
@@ -312,9 +300,8 @@ public static class DataStore
             if (state == IdState.Empty && HealEmpty(file)) state = IdState.Missing;
             if (state == IdState.Missing)
             {
-                // Noch frei: die bisherige Ablage bekommt das Ziel, dem auf diesem PC ihr lokaler Spiegel schon gehört (ohne
-                // gemeinsame Ablage oder bei schreibgeschützter Quelle entschieden), sonst dieses. Sonst landeten die lokal
-                // gesammelten Vermerke und die Statistik jenes Ziels in der gemeinsamen Ablage eines anderen.
+                // Noch frei: die bisherige Ablage bekommt das Ziel, dem auf diesem PC ihr lokaler Spiegel schon gehört, sonst dieses.
+                // Sonst landeten die lokal gesammelten Vermerke und die Statistik jenes Ziels in der Ablage eines anderen.
                 var local = LocalOwner(src);
                 if (local is null || SameTarget(local, id, outputRoot)) owner = CreateId(file, id);
                 else if (Guid.TryParseExact(local, "N", out _)) owner = CreateId(file, local);
@@ -333,10 +320,8 @@ public static class DataStore
         }
     }
 
-    // Kennung des Ziels aus <Ziel>\.gimbo\ziel.txt. Mit gemeinsamer Ablage wird sie angelegt, wenn sie fehlt (nur in einem
-    // vorhandenen Zielordner); kennt dieser PC das Ziel schon, mit der bisherigen Kennung, sonst verwaiste nach einem
-    // gelöschten .gimbo im Ziel dessen Ablage. Ohne gemeinsame Ablage wird ins Ziel nichts geschrieben: dann gilt die
-    // vorhandene oder auf diesem PC bekannte Kennung, sonst der Pfad.
+    // Kennung des Ziels aus <Ziel>\.gimbo\ziel.txt. Mit gemeinsamer Ablage wird sie angelegt, wenn sie fehlt, mit der auf diesem PC
+    // bekannten Kennung (sonst verwaiste nach einem gelöschten .gimbo die Ablage). Ohne gemeinsame Ablage wird ins Ziel nichts geschrieben.
     private static string? TargetId(string outputRoot, string src, Place? remembered)
     {
         if (!Directory.Exists(outputRoot)) return null;
@@ -396,7 +381,7 @@ public static class DataStore
             if (value == "-" && key.StartsWith("teilen|", StringComparison.Ordinal) && key.EndsWith(tail, StringComparison.OrdinalIgnoreCase)
                 && key.Length > "teilen|".Length + tail.Length)
                 return PathId(key["teilen|".Length..^tail.Length]);
-        // Version 3.2.0 merkte ihn ohne gemeinsame Ablage im Spiegel selbst.
+        // Ältere Versionen merkten ihn ohne gemeinsame Ablage im Spiegel selbst.
         return ReadId(Path.Combine(LocalBase, Key(src), TargetIdName), folderMustExist: false, out var old) == IdState.Ok ? old : null;
     }
 
@@ -591,8 +576,6 @@ public static class DataStore
         return local;
     }
 
-    // ---------------- Aussetzer des gemeinsamen Ordners ----------------
-
     private const string OfflineFile = "offline-seit.txt";
     private const string PendingFile = "abgleich-offen.txt";
     // Im Aussetzer gelöschte Vermerke ("rel<TAB>UTC-Ticks" je Zeile): der Abgleich löscht sie danach auch gemeinsam,
@@ -724,8 +707,6 @@ public static class DataStore
         catch { }
     }
 
-    // ---------------- Ist der gemeinsame Ordner benutzbar? ----------------
-
     private static readonly ConcurrentDictionary<string, (bool Ok, DateTime CheckedUtc)> UsableCache = new(PathCmp);
 
     public static TimeSpan RetryAfter { get; set; } = TimeSpan.FromMinutes(2);
@@ -739,8 +720,8 @@ public static class DataStore
         if (known && c.Ok && now - c.CheckedUtc < RecheckAfter) return true;
         if (known && !c.Ok && now - c.CheckedUtc < RetryAfter) return false;
         var wasOk = known && c.Ok;
-        // Auf eigenem Thread, nicht im Pool: ist der Pool ausgelastet (viele Arbeiter, haengendes SMB), startete die Probe
-        // sonst erst nach dem Zeitlimit und die Ablage galt faelschlich zwei Minuten lang als weg.
+        // Auf eigenem Thread, nicht im Pool: im ausgelasteten Pool startete die Probe sonst erst nach dem Zeitlimit
+        // und die Ablage galt faelschlich zwei Minuten lang als weg.
         var probe = Util.NetPath.OnOwnThread(() => (wasOk && Directory.Exists(shared)) || Prepare(shared));
         var ok = probe.Wait(TimeSpan.FromSeconds(4)) && probe.Result;
         UsableCache[shared] = (ok, DateTime.UtcNow);
@@ -776,11 +757,8 @@ public static class DataStore
         }
     }
 
-    // ---------------- Schreiben in die Ablage ----------------
-
-    // Schreibt eine Vermerkdatei (Merkliste, Pruefung) in die Ablage. Faellt der gemeinsame Ordner zwischen Pfadwahl und
-    // Schreiben weg (er gilt nach einer Pruefung eine Minute lang als erreichbar), geht der Vermerk nicht verloren: der
-    // gemeinsame Ordner gilt ab sofort als weg, geschrieben wird in den lokalen Spiegel, als Aussetzer und offen vorgemerkt.
+    // Schreibt eine Vermerkdatei in die Ablage. Faellt der gemeinsame Ordner zwischen Pfadwahl und Schreiben weg, geht der Vermerk
+    // nicht verloren: geschrieben wird in den lokalen Spiegel, als Aussetzer und offen vorgemerkt.
     // write bekommt den Pfad, in den tatsaechlich geschrieben wird, und darf dort auch lesen (Fehlvermerke zaehlen weiter).
     public static bool WriteFile(string outputRoot, string file, Action<string> write)
     {
@@ -857,12 +835,8 @@ public static class DataStore
         Hide(hidden);
     }
 
-    // ---------------- Sicherung einzelner Dateien ----------------
-
-    // Nach jedem Schreiben in die Ablage aufrufen. Liegt die Datei im gemeinsamen Ordner, bekommt der lokale Spiegel eine
-    // Sicherung. Liegt sie im lokalen Spiegel, obwohl ein gemeinsamer Ordner erwartet wird (Aussetzer, oder er kam
-    // zwischen Pfadwahl und Schreiben zurueck), wird sie als offen vorgemerkt: der naechste Abgleich uebernimmt sie dann
-    // unabhaengig von ihrer Aenderungszeit, statt sie beim Angleichen des Spiegels zu loeschen.
+    // Nach jedem Schreiben in die Ablage aufrufen: im gemeinsamen Ordner bekommt der lokale Spiegel eine Sicherung; liegt die Datei im
+    // Spiegel, obwohl ein gemeinsamer Ordner erwartet wird, wird sie als offen vorgemerkt, statt beim Angleichen gelöscht zu werden.
     public static void Backup(string outputRoot, string file)
     {
         try
@@ -1023,8 +997,6 @@ public static class DataStore
         return Path.Combine(LocalRoot(outputRoot), rel);
     }
 
-    // ---------------- Abgleich ----------------
-
     private static readonly object SyncLock = new();
     private static readonly ConcurrentDictionary<string, DateTime> LastMirror = new(PathCmp);
 
@@ -1124,9 +1096,8 @@ public static class DataStore
         if (restoreBroken) due = false;
         if (due)
         {
-            // Einzelne Dateien, die nicht uebernommen werden konnten (z. B. Rechte auf dem NAS), bleiben lokal unangetastet
-            // und werden bei jedem Abgleich erneut versucht. Alles andere gleicht sich trotzdem an.
-            // Ebenso, was waehrend dieses Abgleichs neu als offen vorgemerkt wurde: das kommt beim naechsten an die Reihe.
+            // Nicht übernommene Dateien (z. B. Rechte auf dem NAS) und während des Abgleichs neu Vorgemerktes bleiben lokal
+            // unangetastet und kommen beim nächsten Abgleich dran. Alles andere gleicht sich trotzdem an.
             HashSet<string> fresh;
             lock (PendingLock) fresh = ReadPending(local);
             var cmp = PathCmp == StringComparer.Ordinal ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
@@ -1157,8 +1128,6 @@ public static class DataStore
         if (restore && !restoreBroken) WriteText(Path.Combine(local, IdFile), sharedId);
         return new SyncResult(restore && (marksRestored > 0 || logsRestored > 0), marksRestored, logsRestored);
     }
-
-    // ---------------- Kennung des gemeinsamen Ordners ----------------
 
     private enum IdState { Ok, Missing, Empty, Failed }
 
@@ -1237,8 +1206,6 @@ public static class DataStore
         }
     }
 
-    // ---------------- Statistik: Protokolle und Zuruecksetzen ----------------
-
     public const string ResetFile = "zurueckgesetzt.txt";
 
     public static DateTime ReadReset(string statsDir)
@@ -1272,9 +1239,8 @@ public static class DataStore
             if (resetShared == DateTime.MinValue && ReadText(resetFile) is null && FileThere(resetFile) != false
                 && !(Directory.Exists(Path.GetDirectoryName(sharedStats)) && !Directory.Exists(sharedStats)))
                 return 0;
-            // Im Aussetzer zurückgesetzt: die gemeinsamen Protokolle sind noch die alten. Wie beim Zurücksetzen mit Ablage
-            // archivieren, sonst wäre die alte gemeinsame Datei länger als die neue lokale und überschriebe sie samt den
-            // seither geschriebenen Datensätzen.
+            // Im Aussetzer zurückgesetzt: die gemeinsamen Protokolle sind noch die alten. Archivieren, sonst überschriebe die längere
+            // alte gemeinsame Datei die neue lokale samt den seither geschriebenen Datensätzen.
             ArchiveLogs(sharedStats, resetLocal.ToLocalTime().ToString("yyyy-MM-dd_HH-mm-ss"));
             WriteReset(sharedStats, resetLocal);
         }
@@ -1315,8 +1281,6 @@ public static class DataStore
         }
         return n;
     }
-
-    // ---------------- Alte Ordner frueherer Versionen ----------------
 
     private static int ImportLegacy(string outputRoot, string? shared)
     {
@@ -1461,8 +1425,6 @@ public static class DataStore
         fs.Write(bytes, 0, bytes.Length);
     }
 
-    // ---------------- Hilfen ----------------
-
     // Gescheiterte Dateien landen (relativ zu from) in failed; broken: from liess sich nicht auflisten.
     private static int CopyMissing(string local, string from, string to, HashSet<string> failed, out bool broken)
     {
@@ -1499,10 +1461,9 @@ public static class DataStore
         return n;
     }
 
-    // Uebernimmt lokal waehrend eines Aussetzers geschriebene Dateien (lokale Uhr, innerhalb eines Aussetzers) in den
-    // gemeinsamen Ordner. Spaetere lokale Dateien sind Sicherungen (Backup) des gemeinsamen Ordners: wuerden sie
-    // geschoben, kaemen dort inzwischen geloeschte oder geaenderte Vermerke anderer PCs zurueck. Eine gemeinsame Datei,
-    // die gleich alt oder neuer ist, wird nie ueberschrieben. Was nicht klappt, landet einzeln in failed (relativ zu local).
+    // Uebernimmt lokal waehrend eines Aussetzers geschriebene Dateien in den gemeinsamen Ordner. Spaetere lokale Dateien sind Sicherungen:
+    // geschoben, kaemen dort inzwischen geloeschte Vermerke anderer PCs zurueck. Eine gleich alte oder neuere gemeinsame Datei wird nie
+    // ueberschrieben; was nicht klappt, landet in failed (relativ zu local).
     private static void PushNewer(string local, string name, string shared, List<(DateTime Since, DateTime Until)> windows,
         HashSet<string> pending, HashSet<string> failed)
     {

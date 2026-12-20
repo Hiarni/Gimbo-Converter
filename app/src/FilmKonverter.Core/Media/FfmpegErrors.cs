@@ -40,8 +40,7 @@ public static class FfmpegErrors
         "Error writing",
     ];
 
-    // Nur Ursachen, die nach Datenträger oder Netz klingen. "Invalid argument" bleibt bewusst draußen: so meldet der Muxer
-    // auch kaputte Zeitstempel der Quelle, das wäre dann sehr wohl ein Fehler der Datei.
+    // Nur Ursachen, die nach Datenträger oder Netz klingen; "Invalid argument" meldet der Muxer auch bei kaputten Zeitstempeln der Quelle.
     private static readonly string[] WriteCauses =
     [
         "Input/output error",

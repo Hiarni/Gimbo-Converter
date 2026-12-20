@@ -12,10 +12,8 @@ public sealed record SelectionMatch(int Index, List<string> Sources, List<string
 public static class QueueSelection
 {
     /// <summary>
-    /// Erstes Profil, in dessen Quellordner alles Ausgewählte liegt. Erst nach der Schreibweise (schnell, ohne Netz), dann auch bei
-    /// anderer Schreibweise desselben Ordners (Laufwerksbuchstabe gegen UNC, wie <see cref="Scanner.RelativeInside"/>): Früher landete
-    /// „Z:\Downloads\Film.mkv“ bei einem Profil „\\SERVER\Downloads“ ohne Profil im Konvertieren. Die Pfade kommen dann in der
-    /// Schreibweise des Profils zurück, sonst ließe die Warteschlange sie aus.
+    /// Erstes Profil, dessen Quellordner alles enthält: erst nach der Schreibweise (ohne Netz), dann auch Laufwerksbuchstabe gegen UNC.
+    /// Die Pfade kommen dann in der Schreibweise des Profils zurück, sonst ließe die Warteschlange sie aus.
     /// </summary>
     /// <param name="roots">Quell- und Zielordner der Profile, das bevorzugte (gewählte) zuerst</param>
     /// <param name="relativeInside">Pfad relativ zum Ordner auch bei anderer Schreibweise, null = nicht darin (im Programm Scanner.RelativeInside)</param>

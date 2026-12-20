@@ -13,7 +13,6 @@ public sealed record RankRow(string Name, string Text, double Percent, string Va
 
 public sealed record MachineRow(string Machine, string Files, string Gain, string Ratio, string Speed, string Time, string Errors, double Share, SolidColorBrush Brush);
 
-/// <summary>Zeile der Legende neben einem Ringdiagramm.</summary>
 public sealed record LegendRow(string Label, string Value, string Share, SolidColorBrush Brush, string Tooltip);
 
 public sealed partial class StatsViewModel(AppState app) : ObservableObject
@@ -151,8 +150,7 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
     /// <summary>Seite wieder geöffnet: ein noch offenes Freigeben vom Verlassen gilt nicht mehr.</summary>
     public void Keep() => _released = false;
 
-    /// <summary>Seite verlassen: die Datensätze aller PCs nicht für die ganze Laufzeit im Speicher halten
-    /// (beim nächsten Öffnen liest die Seite ohnehin neu).</summary>
+    /// <summary>Seite verlassen: die Datensätze aller PCs nicht die ganze Laufzeit im Speicher halten (beim Öffnen liest die Seite neu).</summary>
     public void Release()
     {
         if (App.ScreenshotFolder is not null) return;

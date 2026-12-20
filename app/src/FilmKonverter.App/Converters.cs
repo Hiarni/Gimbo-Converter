@@ -15,8 +15,7 @@ internal static class Palette
         return b;
     }
 
-    // Abzeichen mit weißem Symbol (Hinweisfenster, Bild der Windows-Benachrichtigung): dunkel genug für mindestens
-    // 4,5:1 gegen Weiß, unabhängig vom Design.
+    // Abzeichen mit weißem Symbol (Hinweisfenster, Benachrichtigungsbild): dunkel genug für 4,5:1 gegen Weiß, unabhängig vom Design.
     public static readonly SolidColorBrush BadgeGreen = B("#238636");
     public static readonly SolidColorBrush BadgeBlue = B("#1F6FEB");
     public static readonly SolidColorBrush BadgeAmber = B("#9E6A03");
@@ -28,11 +27,7 @@ internal static class Palette
     public static SolidColorBrush TextErr => ThemeColors.Err;
 }
 
-/// <summary>
-/// Textfarben für Erfolg, Warnung, Fehler, Information (gewonnen), andere PCs und Neutrales. Je Design ein eigener Ton, der auf
-/// Karte, Seitengrund und auf seiner eigenen Tönung (Chip) mindestens 4,5:1 erreicht (siehe <see cref="Controls.ThemeBrushes"/>).
-/// Die Pinsel ändern beim Designwechsel ihre Farbe selbst; in XAML: Foreground="{Binding Path=(l:ThemeColors.Ok)}".
-/// </summary>
+/// <summary>Textfarben je Design, auf Karte, Seitengrund und eigener Tönung mindestens 4,5:1; folgen dem Design. In XAML: Foreground="{Binding Path=(l:ThemeColors.Ok)}".</summary>
 public static class ThemeColors
 {
     static ThemeColors()

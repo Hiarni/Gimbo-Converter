@@ -13,10 +13,7 @@ public sealed record AudioTrackPlan(int OutputIndex, string SourceText, bool Con
     public string Codec { get; init; } = "eac3";
     /// <summary>Gewollte Änderung der Kennzeichen (z. B. Standard-Tonspur nach Sprache); null = unverändert.</summary>
     public string? Disposition { get; init; }
-    /// <summary>
-    /// Kennzeichen, die ohne gewollte Änderung geschrieben werden. Sie stehen immer im Aufruf: ohne jedes -disposition setzt
-    /// ffmpeg bei zwei und mehr Spuren eines Typs ohne Standard die erste selbst auf „default“ (auch Untertitel).
-    /// </summary>
+    /// <summary>Steht immer im Aufruf: ohne -disposition setzt ffmpeg bei mehreren Spuren ohne Standard die erste auf „default“.</summary>
     public string Current { get; init; } = "0";
     public string SourceTitle { get; init; } = "";
     public string? NewTitle { get; init; }
@@ -80,7 +77,7 @@ public sealed record AudioPlan(IReadOnlyList<AudioTrackPlan> Tracks)
             {
                 yield return $"-c:a:{i}"; yield return "aac";
                 yield return $"-b:a:{i}"; yield return $"{t.BitrateKbit}k";
-                // Wie im Konverter: geplant sind 2.0 oder 5.1 (die Bitrate ist danach gewählt), ohne -ac behielte ffmpeg z. B. 4.0.
+                // Geplant sind 2.0 oder 5.1 (die Bitrate ist danach gewählt), ohne -ac behielte ffmpeg z. B. 4.0.
                 if (t.OutChannels != t.SourceChannels) { yield return $"-ac:a:{i}"; yield return t.OutChannels.ToString(System.Globalization.CultureInfo.InvariantCulture); }
             }
             else if (t.Convert)
@@ -202,13 +199,9 @@ public static partial class AudioPlanner
 
     public static string CurrentDisposition(StreamInfo s) => Disposition(s, s.IsDefault, s.IsForced);
 
-    /// <summary>Kennzeichen der Quelle mit gesetztem oder gelöschtem „default“.</summary>
     public static string DispositionWith(StreamInfo s, bool isDefault) => Disposition(s, isDefault, s.IsForced);
 
-    /// <summary>
-    /// Kennzeichen der behaltenen Tonspuren ohne gewollte Änderung: die der Quelle. Ist keine davon Standard (Standardspur vom
-    /// Sprachfilter entfernt, TS-Aufnahme ohne Kennzeichen), wird die erste Standard – das hat ffmpeg bisher selbst getan.
-    /// </summary>
+    /// <summary>Wie in der Quelle; ist keine Standard (vom Sprachfilter entfernt, TS-Aufnahme), wird die erste Standard.</summary>
     public static List<string> KeptAudioDispositions(IReadOnlyList<StreamInfo> kept)
     {
         var anyDefault = kept.Any(a => a.IsDefault);
@@ -218,10 +211,7 @@ public static partial class AudioPlanner
     /// <summary>AAC-LATM (DVB-T2) landet beim Kopieren in MKV als A_MS/ACM, das viele Abspieler nicht kennen: dort nach AAC kodieren.</summary>
     public static bool IsLatm(StreamInfo s) => s.CodecName.Equals("aac_latm", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Vollständige Kennzeichen für -disposition (ohne +/- ersetzt der Wert alle Kennzeichen der Spur): default und forced wie
-    /// gewünscht, alles andere wie in der Quelle – auch original, dub, captions, descriptions … (StreamInfo.OtherDispositions).
-    /// </summary>
+    /// <summary>Ohne +/- ersetzt -disposition alle Kennzeichen: default und forced wie gewünscht, alles andere wie in der Quelle.</summary>
     private static string Disposition(StreamInfo s, bool isDefault, bool forced)
     {
         var p = new List<string>();
@@ -234,8 +224,6 @@ public static partial class AudioPlanner
             if (StreamInfo.KeptDispositions.Contains(d) && !p.Contains(d)) p.Add(d);
         return p.Count == 0 ? "0" : string.Join("+", p);
     }
-
-    // ---------------- Ton ----------------
 
     public static AudioPlan Plan(MediaInfo media, Profile profile)
     {
@@ -331,8 +319,6 @@ public static partial class AudioPlanner
         }
         return new AudioPlan(tracks) { Removed = removed, AllMapped = keep.SequenceEqual(all), MovedFirst = movedFirst, Note = note };
     }
-
-    // ---------------- Untertitel ----------------
 
     public static SubtitlePlan PlanSubtitles(MediaInfo media, Profile profile)
     {

@@ -46,7 +46,6 @@ public sealed class ConvertCaps
 
     public static bool IsCpu(string? encoder) => encoder is not null && encoder.StartsWith("lib", StringComparison.Ordinal);
 
-
     public static async Task<ConvertCaps> DetectAsync(FfmpegTools tools, CancellationToken ct = default)
     {
         async Task<string?> First(string[] order, bool tenBit = false)
@@ -98,12 +97,8 @@ public sealed class ConvertCaps
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> PlaceboCache = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// libplacebo braucht ein funktionierendes Vulkan-Gerät; dass der Filter eingebaut ist, reicht nicht.
-    /// Ein Einzelbild aus einer HDR-markierten 10-Bit-Testquelle wird genau mit der Kette umgerechnet, die die Planung nutzt.
-    /// Das Ergebnis gilt je ffmpeg-Datei und Ausgabeformat (yuv420p, bei QSV/AMF nv12) für die Laufzeit der App;
-    /// gemerkt wird nur ein echtes Ergebnis (Exit-Code), nicht ein Hänger beim ersten Start des Vulkan-Treibers.
-    /// </summary>
+    /// <summary>libplacebo braucht ein funktionierendes Vulkan-Gerät, der eingebaute Filter reicht nicht: Probelauf mit der Kette der Planung, gemerkt je ffmpeg
+    /// und Ausgabeformat, aber nur ein echtes Ergebnis (Exit-Code), kein Hänger beim ersten Start des Vulkan-Treibers.</summary>
     public static async Task<bool> TestLibplaceboAsync(FfmpegTools tools, CancellationToken ct = default, string pixFmt = "yuv420p")
     {
         var key = tools.FfmpegPath + "|" + pixFmt;
@@ -158,17 +153,13 @@ public sealed class ConvertPlan
     public ConvertPlan? Fallback { get; init; }
     /// <summary>Warum es trotz Grafikkarten-Weg keinen Ersatzplan gibt (z. B. ohne zscale keine HDR-Umrechnung auf dem Prozessor); wird an Fehlermeldungen angehängt.</summary>
     public string? NoFallbackReason { get; init; }
-    /// <summary>
-    /// Titelbilder (attached_pic) für MKV-Ziele: Der Matroska-Muxer würde sie als eigene Videospur schreiben, deshalb zieht
-    /// FileConverter sie vorher heraus und hängt sie mit -attach an (nach <see cref="AttachmentCount"/> übernommenen Anhängen).
-    /// </summary>
+    /// <summary>Titelbilder für MKV-Ziele: der Matroska-Muxer schriebe sie als eigene Videospur, deshalb hängt FileConverter sie mit -attach an
+    /// (nach <see cref="AttachmentCount"/> übernommenen Anhängen).</summary>
     public IReadOnlyList<StreamInfo> CoverAttachments { get; init; } = [];
     /// <summary>Anzahl der aus der Quelle übernommenen Anhänge (Schriftarten); die Titelbild-Anhänge zählen dahinter weiter.</summary>
     public int AttachmentCount { get; init; }
-    /// <summary>
-    /// Nur MP4: soll die n-te Untertitelspur der Ausgabe Standard sein? Der mov-Muxer schaltet je Typ die erste Spur ein, wenn
-    /// keine Standard ist; FileConverter löscht danach das enabled-Kennzeichen der übrigen (<see cref="Mp4TrackFlags"/>).
-    /// </summary>
+    /// <summary>Nur MP4: soll die n-te Untertitelspur Standard sein? Der mov-Muxer schaltet je Typ die erste Spur ein, wenn keine Standard ist;
+    /// FileConverter löscht danach das enabled-Kennzeichen der übrigen (<see cref="Mp4TrackFlags"/>).</summary>
     public IReadOnlyList<bool>? Mp4SubtitleDefaults { get; init; }
 
     public bool Ok => Error is null;
@@ -303,7 +294,6 @@ public static class ConvertPlanner
         bool gpuDecode = false, gpuPath = false;
         string? noFallback = null;
 
-        // ---------------- Video ----------------
         var videoArgs = new List<string>();
         switch (target)
         {
@@ -365,8 +355,7 @@ public static class ConvertPlanner
                     if (placebo)
                     {
                         pre.AddRange(PlaceboDevice);
-                        // Ohne Prozessor-Filter davor (Halbbilder, Drehung) dekodiert schon Vulkan: die 10-Bit-Bilder müssen dann nicht
-                        // erst in den Arbeitsspeicher und wieder hoch, zurück kommt nur das fertige 8-Bit-Bild.
+                        // Ohne Prozessor-Filter davor dekodiert schon Vulkan: die 10-Bit-Bilder müssen nicht erst in den Arbeitsspeicher und zurück.
                         if (filters.Count == 0 && v.Rotation == 0) pre.AddRange(VulkanDecode);
                         filters.Add(PlaceboTonemap(scale ? maxW : 0, scale ? maxH : 0, pix));
                         changes.Add(L.T("HDR → SDR umgerechnet (Grafikkarte)", "HDR → SDR converted (GPU)"));
@@ -382,8 +371,8 @@ public static class ConvertPlanner
                     filters.Add(DropHdrSideData(dv));
                 }
                 else if (hdr && m.Hdr == HdrKind.DolbyVision) warnings.Add(L.T("Dolby Vision entfällt, HDR10 bleibt", "Dolby Vision is dropped, HDR10 stays"));
-                // Ungerade Breite oder Höhe ohne Verkleinerung: 4:2:0 braucht gerade Maße, libx264/libx265 brechen sonst ab
-                // (wie Planner). Steht hinter einem libplacebo (hwdownload): CPU-Bilder. Schaltet die reine GPU-Kette ab.
+                // Ungerade Maße ohne Verkleinerung: 4:2:0 braucht gerade Maße, libx264/libx265 brechen sonst ab.
+                // Hinter libplacebo (hwdownload): CPU-Bilder. Schaltet die reine GPU-Kette ab.
                 if (!scale && (v.Width % 2 != 0 || v.Height % 2 != 0)) filters.Add(Planner.EvenCropFilter);
                 // Ohne jeden Filter bleiben die Bilder vom NVIDIA-Dekoder bis zum NVENC-Encoder auf der Karte.
                 gpuDecode = filters.Count == 0 && caps.CudaDecode && encoder.EndsWith("_nvenc", StringComparison.Ordinal) && NvdecFeedsEncoder(v, tenBit);
@@ -419,7 +408,6 @@ public static class ConvertPlanner
             }
         }
 
-        // ---------------- Ton ----------------
         var audioIn = target == ConvertTarget.Mobile ? (MainAudio(m, decodableOnly: true) is { } main ? [main] : []) : m.Audio.ToList();
         if (target == ConvertTarget.Mobile && m.Audio.Count() > 1 && audioIn.Count > 0) changes.Add(L.T($"nur Tonspur „{TrackName(audioIn[0])}“", $"only audio track “{TrackName(audioIn[0])}”"));
         var audioArgs = new List<string>();
@@ -470,7 +458,6 @@ public static class ConvertPlanner
             warnings.Add(L.T($"Tonspur entfällt (Format nicht lesbar, z.B. AC-4/MPEG-H): {string.Join(", ", undecodable)}",
                              $"audio track dropped (format cannot be decoded, e.g. AC-4/MPEG-H): {string.Join(", ", undecodable)}"));
 
-        // ---------------- Untertitel ----------------
         var subArgs = new List<string>();
         var subOut = 0;
         var subDefaults = new List<bool>();
@@ -496,7 +483,6 @@ public static class ConvertPlanner
         if (droppedOther > 0)
             warnings.Add(L.T($"{droppedOther} Untertitel entfallen (Format nicht übertragbar, z.B. Videotext)", $"{droppedOther} subtitles are dropped (format cannot be carried over, e.g. teletext)"));
 
-        // ---------------- Anhaenge (Schriftarten) ----------------
         var attach = m.Attachments.ToList();
         if (attach.Count > 0)
         {
@@ -504,10 +490,8 @@ public static class ConvertPlanner
             else foreach (var t in attach) output.AddRange(["-map", "0:" + I(t.Index)]);
         }
 
-        // ---------------- Titelbilder ----------------
-        // Ein Titelbild ist eine Videospur mit attached_pic (MP4: covr; MKV: Bild-Anhang, den ffprobe als solche Spur zeigt).
-        // MP4: als attached_pic-Spur kopieren (der mov-Muxer kann JPEG, PNG, BMP). MKV: der Matroska-Muxer würde daraus eine
-        // gewöhnliche Videospur mit einem Bild machen, deshalb zieht FileConverter das Bild heraus und hängt es an.
+        // Titelbild = Videospur mit attached_pic. MP4: als solche kopieren (mov kann JPEG, PNG, BMP); MKV: der Muxer machte daraus
+        // eine gewöhnliche Videospur, deshalb zieht FileConverter das Bild heraus und hängt es an.
         var pictures = m.Streams.Where(s => s.CodecType == "video" && s.AttachedPic).ToList();
         var coverArgs = new List<string>();
         var mkvCovers = new List<StreamInfo>();
@@ -540,11 +524,8 @@ public static class ConvertPlanner
                                  $"{droppedCovers} cover picture{(droppedCovers == 1 ? " is" : "s are")} dropped (image format does not fit into {(mp4 ? "MP4" : "MKV")})"));
         }
 
-        // ---------------- Nicht erkannte Spuren ----------------
-        // ffprobe erkennt manche Spuren beim kurzen Anlesen nicht (z.B. AAC-LATM in TS-Aufnahmen mit sehr hoher Video-Datenrate):
-        // ohne Codec lässt sich nichts übernehmen, die Spur entfiele sonst stillschweigend.
-        // Weitere Videospuren (Dolby-Vision-Zusatzschicht einer Blu-ray) und Datenspuren (Kamera-Telemetrie, Zeitcode) übernimmt
-        // die Umwandlung nicht: nicht stillschweigend.
+        // ffprobe erkennt manche Spuren beim kurzen Anlesen nicht (z. B. AAC-LATM in TS mit hoher Datenrate), weitere Video- und Datenspuren
+        // übernimmt die Umwandlung nicht: beides nicht stillschweigend entfallen lassen.
         var extra = m.Streams.Where(s => s.CodecType == "data" || (s.CodecType == "video" && !s.AttachedPic && s.Index != v.Index)).ToList();
         if (extra.Count > 0)
             warnings.Add(L.T($"{extra.Count} weitere Video- oder Datenspur{(extra.Count == 1 ? "" : "en")} entfällt (#{string.Join(", #", extra.Select(s => I(s.Index)))}, z.B. Dolby-Vision-Zusatzschicht, Kamera-Telemetrie, Zeitcode)",
@@ -579,7 +560,7 @@ public static class ConvertPlanner
     /// <summary>Bildformate, die der mov-Muxer als Titelbild (covr) schreiben kann.</summary>
     public static readonly HashSet<string> Mp4Covers = new(StringComparer.OrdinalIgnoreCase) { "mjpeg", "png", "bmp" };
 
-    /// <summary>MIME-Typ eines Titelbilds für den MKV-Anhang (wie CleanupRun.ExtractCoverAsync); null, wenn unbekannt.</summary>
+    /// <summary>MIME-Typ eines Titelbilds für den MKV-Anhang; null, wenn unbekannt.</summary>
     public static string? CoverMime(StreamInfo pic) =>
         pic.MimeType.Length > 0 ? pic.MimeType : pic.CodecName.ToLowerInvariant() switch
         {
@@ -592,11 +573,8 @@ public static class ConvertPlanner
             _ => null,
         };
 
-    /// <summary>
-    /// Bindet Video-Angaben (Paare aus Option und Wert) an die erste Videospur der Ausgabe: „-c:v“ wird „-c:v:0“, „-vf“ wird
-    /// „-filter:v:0“, Optionen ohne Spurangabe („-preset“, „-pix_fmt“) bekommen „:v:0“. Nötig, sobald weitere Videospuren
-    /// (Titelbilder) mitlaufen, die nur kopiert werden.
-    /// </summary>
+    /// <summary>Bindet Video-Angaben an die erste Videospur („-c:v“ → „-c:v:0“, „-vf“ → „-filter:v:0“, sonst „:v:0“ angehängt):
+    /// nötig, sobald Titelbilder als weitere Videospuren mitlaufen, die nur kopiert werden.</summary>
     public static List<string> ScopeToFirstVideo(IReadOnlyList<string> args)
     {
         var result = new List<string>(args.Count);
@@ -633,21 +611,16 @@ public static class ConvertPlanner
     /// <summary>Dekodierung über Vulkan; die Bilder bleiben bis libplacebo auf der Karte. Kann der Dekoder den Codec nicht, dekodiert ffmpeg selbst auf dem Prozessor weiter.</summary>
     public static readonly string[] VulkanDecode = ["-hwaccel", "vulkan", "-hwaccel_device", "vk", "-hwaccel_output_format", "vulkan"];
 
-    /// <summary>
-    /// HDR → SDR (BT.709, begrenzter Bereich) mit libplacebo; mit maxW/maxH &gt; 0 zugleich verkleinert wie scale=…:force_original_aspect_ratio=decrease.
-    /// Ergebnis sind Vulkan-Bilder, hwdownload holt sie in den Arbeitsspeicher (danach muss format=… folgen).
-    /// </summary>
+    /// <summary>HDR → SDR (BT.709, begrenzter Bereich) mit libplacebo, mit maxW/maxH &gt; 0 zugleich verkleinert (force_original_aspect_ratio=decrease).
+    /// Ergebnis sind Vulkan-Bilder, hwdownload holt sie in den Arbeitsspeicher (danach muss format=… folgen).</summary>
     public static string PlaceboTonemap(int maxW, int maxH, string pixFmt)
     {
         var size = maxW > 0 && maxH > 0 ? $"w={I(maxW)}:h={I(maxH)}:force_original_aspect_ratio=decrease:force_divisible_by=2:" : "";
         return $"libplacebo={size}tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format={pixFmt},hwdownload";
     }
 
-    /// <summary>
-    /// Kann der NVIDIA-Dekoder dem Encoder die Bilder direkt liefern (ohne Umwandlung des Pixelformats)?
-    /// 8 Bit 4:2:0 für 8-Bit-Ziele, 10 Bit 4:2:0 für 10-Bit-Ziele; H.264 nur in 8 Bit (NVDEC kann kein High 10).
-    /// Gedrehte Videos brauchen den transpose-Filter und bleiben deshalb auf dem Prozessor.
-    /// </summary>
+    /// <summary>Kann der NVIDIA-Dekoder dem Encoder die Bilder direkt liefern? 8 Bit 4:2:0 für 8-Bit-, 10 Bit für 10-Bit-Ziele;
+    /// H.264 nur in 8 Bit (NVDEC kann kein High 10). Gedrehte Videos brauchen transpose und bleiben auf dem Prozessor.</summary>
     public static bool NvdecFeedsEncoder(StreamInfo v, bool tenBit)
     {
         if (v.Rotation != 0 || v.IsInterlaced || v.Width <= 0 || v.Height <= 0) return false;

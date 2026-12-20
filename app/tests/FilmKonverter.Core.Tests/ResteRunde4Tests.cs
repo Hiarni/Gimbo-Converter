@@ -5,9 +5,7 @@ using FilmKonverter.Core.Media;
 
 namespace FilmKonverter.Core.Tests;
 
-/// <summary>
-/// Reste der Bugsuche Runde 4: Probe-Ausschnitte der Zielqualität in TS-Quellen mit langen GOPs.
-/// </summary>
+/// <summary>Probe-Ausschnitte der Zielqualität in TS-Quellen mit langen GOPs.</summary>
 [Collection("media")]
 public sealed class ResteRunde4Tests(TestMedia m)
 {

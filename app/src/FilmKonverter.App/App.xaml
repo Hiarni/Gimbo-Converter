@@ -14,12 +14,7 @@
                 <ui:ControlsDictionary />
             </ResourceDictionary.MergedDictionaries>
 
-            <!--
-                Seitenbreite wie in Gimbo Backup: Der Inhalt jeder Seite steht in einer mittigen Spalte. Im schmalen Fenster füllt
-                sie die Breite, auf Breitbild wächst sie nur bis zur Höchstbreite und bleibt mittig; die Bildlaufleiste der Seite
-                bleibt am Fensterrand. Schmal: Einstellungen und Formulare, Mittel: Liste mit Bearbeitung daneben, Breit: Übersichten
-                und Listen. Gleiche Regeln in allen Gimbo-Programmen.
-            -->
+            <!-- Seiteninhalt in mittiger Spalte bis zur Höchstbreite, die Bildlaufleiste bleibt am Fensterrand. Schmal: Einstellungen und Formulare, Mittel: Liste mit Bearbeitung daneben, Breit: Übersichten und Listen. -->
             <sys:Double x:Key="PageNarrow">1000</sys:Double>
             <sys:Double x:Key="PageMedium">1280</sys:Double>
             <sys:Double x:Key="PageWide">1480</sys:Double>

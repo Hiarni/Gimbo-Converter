@@ -59,9 +59,8 @@ public sealed class AutoPauseState
         _freeSince = DateTime.MinValue;
     }
 
-    // Ein Eingriff von Hand, solange "beschäftigt" gilt, übersteuert die Automatik bis zum nächsten freien Moment: auch wenn die
-    // Pause selbst von Hand kam (von Hand pausiert, Spiel startet, "Fortsetzen"), sonst pausierte der nächste Takt sofort wieder.
-    // Beim Pausieren schadet es nicht: pausiert ist pausiert, und sobald nichts mehr läuft, fällt die Übersteuerung weg.
+    // Ein Eingriff von Hand während "beschäftigt" übersteuert die Automatik bis zum nächsten freien Moment, auch wenn die Pause
+    // von Hand kam; sonst pausierte der nächste Takt sofort wieder.
     public void UserToggled()
     {
         if (AutoPaused || _busy) ManualOverride = true;

@@ -24,8 +24,6 @@ public sealed record EpisodeInfo
     public bool SeasonFromFolder { get; init; }
     public List<string> Notes { get; init; } = [];
 
-    // ---------------- Filme ----------------
-
     public bool Movie { get; init; }
     public string Edition { get; init; } = "";
     public int? Part { get; init; }
@@ -281,10 +279,8 @@ public static partial class EpisodeParser
         return title.StartsWith("- ", StringComparison.Ordinal) ? title[2..].Trim() : title;
     }
 
-    /// <summary>
-    /// Kennung einer Serienfolge im Namen ("S01E01", "1x03"), sonst "". "1x03" zählt nicht mit Jahr in Klammern
-    /// ("10x10 (2018)" ist eher ein Film) und nicht als Auflösung ("1920x1080").
-    /// </summary>
+    /// <summary>Kennung einer Serienfolge im Namen ("S01E01", "1x03"), sonst "". "1x03" zählt nicht mit Jahr in Klammern
+    /// ("10x10 (2018)" ist eher ein Film) und nicht als Auflösung ("1920x1080").</summary>
     public static string EpisodeMarker(string name)
     {
         if (SxE().Match(name) is { Success: true } m) return m.Value.Trim(' ', '.', '_', '-');
@@ -300,10 +296,8 @@ public static partial class EpisodeParser
     private static bool NxNLooksLikeTitle(string name, Match m) =>
         name[..m.Index].Trim(TitleTrim).Length == 0 && ParenYear().IsMatch(name[(m.Index + m.Length)..]);
 
-    /// <summary>
-    /// Serienname vor der Folgenkennung ("Breaking.Bad.S01E01" → "Breaking Bad"), samt Jahr dahinter
-    /// ("Doctor.Who.2005.S01E01" → "Doctor Who", "2005"). Leer, wenn vor der Kennung nichts steht.
-    /// </summary>
+    /// <summary>Serienname vor der Folgenkennung ("Breaking.Bad.S01E01" → "Breaking Bad"), samt Jahr dahinter
+    /// ("Doctor.Who.2005.S01E01" → "Doctor Who", "2005"). Leer, wenn vor der Kennung nichts steht.</summary>
     public static (string Series, string Year) SeriesFromName(string name)
     {
         var m = SxE().Match(name);
@@ -349,8 +343,6 @@ public static partial class EpisodeParser
         var core = bare.Contains('-') ? bare[..bare.IndexOf('-')] : bare;
         return ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare);
     }
-
-    // ---------------- Filme ----------------
 
     [GeneratedRegex(@"^\(?(?<y>(?:19|20)[0-9]{2})\)?$")]
     private static partial Regex YearToken();
@@ -421,12 +413,9 @@ public static partial class EpisodeParser
 
     private enum TailKind { Sep, Weak, Strong, Edition, Word }
 
-    /// <summary>
-    /// Fassung aus dem Rest nach dem Jahr: bekannte Fassungen einheitlich ("Directors.Cut" → "Director's Cut", mehrere
-    /// verbunden: "Unrated Extended"), sonst der Text selbst ("3D", "Langfassung", "Vol. 1", "Open Matte"). Release-Angaben
-    /// (Auflösung, Codec, Sprache, Gruppe), Kennungen ({imdb-…}), CD-Nummern und das Jahr gehören nicht dazu. Bei
-    /// Szene-Namen mit Punkten zählen unbekannte Wörter nur direkt nach dem Jahr (danach folgen Technik und Gruppe).
-    /// </summary>
+    /// <summary>Fassung aus dem Rest nach dem Jahr: bekannte Fassungen einheitlich ("Directors.Cut" → "Director's Cut"), sonst der Text selbst
+    /// ("3D", "Vol. 1"); Release-Angaben, Kennungen, CD-Nummern und das Jahr gehören nicht dazu. Bei Szene-Namen mit Punkten
+    /// zählen unbekannte Wörter nur direkt nach dem Jahr (danach folgen Technik und Gruppe).</summary>
     private static string EditionFrom(IEnumerable<string> tail, bool dotted, string year)
     {
         var toks = tail.Where(t =>
@@ -640,8 +629,6 @@ public static partial class EpisodeParser
             return null;
         }
     }
-
-    // ---------------- .nfo ----------------
 
     [GeneratedRegex(@"<title>(?<v>.*?)</title>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex NfoTitle();

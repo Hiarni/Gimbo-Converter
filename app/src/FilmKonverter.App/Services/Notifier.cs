@@ -23,13 +23,11 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
     public bool CanInstallUpdate { get; init; }
     public DateTime Time { get; init; } = DateTime.Now;
 
-    /// <summary>Gleicher Schlüssel ersetzt den älteren Hinweis im Infocenter (z. B. je fertiger Datei, neue Version).
-    /// Leer: eigener Eintrag, ältere Hinweise derselben Art bleiben stehen.</summary>
+    /// <summary>Gleicher Schlüssel ersetzt den älteren Hinweis im Infocenter; leer: eigener Eintrag.</summary>
     public string ReplaceKey { get; init; } = "";
 
     public const string ReplaceFile = "file", ReplaceUpdate = "update";
 
-    /// <summary>Aus den bisherigen Meldungen (Titel „Gimbo Konverter – fertig“, Text, Warnung) einen Hinweis machen.</summary>
     public static Notice From(string title, string text, bool warning)
     {
         var prefix = App.Title + " – ";
@@ -44,11 +42,7 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
     }
 }
 
-/// <summary>
-/// Zeigt Hinweise als Windows-Benachrichtigung (Infocenter, „Nicht stören“ wird beachtet). Geht das nicht (Richtlinie,
-/// abgeschaltet, Fehler), zeigt ein eigenes Hinweisfenster unten am Infobereich dasselbe. Knöpfe und Klicks kommen als
-/// Aktion zurück („open“, „folder“, „update“, „install“), auch wenn Windows das Programm dafür erst startet.
-/// </summary>
+/// <summary>Hinweise als Windows-Benachrichtigung, sonst (Richtlinie, abgeschaltet, Fehler) als eigenes Hinweisfenster; Knöpfe und Klicks kommen als Aktion zurück („open“, „folder“, „update“, „install“), auch wenn Windows das Programm dafür erst startet.</summary>
 public sealed class Notifier : IDisposable
 {
     public const string ActionOpen = "open", ActionFolder = "folder", ActionUpdate = "update", ActionInstall = "install";
@@ -87,9 +81,7 @@ public sealed class Notifier : IDisposable
         }
     }
 
-    /// <summary>Die Anmeldung nimmt als Namen die Dateibeschreibung der EXE („Gimbo Converter“). Windows zeigt diesen Namen über
-    /// jeder Benachrichtigung; er soll der Sprache folgen wie überall im Programm („Gimbo Konverter“ auf Deutsch).
-    /// Ebenso das Symbol daneben und im Infocenter: das Symbol aus dem Infobereich statt des aus der EXE gezogenen Logos.</summary>
+    /// <summary>Windows zeigt über jeder Benachrichtigung die Dateibeschreibung der EXE: Name nach Sprache („Gimbo Konverter“ auf Deutsch) und das Symbol aus dem Infobereich statt des EXE-Logos.</summary>
     private void NameInLanguage()
     {
         try
@@ -156,8 +148,6 @@ public sealed class Notifier : IDisposable
         return list;
     }
 
-    // ---------------- Windows-Benachrichtigung ----------------
-
     private bool TryToast(Notice n, out bool userDisabled)
     {
         userDisabled = false;
@@ -177,8 +167,7 @@ public sealed class Notifier : IDisposable
         }
         catch (Exception ex)
         {
-            // Benachrichtiger gerade nicht verfügbar (z. B. während der Explorer neu startet): eine Stunde das eigene Fenster,
-            // dann erneut versuchen. Dauerhaft abgeschaltet wird nur, wenn schon die Anmeldung scheitert (Register).
+            // Benachrichtiger gerade nicht verfügbar (z. B. Explorer startet neu): eine Stunde das eigene Fenster, dann erneut versuchen; dauerhaft aus nur, wenn schon Register scheitert.
             _toastPausedUntil = DateTime.UtcNow.AddHours(1);
             Log("Windows-Benachrichtigungen gerade nicht verfügbar, für eine Stunde eigenes Hinweisfenster: " + ex.Message);
             return false;
@@ -238,8 +227,7 @@ public sealed class Notifier : IDisposable
         return b.GetXml();
     }
 
-    /// <summary>%LOCALAPPDATA%\GimboKonverter\toast: Bilder der Benachrichtigungen. Alte Bilder werden beim Anlegen neuer gelöscht
-    /// (nach drei Tagen, so lange bleiben Benachrichtigungen höchstens im Infocenter).</summary>
+    /// <summary>%LOCALAPPDATA%\GimboKonverter\toast: Bilder der Benachrichtigungen, nach drei Tagen gelöscht (so lange bleiben sie höchstens im Infocenter).</summary>
     public static string ImageFolder()
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboKonverter", "toast");
@@ -250,11 +238,11 @@ public sealed class Notifier : IDisposable
     /// <summary>Das Symbol aus dem Infobereich als PNG (Logo der Info-Benachrichtigungen, Symbol über jeder Benachrichtigung).</summary>
     private static string AppLogo(string folder)
     {
-        // Neuer Name je neuem Symbol (v2: rotes Icon seit 3.2.0), sonst zeigte Windows weiter das zwischengespeicherte alte.
+        // Neuer Dateiname je neuem Symbol, sonst zeigte Windows weiter das zwischengespeicherte alte; ältere Logos löschen.
         var file = Path.Combine(folder, "symbol-v2.png");
         if (File.Exists(file)) return file;
-        try { File.Delete(Path.Combine(folder, "app.png")); } catch { } // altes Logo bis 2.8.0
-        try { File.Delete(Path.Combine(folder, "symbol-v1.png")); } catch { } // blaues Symbol bis 3.1.x
+        try { File.Delete(Path.Combine(folder, "app.png")); } catch { }
+        try { File.Delete(Path.Combine(folder, "symbol-v1.png")); } catch { }
         var info = Application.GetResourceStream(new Uri("pack://application:,,,/GimboKonverter;component/Assets/tray-256.png"));
         using (var s = info!.Stream)
         using (var fs = File.Create(file + ".tmp"))
@@ -289,8 +277,6 @@ public sealed class Notifier : IDisposable
         {
         }
     }
-
-    // ---------------- Eigenes Hinweisfenster (Rückfall) ----------------
 
     private void ShowWindow(Notice n)
     {

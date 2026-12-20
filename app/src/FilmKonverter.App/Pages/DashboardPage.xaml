@@ -135,7 +135,6 @@
         </StackPanel>
 
         <StackPanel Grid.Row="1">
-            <!-- Hinweisbänder: Farben je Design aus UiTheme (getönter Grund, Rahmen, Symbol im Kreis), Text in Schriftfarbe -->
             <c:UiInfoBar Margin="0,0,0,12" Symbol="ArrowDownload24" Text="{Binding UpdateNotice}" Tone="Info" />
             <c:UiInfoBar Margin="0,0,0,12" Text="{Binding SettingsWarning}" Tone="Error" />
             <c:UiInfoBar Margin="0,0,0,12" Text="{Binding ErrorText}" Tone="Error" />
@@ -151,7 +150,6 @@
         </StackPanel>
 
         <StackPanel Grid.Row="2">
-            <!-- Begrüßung, solange noch kein Lauf gelaufen ist -->
             <Border Padding="28,30,28,26" Style="{StaticResource Panel}" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}}">
                 <StackPanel>
                     <Grid Width="76" Height="76" HorizontalAlignment="Center">
@@ -196,7 +194,6 @@
                 </StackPanel>
             </Border>
 
-            <!-- Gesamtfortschritt -->
             <Border Padding="20,16" Style="{StaticResource Panel}" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -237,7 +234,6 @@
                                         <Ellipse Fill="{Binding Path=(c:Tones.Accent), Converter={StaticResource Tint}, ConverterParameter=0.18}" />
                                         <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="17" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="Video24" />
                                     </Grid>
-                                    <!-- Dateiname groß, Ordner klein darunter -->
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" ToolTip="{Binding CurrentName}">
                                         <TextBlock FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding FileTitle}" TextTrimming="CharacterEllipsis" />
                                         <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding FolderText}" TextTrimming="CharacterEllipsis" Visibility="{Binding FolderText, Converter={StaticResource TextVis}}" />

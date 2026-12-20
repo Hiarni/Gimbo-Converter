@@ -8,16 +8,13 @@ using System.Windows.Threading;
 
 namespace FilmKonverter.App.Controls;
 
-/// <summary>Teilstrich der Wertachse.</summary>
 public sealed record ChartTick(double Value, string Label);
 
-/// <summary>Ein Balken: Beschriftung unter dem Balken, Wert und ToolTip-Text.</summary>
 public sealed record ChartBar(string Label, double Value, string Tooltip, string ValueText = "");
 
-/// <summary>Ein Punkt einer Flächenlinie.</summary>
 public sealed record ChartPoint(string Label, double Value, string Tooltip);
 
-/// <summary>Ein Ringsegment. Die Farbe kommt aus der Palette (Index), damit sie mit dem Design wechselt.</summary>
+/// <summary>Die Farbe kommt aus der Palette (Index), damit sie mit dem Design wechselt.</summary>
 public sealed record ChartSlice(string Label, double Value, int ColorIndex, string Tooltip)
 {
     public SolidColorBrush Brush => Tones.SeriesAt(ColorIndex);
@@ -28,7 +25,7 @@ public static class ChartMath
     private const double Gb = 1024d * 1024 * 1024;
     private const double Mb = 1024d * 1024;
 
-    /// <summary>Wertachse für Bytes mit runden Schritten (MB oder GB, wie Fmt.Size). Liefert das Achsenmaximum und die Teilstriche.</summary>
+    /// <summary>Wertachse für Bytes mit runden Schritten (MB oder GB, wie Fmt.Size).</summary>
     public static (double Max, List<ChartTick> Ticks) SizeAxis(double max, int target = 4)
     {
         var unit = max >= Gb ? Gb : Mb;
@@ -43,7 +40,6 @@ public static class ChartMath
         return (top * unit, ticks);
     }
 
-    /// <summary>Runde Achse für eine Anzahl (Dateien o. ä.).</summary>
     public static (double Max, List<ChartTick> Ticks) CountAxis(double max, int target = 4)
     {
         var (top, step) = Nice(Math.Max(max, 1), target, integer: true);
@@ -65,10 +61,7 @@ public static class ChartMath
     }
 }
 
-/// <summary>
-/// Grundlage der selbst gezeichneten Diagramme: ein Canvas, das seine Formen bei Größen-, Daten- oder Designwechsel neu aufbaut.
-/// Keine Fremdpakete, damit die EXE klein bleibt.
-/// </summary>
+/// <summary>Selbst gezeichnete Diagramme ohne Fremdpakete, damit die EXE klein bleibt; Neuaufbau bei Größen-, Daten- oder Designwechsel.</summary>
 public abstract class ChartBase : Canvas
 {
     public static readonly DependencyProperty TicksProperty = DependencyProperty.Register(nameof(Ticks), typeof(IEnumerable), typeof(ChartBase), new PropertyMetadata(null, OnDataChanged));
@@ -137,7 +130,6 @@ public abstract class ChartBase : Canvas
 
     protected List<ChartTick> TickList => Ticks?.OfType<ChartTick>().ToList() ?? [];
 
-    /// <summary>Zeichnet Gitterlinien und Wertachse, liefert die Zeichenfläche.</summary>
     protected Rect DrawAxis(double top = 18, double bottom = 24)
     {
         var ticks = TickList;
@@ -186,7 +178,6 @@ public abstract class ChartBase : Canvas
     }
 }
 
-/// <summary>Säulendiagramm mit Wertachse, Hover-Hervorhebung, ToolTip je Säule und optionaler Durchschnittslinie.</summary>
 public sealed class BarChart : ChartBase
 {
     public static readonly DependencyProperty ItemsProperty = DependencyProperty.Register(nameof(Items), typeof(IEnumerable), typeof(BarChart), new PropertyMetadata(null, OnDataChanged));
@@ -257,7 +248,6 @@ public sealed class BarChart : ChartBase
     }
 }
 
-/// <summary>Flächendiagramm (z. B. Ersparnis kumuliert) mit Verlauf, Achse und ToolTip je Punkt.</summary>
 public sealed class AreaChart : ChartBase
 {
     public static readonly DependencyProperty PointsProperty = DependencyProperty.Register(nameof(Points), typeof(IEnumerable), typeof(AreaChart), new PropertyMetadata(null, OnDataChanged));
@@ -313,7 +303,6 @@ public sealed class AreaChart : ChartBase
         }
         Children.Add(guide);
         Children.Add(marker);
-        // Endpunkt hervorheben
         var end = new Ellipse { Width = 8, Height = 8, Fill = accent, IsHitTestVisible = false };
         Place(end, X(pts.Count - 1) - 4, Y(pts[^1].Value) - 4);
         DrawXLabels(plot, pts.Select(p => p.Label).ToList(), X);

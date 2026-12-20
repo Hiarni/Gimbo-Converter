@@ -3,11 +3,7 @@ using System.Windows.Media;
 
 namespace FilmKonverter.App.Controls;
 
-/// <summary>
-/// Flächenfarben für Diagramme, Ringe und Symbolkreise. Im dunklen Design hellere, im hellen dunklere Töne,
-/// damit Flächen auf beiden Hintergründen gut sichtbar sind (mindestens 3:1). Die Pinsel kommen aus <see cref="ThemeBrushes"/>
-/// und ändern beim Designwechsel ihre Farbe selbst. In XAML: Fill="{Binding Path=(c:Tones.Accent)}".
-/// </summary>
+/// <summary>Flächenfarben, auf beiden Designs mindestens 3:1; die Pinsel kommen aus <see cref="ThemeBrushes"/> und folgen dem Design. In XAML: Fill="{Binding Path=(c:Tones.Accent)}".</summary>
 public static class Tones
 {
     static Tones()

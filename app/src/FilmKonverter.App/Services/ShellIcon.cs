@@ -4,12 +4,8 @@ using System.Windows.Threading;
 
 namespace FilmKonverter.App.Services;
 
-/// <summary>
-/// Symbol im Infobereich über Shell_NotifyIcon (Version 4). Mit NIF_SHOWTIP zeigt Windows beim Darüberfahren den Tooltip
-/// (Name und Stand), die Karte kommt erst beim Linksklick. Rechtsklick kommt als WM_CONTEXTMENU, Doppelklick als
-/// WM_LBUTTONDBLCLK. Ein unsichtbares Fenster (kein reines Nachrichtenfenster) empfängt die Meldungen, auch „TaskbarCreated“
-/// nach einem Neustart des Explorers, und dient vor dem Menü als Vordergrundfenster (sonst schließt es beim Klick daneben nicht).
-/// </summary>
+/// <summary>Symbol über Shell_NotifyIcon (Version 4); mit NIF_SHOWTIP zeigt Windows beim Darüberfahren den Tooltip. Ein unsichtbares Fenster (kein reines Nachrichtenfenster) empfängt die Meldungen samt „TaskbarCreated“
+/// und dient vor dem Menü als Vordergrundfenster (sonst schließt es beim Klick daneben nicht).</summary>
 internal sealed class ShellIcon : IDisposable, IShellIconCalls
 {
     private const int CallbackMessage = 0x8000 + 0x4B1; // WM_APP + x
@@ -128,12 +124,10 @@ internal sealed class ShellIcon : IDisposable, IShellIconCalls
         return Shell_NotifyIconGetRect(ref id, out var r) == 0 && r.Right > r.Left ? r : null;
     }
 
-    /// <summary>Macht das Fenster (z. B. das Popup des Menüs) zum Vordergrundfenster, damit es Tastatur bekommt und beim Klick
-    /// daneben schließt. Ohne Fenster: das unsichtbare Fenster des Symbols.</summary>
+    /// <summary>Macht das Fenster (z. B. Popup des Menüs) zum Vordergrundfenster, damit es Tastatur bekommt und beim Klick daneben schließt; ohne Fenster das unsichtbare des Symbols.</summary>
     public void TakeForeground(IntPtr window = default) => SetForegroundWindow(window == IntPtr.Zero ? _window.Handle : window);
 
-    /// <summary>Nach dem Schließen des Menüs: WM_NULL an das eigene Fenster, damit der Wechsel des Vordergrunds sauber abgeschlossen
-    /// wird (sonst öffnet das Menü beim nächsten Mal teils nicht oder schließt sofort).</summary>
+    /// <summary>WM_NULL nach dem Menü schließt den Vordergrundwechsel ab, sonst öffnet das Menü beim nächsten Mal teils nicht oder schließt sofort.</summary>
     public void AfterMenu() => PostMessage(_window.Handle, 0 /* WM_NULL */, IntPtr.Zero, IntPtr.Zero);
 
     private IntPtr Hook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)

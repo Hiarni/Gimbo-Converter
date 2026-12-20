@@ -58,7 +58,6 @@ public sealed class AppSettings
     /// <summary>ffmpeg-Version, von der zurückgestellt wurde: wird nicht mehr automatisch eingespielt, nur eine neuere.</summary>
     public string FfmpegRolledBack { get; set; } = "";
 
-
     public List<Profile> Profiles { get; set; } = [];
 
     public string SelectedProfile { get; set; } = "";
@@ -71,7 +70,6 @@ public sealed class AppSettings
 
     public Util.UiLanguage Language { get; set; } = Util.UiLanguage.Auto;
 
-    // ---------------- Start und Hintergrund ----------------
     public bool ShowTrayIcon { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public bool AutostartMinimized { get; set; } = true;
@@ -80,7 +78,6 @@ public sealed class AppSettings
     public bool CloseToTray { get; set; }
     public bool AutoStartRun { get; set; }
 
-    // ---------------- Arbeitsweise ----------------
     public WorkPriority Priority { get; set; } = WorkPriority.BelowNormal;
     public bool PreventSleep { get; set; } = true;
 
@@ -107,17 +104,15 @@ public sealed class AppSettings
 
     public bool ShareStatus { get; set; } = true;
 
-    // ---------------- Hinweise ----------------
     public bool Notifications { get; set; } = true;
 
-    /// <summary>ntfy-Adresse (z. B. https://ntfy.sh/mein-thema) oder Discord-Webhook für Benachrichtigungen aufs Handy. Leer = aus.</summary>
+    /// <summary>ntfy-Adresse oder Discord-Webhook für Benachrichtigungen aufs Handy. Leer = aus.</summary>
     public string PushUrl { get; set; } = "";
     public bool NotifyEachFile { get; set; }
     public bool TaskbarProgress { get; set; } = true;
     public bool ConfirmExit { get; set; } = true;
     public int LogRetentionDays { get; set; } = 60;
 
-    // ---------------- Umbenennen ----------------
     public string RenameTemplate { get; set; } = Rename.RenameOptions.DefaultTemplate;
     public bool RenameUseNfo { get; set; } = true;
     public bool RenameIncludeTarget { get; set; } = true;
@@ -134,11 +129,9 @@ public sealed class AppSettings
 
     public bool TrayHintShown { get; set; }
 
-    // ---------------- Fertige Dateien nachbessern ----------------
     public string CleanupFolder { get; set; } = "";
     public bool CleanupApplyRules { get; set; } = true;
 
-    // ---------------- Datei-Konverter ----------------
     public Converting.ConvertTarget ConvertTarget { get; set; } = Converting.ConvertTarget.Compatible;
     public bool ConvertToFolder { get; set; }
     public string ConvertOutputDir { get; set; } = "";
@@ -158,8 +151,7 @@ public sealed class AppSettings
     {
         Profiles = (Profiles ?? []).Where(p => p is not null).ToList();
         FillNulls(this, CreateDefault());
-        // Auch beim Laden und Wiederherstellen begrenzen, nicht nur beim Import: eine von Hand bearbeitete oder alte Datei
-        // brächte sonst Werte zu ffmpeg, an denen jede Datei scheitert.
+        // Auch beim Laden begrenzen, nicht nur beim Import: eine von Hand bearbeitete oder alte Datei brächte sonst Werte zu ffmpeg, an denen jede Datei scheitert.
         foreach (var p in Profiles) NormalizeProfile(p);
         AutoUpdateAttempts ??= [];
         RenamePresets = (RenamePresets ?? []).Where(p => p is not null).ToList();
@@ -173,8 +165,7 @@ public sealed class AppSettings
         var template = new Profile();
         FillNulls(p, template);
         if (string.IsNullOrWhiteSpace(p.Name)) p.Name = template.Name;
-        // Dieselben Grenzen wie in der Oberfläche: ein Wert außerhalb ließe ffmpeg an jeder Datei scheitern, und nach zwei Läufen
-        // stünde die ganze Sammlung auf „nicht mehr automatisch“.
+        // Dieselben Grenzen wie in der Oberfläche: ein Wert außerhalb ließe ffmpeg an jeder Datei scheitern.
         p.Quality = Math.Clamp(p.Quality, 1, Profile.MaxQuality(p.Encoder, p.TargetCodec));
         p.QpI = Math.Clamp(p.QpI, 0, Profile.MaxQp);
         p.QpP = Math.Clamp(p.QpP, 0, Profile.MaxQp);
@@ -298,8 +289,7 @@ public sealed class SettingsStore
         Directory.CreateDirectory(Folder);
     }
 
-    /// <summary>Datei zum Lesen: fehlt sie im neuen Ordner (Kopie beim Umzug gescheitert), die aus dem alten Ordner.
-    /// Sonst lüde die App Standardwerte, speicherte sie, und die alten Profile kämen nie mehr zurück.</summary>
+    /// <summary>Datei zum Lesen: fehlt sie im neuen Ordner (Kopie beim Umzug gescheitert), die aus dem alten; sonst kämen die alten Profile nie mehr zurück.</summary>
     private string ReadPath(string file)
     {
         if (_oldFolder is null || File.Exists(file)) return file;
@@ -318,8 +308,7 @@ public sealed class SettingsStore
     {
         try
         {
-            // Solange im neuen Ordner noch keine Einstellungen liegen, fehlende Dateien (wieder) nachkopieren.
-            // So holt ein späterer Start nach, was ein abgebrochener erster Umzug nicht geschafft hat.
+            // Solange im neuen Ordner noch keine Einstellungen liegen, fehlende Dateien nachkopieren (holt einen abgebrochenen Umzug nach).
             if (!Directory.Exists(oldFolder) || File.Exists(Path.Combine(newFolder, "settings.json"))) return;
             Directory.CreateDirectory(newFolder);
             foreach (var f in Directory.EnumerateFiles(oldFolder, "*", SearchOption.AllDirectories))
@@ -346,8 +335,7 @@ public sealed class SettingsStore
     /// <summary>Die bereitgelegte Sicherung ließ sich beim Start nicht übernehmen (Grund); verworfen, es gelten die bisherigen Einstellungen.</summary>
     public string? RestoreFailed { get; private set; }
 
-    /// <summary>Meldung des letzten gescheiterten Speicherns der Einstellungen (z. B. settings.json gesperrt oder Ordner
-    /// schreibgeschützt), null nach einem gelungenen. Die Oberfläche zeigt sie an, statt einer Fehlerbox.</summary>
+    /// <summary>Meldung des letzten gescheiterten Speicherns (z. B. settings.json gesperrt), null nach einem gelungenen; die Oberfläche zeigt sie statt einer Fehlerbox.</summary>
     public string? LastSaveError { get; private set; }
 
     public AppSettings LoadSettings()
@@ -359,8 +347,7 @@ public sealed class SettingsStore
         if (!File.Exists(file)) return TryLoadBackup() ?? AppSettings.CreateDefault();
         AppSettings? loaded = null;
         var migrated = false;
-        // Gut 10 s: beim Anmelden halten Virenscanner oder Sicherung die Datei manchmal länger, und danach liefe die ganze
-        // (oft wochenlange) Sitzung im Infobereich ohne Speichern.
+        // Gut 10 s: beim Anmelden halten Virenscanner oder Sicherung die Datei manchmal länger, danach liefe die Sitzung ohne Speichern.
         for (var attempt = 0; attempt < 20 && loaded is null; attempt++)
         {
             try
@@ -373,8 +360,7 @@ public sealed class SettingsStore
                     loaded = s;
                     continue;
                 }
-                // Lesbar, aber ohne Profile (leer, "null", von Hand gekürzt): wie eine kaputte Datei behandeln,
-                // sonst bliebe das Speichern dauerhaft gesperrt.
+                // Lesbar, aber ohne Profile (leer, "null", von Hand gekürzt): wie eine kaputte Datei, sonst bliebe das Speichern gesperrt.
                 TryBackup(file);
                 if (TryLoadBackup() is { } fromBackup) return fromBackup;
                 if (s is null) return AppSettings.CreateDefault();
@@ -403,8 +389,8 @@ public sealed class SettingsStore
         }
         if (loaded is not null)
         {
-            // Das Speichern nach der Umstellung gehört nicht zum Lesen: scheitert es (Datei schreibgeschützt, Ordner gesperrt),
-            // sind die Einstellungen trotzdem gelesen. Sonst landete es in der Lese-Wiederholung und am Ende im Nur-Lesen-Modus.
+            // Das Speichern nach der Umstellung gehört nicht zum Lesen: scheitert es, sind die Einstellungen trotzdem gelesen
+            // (sonst landete es in der Lese-Wiederholung und am Ende im Nur-Lesen-Modus).
             if (migrated) TrySaveSettings(loaded);
             return loaded;
         }
@@ -501,8 +487,7 @@ public sealed class SettingsStore
         return n;
     }
 
-    /// <summary>Sicherung, die beim nächsten Start <see cref="SettingsFile"/> ersetzt. Erst dann, weil das laufende Programm
-    /// beim Beenden seine Einstellungen noch einmal speichert und die zurückgeholten sonst überschriebe.</summary>
+    /// <summary>Sicherung, die beim nächsten Start <see cref="SettingsFile"/> ersetzt: das laufende Programm speichert beim Beenden noch einmal und überschriebe sie sonst.</summary>
     public string PendingRestoreFile => Path.Combine(Folder, "settings.wiederherstellen.json");
 
     /// <summary>Stand vor dem letzten Wiederherstellen, falls die Sicherung doch die falsche war.</summary>
@@ -563,11 +548,8 @@ public sealed class SettingsStore
     public static void ExportProfiles(string file, IEnumerable<Profile> profiles) =>
         File.WriteAllText(file, JsonSerializer.Serialize(profiles.ToList(), JsonOptions.Default));
 
-    /// <summary>
-    /// Liest Profile aus einer Exportdatei (Liste oder einzelnes Profil) oder aus einer settings.json (deren Profile).
-    /// Alles andere ({}, [null], fremde JSON-Dateien) wird mit verständlicher Meldung abgelehnt (InvalidDataException),
-    /// statt als „1 Profil importiert“ mit lauter Standardwerten zu enden. Fehlende Felder bekommen ihre Vorgabewerte.
-    /// </summary>
+    /// <summary>Liest Profile aus einer Exportdatei (Liste oder einzelnes Profil) oder einer settings.json. Alles andere ({}, [null], fremdes JSON)
+    /// wird mit verständlicher Meldung abgelehnt (InvalidDataException) statt als Profil mit lauter Standardwerten importiert.</summary>
     public static List<Profile> ImportProfiles(string file)
     {
         static InvalidDataException NoProfiles() => new(Util.L.T("Die Datei enthält keine Profile von Gimbo.", "The file contains no Gimbo profiles."));

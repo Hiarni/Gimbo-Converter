@@ -5,7 +5,7 @@ using System.Windows.Shapes;
 
 namespace FilmKonverter.App.Controls;
 
-/// <summary>Fortschrittsring (0–100) mit runden Enden. Inhalt in der Mitte setzt die Seite per Grid darüber.</summary>
+/// <summary>Fortschrittsring (0–100); den Inhalt in der Mitte setzt die Seite per Grid darüber.</summary>
 public sealed class RingGauge : FrameworkElement
 {
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(nameof(Value), typeof(double), typeof(RingGauge), new FrameworkPropertyMetadata(0d, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -57,7 +57,6 @@ public sealed class RingGauge : FrameworkElement
     }
 }
 
-/// <summary>Ringdiagramm aus ChartSlice-Einträgen. Jedes Segment hat einen ToolTip und rückt beim Überfahren etwas heraus.</summary>
 public sealed class DonutChart : ChartBase
 {
     public static readonly DependencyProperty SlicesProperty = DependencyProperty.Register(nameof(Slices), typeof(IEnumerable), typeof(DonutChart), new PropertyMetadata(null, OnDataChanged));

@@ -3,7 +3,7 @@ using FilmKonverter.Core.Library;
 
 namespace FilmKonverter.Core.Tests;
 
-// Siebte Prüfung nach 3.2.7: Statusanzeige mit geklonten PCs, Platzvorschau bei doppelter Kodierung.
+// Statusanzeige mit geklonten PCs, Platzvorschau bei doppelter Kodierung.
 [Collection("DataStoreLocal")]
 public sealed class SiebteFixTests
 {

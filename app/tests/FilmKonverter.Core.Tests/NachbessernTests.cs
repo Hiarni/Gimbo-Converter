@@ -54,8 +54,6 @@ public sealed class NachbessernTests(TestMedia m)
         return File.ReadAllBytes(tmp);
     }
 
-    // ---------------- Spuren gehen nicht verloren ----------------
-
     [Fact]
     public async Task Titelbilder_zweite_Videospur_und_Schriftart_bleiben()
     {
@@ -97,8 +95,6 @@ public sealed class NachbessernTests(TestMedia m)
         Assert.Empty(Directory.GetFiles(lib, "*.gimbo-tmp"));
     }
 
-    // ---------------- Strenge Pruefungen ----------------
-
     [Fact]
     public void Was_sich_nicht_uebernehmen_laesst_ist_ein_Verlust_und_loest_kein_Umschreiben_aus()
     {
@@ -123,8 +119,6 @@ public sealed class NachbessernTests(TestMedia m)
         Assert.Contains("hdmv_text_subtitle", Assert.Single(plan.Losses).Text);
         Assert.DoesNotContain(plan.Changes, c => c.Kind == ChangeKind.SubtitleRemove);
     }
-
-    // ---------------- Probelauf, Beschriftungen, Zeiten ----------------
 
     [Fact]
     public void Aenderungszeilen_sagen_was_passiert()
@@ -156,8 +150,6 @@ public sealed class NachbessernTests(TestMedia m)
         Assert.Single(plan.Changes, c => c.Kind == ChangeKind.AudioDefault && c.Text.Contains("erste Stelle"));
         Assert.Single(plan.Changes, c => c.Kind == ChangeKind.AudioFlags);
     }
-
-    // ---------------- Vermerke und Statistik im Zielordner ----------------
 
     [Fact]
     public async Task Bild_Untertitel_verliert_nur_das_Standard_Kennzeichen()

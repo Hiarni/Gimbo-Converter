@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace FilmKonverter.Core.Util;
 
-/// <summary>Eine Version im eingebauten Changelog: Hauptpunkte und Fehlerbehebungen (wie Gimbo Defragger und Gimbo Wall).</summary>
+/// <summary>Eine Version im eingebauten Changelog: Hauptpunkte und Fehlerbehebungen.</summary>
 public sealed record ChangelogEntry(string Version, string[] Points, string[] Fixes)
 {
     public string FixTitle => Fixes.Length switch
@@ -16,7 +16,6 @@ public sealed record ChangelogEntry(string Version, string[] Points, string[] Fi
     public string Teaser => Points.Length > 0 ? Points[0] : FixTitle; // reine Fehlerbehebungs-Versionen
 }
 
-/// <summary>Liest Release-Notizen und Changelog für die Anzeige in der App (Vorbild Gimbo Defragger, ReleaseNotes).</summary>
 public static class ReleaseNotes
 {
     private const RegexOptions Html = RegexOptions.IgnoreCase | RegexOptions.Singleline;

@@ -12,15 +12,13 @@ using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace FilmKonverter.App.Controls;
 
-/// <summary>Hinweiskarte (Rückfall, wenn Windows-Benachrichtigungen nicht gehen): Statuskreis, Titel, Uhrzeit, Text,
-/// farbiger Stapelbalken und Knöpfe.</summary>
+/// <summary>Hinweiskarte als Rückfall, wenn Windows-Benachrichtigungen nicht gehen.</summary>
 internal static class NoticeCard
 {
     public static Border Build(Notice n, Action<string> act, Action close)
     {
         var root = new StackPanel();
 
-        // Kopfzeile wie bei Windows: Symbol, Programmname, Uhrzeit, Schließen
         var head = new Grid { Margin = new Thickness(0, 0, 0, 10) };
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -50,7 +48,6 @@ internal static class NoticeCard
         head.Children.Add(x);
         root.Children.Add(head);
 
-        // Statuskreis und Text
         var body = new Grid();
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -139,8 +136,7 @@ internal static class NoticeCard
     }
 }
 
-/// <summary>Bilder für Windows-Benachrichtigungen: runder Statuskreis (als Logo) und der farbige Balken mit Zahlen.
-/// Windows zeigt Benachrichtigungen im Windows-Design (nicht im Design des Programms), deshalb hell/dunkel nach Windows.</summary>
+/// <summary>Bilder für Windows-Benachrichtigungen; hell/dunkel nach Windows, weil Windows sie im Windows-Design zeigt.</summary>
 internal static class ToastImages
 {
     private const double Scale = 2;
@@ -160,7 +156,7 @@ internal static class ToastImages
         File.Move(tmp, file, true);
     }
 
-    /// <summary>Runder Statuskreis mit Symbol, gezeichnet (nicht aus der Symbolschrift), damit er überall gleich aussieht.</summary>
+    /// <summary>Gezeichnet (nicht aus der Symbolschrift), damit der Statuskreis überall gleich aussieht.</summary>
     public static FrameworkElement StatusLogo(NoticeKind kind)
     {
         var (fill, _) = NoticeCard.Look(kind);

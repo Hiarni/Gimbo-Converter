@@ -11,8 +11,7 @@ using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace FilmKonverter.App.Controls;
 
-/// <summary>Bausteine für Karte, Hinweisfenster und Menü am Infobereich. Farben kommen aus den WPF-UI-Ressourcen
-/// (wechseln mit dem Design) bzw. aus <see cref="ThemeColors"/> und <see cref="Palette"/>.</summary>
+/// <summary>Bausteine für Karte, Hinweisfenster und Menü am Infobereich; Farben aus WPF-UI-Ressourcen, <see cref="ThemeColors"/> und <see cref="Palette"/>.</summary>
 internal static class TrayUi
 {
     public const double CardWidth = 348;
@@ -34,7 +33,6 @@ internal static class TrayUi
 
     private static bool Light => Wpf.Ui.Appearance.ApplicationThemeManager.GetAppTheme() == Wpf.Ui.Appearance.ApplicationTheme.Light;
 
-    /// <summary>Farbiges Abzeichen mit getönter Fläche und gut lesbarer Schrift in derselben Farbe.</summary>
     public static Border Chip(string text, SolidColorBrush? color)
     {
         var t = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
@@ -56,7 +54,6 @@ internal static class TrayUi
         return b;
     }
 
-    /// <summary>Schmaler Balken in Akzentfarbe.</summary>
     public static Grid Bar(double percent, bool indeterminate = false, double height = 4)
     {
         var p = indeterminate || double.IsNaN(percent) ? 0 : Math.Clamp(percent, 0, 100);
@@ -122,8 +119,7 @@ internal static class TrayUi
         if (c.Errors > 0) yield return (c.Errors, Pick(SegRed), c.Errors == 1 ? L.T("Fehler", "error") : L.T("Fehler", "errors"));
     }
 
-    /// <summary>Das Symbol aus dem Infobereich (Tray.ico) für Karte und Hinweisfenster. Gewählt wird die passende Größe
-    /// aus der ICO-Datei (je Größe auf Pixel ausgerichtet), nicht ein verkleinertes großes Bild.</summary>
+    /// <summary>Das Infobereich-Symbol (Tray.ico) in der passenden Größe aus der ICO-Datei, nicht ein verkleinertes großes Bild.</summary>
     public static Image AppIcon(double size)
     {
         var img = new Image { Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
@@ -174,7 +170,6 @@ internal static class TrayUi
     public const double ShadowMargin = 18;
 }
 
-/// <summary>Fortschrittsring mit Prozent in der Mitte.</summary>
 internal sealed class Ring : FrameworkElement
 {
     public double Value { get; init; }
@@ -225,7 +220,6 @@ internal static class TrayCard
     {
         var root = new StackPanel();
 
-        // Kopf: Symbol, Name, Abzeichen mit Phase und Profil
         var head = new Grid();
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -247,7 +241,6 @@ internal static class TrayCard
 
         if (s.Active)
         {
-            // Ring mit Gesamtfortschritt, daneben Dateien und Restzeit
             var sum = new Grid { Margin = new Thickness(0, 14, 0, 2) };
             sum.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             sum.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

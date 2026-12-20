@@ -13,8 +13,7 @@ public static class Autostart
 
     private static string Command => $"\"{Environment.ProcessPath}\" {Argument}";
 
-    /// <param name="byUser">In den Einstellungen bewusst geschaltet: dann auch den Schalter im Task-Manager zurücksetzen. Beim
-    /// Angleichen nach dem Start nicht, dort bleibt die Wahl im Task-Manager stehen.</param>
+    /// <param name="byUser">In den Einstellungen geschaltet: auch den Schalter im Task-Manager zurücksetzen, beim Angleichen nach dem Start nicht.</param>
     public static string? Set(bool enabled, bool byUser = false)
     {
         try
@@ -33,14 +32,8 @@ public static class Autostart
         }
     }
 
-    /// <summary>
-    /// Beim Programmstart: Eintrag an die Einstellung angleichen. Ist eine andere, noch vorhandene Kopie eingetragen
-    /// (z. B. ein zweiter Programmordner oder ein entpacktes Archiv zum Ausprobieren), bleibt ihr Eintrag stehen:
-    /// sonst bögen Starts verschiedener Kopien den Autostart jedes Mal um. Umgeschrieben wird nur, wenn der eingetragene
-    /// Pfad fehlt oder nicht mehr existiert oder im eigenen Programmordner liegt; das bewusste Einschalten in den
-    /// Einstellungen (<see cref="Set"/>) trägt immer die laufende Kopie ein. Ausnahme Umstieg portabel → Setup: die
-    /// installierte Kopie übernimmt Einträge einer nicht installierten (<see cref="KeepOtherCopy"/>).
-    /// </summary>
+    /// <summary>Beim Start den Eintrag an die Einstellung angleichen. Zeigt er auf eine andere vorhandene Kopie, bleibt er stehen, sonst bögen Starts verschiedener Kopien ihn jedes Mal um;
+    /// umgeschrieben wird nur, wenn der Pfad fehlt, nicht existiert oder im eigenen Ordner liegt (Ausnahme portabel → Setup, siehe <see cref="KeepOtherCopy"/>).</summary>
     public static void Sync(bool enabled)
     {
         try
@@ -122,12 +115,7 @@ public static class Autostart
         }
     }
 
-    /// <summary>
-    /// Bleibt ein Eintrag (Autostart, Rechtsklickmenü), der auf eine andere vorhandene Kopie zeigt, beim Start stehen?
-    /// Ja, außer diese Kopie ist die installierte (Setup): dann zeigt er auf eine nicht installierte, meist die
-    /// portable aus der Zeit vor dem Umstieg, und die Installation übernimmt ihn. Umgekehrt (die portable startet, der Eintrag
-    /// zeigt auf die Installation) bleibt er dort, so wechselt nichts hin und her.
-    /// </summary>
+    /// <summary>Bleibt ein Eintrag, der auf eine andere vorhandene Kopie zeigt, beim Start stehen? Ja, außer diese Kopie ist die installierte: dann übernimmt sie den Eintrag der portablen; umgekehrt bleibt er, so wechselt nichts hin und her.</summary>
     internal static bool KeepOtherCopy(string command) =>
         IsOtherCopy(command) && !InstallInfo.IsInstalled(App.ExePath ?? Environment.ProcessPath);
 }

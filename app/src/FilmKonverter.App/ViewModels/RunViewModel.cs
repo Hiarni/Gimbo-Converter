@@ -96,7 +96,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     // Andere aktive PCs mit anderer ffmpeg-Hauptversion (Hinweis auf der Startseite).
     [ObservableProperty] private string _ffmpegNotice = "";
 
-    // ---------------- Zustand ----------------
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsIdle), nameof(IsBusy)), NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(PauseCommand), nameof(StopAfterCurrentCommand), nameof(CancelCommand))]
     private bool _isRunning;
 
@@ -116,7 +115,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     /// <summary>Meldung je fertiger Datei (nur bei "Für jede fertige Datei"), unabhängig von "Wenn ein Lauf fertig ist".</summary>
     public event Action<string, string>? NotifyFile;
 
-    // ---------------- Aktuelle Datei(en), zusammengefasst fuer Tray und Taskleiste ----------------
     [ObservableProperty] private string _currentName = "";
     [ObservableProperty] private string _currentPosition = "";
     [ObservableProperty] private string _stageName = "";
@@ -126,8 +124,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     [ObservableProperty] private double _activeFraction;
     [ObservableProperty] private bool _autoPaused;
 
-    /// <summary>Gerade wird wirklich eine Datei bearbeitet: Lauf aktiv, nicht pausiert und mindestens eine Datei läuft, die nicht
-    /// einzeln angehalten ist. Nicht bei Warten auf Zeitfenster oder NAS, Suche und zwischen zwei Durchläufen.</summary>
+    /// <summary>Gerade wird wirklich eine Datei bearbeitet: Lauf aktiv, nicht pausiert und eine nicht einzeln angehaltene Datei läuft (nicht beim Warten, Suchen und zwischen Durchläufen).</summary>
     [ObservableProperty] private bool _working;
 
     private void UpdateWorking()
@@ -136,7 +133,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         Working = TrayState.PhaseOf(IsBusy, IsRunning, IsPaused, busy.Count, busy.Count(x => x.Paused)) == TrayPhase.Running;
     }
 
-    // ---------------- Zaehler ----------------
     private readonly RunTally _tally = new();
     public int Pass => _tally.Pass;
 
@@ -154,8 +150,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     [ObservableProperty] private string _elapsedText = "";
 
     [ObservableProperty] private string _sinceStartText = "";
-
-    // ---------------- Anzeige auf der Startseite ----------------
 
     /// <summary>Kein Lauf und noch nichts gelaufen: die Startseite zeigt eine Begrüßung statt leerer Zähler.</summary>
     [ObservableProperty] private bool _showWelcome = true;
@@ -236,8 +230,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private Profile? SelectedProfile => _app.Settings.FindProfile(_app.Settings.SelectedProfile) ?? _app.Settings.Profiles.FirstOrDefault();
 
-    // ---------------- Befehle ----------------
-
     private bool CanStart() => !IsBusy;
 
     [ObservableProperty] private string _settingsWarning = "";
@@ -294,15 +286,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             {
                 error = ex;
             }
-            // Abgebrochen: nicht mehr auf den UI-Thread warten. Beim Beenden wartet der dort in CancelAndWait auf diese Arbeit,
-            // ein OnUiAsync käme erst nach Ablauf der Wartezeit dran und das Fenster hinge so lange.
+            // Abgebrochen: nicht mehr auf den UI-Thread warten, der wartet beim Beenden in CancelAndWait auf diese Arbeit, und das Fenster hinge.
             if (ct.IsCancellationRequested)
             {
                 if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
                 break;
             }
-            // Einstellungen nur auf dem UI-Thread lesen: dort werden sie geändert (Profilseite, Speichern), hier liefe sonst
-            // z. B. das Klonen des Profils in „Collection was modified“ und beendete den Dauerbetrieb.
+            // Einstellungen nur auf dem UI-Thread lesen, wo sie geändert werden: sonst liefe das Klonen des Profils in „Collection was modified“ und beendete den Dauerbetrieb.
             var (continuous, rescanSetting) = await OnUiAsync(() => (_app.Settings.ContinuousMode, _app.Settings.RescanMinutes));
             if (error is not null)
             {
@@ -352,8 +342,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             if (ct.IsCancellationRequested || StopRequested) break;
             if (!await OnUiAsync(() => _app.Settings.ContinuousMode))
             {
-                // Dauerbetrieb beim Warten ausgeschaltet: Der letzte Durchlauf ist schon gemeldet, es endet nur das Warten.
-                // Kein zweites „fertig“ und keine Aktion danach (siehe FinishRun).
+                // Dauerbetrieb beim Warten ausgeschaltet: der letzte Durchlauf ist schon gemeldet, kein zweites „fertig“ und keine Aktion danach (siehe FinishRun).
                 _endedWhileWaiting = true;
                 break;
             }
@@ -427,8 +416,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private int Parallel => Math.Clamp(_app.Settings.ParallelFiles, 1, 3);
 
-    /// <summary>Profil, in dessen Quellordner die Auswahl liegt (das gewählte zuerst), auch bei anderer Schreibweise
-    /// (Laufwerksbuchstabe gegen UNC). null: keins, dann gehört die Auswahl nicht zur Bibliothek.</summary>
+    /// <summary>Profil, in dessen Quellordner die Auswahl liegt (das gewählte zuerst), auch bei anderer Schreibweise (Laufwerksbuchstabe gegen UNC); null: gehört nicht zur Bibliothek.</summary>
     public async Task<Profile?> ProfileForAsync(IReadOnlyList<string> sources) => (await MatchAsync(sources))?.Profile;
 
     // Nachsehen bei anderer Schreibweise legt Markierungsdateien im Quellordner an (Netz): nicht auf dem UI-Thread.
@@ -456,8 +444,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         var (profile, inSource, inOutput) = match;
         if (inOutput.Count > 0)
         {
-            // Liegt im Zielordner (der im Quellordner liegt): Das ist schon ein Ergebnis. Der Scanner lässt es aus, eingereiht
-            // verschwände es still aus der Warteschlange, obwohl „kommt als Nächstes dran“ gemeldet wurde.
+            // Liegt im Zielordner (im Quellordner): schon ein Ergebnis; der Scanner lässt es aus, eingereiht verschwände es still aus der Warteschlange.
             var what = inOutput.Count == 1 ? $"„{Path.GetFileName(PathText.TrimEnd(inOutput[0]))}“" : L.T($"{inOutput.Count.ToString("N0", Fmt.De)} Einträge", $"{inOutput.Count.ToString("N0", Fmt.De)} entries");
             var whatEn = inOutput.Count == 1 ? $"“{Path.GetFileName(PathText.TrimEnd(inOutput[0]))}”" : what;
             ErrorText = L.T($"{what} {(inOutput.Count == 1 ? "liegt" : "liegen")} im Zielordner {profile.OutputDir} und {(inOutput.Count == 1 ? "ist" : "sind")} schon fertig komprimiert: nicht in die Warteschlange aufgenommen.",
@@ -550,8 +537,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         bool needsEncoder = true, Profile? profileOverride = null, int slots = 1, Func<Profile, IReadOnlyList<string>>? folders = null)
     {
         if (IsBusy) return;
-        // Ein Abbruch-Token schon fuer die Startphase (Quellordner, Encoder-Test, Abgleich), damit
-        // "Abbrechen" auch dann greift; derselbe Token gilt danach fuer den Lauf.
+        // Ein Abbruch-Token schon fuer die Startphase, damit "Abbrechen" auch dann greift; derselbe Token gilt danach fuer den Lauf.
         var cts = new CancellationTokenSource();
         _cts = cts;
         _kindBeforeStart = _kind;
@@ -567,8 +553,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
         catch (Exception ex)
         {
-            // Fehler in der Startphase (ffmpeg laden, Abgleich, Encoder-Test): melden, statt sie unbeobachtet
-            // in der Task verschwinden zu lassen und „Prüfe den Encoder …“ stehen zu lassen.
+            // Fehler in der Startphase melden, statt sie in der Task verschwinden und „Prüfe den Encoder …“ stehen zu lassen.
             _app.WriteLog("FEHLER beim Start: " + ex);
             StartFailed(L.T("Der Lauf konnte nicht starten: ", "The run could not start: ") + ex.Message);
         }
@@ -672,8 +657,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             IsRunning = false;
             IsPaused = false;
             HasStage = false;
-            // Kam für eine Datei kein „fertig“ mehr (Abbruch mitten in ffprobe, ffmpeg startet nicht), stünde ihre Karte sonst
-            // bis zum nächsten Lauf da, mit weiterlaufender Zeit und Knöpfen, die nichts mehr tun.
+            // Kam für eine Datei kein „fertig“ mehr (Abbruch in ffprobe, ffmpeg startet nicht), stünde ihre Karte sonst bis zum nächsten Lauf da.
             foreach (var s in Slots) if (s.Busy) s.Finish();
             // Ohne die eben beendeten Dateien neu rechnen: sonst blieb ihr Anteil im Ring stehen.
             UpdateListPercent();
@@ -698,8 +682,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             UpdateKeepAwake();
             RefreshTargetViews();
         }
-        // Dauerbetrieb beim Warten ausgeschaltet: keine Aktion danach. Wer ihn ausschaltet, ist gerade am PC; Herunterfahren o. Ä.
-        // gehört zum Ende der Arbeit (Lauf fertig), nicht zum Abschalten des Wartens.
+        // Dauerbetrieb beim Warten ausgeschaltet: keine Aktion danach, Herunterfahren o. Ä. gehört zum Ende der Arbeit, nicht zum Abschalten des Wartens.
         if (afterRun && error is null && !_lastCancelled && !StopRequested && !_endedWhileWaiting) StartAfterRunAction();
     }
 
@@ -791,8 +774,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private bool _lastCancelled;
 
-    /// <summary>ffmpeg, mit dem der laufende Lauf arbeitet (der Dauerbetrieb behält es über alle Durchläufe). Ein ffmpeg-Update
-    /// darf diesen Ordner nicht wegräumen.</summary>
+    /// <summary>ffmpeg, mit dem der laufende Lauf arbeitet (auch über alle Durchläufe); ein ffmpeg-Update darf diesen Ordner nicht wegräumen.</summary>
     public string? RunningFfmpeg { get; private set; }
     private string _runName = "";
     private bool _lastDiskFull;
@@ -800,8 +782,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     // Zwischen zwei Durchläufen ist ein Anhalten schon als „nächster Versuch um …“ gemeldet; ein Stopp dann ist ein normaler Stopp.
     private string? Halt(RunCounters? c) => _betweenPasses ? null : c?.HaltText;
     private string? _runFfmpegVersion;
-
-    // ---------------- Aktion nach dem Lauf (Standby, Herunterfahren ...) ----------------
 
     private CancellationTokenSource? _pendingCts;
 
@@ -963,9 +943,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     private void PauseFile(SlotViewModel? slot)
     {
         if (slot is not { Busy: true }) return;
-        // Eine angehaltene Karte setzt immer fort: steht der ganze Lauf, über „Fortsetzen“; ist nur diese Datei angehalten,
-        // nur sie. Früher pausierte ein Klick auf eine einzeln angehaltene Datei den ganzen Lauf, sobald sie als einzige lief,
-        // und bei pausiertem Lauf mit mehreren Dateien tat er nichts.
+        // Eine angehaltene Karte setzt immer fort: steht der ganze Lauf, über „Fortsetzen“, ist nur diese Datei angehalten, nur sie.
         if (slot.Paused)
         {
             if (IsPaused)
@@ -1055,8 +1033,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     public void CancelAndWait(TimeSpan wait)
     {
         if (IsPaused) Pause();
-        // Wie Cancel(): sonst gälte ein zwischen zwei Durchläufen abgebrochener Dauerbetrieb als normal fertig („fertig“-Hinweis,
-        // Aktion danach wie Herunterfahren), sobald der Abschluss auf dem UI-Thread nachläuft.
+        // Wie Cancel(): sonst gälte ein zwischen zwei Durchläufen abgebrochener Dauerbetrieb als normal fertig („fertig“-Hinweis, Aktion danach), sobald der Abschluss nachläuft.
         if (_cts is not null) _lastCancelled = true;
         try { _cts?.Cancel(); } catch { }
         try { _work?.Wait(wait); } catch { }
@@ -1075,8 +1052,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
     }
 
-    // ---------------- Automatische Pause, Standby, Status fuer die anderen PCs ----------------
-
     private readonly AutoPauseState _autoPause = new();
 
     private void OnTimer()
@@ -1091,9 +1066,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         }
         CheckAutoPause();
         UpdateKeepAwake();
-        // Netzzugriffe sparsam: Fortschritt der anderen PCs und eigener Status nur dicht, solange eine Datei läuft und
-        // jemand zusieht. Zwischen zwei Durchläufen (Dauerbetrieb) oder mit verstecktem Fenster reicht ein Lebenszeichen
-        // pro Minute (gilt bei den anderen PCs 2 min als frisch); Änderungen am Zustand schreiben ihren Status sofort.
+        // Netzzugriffe sparsam: dicht nur, solange eine Datei läuft und jemand zusieht, sonst ein Lebenszeichen pro Minute (bei anderen PCs 2 min frisch); Zustandsänderungen schreiben sofort.
         var shown = Application.Current?.MainWindow is MainWindow { IsShownToUser: true };
         var working = Slots.Any(x => x.Busy);
         if (IsRunning && (DateTime.UtcNow - _lastStatusWrite).TotalSeconds >= (working ? 5 : 60)) WriteOwnStatus();
@@ -1111,8 +1084,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         var reason = enabled && (IsRunning || conv.IsRunning || _app.Repair.IsRunning)
             ? UserPresence.BusyReason(s.PauseWhenFullscreen, s.PauseWhenUserActive, s.UserIdleMinutes, s.FullscreenIgnore)
             : null;
-        // Nur für die Wartezeit vor dem Fortsetzen (Abstand zweier Zeitpunkte): in UTC, sonst verlängerte bzw. übersprang die
-        // Zeitumstellung sie um eine Stunde.
+        // Nur für die Wartezeit vor dem Fortsetzen: in UTC, sonst verlängerte bzw. übersprang die Zeitumstellung sie um eine Stunde.
         var now = DateTime.UtcNow;
         switch (_autoPause.Decide(enabled, IsRunning, IsPaused, reason is not null, now))
         {
@@ -1514,8 +1486,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         UpdateShares();
     }
 
-    // ---------------- IRunObserver (Hintergrund-Thread -> Oberflaeche) ----------------
-
     private static void Ui(Action a)
     {
         var d = Application.Current?.Dispatcher;
@@ -1593,8 +1563,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         UpdateSummary();
     });
 
-    // Fortschritt der ganzen Liste mit dem Anteil der laufenden Dateien: Nur fertige zu zählen ließ Ring, Karte und Menü
-    // am Infobereich bei einer einzelnen Datei bis zum Schluss auf 0 % stehen.
+    // Fortschritt der ganzen Liste mit dem Anteil der laufenden Dateien: nur fertige zu zählen ließ eine einzelne Datei bis zum Schluss auf 0 % stehen.
     private void UpdateListPercent() =>
         ListPercent = RunTexts.ListPercent(Done, Slots.Where(x => x.Busy).Sum(x => x.Fraction), Total);
 

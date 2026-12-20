@@ -10,8 +10,8 @@ using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Tests;
 
-// Prüfbefunde Runde 5 (Kern): Warteschlange mit zu neuen Einträgen, Arbeitsordner und Pfadfallen bei gezielt gewählten
-// Dateien, Prüflauf (erneut prüfen, Stall-Wächter, noch geschriebene Dateien), Nachbessern mit Stall-Wächter.
+// Warteschlange mit zu neuen Einträgen, Arbeitsordner und Pfadfallen bei gezielt gewählten Dateien,
+// Prüflauf (erneut prüfen, Stall-Wächter, noch geschriebene Dateien), Nachbessern mit Stall-Wächter.
 [Collection("media")]
 public sealed class Runde5CoreTests(TestMedia m) : TempDirs
 {
@@ -62,8 +62,6 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         }
     }
 
-    // ---------------- 1: vorgezogene, noch zu neue Datei ----------------
-
     [Fact]
     public async Task Warteschlange_wartet_auf_eine_noch_geschriebene_Datei_und_kodiert_sie_danach()
     {
@@ -79,7 +77,7 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
                 .RunAsync(CancellationToken.None);
             await Until(() => obs.Said("ist noch zu neu (wird vielleicht noch geschrieben), kommt gegen"));
             await Task.Delay(1000);
-            // Früher endete der Lauf hier sofort mit 0 Dateien und ohne Meldung.
+            // Der Lauf darf hier nicht sofort mit 0 Dateien und ohne Meldung enden.
             Assert.False(run.IsCompleted);
             Assert.True(obs.Said("Warte auf 1"));
             Assert.Empty(obs.Files);
@@ -173,8 +171,6 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         Assert.Single(WorkQueue.Read(output));
     }
 
-    // ---------------- 7: verschwundene Einträge, Umbenennen zieht die Warteschlange mit ----------------
-
     [Fact]
     public async Task Verschwundener_Eintrag_verfaellt_mit_Meldung_ein_junger_haelt_den_Lauf_nicht_auf()
     {
@@ -262,8 +258,6 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         Assert.Equal(["E03.mkv", "E04.mkv"], WorkQueue.Read(output).Select(e => e.Relative));
     }
 
-    // ---------------- 6: Typ des Eintrags ----------------
-
     [Fact]
     public void Warteschlange_merkt_sich_ob_Datei_oder_Ordner_aeltere_Eintraege_nach_Endung()
     {
@@ -280,7 +274,7 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         Assert.False(q.Single(e => e.Relative == "Doku.TS").LooksLikeFile(exts));
         Assert.Equal(false, q.Single(e => e.Relative == "Doku.TS").IsFile);
         Assert.True(q.Single(e => e.Relative == "Film.mkv").LooksLikeFile(exts));
-        // Ältere Einträge ohne Feld: wie bisher an der Endung.
+        // Ältere Einträge ohne Feld: Typ nach der Endung.
         File.WriteAllText(WorkQueue.FileOf(output), """[{"Id":"alt1","Relative":"Doku.TS","AddedBy":"PC9","AddedUtc":"2026-01-01T00:00:00Z"}]""");
         var old = Assert.Single(WorkQueue.Read(output));
         Assert.Null(old.IsFile);
@@ -290,8 +284,6 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         Assert.DoesNotContain("IsFile", File.ReadAllText(WorkQueue.FileOf(output)));
         Assert.Null(Assert.Single(WorkQueue.Read(output)).IsFile);
     }
-
-    // ---------------- 5: Laufwerkswurzel ----------------
 
     [Fact]
     public void Trenner_am_Ende_weg_aber_nie_von_der_Wurzel()
@@ -309,8 +301,6 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         DataStore.Link(@"Q:\Ziel-Runde5", @"P:\");
         Assert.Equal(@"P:\", DataStore.SourceOf(@"Q:\Ziel-Runde5\"));
     }
-
-    // ---------------- 4: Punkt oder Leerzeichen am Ende eines Namens ----------------
 
     [SkippableFact]
     public void Punkt_am_Ende_eines_Ordners_zaehlt_als_ungeeignet_statt_eine_andere_Datei_zu_treffen()
@@ -352,8 +342,6 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
             try { File.Delete(real + @"\Folge.mkv"); Directory.Delete(real); } catch { }
         }
     }
-
-    // ---------------- 2: Arbeitsordner bei gezielt gewählten Dateien ----------------
 
     [Fact]
     public async Task Gewaehlte_Dateien_in_Arbeitsordnern_des_Ziels_zaehlen_als_ungeeignet()
@@ -414,8 +402,6 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         return target;
     }
 
-    // ---------------- 3: ausdrücklich gewählt heißt erneut prüfen ----------------
-
     [Fact]
     public async Task Gewaehlte_Datei_mit_Pruefvermerk_wird_erneut_geprueft_ein_Defekt_loescht_den_Vermerk()
     {
@@ -442,8 +428,6 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         await new VerifyRun(p, m.Tools, scan).RunAsync(new VerifyOptions { SkipNewerThanMinutes = 0 }, CancellationToken.None);
         Assert.Equal(Outcome.AlreadyOk, scan.EndOf("gut.mkv").Outcome);
     }
-
-    // ---------------- 9: Prüflauf und noch geschriebene Dateien ----------------
 
     [Fact]
     public async Task Pruefen_laesst_zu_neue_und_noch_geschriebene_Dateien_aus_ohne_DEFEKT()
@@ -502,8 +486,6 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         Assert.False(Directory.Exists(Path.Combine(output, LibraryPaths.BrokenFolder)));
         Assert.False(File.Exists(run.ReportFile) && File.ReadAllText(run.ReportFile).Contains("DEFEKT"));
     }
-
-    // ---------------- 8: Stall-Wächter in Prüflauf und Nachbessern ----------------
 
     [SkippableFact]
     public async Task Pruefen_mit_haengendem_ffmpeg_veraendert_und_vermerkt_nichts()

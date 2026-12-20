@@ -4,7 +4,7 @@ using FilmKonverter.Core.Media;
 
 namespace FilmKonverter.Core.Tests;
 
-// Vierte Prüfung nach 3.2.7: Duplikate, Ausnahmeliste, Sperren, Platzvorschau.
+// Duplikate, Ausnahmeliste, Sperren, Platzvorschau.
 [Collection("DataStoreLocal")]
 public sealed class VierteFixTests
 {
@@ -80,7 +80,7 @@ public sealed class VierteFixTests
         var v = SpaceForecast.Evaluate(snap, freeBytes: 10_000, reserveBytes: 0, [Enc(Path.Combine("Serie", "A.mkv")), Enc(Path.Combine("Neu", "B.mkv"))]);
         Assert.Equal(600, v.NeededBytes);
 
-        // Ältere Stände ohne Liste ziehen wie bisher alles ab.
+        // Ältere Stände ohne Liste ziehen alles ab.
         snap.OpenRelative = [];
         Assert.Equal(200, SpaceForecast.Evaluate(snap, 10_000, 0, [Enc("x"), Enc("y")]).NeededBytes);
     }

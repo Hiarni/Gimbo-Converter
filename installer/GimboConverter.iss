@@ -1,12 +1,5 @@
-﻿; Gimbo Converter - Setup (Inno Setup 6)
-; Gebaut im GitHub-Workflow nach "dotnet publish":
-;   iscc /DAppVersion=3.1.0 /DSourceDir=..\publish installer\GimboConverter.iss
-; Ergebnis: setup-out\Gimbo-Converter-Setup.exe (der Workflow benennt sie mit Version um).
-; Die AppId ist fest: sie steht auch in app\src\FilmKonverter.App\Services\InstallInfo.cs.
-;
-; Installiert fuer den angemeldeten Benutzer nach "%LOCALAPPDATA%\Programs\Gimbo Converter", ohne Administratorrechte:
-; Gimbo laeuft als normaler Benutzer und tauscht beim Update aus dem Programm seine EXE selbst aus, das ginge unter
-; "Programme" nicht.
+﻿; Gimbo Converter - Setup (Inno Setup 6), gebaut im Workflow: iscc /DAppVersion=<Version> /DSourceDir=..\publish
+; Die AppId steht auch in InstallInfo.cs. Pro Benutzer ohne Adminrechte: Gimbo tauscht beim Update seine EXE selbst aus.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -98,7 +91,7 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 ; ("--deinstallieren", aufgerufen aus CurUninstallStepChanged): vorher beendet sie dort eine noch laufende Installation sanft.
 
 [UninstallDelete]
-; Reste eines Updates aus dem Programm heraus (AppUpdate.cs: .exe.old/.exe.new, Download und Schreibprobe im Programmordner)
+; Reste eines Updates aus dem Programm heraus (AppUpdate.cs)
 Type: files; Name: "{app}\{#AppExe}.old"
 Type: files; Name: "{app}\{#AppExe}.new"
 Type: files; Name: "{app}\.gimbo-update-*"
@@ -109,9 +102,8 @@ const
   AppMutex = 'Local\GimboKonverter.Instanz';
 
 var
-  { Lief Gimbo aus dem Installationsordner, bevor das Setup es fuer das Update geschlossen hat? }
   WasRunning: Boolean;
-  { Danach wieder gestartet (dann kein Haken "Gimbo starten" auf der letzten Seite) }
+  { Danach wieder gestartet: kein Haken "Gimbo starten" auf der letzten Seite }
   Restarted: Boolean;
 
 { Sucht laufende Gimbo-Prozesse, deren EXE in Dir liegt. Pids: Argumente fuer taskkill ("/PID 12 /PID 34"), leer: keiner.

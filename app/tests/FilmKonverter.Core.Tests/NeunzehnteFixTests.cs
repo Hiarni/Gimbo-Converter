@@ -4,7 +4,7 @@ using FilmKonverter.Core.Settings;
 
 namespace FilmKonverter.Core.Tests;
 
-// Neunzehnte Prüfung nach 3.2.8: reines Ton-Umwandeln alter AVI-Dateien.
+// Reines Ton-Umwandeln alter AVI-Dateien.
 public sealed class NeunzehnteFixTests
 {
     [Fact]

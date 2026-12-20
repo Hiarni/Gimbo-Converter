@@ -15,10 +15,8 @@ public static class DurationCheck
         || (source.StartSeconds > 0 && Math.Abs(source.DurationSeconds - source.StartSeconds - outputSeconds) <= tolerance);
 
     /// <summary>
-    /// Wie oben, zusätzlich über die Laufzeiten der Spuren: Die Behälter-Laufzeit zählt je nach Format Untertitel mit, die über
-    /// das Video hinauslaufen (MKV ja, MP4 nein). Passen Video und Ton (soweit bei beiden bekannt, mindestens eins davon), ist die
-    /// Ausgabe vollständig, auch wenn die Behälter-Laufzeiten deshalb auseinanderliegen. Abgeschnittenes Video oder abgeschnittener
-    /// Ton fällt weiter auf.
+    /// Zusätzlich über die Spuren: MKV zählt überlange Untertitel zur Behälter-Laufzeit, MP4 nicht. Passen Video und Ton, ist die
+    /// Ausgabe vollständig; abgeschnittenes Video oder abgeschnittener Ton fällt weiter auf.
     /// </summary>
     public static bool Matches(MediaInfo source, MediaInfo output, double tolerance) =>
         !VideoCut(source, output, tolerance)

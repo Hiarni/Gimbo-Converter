@@ -61,10 +61,7 @@ public sealed record EncodePlan(
 
     public IReadOnlyList<int> AttachmentIndexes => Attachments ?? [];
 
-    /// <summary>
-    /// Größe der übernommenen Anhänge (Schriften) laut ffprobe; sie stehen fest im MKV-Kopf. Für RunOptions.FixedBytes, damit die
-    /// Frühabbruch-Prognose den Kopf nicht hochrechnet (Titelbilder aus Covers zählt FfmpegRun über -attach selbst).
-    /// </summary>
+    /// <summary>Anhänge stehen fest im MKV-Kopf: für RunOptions.FixedBytes, damit die Frühabbruch-Prognose sie nicht hochrechnet.</summary>
     public long AttachmentBytes { get; init; }
 }
 
@@ -92,9 +89,8 @@ public static class Planner
 
     public const string CudaHwFrames = "cuda";
 
-    // Was NVDEC sicher dekodiert (4:2:0, 8 Bit; HEVC/AV1/VP9 auch 10 Bit). Gedrehte Videos nicht:
-    // ffmpeg dreht sie mit einem Prozessor-Filter, der keine Grafikkarten-Bilder annimmt.
-    // Außerhalb der Bildgrößen bricht ffmpeg ab ("Video width 5120 not within range from 48 to 4096"), der Rückfall kostet Zeit.
+    // 4:2:0, 8 Bit (HEVC/AV1/VP9 auch 10 Bit). Gedrehte Videos nicht: ffmpeg dreht per Prozessor-Filter ohne Grafikkarten-Bilder.
+    // Außerhalb der Bildgrößen bricht ffmpeg ab, der Rückfall kostet Zeit.
     public static bool NvdecCanDecode(StreamInfo v)
     {
         if (v.Rotation != 0) return false;
@@ -111,10 +107,8 @@ public static class Planner
         return formatOk && NvdecSizeOk(codec, v.Width, v.Height);
     }
 
-    // Grenzen laut NVIDIA (NVDEC Application Note, alle Generationen ab Pascal, vorsichtig gewählt):
-    // H.264 48x16–4096x4096, MPEG-2 48x16–4080x4080, HEVC 144x144–8192x8192, VP9/AV1 128x128–8192x8192.
-    // VC-1 steht dort mit 2048x1024, das ist eine Makroblock-Grenze (8192 MB): 1920x1080 (8160 MB) geht, 2560x1440 nicht.
-    // Unbekannte Größe (0): wie bisher erlaubt, der Rückfall fängt es ab.
+    // Laut NVDEC Application Note (ab Pascal, vorsichtig gewählt). VC-1 2048x1024 ist eine Makroblock-Grenze (8192 MB): 1920x1080 geht.
+    // Unbekannte Größe (0): erlaubt, der Rückfall fängt es ab.
     public static (int MinW, int MinH, int MaxW, int MaxH, int MaxMacroblocks) NvdecLimits(string codec) => codec.ToLowerInvariant() switch
     {
         "h264" => (48, 16, 4096, 4096, 0),
@@ -176,7 +170,7 @@ public static class Planner
         {
             var rate = profile.RateBasis == RateBasis.Total ? totalKbit : videoKbit;
             var rateOk = rate is double r && r > profile.MinRateMbit * 1000d;
-            // Wie bei den anderen Überspringen-Gründen: auch nur entfernte Spuren lohnen „nur den Ton“ (Remux ohne sie).
+            // Auch nur entfernte Spuren lohnen „nur den Ton“ (Remux ohne sie).
             if (!rateOk && (audio.Converted > 0 || audio.Removed.Count > 0) && profile.AudioOnlyForSkipped)
                 return SkipOrAudioOnly(SkipReason.RateTooLow, L.T($"{rateText}: Video nicht über {profile.MinRateMbit} Mbit/s.", $"{rateText}: video not above {profile.MinRateMbit} Mbit/s."));
             var pass = rateOk || audio.Converted > 0;
@@ -226,7 +220,6 @@ public static class Planner
                 : L.T("HDR wird übersprungen.", "HDR is skipped.")));
 
         // Alle Encoder gleich: 4:2:2/4:4:4/12 Bit werden übersprungen statt still auf 4:2:0 bzw. 8 Bit verkleinert.
-        // (AMF hat sie früher per format=nv12 umgewandelt, bei HDR sogar in 8 Bit.)
         var srcDepth = SupportedSourceDepth(v.PixFmt);
         if (srcDepth == 0)
             return SkipOrAudioOnly(SkipReason.PixelFormat, L.T($"Pixelformat nicht unterstützt: {v.PixFmt}", $"Pixel format not supported: {v.PixFmt}"));
@@ -247,8 +240,7 @@ public static class Planner
             depth = profile.TenBit ? 10 : srcDepth;
             // SVT-AV1 kodiert immer 10 Bit: kaum größer, weniger Farbstufen.
             if (profile.IsAv1 && profile.Encoder == EncoderKind.Cpu) depth = 10;
-            // NVENC/QSV ohne 10 Bit (ältere Karten, siehe EncodeCaps.HwTenBit): wie bei AMF SDR in 8 Bit, HDR nie in weniger Bit
-            // als die Quelle (sonst bräche jede 10-Bit-Datei ab bzw. ginge HDR verloren).
+            // NVENC/QSV ohne 10 Bit: SDR in 8 Bit (sonst bräche jede 10-Bit-Datei ab), HDR nie in weniger Bit als die Quelle.
             if (profile.Encoder is EncoderKind.Nvenc or EncoderKind.Qsv && !caps.HwTenBit && depth == 10)
             {
                 depth = 8;
@@ -265,12 +257,10 @@ public static class Planner
 
         var (maxW, maxH) = MaxSize(v, profile);
         var scale = profile.LimitsResolution && (v.DisplayWidth > maxW || v.DisplayHeight > maxH);
-        // Ungerade Bildmaße: 4:2:0 braucht gerade Breite und Höhe, sonst brechen libx265, SVT-AV1 und NVENC ab. Die Verkleinerung
-        // rundet selbst (force_divisible_by=2); ohne sie wird die letzte Spalte bzw. Zeile abgeschnitten.
+        // 4:2:0 braucht gerade Maße, sonst brechen libx265, SVT-AV1 und NVENC ab; die Verkleinerung rundet selbst, sonst wird beschnitten.
         var odd = !scale && (v.Width % 2 != 0 || v.Height % 2 != 0);
 
-        // GPU-Kette (NVIDIA): Bilder bleiben auf der Karte. Für Intel/AMD hier später eigene Zweige (scale_qsv/vpp_qsv, …).
-        // Ungerade Maße ohne Verkleinerung laufen über den Prozessor-Weg (crop gibt es dort nicht für CUDA-Bilder).
+        // GPU-Kette (NVIDIA): Bilder bleiben auf der Karte. Ungerade Maße laufen über den Prozessor (crop gibt es nicht für CUDA-Bilder).
         var gpu = profile.UsesGpuPipeline && caps.CudaFilters && NvdecCanDecode(v) && !odd;
         var onCard = L.T(" (Grafikkarte)", " (graphics card)");
 
@@ -338,9 +328,7 @@ public static class Planner
     public static long AttachmentBytes(MediaInfo media, IReadOnlyList<int> indexes) =>
         media.Streams.Where(s => indexes.Contains(s.Index)).Sum(s => Math.Max(0, s.ExtradataSize));
 
-    /// <summary>
-    /// Bildrate als Bruch: ganze Zahl (N/1), NTSC-Wert (N·1000/1001, z. B. 59,94 = 60000/1001) oder auf Tausendstel genau.
-    /// </summary>
+    /// <summary>Ganze Zahl (N/1), NTSC-Wert (N·1000/1001, z. B. 59,94 = 60000/1001) oder auf Tausendstel genau.</summary>
     public static (long Num, long Den) CleanRate(double fps)
     {
         var whole = Math.Round(fps);
@@ -351,9 +339,8 @@ public static class Planner
     }
 
     /// <summary>
-    /// Zielbildrate für fps=… bei einer Obergrenze: Ein ganzzahliger Teil der Quellrate, der die Grenze trifft (59,94 → 29,97,
-    /// 120 → 30), lässt gleichmäßig jedes n-te Bild weg; eine ganze Zahl wie 30 bei 59,94 fps würde etwa alle 33 Sekunden ein
-    /// Bild zusätzlich verwerfen (Ruckler). Sonst die Grenze selbst, bei NTSC-Quellen als NTSC-Wert (24 → 24000/1001).
+    /// Ein ganzzahliger Teil der Quellrate (59,94 → 29,97) lässt gleichmäßig jedes n-te Bild weg; 30 bei 59,94 fps würde
+    /// etwa alle 33 Sekunden ruckeln. Sonst die Grenze selbst, bei NTSC-Quellen als NTSC-Wert (24 → 24000/1001).
     /// </summary>
     public static (long Num, long Den) LimitedRate(double srcFps, int maxFps)
     {

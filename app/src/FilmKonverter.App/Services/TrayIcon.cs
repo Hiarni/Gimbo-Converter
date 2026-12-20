@@ -7,10 +7,7 @@ using Forms = System.Windows.Forms;
 
 namespace FilmKonverter.App.Services;
 
-/// <summary>
-/// Symbol im Infobereich: Linksklick zeigt eine Karte mit dem Fortschritt (Darüberfahren nur den Tooltip von Windows),
-/// Doppelklick öffnet das Fenster, Rechtsklick ein Menü im Stil des Programms. Hinweise laufen über <see cref="Notifier"/>.
-/// </summary>
+/// <summary>Symbol im Infobereich: Linksklick zeigt die Karte, Doppelklick öffnet das Fenster, Rechtsklick das Menü; Hinweise laufen über <see cref="Notifier"/>.</summary>
 public sealed class TrayIcon : IDisposable
 {
     private readonly ITrayHost _host;
@@ -56,11 +53,9 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
-    /// <summary>Ob das Symbol gewünscht und wirklich im Infobereich ist. Nur dann darf sich das Fenster dorthin verstecken,
-    /// sonst wäre das Programm nicht mehr erreichbar (z. B. wenn der Explorer beim Windows-Start nicht antwortet).</summary>
+    /// <summary>Gewünscht und wirklich im Infobereich: nur dann darf sich das Fenster dorthin verstecken, sonst wäre das Programm nicht mehr erreichbar.</summary>
     public bool Available => !_disposed && _visible && _shell.Added;
 
-    /// <summary><see cref="Available"/> hat sich geändert (neuer Wert).</summary>
     public event Action<bool>? AvailableChanged;
 
     private bool _lastAvailable;
@@ -79,8 +74,7 @@ public sealed class TrayIcon : IDisposable
 
     private static System.Drawing.Icon LoadIcon()
     {
-        // Eigenes Symbol (rote Fläche mit Filmstreifen, ohne G, 16 bis 32 px pixelgenau): das ganze Logo ist im Infobereich
-        // zu klein und mit anderen Gimbo-Programmen zu verwechseln.
+        // Eigenes Symbol (16 bis 32 px pixelgenau): das ganze Logo ist im Infobereich zu klein und mit anderen Gimbo-Programmen zu verwechseln.
         var info = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/GimboKonverter;component/Assets/Tray.ico"));
         using var s = info!.Stream;
         return new System.Drawing.Icon(s, Forms.SystemInformation.SmallIconSize);
@@ -122,8 +116,6 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
-    // ---------------- Karte ----------------
-
     private TrayNative.Rect IconRect() =>
         _shell.Bounds() ?? new TrayNative.Rect { Left = _lastPoint.X - 12, Top = _lastPoint.Y - 12, Right = _lastPoint.X + 12, Bottom = _lastPoint.Y + 12 };
 
@@ -163,9 +155,7 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
-    /// <summary>Die Karte bleibt offen, bis man daneben klickt (wie die Fenster von Windows am Infobereich), und wird jede
-    /// Sekunde aufgefrischt. Den Klick fragt ein Zeitgeber ab: die Karte wird nie aktiviert (kein Fokuswechsel), ein
-    /// Verlassen des Fokus gibt es also nicht.</summary>
+    /// <summary>Die Karte bleibt offen, bis man daneben klickt, und wird jede Sekunde aufgefrischt; den Klick fragt ein Zeitgeber ab, weil die Karte nie aktiviert wird.</summary>
     private void Watch()
     {
         if (_card is not { IsVisible: true } card) { _watch.Stop(); return; }
@@ -182,8 +172,6 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
-    // ---------------- Menü ----------------
-
     private void ShowMenu()
     {
         if (_menu?.IsOpen == true) _menu.IsOpen = false;
@@ -196,13 +184,10 @@ public sealed class TrayIcon : IDisposable
         };
         _menu = menu;
         menu.IsOpen = true;
-        // Ohne Vordergrundfenster schließt das Menü nicht, wenn man daneben klickt, und Tastatur (Pfeile, Esc) geht nicht.
-        // Vordergrund bekommt das Popup des Menüs selbst (erst nach IsOpen vorhanden), wie bei Hardcodet.NotifyIcon.
+        // Ohne Vordergrundfenster schließt das Menü beim Klick daneben nicht und Tastatur geht nicht; Vordergrund bekommt das Popup des Menüs (erst nach IsOpen vorhanden).
         var popup = PresentationSource.FromVisual(menu) is HwndSource source ? source.Handle : IntPtr.Zero;
         _shell.TakeForeground(popup);
     }
-
-    // ---------------- Tooltip-Text (für Sprachausgabe) und Hinweise ----------------
 
     private void UpdateTip()
     {
@@ -216,7 +201,6 @@ public sealed class TrayIcon : IDisposable
         }
     }
 
-    /// <summary>Hinweis wie bisher (Titel, Text, Warnung); erscheint als Windows-Benachrichtigung.</summary>
     public void Notify(string title, string text, bool warning = false) => Notify(Notice.From(title, text, warning));
 
     public void Notify(Notice notice)

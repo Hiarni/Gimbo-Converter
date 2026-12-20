@@ -1,7 +1,6 @@
 namespace FilmKonverter.App.Services;
 
-// Reine Logik rund um den Infobereich (ohne WPF und ohne Windows-Aufrufe), damit die Kerntests sie prüfen können:
-// Die Testbibliothek bindet diese Datei direkt ein (FilmKonverter.Core.Tests.csproj).
+// Reine Logik ohne WPF und Windows-Aufrufe: die Testbibliothek bindet diese Datei direkt ein (FilmKonverter.Core.Tests.csproj).
 
 public static partial class TrayNative
 {
@@ -52,13 +51,8 @@ public static partial class TrayNative
 /// <summary>Wohin ein Fenster am Infobereich (Karte, Hinweis) kommt, in Bildschirmpixeln.</summary>
 public static class TrayPlacement
 {
-    /// <summary>
-    /// Linke obere Ecke des Fensters (samt Schattenrand <paramref name="margin"/>) an der Taskleiste.
-    /// Liegt die Taskleiste auf diesem Bildschirm und wird sie automatisch ausgeblendet, ist der Arbeitsbereich so groß wie der
-    /// Bildschirm; dann bleibt ihr Streifen frei, damit das Fenster weder Symbol noch Taskleiste verdeckt. Ist die Lage des Symbols
-    /// bekannt (<paramref name="anchor"/>), endet das Fenster außerdem vor dessen Kante (auch bei Symbolen im Überlaufbereich).
-    /// <paramref name="corner"/>: in die Ecke am Infobereich statt mittig am Symbol.
-    /// </summary>
+    /// <summary>Linke obere Ecke des Fensters (samt Schattenrand <paramref name="margin"/>) an der Taskleiste. Bei automatisch ausgeblendeter Taskleiste bleibt ihr Streifen frei, mit <paramref name="anchor"/> endet das Fenster vor der Kante des Symbols.
+    /// <paramref name="corner"/>: in die Ecke am Infobereich statt mittig am Symbol.</summary>
     public static TrayNative.Point Place(TrayNative.Rect monitor, TrayNative.Rect work, TrayNative.Taskbar? taskbar, TrayNative.Rect? anchor,
         TrayNative.Point center, bool corner, int width, int height, int margin, int gap)
     {
@@ -81,8 +75,7 @@ public static class TrayPlacement
         };
     }
 
-    /// <summary>Arbeitsbereich ohne den Streifen der (ausgeblendeten) Taskleiste. Ihre Dicke ist die schmale Seite ihres Rechtecks;
-    /// das stimmt auch, wenn Windows sie gerade eingefahren meldet.</summary>
+    /// <summary>Arbeitsbereich ohne den Streifen der ausgeblendeten Taskleiste; ihre Dicke ist die schmale Seite ihres Rechtecks, auch wenn Windows sie eingefahren meldet.</summary>
     private static TrayNative.Rect WithoutStrip(TrayNative.Rect monitor, TrayNative.Rect work, TrayNative.Taskbar bar)
     {
         var r = work;
@@ -99,8 +92,7 @@ public static class TrayPlacement
         return r;
     }
 
-    /// <summary>Bereich bis zur Kante des Symbols auf der Seite der Taskleiste. Passt das Fenster dann nicht mehr hinein
-    /// (Symbol mitten auf dem Bildschirm, falsche Angabe), bleibt der Bereich wie er war.</summary>
+    /// <summary>Bereich bis zur Kante des Symbols auf der Seite der Taskleiste; passt das Fenster dann nicht mehr hinein, bleibt der Bereich, wie er war.</summary>
     private static TrayNative.Rect BeforeAnchor(TrayNative.Rect area, TrayNative.Edge edge, TrayNative.Rect a, int width, int height, int margin, int gap)
     {
         var r = area;
@@ -126,19 +118,14 @@ internal interface IShellIconCalls
     /// <summary>NIM_MODIFY: gelingt nur, wenn das Symbol wirklich existiert.</summary>
     bool Modify();
 
-    /// <summary>NIM_DELETE.</summary>
     bool Delete();
 
     /// <summary>NIM_SETVERSION (Version 4).</summary>
     void SetVersion();
 }
 
-/// <summary>
-/// Hält das Symbol im Infobereich am Leben. Trennt den Wunsch (<see cref="Wanted"/>) vom Zustand (<see cref="Added"/>):
-/// Schlägt NIM_ADD fehl (Windows startet noch, Explorer antwortet nicht), prüft NIM_MODIFY, ob das Symbol nicht doch da ist,
-/// sonst kommt ein neuer Versuch (zwei Minuten lang alle 2 Sekunden, danach alle 30 Sekunden). Nach einem Neustart des Explorers
-/// („TaskbarCreated“) wird das Symbol neu angelegt, beim Ende immer entfernt, wenn es gewünscht war (kein Geistersymbol).
-/// </summary>
+/// <summary>Hält das Symbol am Leben, trennt Wunsch (<see cref="Wanted"/>) und Zustand (<see cref="Added"/>). Scheitert NIM_ADD, prüft NIM_MODIFY, ob es doch da ist, sonst neuer Versuch (zwei Minuten alle 2 s, danach alle 30 s).
+/// Nach „TaskbarCreated“ neu anlegen, beim Ende immer entfernen, wenn es gewünscht war (kein Geistersymbol).</summary>
 internal sealed class TrayIconKeeper
 {
     public static readonly TimeSpan FastRetry = TimeSpan.FromSeconds(2);
@@ -165,7 +152,6 @@ internal sealed class TrayIconKeeper
     /// <summary>Ob das Symbol wirklich im Infobereich ist.</summary>
     public bool Added { get; private set; }
 
-    /// <summary>Added hat sich geändert (neuer Wert).</summary>
     public event Action<bool>? AddedChanged;
 
     /// <summary>Meldung für das Protokoll (nur beim ersten Fehlschlag und beim Erfolg danach, nicht bei jedem Versuch).</summary>
@@ -255,9 +241,7 @@ internal sealed class TrayIconKeeper
     }
 }
 
-/// <summary>Was ein Klick aufs Symbol bewirkt: Linksklick zeigt bzw. schließt die Karte (sofort, nicht erst nach der
-/// Doppelklickzeit), Doppelklick öffnet das Fenster. Windows meldet einen Doppelklick als Loslassen, Doppelklick,
-/// Loslassen; das zweite Loslassen gehört zum Doppelklick und darf die Karte nicht wieder öffnen.</summary>
+/// <summary>Linksklick zeigt bzw. schließt die Karte sofort, Doppelklick öffnet das Fenster. Windows meldet Loslassen, Doppelklick, Loslassen: das zweite Loslassen darf die Karte nicht wieder öffnen.</summary>
 internal sealed class TrayClicks
 {
     public enum Action { None, ShowCard, HideCard, Open }
@@ -278,9 +262,7 @@ internal sealed class TrayClicks
     }
 }
 
-/// <summary>Laufzeit eines Durchlaufs, in der wirklich gearbeitet wurde: startet je Durchlauf neu und steht, solange keine Datei
-/// läuft (Pause, alle Dateien einzeln angehalten, Warten auf Zeitfenster oder NAS, Suche, Warten auf den nächsten Durchlauf).
-/// Zählte das Warten mit, schätzte die Restzeit aus dem Tempo z. B. „noch ca. 150:00:00“.</summary>
+/// <summary>Laufzeit eines Durchlaufs, in der wirklich gearbeitet wurde; steht, solange keine Datei läuft, sonst schätzte die Restzeit z. B. „noch ca. 150:00:00“.</summary>
 internal sealed class RunClock
 {
     private TimeSpan _sum;
@@ -322,8 +304,7 @@ public static class TrayEstimate
     /// <summary>Obergrenze für die Restzeit (größere Werte sind Unsinn und lassen DateTime.AddSeconds werfen).</summary>
     public const double MaxSeconds = 99 * 24 * 3600d;
 
-    /// <summary>Restzeit des ganzen Durchlaufs: Sind nur noch die laufenden Dateien übrig, deren längste Restzeit; sonst grob aus dem
-    /// bisherigen Tempo (erst nach fünf Minuten Laufzeit ohne Pausen und drei Dateien, sonst wäre die Zahl Unsinn).</summary>
+    /// <summary>Restzeit des Durchlaufs: sind nur noch laufende Dateien übrig, deren längste, sonst grob aus dem Tempo (erst nach fünf Minuten ohne Pausen und drei Dateien).</summary>
     /// <param name="busy">laufende Dateien: Anteil fertig (0…1) und deren eigene Restzeit in Sekunden</param>
     /// <param name="elapsed">Laufzeit dieses Durchlaufs ohne Pausen</param>
     public static double? Remaining(int total, int done, IReadOnlyList<(double Fraction, double Eta)> busy, TimeSpan? elapsed)
@@ -346,12 +327,10 @@ public static class TrayEstimate
 /// <summary>Regeln für Windows-Benachrichtigungen und den Start des Programms über eine Benachrichtigung.</summary>
 public static class NoticeRules
 {
-    /// <summary>Tag einer Benachrichtigung: Gleiches Tag ersetzt die ältere im Infocenter. Nur bewusst ersetzbare Hinweise
-    /// (z. B. je fertiger Datei, neue Version) teilen sich eins; alle anderen bekommen ein eigenes (max. 64 Zeichen).</summary>
+    /// <summary>Gleiches Tag ersetzt die ältere Benachrichtigung im Infocenter: nur bewusst ersetzbare Hinweise teilen sich eins, alle anderen bekommen ein eigenes (max. 64 Zeichen).</summary>
     public static string ToastTag(string replaceKey, Guid id) =>
         replaceKey.Length > 0 ? (replaceKey.Length > 64 ? replaceKey[..64] : replaceKey) : "n" + id.ToString("N")[..20];
 
-    /// <summary>Startet Windows das Programm nur für „Zielordner“ einer Benachrichtigung, beendet es sich danach wieder –
-    /// außer es ist so eingerichtet, dass es ohnehin ständig im Hintergrund läuft (mit Windows starten und Symbol im Infobereich).</summary>
+    /// <summary>Nur für „Zielordner“ gestartet, beendet sich das Programm wieder, außer es läuft ohnehin ständig im Hintergrund (mit Windows starten und Symbol im Infobereich).</summary>
     public static bool ExitAfterToastFolder(bool startWithWindows, bool showTrayIcon) => !(startWithWindows && showTrayIcon);
 }

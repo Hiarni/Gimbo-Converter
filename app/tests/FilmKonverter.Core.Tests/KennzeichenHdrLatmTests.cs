@@ -26,8 +26,6 @@ public sealed class KennzeichenHdrLatmTests
 
     private static string? After(IList<string> args, string key) => args.IndexOf(key) is var i and >= 0 ? args[i + 1] : null;
 
-    // ---------------- Kennzeichen (Bibliothek) ----------------
-
     [Fact]
     public void Bibliothek_schreibt_fuer_jede_Spur_die_Kennzeichen_auch_ohne_Aenderung()
     {
@@ -86,8 +84,6 @@ public sealed class KennzeichenHdrLatmTests
         Assert.Equal("0", After(s, "-disposition:s:2"));
     }
 
-    // ---------------- Kennzeichen (Konvertieren) ----------------
-
     [Theory]
     [InlineData(ConvertTarget.RemuxMkv)]
     [InlineData(ConvertTarget.RemuxMp4)]
@@ -109,8 +105,6 @@ public sealed class KennzeichenHdrLatmTests
         Assert.Equal("0", After(withDefault.Output, "-disposition:a:0"));
         Assert.Equal("default", After(withDefault.Output, "-disposition:a:1"));
     }
-
-    // ---------------- HDR → SDR ----------------
 
     [Fact]
     public void Hdr_nach_Sdr_loescht_die_HDR_Seitendaten_hinter_der_Umrechnung()
@@ -136,8 +130,6 @@ public sealed class KennzeichenHdrLatmTests
         var keep = ConvertPlanner.Plan(Media(Video(3840, 2160, "vp9", "yuv420p10le", "smpte2084"), Audio(1, "aac")), ConvertTarget.Apple, Cpu, "x.mkv");
         Assert.DoesNotContain("sidedata", After(keep.Output, "-vf") ?? "");
     }
-
-    // ---------------- AAC-LATM ----------------
 
     [Fact]
     public void Latm_wird_fuer_MKV_nach_AAC_kodiert_nicht_kopiert()
@@ -168,7 +160,7 @@ public sealed class KennzeichenHdrLatmTests
         Assert.Equal(6, t.OutChannels);
         Assert.Equal(384, t.BitrateKbit);
         Assert.False(plan.Tracks[1].Convert);
-        // Behälter-Zwang, keine Umwandlung für Fernseher: zählt nicht als „Ton umwandeln“ (Datenraten-Schwelle wie bisher).
+        // Behälter-Zwang, keine Umwandlung für Fernseher: zählt nicht als „Ton umwandeln“ (Datenraten-Schwelle gilt weiter).
         Assert.Equal(0, plan.Converted);
         Assert.Contains("AAC 5.1 384k", t.Text);
         var args = plan.Args().ToList();
@@ -176,13 +168,11 @@ public sealed class KennzeichenHdrLatmTests
         Assert.Equal("384k", After(args, "-b:a:0"));
         Assert.Null(After(args, "-ar:a:0"));
 
-        // Mit eingeschalteter Umwandlung wie bisher zum Fernseh-Format des Profils.
+        // Mit eingeschalteter Umwandlung zum Fernseh-Format des Profils.
         p.ConvertDts = true;
         p.AudioTarget = AudioTarget.Eac3;
         Assert.Equal("eac3", AudioPlanner.Plan(Media(Video(), Audio(1, "aac_latm", 2)), p).Tracks[0].Codec);
     }
-
-    // ---------------- Laufzeit ----------------
 
     [Fact]
     public void Ueberstehender_Untertitel_verwirft_den_Remux_nicht()
@@ -214,8 +204,6 @@ public sealed class KennzeichenHdrLatmTests
         Assert.Equal(0, Media(Video()).AudioSeconds);
     }
 
-    // ---------------- Fortschritt ----------------
-
     [Fact]
     public void Fortschritt_kommt_aus_out_time_nicht_aus_Bildern_durch_mittlere_Bildrate()
     {
@@ -235,8 +223,6 @@ public sealed class KennzeichenHdrLatmTests
         // Größenprognose für den Frühabbruch: Größe ÷ Fortschritt.
         Assert.Equal(2_000_000, FfmpegRun.Compute(V("5000000", "100"), 10, false, 10, 25).EstimatedFinalBytes, 0);
     }
-
-    // ---------------- NVDEC-Größen ----------------
 
     [Fact]
     public void Konvertieren_dekodiert_nur_in_den_NVDEC_Groessen_auf_der_Karte()

@@ -70,7 +70,7 @@ public sealed class GpuAv1PlanTests
     public void Ohne_NVDEC_Format_oder_Schalter_normale_Kette()
     {
         var p = NvGpu();
-        // H.264 10 Bit, gedrehtes Video und abgeschaltete GPU-Kette: CPU-Filter, -hwaccel auto wie bisher.
+        // H.264 10 Bit, gedrehtes Video und abgeschaltete GPU-Kette: CPU-Filter, -hwaccel auto.
         foreach (var m in new[]
                  {
                      Media("h264", "yuv420p10le", 3840, 2160),
@@ -156,7 +156,7 @@ public sealed class GpuAv1PlanTests
         Assert.True(Planner.NvdecCanDecode(V("vc1", 2048, 1024)));
         Assert.False(Planner.NvdecCanDecode(V("vc1", 2048, 1088)));
         Assert.False(Planner.NvdecCanDecode(V("vc1", 2560, 1440)));
-        // Unbekannte Größe: wie bisher erlaubt.
+        // Unbekannte Größe: erlaubt.
         Assert.True(Planner.NvdecCanDecode(V("h264", 0, 0)));
 
         // Der Planner nimmt dann gleich die normale Kette (kein Abbruch und Rückfall).
@@ -184,8 +184,6 @@ public sealed class GpuAv1PlanTests
         Assert.Equal((8, 10, 0, 0), (Planner.SupportedSourceDepth("yuvj420p"), Planner.SupportedSourceDepth("p010le"),
             Planner.SupportedSourceDepth("yuv422p10le"), Planner.SupportedSourceDepth("yuv420p12le")));
     }
-
-    // ---------------- AV1 ----------------
 
     [Fact]
     public void AV1_mit_NVENC_ohne_Profil_und_ohne_HEVC_Level()
@@ -259,7 +257,7 @@ public sealed class GpuAv1PlanTests
         Assert.True(Planner.Decide(Media("hevc", "yuv420p10le", 1920, 1080), p).Encode);
         p.SkipHevc = true;
         Assert.Equal(SkipReason.Hevc, Planner.Decide(Media("hevc", "yuv420p10le", 1920, 1080), p).Skip);
-        // Ziel HEVC: AV1-Quellen wie bisher nach SkipAv1.
+        // Ziel HEVC: AV1-Quellen nach SkipAv1.
         var h = Profile.Nvidia();
         h.SkipAv1 = false;
         Assert.True(Planner.Decide(Media("av1", "yuv420p10le", 1920, 1080), h).Encode);
@@ -290,8 +288,6 @@ public sealed class GpuAv1PlanTests
         var round = JsonSerializer.Deserialize<Profile>(JsonSerializer.Serialize(new Profile { TargetCodec = VideoCodec.Av1, GpuPipeline = false }, JsonOptions.Default), JsonOptions.Default)!;
         Assert.Equal((VideoCodec.Av1, false), (round.TargetCodec, round.GpuPipeline));
     }
-
-    // ---------------- AMD ----------------
 
     [Fact]
     public void AMF_ohne_erkannte_Faehigkeiten_wie_bisher()
@@ -358,7 +354,7 @@ public sealed class GpuAv1PlanTests
         var b = ArgsBuilder.BuildEncode(amd.WithQualityOffset(4), plan, "IN", "OUT");
         Assert.Equal("155", b[Index(b, "-qp_b") + 1]);
 
-        // Ohne bestätigten Test: wie bisher -bf 0, kein -qp_b.
+        // Ohne bestätigten Test: -bf 0, kein -qp_b.
         var off = ArgsBuilder.BuildEncode(amd, Planner.Decide(src, amd).Plan!, "IN", "OUT");
         Assert.Equal("0", off[Index(off, "-bf") + 1]);
         Assert.DoesNotContain("-qp_b", off);
@@ -396,7 +392,7 @@ public sealed class GpuAv1PlanTests
         var hdr = Planner.Decide(Media("hevc", "yuv420p10le", 1920, 1080, ""","color_transfer":"smpte2084" """), amd, noTen);
         Assert.Equal(SkipReason.Hdr, hdr.Skip);
         Assert.Contains("AMD kann HDR nicht erhalten", hdr.Message);
-        // SDR 10 Bit ohne Fähigkeit weiter in 8 Bit (wie bisher).
+        // SDR 10 Bit ohne Fähigkeit weiter in 8 Bit.
         Assert.Equal(8, Planner.Decide(Media("hevc", "yuv420p10le", 1920, 1080), amd, noTen).Plan!.BitDepth);
     }
 

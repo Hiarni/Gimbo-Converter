@@ -54,17 +54,13 @@ public sealed class StreamInfo
 
     public string RateSource => BitRate > 0 ? "Spur" : "Tag";
 
-    // ---------------- Spur-Kennzeichen (disposition) und Angaben ----------------
     public bool IsDefault { get; init; }
     public bool IsForced { get; init; }
     public bool IsComment { get; init; }
     public bool IsVisualImpaired { get; init; }
     public bool IsHearingImpaired { get; init; }
 
-    /// <summary>
-    /// Weitere gesetzte Kennzeichen der Quelle (original, dub, captions, descriptions …, siehe <see cref="KeptDispositions"/>).
-    /// Ein -disposition ohne +/- ersetzt alle Kennzeichen einer Spur; ohne diese Liste gingen sie beim Umwandeln verloren.
-    /// </summary>
+    /// <summary>Weitere Kennzeichen der Quelle (siehe <see cref="KeptDispositions"/>): ein -disposition ohne +/- ersetzt alle, ohne diese Liste gingen sie verloren.</summary>
     public List<string> OtherDispositions { get; init; } = [];
 
     /// <summary>Kennzeichen, die über <see cref="OtherDispositions"/> unverändert mitgehen (Namen wie bei ffprobe/ffmpeg).</summary>
@@ -157,8 +153,6 @@ public sealed class MediaInfo
         HdrKind.DolbyVision => "Dolby Vision",
         _ => "SDR",
     };
-
-    // ---------------- JSON von ffprobe einlesen ----------------
 
     public static MediaInfo Parse(string path, string json, long fileSize, long fileWriteTicks = 0)
     {

@@ -9,7 +9,7 @@ using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Tests;
 
-// Bugsuche Runde 7 (ohne Medien): Ton, Zeitfenster, Platz- und Statistikrechnung, Umbenennen, Konvertieren-Reste.
+// Ohne Medien: Ton, Zeitfenster, Platz- und Statistikrechnung, Umbenennen, Konvertieren.
 public sealed class Runde7Tests
 {
     private static string NewDir(string tag)
@@ -35,8 +35,6 @@ public sealed class Runde7Tests
     private static MediaInfo Media(params StreamInfo[] streams) => new() { Path = "x.mkv", DurationSeconds = 100, Streams = [.. streams] };
 
     private static string? After(IList<string> args, string key) => args.IndexOf(key) is var i and >= 0 ? args[i + 1] : null;
-
-    // ---------------- Ton ----------------
 
     [Fact]
     public void Latm_mit_4_Kanaelen_wird_wie_geplant_als_5_1_kodiert()
@@ -68,8 +66,6 @@ public sealed class Runde7Tests
         Assert.Equal(SkipReason.RateTooLow, none.Skip);
     }
 
-    // ---------------- Zeitfenster ----------------
-
     [Theory]
     [InlineData("24:00")]
     [InlineData("24.00")]
@@ -80,8 +76,6 @@ public sealed class Runde7Tests
         Assert.Equal(TimeSpan.Zero, t);
         Assert.False(TimeWindow.TryParseTime("24:30", out _));
     }
-
-    // ---------------- Platzprognose und Statistik ----------------
 
     [Fact]
     public void Platzprognose_zieht_nur_neu_kodierte_Dateien_ab()
@@ -117,8 +111,6 @@ public sealed class Runde7Tests
         Assert.All(s.Cumulative, c => Assert.True(c.Date <= today));
     }
 
-    // ---------------- Konvertieren ----------------
-
     [Fact]
     public void Alte_Konvertieren_Reste_werden_entfernt_frische_und_fremde_bleiben()
     {
@@ -138,8 +130,6 @@ public sealed class Runde7Tests
         Assert.True(File.Exists(other));
         Assert.True(File.Exists(odd));
     }
-
-    // ---------------- Umbenennen ----------------
 
     [Theory]
     [InlineData("S01E01.2019.1080p.WEB", "")]

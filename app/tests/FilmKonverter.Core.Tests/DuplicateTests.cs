@@ -150,8 +150,6 @@ public sealed class DuplicateTests(DuplicateMedia m)
         foreach (var rel in rels) Assert.True(File.Exists(lib.Source(rel)), rel + " fehlt");
     }
 
-    // ---------------- Namen: was ueberhaupt verglichen wird ----------------
-
     [Theory]
     [InlineData("Film.mkv", "Film")]
     [InlineData("Film (1).mkv", "Film")]
@@ -163,8 +161,6 @@ public sealed class DuplicateTests(DuplicateMedia m)
     [InlineData("Show.S01E01.mkv.reparatur-tmp", "Show.S01E01")]
     [InlineData("Boxer (1976).mkv", "Boxer (1976)")]
     public void Bereinigter_Name_ohne_Kopier_Zusaetze(string file, string clean) => Assert.Equal(clean, DuplicateNames.CleanName(file));
-
-    // ---------------- Entscheidung je Gruppe ----------------
 
     [Fact]
     public void Durchnummerierte_Aufnahmen_sind_keine_Kopien()
@@ -206,8 +202,6 @@ public sealed class DuplicateTests(DuplicateMedia m)
     [InlineData("Der Bund (1972) CD1", "1972", "")]
     public void Zusatz_hinter_dem_Jahr_unterscheidet_Filme(string name, string year, string tail) => Assert.Equal(tail, DuplicateNames.MovieTail(name, year));
 
-    // ---------------- Sperren, Aenderungen, Abbruch ----------------
-
     [Fact]
     public async Task Verschiedene_Folgen_Teile_und_Aufnahmen_kommen_gar_nicht_in_eine_Gruppe()
     {
@@ -229,8 +223,6 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.Empty(result.Deleted);
         AssertAllThere(lib, names);
     }
-
-    // ---------------- Nach dem Loeschen ----------------
 
     [Fact]
     public async Task Gleiche_Nummer_mit_und_ohne_Titel_wird_verglichen_aber_nur_nach_Inhalt_entschieden()
@@ -741,8 +733,6 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.True(Of(plan, lib.Source("Show/Show.S01E07.German.720p.mkv")).IsKept, Describe(plan));
         AssertAllThere(lib, "Show/Show.S01E07.German.720p.mkv");
     }
-
-    // ---------------- Angaben der Dateien ----------------
 
     private static MediaInfo Info(double dur, int w = 1920, int h = 1080, string[]? audio = null, int channels = 2, int subs = 0, string transfer = "", string path = "x.mkv") => new()
     {

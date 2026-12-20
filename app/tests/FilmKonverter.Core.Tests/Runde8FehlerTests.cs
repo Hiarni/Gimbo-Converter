@@ -5,7 +5,7 @@ using FilmKonverter.Core.Settings;
 
 namespace FilmKonverter.Core.Tests;
 
-// Runde 8, Kodieren im Bibliothekslauf: Hänger, Schreibfehler im Ziel und liegen gebliebene .part.mkv (E2, E3, E10).
+// Kodieren im Bibliothekslauf: Hänger, Schreibfehler im Ziel und liegen gebliebene .part.mkv.
 [Collection("media")]
 public sealed class Runde8FehlerTests(TestMedia m)
 {

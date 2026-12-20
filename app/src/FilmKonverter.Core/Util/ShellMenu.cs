@@ -8,12 +8,8 @@ public sealed record ShellAction(string Id, string German, string English, bool 
     public string Label => L.T(German, English);
 }
 
-/// <summary>
-/// Rechtsklickmenü im Explorer: ein Untermenü „Gimbo Konverter“ an Videodateien und Ordnern, je Funktion einzeln
-/// einschaltbar. Nur für diesen Benutzer (HKCU, ohne Adminrechte). Unter Windows 11 steht es unter „Weitere Optionen anzeigen“.
-/// Ein Klick startet das Programm mit <c>--aktion &lt;id&gt; "&lt;Pfad&gt;"</c>; bei mehreren gewählten Dateien startet der Explorer
-/// je Datei einen Prozess, die laufende Instanz sammelt sie (<see cref="ShellRequests"/>).
-/// </summary>
+/// <summary>Rechtsklickmenü im Explorer (Untermenü „Gimbo Konverter“), nur HKCU ohne Adminrechte; unter Windows 11 unter „Weitere Optionen anzeigen“.
+/// Der Explorer startet je gewählter Datei einen Prozess, die laufende Instanz sammelt sie (<see cref="ShellRequests"/>).</summary>
 public static class ShellMenu
 {
     public const string KeyName = "GimboKonverter";
@@ -64,8 +60,7 @@ public static class ShellMenu
                 var key = $@"{root}\shell\{++n:00}{a.Id}";
                 list.Add(new Entry(key, "MUIVerb", a.Label));
                 // Bis zu 100 gewählte Dateien (ohne: höchstens 15, danach zeigt der Explorer den Eintrag nicht).
-                // Funktionen für genau eine Datei bzw. einen Ordner nur bei Einzelauswahl zeigen: sonst startete der Explorer je
-                // gewählter Datei einen Auftrag, und das Programm nähme stillschweigend nur den ersten.
+                // Einzel-Funktionen nur bei Einzelauswahl: sonst startete der Explorer je Datei einen Auftrag, und nur der erste zählte.
                 list.Add(new Entry(key, "MultiSelectModel", a.Single ? "Single" : "Player"));
                 list.Add(new Entry(key + @"\command", null, $"\"{exe}\" {ShellRequests.Argument} {a.Id} \"%1\""));
             }
@@ -76,11 +71,8 @@ public static class ShellMenu
     }
 }
 
-/// <summary>
-/// Aufträge aus dem Rechtsklickmenü an die laufende Instanz. Jeder vom Explorer gestartete Prozess legt seinen Auftrag als
-/// kleine Datei ab (und meldet sich bei der laufenden Instanz); die laufende Instanz liest alle, fasst sie je Funktion
-/// zusammen und führt sie aus. So landen 20 gewählte Dateien als eine Auswahl im Programm.
-/// </summary>
+/// <summary>Aufträge aus dem Rechtsklickmenü: jeder vom Explorer gestartete Prozess legt seinen als kleine Datei ab, die laufende Instanz
+/// fasst alle je Funktion zusammen, so landen 20 gewählte Dateien als eine Auswahl im Programm.</summary>
 public static class ShellRequests
 {
     public const string Argument = "--aktion";

@@ -17,14 +17,11 @@ public static partial class QualityCheck
     [GeneratedRegex(@"All:(?<v>[0-9.]+)")]
     private static partial Regex SsimAll();
 
-    // Startet einen Messlauf mit den übergebenen ffmpeg-Argumenten und liefert dessen stderr.
-    // Läufe (Bibliothek, Test) reichen hier ihren eigenen Start herein: angemeldet, pausierbar und mit ihrer Priorität.
+    // Startet einen Messlauf und liefert dessen stderr; Läufe reichen ihren eigenen Start herein (angemeldet, pausierbar, mit ihrer Priorität).
     public delegate Task<string> FfmpegRunner(IReadOnlyList<string> args, CancellationToken ct);
 
-    /// <summary>
-    /// SSIM zwischen Quelle (ab <paramref name="sourceOffset"/>) und Ausgabe an <paramref name="samples"/> Stellen.
-    /// <paramref name="sourceSeeksByTimestamps"/>: Quelle ist MPEG-TS/-PS (ungenaue Suche); null = selbst per ffprobe ermitteln.
-    /// </summary>
+    /// <summary>SSIM zwischen Quelle (ab <paramref name="sourceOffset"/>) und Ausgabe an <paramref name="samples"/> Stellen.
+    /// <paramref name="sourceSeeksByTimestamps"/>: Quelle ist MPEG-TS/-PS (ungenaue Suche); null = selbst per ffprobe ermitteln.</summary>
     public static async Task<SsimResult?> MeasureAsync(FfmpegTools tools, string source, string output, EncodePlan plan,
         int outWidth, int outHeight, double sourceOffset, double outputDuration, int samples, CancellationToken ct, double sampleSeconds = 5,
         FfmpegRunner? run = null, bool? sourceSeeksByTimestamps = null, double? encodeOrigin = null)
@@ -56,16 +53,10 @@ public static partial class QualityCheck
         return values.Count == 0 ? null : new SsimResult(values.Average(), values.Min(), values.Count);
     }
 
-    /// <summary>
-    /// Ein Messlauf. Beide Seiten werden nach dem Zuschnitt auf die Bildnummer umgestellt (setpts=N/TB): ssim paart Bilder über
-    /// Zeitstempel, und die auf Millisekunden gerundeten MKV-Zeitstempel der Ausgabe träfen sonst bei 23,976/29,97 fps jedes
-    /// zweite bis dritte Mal das Nachbarbild der Quelle. ssim=shortest=1: endet eine Seite ein Bild früher (-t und trim runden das
-    /// Ende verschieden), wird nicht deren letztes Bild gegen das nächste der anderen Seite verglichen.
-    /// <paramref name="timestampSeek"/> (TS/PS-Quellen): -ss vor -i landet dort auf dem nächsten Schlüsselbild nach dem Suchpunkt,
-    /// bei langen GOPs Sekunden hinter dem Ziel. Gesucht wird deshalb nur bis zu diesem Punkt davor (siehe
-    /// <see cref="TimestampSeekPointAsync"/>), genau geschnitten mit trim im Graphen: Nach -ss tragen die Bilder Zeitstempel
-    /// relativ zum Suchpunkt, auch wenn das erste Bild erst später kommt.
-    /// </summary>
+    /// <summary>Ein Messlauf. Beide Seiten laufen nach dem Zuschnitt auf Bildnummern (setpts=N/TB): ssim paart über Zeitstempel, und die auf ms
+    /// gerundeten MKV-Zeitstempel träfen bei 23,976/29,97 fps sonst oft das Nachbarbild. ssim=shortest=1, weil -t und trim das Ende verschieden runden.
+    /// <paramref name="timestampSeek"/> (TS/PS): -ss vor -i landet dort erst am nächsten Schlüsselbild, daher nur bis davor suchen
+    /// (<see cref="TimestampSeekPointAsync"/>) und genau mit trim schneiden.</summary>
     public static string[] Args(string source, string output, EncodePlan plan, int outWidth, int outHeight, double sourceStart, double outputStart, double len, double? timestampSeek = null,
         double? encodeOrigin = null)
     {
@@ -101,25 +92,19 @@ public static partial class QualityCheck
         ];
     }
 
-    /// <summary>
-    /// Verschiebt eine Messstelle (&gt; 0) in die Mitte eines Bildes: liegt sie fast genau auf einem Bild, entschieden die
-    /// Rundungen der Zeitstempel (Quelle 1/90000, MKV 1/1000), ob dieses Bild in Quelle und Ausgabe noch dazugehört.
-    /// </summary>
     /// <summary>Kurz vor einem Bild des Zielrasters: das erste Quellbild danach ist eines, das die Kodierung behalten hat.</summary>
     public static double OnOutputGrid(double t, double outFps, double srcFps) =>
         t <= 0 || !(outFps > 0) || !(srcFps > 0) ? t : (Math.Floor(t * outFps) + 1) / outFps - 0.5 / srcFps;
 
+    /// <summary>Verschiebt eine Messstelle in die Bildmitte: sonst entschieden die Rundungen der Zeitstempel (Quelle 1/90000, MKV 1/1000), ob das Bild dazugehört.</summary>
     public static double MidFrame(double t, double fps) =>
         t <= 0 || !(fps > 0) || double.IsInfinity(fps) ? t : (Math.Floor(t * fps) + 0.5) / fps;
 
     /// <summary>Abstände vor dem Ziel, ab denen in TS/PS-Quellen gesucht wird, bis das erste Bild nicht hinter dem Ziel liegt.</summary>
     public static readonly double[] TimestampSeekMargins = [10, 30, 90];
 
-    /// <summary>
-    /// Suchpunkt für eine TS/PS-Quelle, ab dem ffmpeg mit -ss vor -i spätestens beim Bild an <paramref name="target"/> (Sekunden ab
-    /// Dateianfang wie bei -ss) zu dekodieren beginnt. Probiert die Abstände aus <see cref="TimestampSeekMargins"/> und prüft
-    /// jeweils mit einem Einzelbild, wo ffmpeg landet; 0 (von vorn) ist immer richtig, aber langsam.
-    /// </summary>
+    /// <summary>Suchpunkt einer TS/PS-Quelle, ab dem ffmpeg mit -ss vor -i spätestens beim Bild an <paramref name="target"/> beginnt; probiert
+    /// <see cref="TimestampSeekMargins"/> mit je einem Einzelbild, 0 (von vorn) ist immer richtig, aber langsam.</summary>
     public static async Task<double> TimestampSeekPointAsync(FfmpegTools tools, string source, int videoIndex, double target, CancellationToken ct)
     {
         foreach (var margin in TimestampSeekMargins)

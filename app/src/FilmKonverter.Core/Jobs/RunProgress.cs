@@ -6,10 +6,8 @@ namespace FilmKonverter.Core.Jobs;
 public static class RunProgress
 {
     /// <summary>
-    /// Anteil der Datei nach einer Fortschrittsmeldung. Beim Komprimieren zählt nur das Kodieren („Encoding“); die Prüfung danach
-    /// („Decode“) und die Probeläufe der Zielqualität lassen den Wert stehen. Die anderen Laufarten haben nur eine Hauptstufe
-    /// (Prüflauf „Decode“, Nachbessern „Bereinigen“), dort zählt jede Meldung. Früher zählte überall nur „Encoding“, und
-    /// Prüflauf, Nachbessern und Testmodus standen bis zum Schluss auf 0 %.
+    /// Beim Komprimieren zählt nur „Encoding“; die Prüfung danach („Decode“) und die Probeläufe der Zielqualität lassen den Wert
+    /// stehen. Die anderen Laufarten haben nur eine Hauptstufe, dort zählt jede Meldung.
     /// </summary>
     /// <param name="previous">bisheriger Anteil der Datei</param>
     public static double SlotFraction(RunKind kind, string stage, ProgressInfo pi, double previous)

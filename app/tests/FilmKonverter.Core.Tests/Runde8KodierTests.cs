@@ -8,7 +8,7 @@ using FilmKonverter.Core.Util;
 namespace FilmKonverter.Core.Tests;
 
 /// <summary>
-/// Bugsuche Runde 8 (Kodieren): Stall-Wächter nur bei neuem Fortschrittsstand, Frühabbruch-Prognose ohne Hochrechnen der
+/// Kodieren: Stall-Wächter nur bei neuem Fortschrittsstand, Frühabbruch-Prognose ohne Hochrechnen der
 /// Anhänge, 10-Bit-Fähigkeit bei NVENC/QSV, ungerade Bildmaße, Kennzeichen wie original/dub, BMP-Titelbilder in MKV,
 /// NTSC-Bildraten beim Begrenzen.
 /// </summary>
@@ -26,8 +26,6 @@ public sealed class Runde8KodierTests(TestMedia m) : TempDirs
         p.HardwareDecode = true;
         return p;
     }
-
-    // ---------------- E1: Stall-Wächter ----------------
 
     // Attrappe wie in FfmpegRunStallTests: Windows .cmd, sonst sh-Skript; die Argumente werden ignoriert.
     private string Fake(string windowsBody, string unixBody)
@@ -98,8 +96,6 @@ public sealed class Runde8KodierTests(TestMedia m) : TempDirs
         Assert.True(infos.Last().Final);
     }
 
-    // ---------------- E5: Frühabbruch-Prognose ----------------
-
     [Fact]
     public void Prognose_rechnet_feste_Bytes_nicht_hoch()
     {
@@ -145,8 +141,6 @@ public sealed class Runde8KodierTests(TestMedia m) : TempDirs
         Assert.Equal(54321, Assert.Single(info.Attachments).ExtradataSize);
     }
 
-    // ---------------- E6: 10 Bit bei NVENC/QSV ----------------
-
     [Fact]
     public void NVENC_und_QSV_ohne_10_Bit_kodieren_SDR_in_8_Bit_und_ueberspringen_HDR()
     {
@@ -158,7 +152,7 @@ public sealed class Runde8KodierTests(TestMedia m) : TempDirs
             p.SkipHdr = false;
             p.AudioOnlyForSkipped = false;
             var name = p.Encoder.ToString();
-            // Ohne Prüfung wie bisher: 10 Bit.
+            // Ohne Prüfung: 10 Bit.
             Assert.Equal(10, Planner.Decide(Media("hevc", "yuv420p10le", 1920, 1080), p).Plan!.BitDepth);
 
             var sdr = Planner.Decide(Media("hevc", "yuv420p10le", 1920, 1080), p, noTen).Plan!;
@@ -182,8 +176,6 @@ public sealed class Runde8KodierTests(TestMedia m) : TempDirs
         Assert.Equal("scale_cuda=format=nv12", gpu.VideoFilter);
         Assert.Equal(8, gpu.BitDepth);
     }
-
-    // ---------------- E7: ungerade Bildmaße ----------------
 
     [Fact]
     public void Ungerade_Bildmasse_werden_auf_gerade_beschnitten()
@@ -229,8 +221,6 @@ public sealed class Runde8KodierTests(TestMedia m) : TempDirs
         var o = (await m.Tools.ProbeAsync(output))!;
         Assert.Equal((160, 90), (o.Video!.Width, o.Video.Height));
     }
-
-    // ---------------- E8: Kennzeichen original, dub … ----------------
 
     [Fact]
     public void Weitere_Kennzeichen_der_Quelle_bleiben_im_Aufruf()
@@ -281,8 +271,6 @@ public sealed class Runde8KodierTests(TestMedia m) : TempDirs
         Assert.Equal(["dub"], audio[1].OtherDispositions);
     }
 
-    // ---------------- E9: BMP-Titelbild in MKV ----------------
-
     [Fact]
     public void Nur_JPEG_PNG_GIF_TIFF_bleiben_unveraendert()
     {
@@ -316,8 +304,6 @@ public sealed class Runde8KodierTests(TestMedia m) : TempDirs
         Assert.Empty(o.Attachments);
     }
 
-    // ---------------- E11: NTSC-Bildraten ----------------
-
     [Theory]
     [InlineData(59.94, 30, 30000, 1001)]
     [InlineData(60000 / 1001d, 30, 30000, 1001)]
@@ -344,7 +330,7 @@ public sealed class Runde8KodierTests(TestMedia m) : TempDirs
         Assert.Equal("fps=30000/1001", plan.VideoFilter);
         Assert.Equal(30000 / 1001d, plan.OutputFps, 6);
         Assert.Contains("29,97 fps", plan.ScaleText);
-        // Ganze Raten wie bisher.
+        // Ganze Raten bleiben ganz.
         Assert.Equal("fps=30", Planner.Decide(Media("h264", "yuv420p", 1920, 1080, rate: "60/1"), p).Plan!.VideoFilter);
     }
 }

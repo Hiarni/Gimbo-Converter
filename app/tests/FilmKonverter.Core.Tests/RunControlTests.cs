@@ -20,8 +20,6 @@ public sealed class RunControlTests
         Assert.True(done(), "Zeit abgelaufen");
     }
 
-    // ---------------- BusyFlag ----------------
-
     [Fact]
     public void BusyFlag_holt_den_zuletzt_uebergebenen_Auftrag_nach()
     {
@@ -68,11 +66,7 @@ public sealed class RunControlTests
         WaitUntil(() => ran);
     }
 
-    // ---------------- Automatische Pause ----------------
-
     private static readonly DateTime T0 = new(2026, 11, 13, 20, 0, 0);
-
-    // ---------------- Zaehler je Durchlauf ----------------
 
     [Fact]
     public void Von_Hand_fortgesetzt_wird_nicht_nach_fuenf_Sekunden_wieder_pausiert()
@@ -210,8 +204,6 @@ public sealed class RunControlTests
         Assert.True(t.ShowInHistory("b.mkv", hevc));
     }
 
-    // ---------------- Texte ----------------
-
     private static RunTally Tally(params Outcome[] outcomes)
     {
         var t = new RunTally();
@@ -347,8 +339,6 @@ public sealed class RunControlTests
         Assert.DoesNotContain("komprimiert", RunTexts.Summary(RunKind.Test, Tally(Outcome.Encoded), null));
     }
 
-    // ---------------- Kleine Entscheidungen ----------------
-
     [Theory]
     [InlineData(1, 60, 1)]
     [InlineData(2, 60, 2)]
@@ -358,8 +348,6 @@ public sealed class RunControlTests
     [InlineData(1, 0, 1)]
     public void Dauerbetrieb_versucht_es_nach_einem_Fehlschlag_bald_wieder(int failures, int rescan, int expected) =>
         Assert.Equal(expected, RunPolicy.RetryMinutes(failures, rescan));
-
-    // ---------------- Nachbessern: Rueckfrage ----------------
 
     [Fact]
     public void Standby_wird_nur_verhindert_wenn_gearbeitet_wird()
@@ -371,8 +359,6 @@ public sealed class RunControlTests
         Assert.False(RunPolicy.NeedsAwake(true, fileInProgress: false, windowClosed: false, waitingIdle: true));
         Assert.True(RunPolicy.NeedsAwake(true, fileInProgress: true, windowClosed: true, waitingIdle: true));
     }
-
-    // ---------------- Umbenennen waehrend eines Laufs ----------------
 
     [Fact]
     public void Nachbessern_nennt_das_Profil_und_was_entfernt_wird()

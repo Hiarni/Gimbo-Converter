@@ -44,10 +44,7 @@ public static class WindowPlacement
         return place.IsUsable ? place : null;
     }
 
-    /// <summary>
-    /// Ursprüngliche Fenstergröße (<paramref name="width"/> × <paramref name="height"/> in DIP, umgerechnet mit dem Maßstab
-    /// des Bildschirms) mittig im Arbeitsbereich in Bildschirm-Pixeln; reicht der Bildschirm nicht, so groß wie er.
-    /// </summary>
+    /// <summary>Ursprüngliche Fenstergröße (<paramref name="width"/> × <paramref name="height"/> in DIP, mit dem Maßstab des Bildschirms) mittig im Arbeitsbereich in Bildschirm-Pixeln, höchstens so groß wie er.</summary>
     public static (int Left, int Top, int Width, int Height) CenteredDefault(int areaLeft, int areaTop, int areaWidth, int areaHeight,
         double width, double height, double scale)
     {
@@ -74,8 +71,7 @@ public static class WindowPlacement
         p.Flags = 0;
         p.ShowCmd = SwHide;
         p.NormalPosition = new Rect { Left = place.Left, Top = place.Top, Right = place.Right, Bottom = place.Bottom };
-        // Per-Monitor-DPI: Der erste Aufruf bringt das Fenster auf den Zielbildschirm (die DPI wechselt dabei),
-        // der zweite setzt die Größe in der dann gültigen DPI. Sonst wird sie auf Bildschirmen mit anderer Skalierung doppelt umgerechnet.
+        // Per-Monitor-DPI: der erste Aufruf bringt das Fenster auf den Zielbildschirm, der zweite setzt die Größe in dessen DPI, sonst wird sie doppelt umgerechnet.
         if (!SetWindowPlacement(hwnd, ref p)) return false;
         return SetWindowPlacement(hwnd, ref p);
     }

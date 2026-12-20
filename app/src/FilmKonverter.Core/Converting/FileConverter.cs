@@ -63,8 +63,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
     // bekommt es, auch wenn deren Zeile inzwischen entfernt oder „nicht möglich“ ist (sonst „Gibt es schon“ mit fremder Datei).
     public static Dictionary<int, string> ReserveOutputs(IReadOnlyList<ConvertJob> jobs, ConvertOptions opt, Dictionary<string, string>? given = null)
     {
-        // Die Quellen der Liste sind belegt: „A\Film.mkv“ nach MP4 darf nicht „A\Film.mp4“ heißen, wenn das selbst eine Quelle ist
-        // (sonst „Gibt es schon“ mit Verweis auf die andere Quelle).
+        // Die Quellen der Liste sind belegt: „A\Film.mkv“ nach MP4 darf nicht „A\Film.mp4“ heißen, wenn das selbst eine Quelle ist.
         var taken = new HashSet<string>(jobs.Select(j => SafeFullPath(j.Source)).OfType<string>(), StringComparer.OrdinalIgnoreCase);
         if (given is not null) foreach (var p in given.Values) taken.Add(Path.GetFullPath(p));
         var result = new Dictionary<int, string>();
@@ -92,9 +91,8 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
     public static bool IsTempName(string file) =>
         System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(file), @"\.[0-9a-f]{6}\.gimbo-tmp$|\.[0-9a-f]{6}\.part\.[A-Za-z0-9]+$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-    /// <summary>Reste eines abgestürzten oder abgewürgten Laufs für diese Ausgabe („Film.mkv.ab12cd.gimbo-tmp“) entfernen. Der Name
-    /// hat einen Zufallsteil, sonst fände sie nie wieder jemand. Nur älter als einen Tag: eine gerade laufende Umwandlung (auch eines
-    /// anderen PCs) schreibt laufend; eine noch geöffnete Datei lässt sich ohnehin nicht löschen.</summary>
+    /// <summary>Reste eines abgestürzten Laufs für diese Ausgabe („Film.mkv.ab12cd.gimbo-tmp“, Zufallsteil im Namen) entfernen. Nur älter als einen Tag:
+    /// eine laufende Umwandlung (auch eines anderen PCs) schreibt laufend, eine geöffnete Datei lässt sich ohnehin nicht löschen.</summary>
     public static void RemoveStaleTemps(string output, TimeSpan? olderThan = null)
     {
         try
@@ -230,11 +228,8 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
     /// <remarks>OutputError: die Ausgabe ließ sich nicht öffnen oder schreiben (Rechte, Speicherplatz, schreibgeschützt).</remarks>
     public enum AttemptEnd { Ok, Cancelled, Stalled, FfmpegFailed, ReadError, Discarded, OutputError }
 
-    /// <summary>
-    /// Ersatzplan ohne Grafikkarte nehmen? Ja, wenn ffmpeg scheitert, hängt oder die Prüfung das Ergebnis verwirft: all das passt
-    /// zu Vulkan-/CUDA-Problemen. Nein bei Abbruch durch den Nutzer, bei Lesefehlern der Quelle (Netzwerk, Datenträger) und wenn
-    /// die Ausgabe nicht geschrieben werden kann (daran ändert der Prozessor-Weg nichts).
-    /// </summary>
+    /// <summary>Ersatzplan ohne Grafikkarte nehmen, wenn ffmpeg scheitert, hängt oder die Prüfung verwirft (passt zu Vulkan-/CUDA-Problemen);
+    /// nicht bei Abbruch durch den Nutzer, Lesefehlern der Quelle oder nicht schreibbarer Ausgabe.</summary>
     public static bool ShouldUseFallback(ConvertPlan plan, AttemptEnd end, bool userCancelled) =>
         plan.Fallback is not null && !userCancelled && end is AttemptEnd.FfmpegFailed or AttemptEnd.Stalled or AttemptEnd.Discarded;
 
@@ -271,7 +266,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         if (!res.Success || !File.Exists(temp))
         {
             var why = res.ErrorLines.LastOrDefault(l => !l.StartsWith("Conversion failed", StringComparison.OrdinalIgnoreCase)) ?? $"Exit-Code {res.ExitCode}";
-            // Erst das Ziel: "Error writing trailer: Input/output error" enthält auch ein Lese-Muster, liegt aber am Ziel (wie im Lauf).
+            // Erst das Ziel: "Error writing trailer: Input/output error" enthält auch ein Lese-Muster, liegt aber am Ziel.
             if (IsOutputError(res.ErrorLines))
                 return (new ConvertResult(Outcome.Error, L.T($"Ziel nicht beschreibbar: {why}", $"Target not writable: {why}")), AttemptEnd.OutputError, []);
             // Netz oder Datenträger der Quelle: der Prozessor-Weg läse dieselben Fehler, kein stundenlanger Zweitversuch.
@@ -328,7 +323,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         }
         try
         {
-            // Hängen erkennt FfmpegRun (Fortschritt, Wachsen der Zwischendatei, Pause und Ruhezustand), wie in Bibliothek und Reparieren.
+            // Hängen erkennt FfmpegRun (Fortschritt, Wachsen der Zwischendatei, Pause und Ruhezustand).
             var res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer?.Progress(job, pi)), ct).ConfigureAwait(false);
             return (res, res.Stalled);
         }

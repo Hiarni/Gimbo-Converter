@@ -17,9 +17,7 @@ public partial class RenamePage
     // Mindesthoehe der Liste, darunter scrollt die Seite statt die Liste zu zerdruecken.
     private const double MinListHeight = 220;
 
-    // Seite so hoch wie der sichtbare Bereich, aber nie so niedrig, dass fuer die Liste weniger als MinListHeight bleibt.
-    // Die Liste behaelt eine feste Hoehe und damit ihre Virtualisierung (in einem ScrollViewer mit freier Hoehe wuerde sie
-    // alle Zeilen auf einmal erzeugen).
+    // Seite so hoch wie der sichtbare Bereich, mindestens aber mit MinListHeight fuer die Liste; deren feste Hoehe erhaelt die Virtualisierung.
     private void OnPageSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (e.HeightChanged || sender == PageScroll) FitPage();

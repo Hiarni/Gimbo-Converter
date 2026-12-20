@@ -8,7 +8,7 @@ using FilmKonverter.Core.Util;
 namespace FilmKonverter.Core.Tests;
 
 /// <summary>
-/// Konvertieren und Qualitätsmessung (Bugsuche Runde 4): Titelbilder, Untertitel-Standard in MP4, Ausgabenamen neben
+/// Konvertieren und Qualitätsmessung: Titelbilder, Untertitel-Standard in MP4, Ausgabenamen neben
 /// gleichnamigen Quellen, kein Ersatzplan bei nicht beschreibbarem Ziel, SSIM-Paarung über Bildnummern, Suche in TS-Quellen.
 /// </summary>
 [Collection("media")]
@@ -34,8 +34,6 @@ public sealed class KonvertierenRunde4Tests(TestMedia m)
 
     private static int Pictures(MediaInfo o) => o.Streams.Count(s => s.CodecType == "video" && s.AttachedPic);
     private static int RealVideos(MediaInfo o) => o.Streams.Count(s => s.CodecType == "video" && !s.AttachedPic);
-
-    // ---------------- 1. Titelbilder ----------------
 
     private async Task<(string Mp4, string Mkv)> CoverSourcesAsync(string dir)
     {
@@ -130,8 +128,6 @@ public sealed class KonvertierenRunde4Tests(TestMedia m)
         Assert.Contains("-c:t", mkv.Output);
     }
 
-    // ---------------- 4. Untertitel-Standard in MP4 ----------------
-
     private async Task<string> TwoSubsAsync(string dir, bool secondDefault)
     {
         var srt = Path.Combine(dir, "a.srt");
@@ -200,8 +196,6 @@ public sealed class KonvertierenRunde4Tests(TestMedia m)
         Assert.Null(Mp4TrackFlags.SubtitleEnabled(src));
     }
 
-    // ---------------- 5. Ausgabenamen neben gleichnamigen Quellen ----------------
-
     [Fact]
     public async Task Gleichnamige_Quellen_mkv_und_mp4_bekommen_eigene_Ausgaben()
     {
@@ -269,8 +263,6 @@ public sealed class KonvertierenRunde4Tests(TestMedia m)
         Assert.Equal(first[1], FileConverter.ReserveOutputs([new(8, b), new(9, a)], opt, given)[9]);
     }
 
-    // ---------------- 6. Ziel nicht beschreibbar ----------------
-
     [Fact]
     public void Ausgabefehler_fuehren_nicht_zum_Ersatzplan()
     {
@@ -316,8 +308,6 @@ public sealed class KonvertierenRunde4Tests(TestMedia m)
         }
     }
 
-    // ---------------- 7. Nicht erkannte Spur ----------------
-
     [Fact]
     public void Nicht_erkannte_Spur_wird_im_Plan_gemeldet()
     {
@@ -336,8 +326,6 @@ public sealed class KonvertierenRunde4Tests(TestMedia m)
         var w = Assert.Single(plan.Warnings, w => w.Contains("#1"));
         Assert.DoesNotContain("#2", w);
     }
-
-    // ---------------- 2./3. SSIM: Bildnummern und TS-Suche ----------------
 
     private static EncodePlan PlanFor(MediaInfo info) => new(info.Video!, null, 8, "yuv420p", "main", new AudioPlan([]), "", "");
 

@@ -3,7 +3,7 @@ using FilmKonverter.Core.Media;
 
 namespace FilmKonverter.Core.Tests;
 
-// Fünfte Prüfung nach 3.2.7: Warteschlange und HDR10+.
+// Warteschlange und HDR10+.
 [Collection("DataStoreLocal")]
 public sealed class FuenfteFixTests
 {

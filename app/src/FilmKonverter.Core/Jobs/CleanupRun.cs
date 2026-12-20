@@ -68,7 +68,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
 
     public bool IsPaused => _paused;
 
-    // Die Pause gilt für den ganzen Lauf (wie bei RepairRun): ein laufendes ffmpeg wird angehalten, und vor der nächsten Datei
+    // Die Pause gilt für den ganzen Lauf: ein laufendes ffmpeg wird angehalten, und vor der nächsten Datei
     // und vor jedem weiteren ffmpeg-Start wird gewartet. Sonst ginge eine Pause zwischen zwei Schritten (Suche, Prüfung) verloren.
     public bool Pause()
     {
@@ -154,7 +154,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
 
     public async Task RunAsync(CleanupOptions opt, CancellationToken ct)
     {
-        // Die Zuordnung Ziel → Quelle (Ablage der Vermerke) bleibt während des Laufs fest, wie beim Bibliothekslauf.
+        // Die Zuordnung Ziel → Quelle (Ablage der Vermerke) bleibt während des Laufs fest.
         using var linked = DataStore.KeepLinked(profile.OutputDir, profile.InputDir);
         var cancelled = false;
         List<string>? files = null;
@@ -299,7 +299,6 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         void Add(ChangeKind k, string de, string en) => changes.Add(new FileChange(k, L.T(de, en)));
         StreamInfo? Source(int index) => media.Streams.FirstOrDefault(x => x.Index == index);
 
-        // ---------------- Ton ----------------
         foreach (var r in audio.Removed) Add(ChangeKind.AudioRemove, $"Ton entfernen: {r}", $"remove audio: {r}");
         foreach (var t in audio.Tracks.Where(t => t.Convert))
         {
@@ -326,7 +325,6 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             else Add(ChangeKind.AudioFlags, $"Kennzeichen ändern: {t.SourceText}", $"change flags: {t.SourceText}");
         }
 
-        // ---------------- Untertitel ----------------
         var byRule = subs.Removed.ToList();
         foreach (var u in subs.Unsupported) byRule.Remove(u);
         foreach (var r in byRule) Add(ChangeKind.SubtitleRemove, $"Untertitel entfernen: {r}", $"remove subtitle: {r}");
@@ -340,7 +338,6 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             else Add(ChangeKind.SubtitleFlags, $"Untertitel-Kennzeichen: {t.SourceText}", $"subtitle flags: {t.SourceText}");
         }
 
-        // ---------------- Anhaenge ----------------
         var attachCount = media.Attachments.Count();
         if (!rules.KeepAttachments && attachCount > 0)
             Add(ChangeKind.Attachments, $"Anhänge entfernen: {attachCount} (z.B. Schriftarten)", $"remove attachments: {attachCount} (e.g. fonts)");
@@ -350,7 +347,6 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             Add(ChangeKind.Level, $"Video-Level {HevcLevel.Text(media.Video!.Level)} → {fixLevel.Name} (damit Fernseher direkt abspielen)",
                 $"video level {HevcLevel.Text(media.Video!.Level)} → {fixLevel.Name} (so TVs play it directly)");
 
-        // ---------------- Was nicht mitkaeme ----------------
         void Lose(string de, string en) => losses.Add(new FileChange(ChangeKind.Lost, L.T(de, en)));
         foreach (var u in subs.Unsupported) Lose($"Untertitel entfällt (lässt sich nicht übernehmen): {u}", $"subtitle is lost (cannot be carried over): {u}");
         if (rules.KeepAttachments && attachCount > attachments.Count)
@@ -365,9 +361,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
 
     public static string TempFor(string file) => file + ".gimbo-tmp";
 
-    // Eine Zwischendatei zählt nur als „in Arbeit“, solange sie frisch ist: nach einem Absturz oder Stromausfall bliebe sie
-    // sonst liegen, und Umbenennen und Duplikate hielten die Datei für immer für belegt. Eine laufende (auch angehaltene)
-    // Reparatur hält zusätzlich ihre Sperrdatei, die überall mitgeprüft wird. Fehlt die Datei, liefert die Zeit 1601: nicht frisch.
+    // Nur frische Zwischendateien zählen als „in Arbeit“, sonst hielte ein Rest nach Absturz die Datei für immer belegt.
+    // Laufende Reparaturen halten zusätzlich ihre Sperrdatei. Fehlt die Datei, liefert die Zeit 1601: nicht frisch.
     public static bool FreshTemp(string temp)
     {
         try { return DateTime.UtcNow - File.GetLastWriteTimeUtc(temp) < TimeSpan.FromHours(1); }
@@ -393,9 +388,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         static FileResult Plain(FileEnd end) => new(end, []);
         try
         {
-            // Arbeitsordner (_Defekt, _Test, _Originale …) werden nie nachgebessert, auch nicht bei anderer Schreibweise des Pfads
-            // (Laufwerksbuchstabe statt Netzwerkpfad) oder wenn der Arbeitsordner selbst gewählt wurde. Wie im Prüflauf über den
-            // Pfad relativ zum Zielordner, der von der Schreibweise nicht abhängt.
+            // Arbeitsordner werden nie nachgebessert, auch nicht bei anderer Schreibweise oder wenn einer selbst gewählt wurde:
+            // daher über den Pfad relativ zum Zielordner, der von der Schreibweise nicht abhängt.
             var relCheck = targetRel is not null ? Path.Combine(targetRel, Path.GetRelativePath(root, file))
                 : Scanner.IsInside(file, profile.OutputDir) ? Path.GetRelativePath(profile.OutputDir, file)
                 : null;

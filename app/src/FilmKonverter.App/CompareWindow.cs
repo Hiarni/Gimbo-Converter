@@ -56,7 +56,6 @@ public sealed class CompareWindow : Window
         _status.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         _timeText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
 
-        // Kopf: Symbol, Titel, was links und rechts zu sehen ist
         var head = new DockPanel { Margin = new Thickness(20, 16, 20, 12) };
         var badge = new Controls.UiIconBadge { Size = 40, Square = true, Symbol = Wpf.Ui.Controls.SymbolRegular.ImageMultiple24, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(badge, Dock.Left);
@@ -74,7 +73,6 @@ public sealed class CompareWindow : Window
         titles.Children.Add(sides);
         head.Children.Add(titles);
 
-        // Bedienleiste als Karte: Stelle im Ausschnitt, Bild laden, 1:1, Status
         var bar = new WrapPanel();
         var label = new TextBlock { Text = L.T("Stelle im Ausschnitt", "Position in the clip"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
         label.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
@@ -186,10 +184,7 @@ public sealed class CompareWindow : Window
     private Task _loading = Task.CompletedTask;
     private int _loadNo;
 
-    /// <summary>
-    /// Lädt die Bilder zur gewählten Zeit. Ein noch laufender Ladevorgang (schnelle Pfeiltasten) wird abgebrochen und
-    /// abgewartet, bevor der neue beginnt; jeder schreibt in eigene Dateien, damit sich zwei ffmpeg nie dieselbe teilen.
-    /// </summary>
+    /// <summary>Lädt die Bilder zur gewählten Zeit; ein laufender Ladevorgang wird erst abgebrochen und abgewartet, jeder schreibt in eigene Dateien.</summary>
     private async Task LoadAsync()
     {
         _cts?.Cancel();

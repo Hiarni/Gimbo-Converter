@@ -55,8 +55,7 @@ public partial class MainWindow
 
     private DateTime _lastRenameShell;
 
-    /// <summary>Auftrag aus dem Rechtsklickmenü: Fenster zeigen, Seite öffnen, Auswahl übernehmen. Was etwas verändert, startet
-    /// nicht von selbst (außer Komprimieren: das stellt nur in die Warteschlange, wie Ziehen auf die Startseite).</summary>
+    /// <summary>Auftrag aus dem Rechtsklickmenü: Fenster zeigen, Seite öffnen, Auswahl übernehmen; was etwas verändert, startet nicht von selbst (Komprimieren stellt nur in die Warteschlange).</summary>
     public async void RunShellAction(string action, IReadOnlyList<string> paths)
     {
         var app = AppState.Instance;
@@ -149,8 +148,7 @@ public partial class MainWindow
         RootNavigation.Navigate(typeof(DashboardPage));
         HideContentFocusFrame();
         RootNavigation.Navigated += (_, _) => HideContentFocusFrame();
-        // In den Infobereich nur, wenn das Symbol wirklich da ist; sonst bleibt das Fenster minimiert in der Taskleiste und
-        // versteckt sich, sobald das Symbol doch noch erscheint (OnTrayAvailableChanged).
+        // In den Infobereich nur, wenn das Symbol wirklich da ist; sonst bleibt das Fenster minimiert und versteckt sich, sobald das Symbol erscheint (OnTrayAvailableChanged).
         if (StartHidden)
         {
             if (TrayAvailable) Hide();
@@ -198,8 +196,7 @@ public partial class MainWindow
         if (s.AutoStartRun || App.ResumeRun)
         {
             var run = AppState.Instance.Run;
-            // Startest du in der Zwischenzeit selbst einen Lauf, übernimmt die Schleife nicht (auch nicht nach deinem Abbruch,
-            // auch nicht, wenn du schon in der Startphase abbrichst). Schon vor der Wartezeit beobachten.
+            // Startest du in der Zwischenzeit selbst einen Lauf, übernimmt die Schleife nicht, auch nicht nach deinem Abbruch; schon vor der Wartezeit beobachten.
             var userStarted = false;
             void OnRun(object? _, System.ComponentModel.PropertyChangedEventArgs e)
             {
@@ -209,8 +206,7 @@ public partial class MainWindow
             try { await Task.Delay(TimeSpan.FromSeconds(App.StartedByAutostart ? 30 : 3)); }
             catch { run.PropertyChanged -= OnRun; throw; }
             var waitedSince = DateTime.Now;
-            // Wird der automatische Start oder (nach einem Update) der Dauerbetrieb abgeschaltet, nicht trotzdem nachts loslegen.
-            // Ein einzelner Lauf ohne Dauerbetrieb wird nach dem Update fortgesetzt wie bisher.
+            // Automatischer Start oder Dauerbetrieb abgeschaltet: nicht trotzdem nachts loslegen; ein einzelner Lauf ohne Dauerbetrieb wird nach dem Update fortgesetzt.
             var continuous = AppState.Instance.Settings.ContinuousMode;
             bool Wanted() => !userStarted && (AppState.Instance.Settings.AutoStartRun
                 || (App.ResumeRun && (AppState.Instance.Settings.ContinuousMode || !continuous)));
@@ -236,18 +232,13 @@ public partial class MainWindow
         }
     }
 
-    // ---------------- Fensterposition ----------------
-
     private WindowPlace? _savedPlace;
     private bool _placeReady;
     private WindowState _lastShownState = WindowState.Normal;
 
     private static bool IsOnScreen(WindowPlace place)
     {
-        // Die gespeicherte Lage ist in Arbeitsbereich-Koordinaten (WINDOWPLACEMENT): verschoben um den Versatz des
-        // Arbeitsbereichs des Bildschirms, auf dem das Fenster liegt; die Bildschirme liefern Bildschirm-Koordinaten.
-        // Bei Taskleiste oben oder links unterscheiden sich beide, und das je Bildschirm verschieden.
-        // Darum für jeden Bildschirm mit seinem eigenen Versatz prüfen.
+        // Die gespeicherte Lage ist in Arbeitsbereich-Koordinaten (WINDOWPLACEMENT), die Bildschirme liefern Bildschirm-Koordinaten; bei Taskleiste oben oder links unterscheiden sie sich je Bildschirm, darum jeden mit eigenem Versatz prüfen.
         return Forms.Screen.AllScreens.Any(s =>
         {
             var dx = s.WorkingArea.Left - s.Bounds.Left;
@@ -258,11 +249,7 @@ public partial class MainWindow
         });
     }
 
-    /// <summary>
-    /// Begrenzt die Normallage auf den Arbeitsbereich des Bildschirms, auf dem sie am meisten liegt: gespeichert auf einem
-    /// größeren oder inzwischen anders eingestellten Bildschirm (z. B. 3840x2160, heute 2560x1440), ragte das Fenster sonst hinaus.
-    /// Gleiche Koordinaten wie <see cref="IsOnScreen"/> (Arbeitsbereich-Koordinaten je Bildschirm).
-    /// </summary>
+    /// <summary>Begrenzt die Normallage auf den Arbeitsbereich des Bildschirms, auf dem sie am meisten liegt, sonst ragte ein auf größerem Bildschirm gespeichertes Fenster hinaus (Koordinaten wie <see cref="IsOnScreen"/>).</summary>
     internal static WindowPlace FitToScreen(WindowPlace place)
     {
         Forms.Screen? best = null;
@@ -302,8 +289,7 @@ public partial class MainWindow
         if (!_placeReady || App.ScreenshotFolder is not null) return;
         if (WindowPlacement.Read(new WindowInteropHelper(this).Handle) is { } place)
         {
-            // Minimiert gestartet und nie geöffnet: Windows kennt "maximiert wiederherstellen" dann nicht,
-            // gemeint ist aber weiter maximiert (siehe RestorePlace).
+            // Minimiert gestartet und nie geöffnet: Windows kennt "maximiert wiederherstellen" dann nicht, gemeint ist aber maximiert (siehe RestorePlace).
             if (!place.Maximized && WindowState == WindowState.Minimized && _lastShownState == WindowState.Maximized)
                 place = place with { Maximized = true };
             AppState.Instance.Settings.Window = place;
@@ -313,11 +299,7 @@ public partial class MainWindow
     /// <summary>Größe aus MainWindow.xaml, bevor Bildschirm oder gespeicherte Lage sie ändern.</summary>
     private readonly Size _defaultSize;
 
-    /// <summary>
-    /// Ursprüngliche Fenstergröße wiederherstellen: nicht mehr maximiert, Größe aus MainWindow.xaml, mittig auf dem
-    /// Bildschirm, auf dem das Fenster gerade liegt (kleiner, wenn der Bildschirm nicht reicht). Die neue Lage wird wie jede
-    /// andere gespeichert und gilt auch beim nächsten Start.
-    /// </summary>
+    /// <summary>Ursprüngliche Fenstergröße wiederherstellen: nicht maximiert, Größe aus MainWindow.xaml, mittig auf dem aktuellen Bildschirm; wird wie jede Lage gespeichert.</summary>
     public void ResetPlace()
     {
         if (WindowState != WindowState.Normal) WindowState = WindowState.Normal;
@@ -331,20 +313,16 @@ public partial class MainWindow
         RememberPlace();
     }
 
-    // ---------------- Tray ----------------
-
     /// <summary>Symbol gewünscht und wirklich im Infobereich. Nur dann darf sich das Fenster dorthin verstecken.</summary>
     private bool TrayAvailable => CurrentApp?.Tray?.Available == true;
 
-    // Sollte versteckt sein (Start „nur im Infobereich“ oder vorher schon im Infobereich), aber das Symbol fehlte:
-    // versteckt sich, sobald das Symbol da ist, solange das Fenster minimiert ist.
+    // Sollte versteckt sein, aber das Symbol fehlte: versteckt sich, sobald es da ist, solange das Fenster minimiert ist.
     private bool _hideWhenTray;
 
     private bool _ready;
     private readonly List<Action> _whenReady = [];
 
-    /// <summary>Führt die Aktion aus, sobald das Fenster geladen ist und über das Verstecken beim Start entschieden hat
-    /// (Klicks auf Benachrichtigungen und Signale eines zweiten Starts kommen teils früher an).</summary>
+    /// <summary>Führt die Aktion aus, sobald das Fenster geladen ist und über das Verstecken beim Start entschieden hat (Klicks auf Benachrichtigungen kommen teils früher an).</summary>
     public void WhenReady(Action action)
     {
         if (_ready) action();
@@ -376,8 +354,7 @@ public partial class MainWindow
         if (WindowState == WindowState.Minimized && AppState.Instance.Settings.MinimizeToTray && TrayAvailable) Hide();
     }
 
-    /// <summary>Das Symbol im Infobereich ist erschienen oder verschwunden (Explorer neu gestartet, Anlegen erst nach
-    /// einem neuen Versuch gelungen, Einstellung geändert).</summary>
+    /// <summary>Das Symbol im Infobereich ist erschienen oder verschwunden (Explorer neu gestartet, später angelegt, Einstellung geändert).</summary>
     public void OnTrayAvailableChanged(bool available)
     {
         if (!_ready || ClosedForReal || IsClosing || App.ScreenshotFolder is not null) return;
@@ -388,8 +365,7 @@ public partial class MainWindow
         }
         else if (!IsVisible && CurrentApp?.Tray?.Visible == true)
         {
-            // Symbol weg, Fenster versteckt: sonst wäre das Programm nicht mehr erreichbar. Minimiert in die Taskleiste,
-            // ohne den Nutzer zu stören; kommt das Symbol zurück, versteckt es sich wieder.
+            // Symbol weg, Fenster versteckt: minimiert in die Taskleiste, sonst wäre das Programm nicht erreichbar; kommt das Symbol zurück, versteckt es sich wieder.
             _hideWhenTray = true;
             if (WindowState != WindowState.Minimized) WindowState = WindowState.Minimized;
             var activate = ShowActivated;
@@ -441,12 +417,10 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>true, solange OnClosing läuft (z. B. die Beenden-Rückfrage offen ist) und nachdem das Schließen nicht abgebrochen wurde.
-    /// WPF wirft dann bei Close() und Show().</summary>
+    /// <summary>true, solange OnClosing läuft und nachdem das Schließen nicht abgebrochen wurde; WPF wirft dann bei Close() und Show().</summary>
     public bool IsClosing { get; private set; }
 
-    /// <summary>Beenden für den Neustart nach einem automatischen Update: der Lauf ist dafür schon bewusst abgebrochen (und wird
-    /// danach fortgesetzt), „Es wird gerade gearbeitet … Trotzdem beenden?“ wäre hier falsch und holte das Fenster aus dem Infobereich.</summary>
+    /// <summary>Beenden für den Neustart nach einem automatischen Update: der Lauf ist schon bewusst abgebrochen, eine Rückfrage wäre falsch und holte das Fenster aus dem Infobereich.</summary>
     public bool QuietExit { get; set; }
 
     private bool NeedsExitPrompt()
@@ -550,8 +524,6 @@ public partial class MainWindow
         try { app.Save(); } catch (Exception ex) { app.WriteLog("Speichern beim Beenden fehlgeschlagen: " + ex.Message); }
     }
 
-    // ---------------- Fortschritt in der Taskleiste ----------------
-
     private void OnRunChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(() => OnRunChanged(sender, e)); return; }
@@ -578,13 +550,7 @@ public partial class MainWindow
             : TaskbarItemProgressState.Normal;
     }
 
-    // ---------------- Screenshot-Modus (fuer den automatischen Test beim Build) ----------------
-
-    /// <summary>
-    /// Navigiert und markiert den passenden Eintrag links. ShowcaseAsync hängt den Fensterinhalt zum Rendern kurz ab; beim
-    /// Entladen leert die NavigationView (WPF-UI) ihre Zuordnung Seite → Eintrag, danach navigiert Navigate zwar noch, markiert
-    /// aber keinen Eintrag mehr (alle späteren Bilder zeigten keine oder eine veraltete Markierung).
-    /// </summary>
+    /// <summary>Navigiert und markiert den Eintrag links: ShowcaseAsync hängt den Fensterinhalt kurz ab, dabei leert die NavigationView ihre Zuordnung Seite → Eintrag, und Navigate markiert sonst nichts mehr.</summary>
     private void ShowPage(Type page)
     {
         RootNavigation.Navigate(page);
@@ -676,12 +642,7 @@ public partial class MainWindow
         await SmallWindowAndWelcomeAsync(folder);
     }
 
-    /// <summary>
-    /// Start, Statistik und Bibliothek in kleinen Fenstern (die Seiten müssen scrollen, nichts darf abgeschnitten sein)
-    /// und die Startseite ohne Lauf (Begrüßung), dunkel und hell. Nur Screenshot-Modus.
-    /// Gerendert wie die Präsentationsbilder (Fensterinhalt in fester Größe), weil das echte Fenster im Screenshot-Modus
-    /// nicht zuverlässig kleiner wird.
-    /// </summary>
+    /// <summary>Kleine Fenster (Seiten müssen scrollen, nichts abgeschnitten) und Startseite ohne Lauf, dunkel und hell; gerendert in fester Größe, weil das echte Fenster im Screenshot-Modus nicht zuverlässig kleiner wird.</summary>
     private async Task SmallWindowAndWelcomeAsync(string folder)
     {
         ThemeHelper.Apply(Core.Settings.ThemeMode.Dark);
@@ -700,8 +661,7 @@ public partial class MainWindow
         ThemeHelper.Apply(Core.Settings.ThemeMode.Dark);
     }
 
-    /// <summary>Ersetzt auf der ffmpeg-Seite die echten Ordner dieses PCs (mit Benutzernamen) durch neutrale Demo-Pfade.
-    /// Nur die Anzeige im Screenshot-Modus; die Seite liest die Pfade beim Öffnen neu, darum nach jedem Navigieren aufrufen.</summary>
+    /// <summary>Ersetzt im Screenshot-Modus die echten Ordner (mit Benutzernamen) auf der ffmpeg-Seite durch Demo-Pfade; nach jedem Navigieren aufrufen, die Seite liest sie neu.</summary>
     private static async Task ShowDemoFfmpegAsync()
     {
         var app = AppState.Instance;
@@ -727,8 +687,6 @@ public partial class MainWindow
         vm.Folder = Demo(vm.Folder);
         await Task.Delay(300);
     }
-
-    // ---------------- Praesentations-Bilder ----------------
 
     private async Task ShowcaseAllAsync(string folder)
     {

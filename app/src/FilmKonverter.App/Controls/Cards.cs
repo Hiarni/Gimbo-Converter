@@ -8,10 +8,7 @@ using Wpf.Ui.Controls;
 
 namespace FilmKonverter.App.Controls;
 
-/// <summary>
-/// Kennzahlkarte: Symbol im getönten Kreis, Beschriftung, große Zahl in der Kartenfarbe, Nebenzeile und optional ein dünner Anteilsbalken.
-/// Aussehen in Controls/Visuals.xaml.
-/// </summary>
+/// <summary>Kennzahlkarte; Aussehen in Controls/Visuals.xaml.</summary>
 public sealed class KpiCard : Control
 {
     public static readonly DependencyProperty SymbolProperty = DependencyProperty.Register(nameof(Symbol), typeof(SymbolRegular), typeof(KpiCard), new PropertyMetadata(SymbolRegular.Empty));
@@ -31,7 +28,6 @@ public sealed class KpiCard : Control
     public double Share { get => (double)GetValue(ShareProperty); set => SetValue(ShareProperty, value); }
 }
 
-/// <summary>Kleines getöntes Abzeichen („Chip“) mit Text in der Tonfarbe.</summary>
 public sealed class Chip : ContentControl
 {
     public static readonly DependencyProperty ToneProperty = DependencyProperty.Register(nameof(Tone), typeof(Brush), typeof(Chip), new PropertyMetadata(null));
@@ -41,7 +37,7 @@ public sealed class Chip : ContentControl
     public SymbolRegular Symbol { get => (SymbolRegular)GetValue(SymbolProperty); set => SetValue(SymbolProperty, value); }
 }
 
-/// <summary>Kopf einer Karte: Symbol im getönten Kreis, Titel, optional Untertitel; Content steht rechts (z. B. Knöpfe).</summary>
+/// <summary>Kopf einer Karte; Content steht rechts (z. B. Knöpfe).</summary>
 public sealed class PanelHeader : ContentControl
 {
     public static readonly DependencyProperty SymbolProperty = DependencyProperty.Register(nameof(Symbol), typeof(SymbolRegular), typeof(PanelHeader), new PropertyMetadata(SymbolRegular.Empty));
@@ -55,10 +51,7 @@ public sealed class PanelHeader : ContentControl
     public string Subtitle { get => (string)GetValue(SubtitleProperty); set => SetValue(SubtitleProperty, value); }
 }
 
-/// <summary>
-/// Raster, das je nach Breite 1/1, 1/2 oder 1/3 … der Elemente in eine Zeile legt (6 → 6, 3 oder 2 Spalten),
-/// damit Karten in kleinen Fenstern nicht zu schmal werden. Alle Karten einer Zeile sind gleich hoch.
-/// </summary>
+/// <summary>Legt je nach Breite 1/1, 1/2 oder 1/3 … der Elemente in eine Zeile (6 → 6, 3 oder 2 Spalten), damit Karten nicht zu schmal werden; alle Karten einer Zeile sind gleich hoch.</summary>
 public sealed class AdaptiveGrid : Panel
 {
     public static readonly DependencyProperty MinItemWidthProperty = DependencyProperty.Register(nameof(MinItemWidth), typeof(double), typeof(AdaptiveGrid), new FrameworkPropertyMetadata(170d, FrameworkPropertyMetadataOptions.AffectsMeasure));
@@ -112,8 +105,7 @@ public sealed class AdaptiveGrid : Panel
         var rows = (int)Math.Ceiling(items.Count / (double)cols);
         if (_rowHeights.Length != rows || cols != _measuredCols)
         {
-            // Anordnen mit anderer Breite als beim Messen (z. B. Messen 539, Anordnen 600) ergibt eine andere Aufteilung:
-            // Zeilenhöhen für diese Aufteilung neu bestimmen, sonst bekämen die Karten Höhe 0.
+            // Anordnen mit anderer Breite als beim Messen ergibt eine andere Aufteilung: Zeilenhöhen neu bestimmen, sonst bekämen die Karten Höhe 0.
             _rowHeights = new double[rows];
             for (var i = 0; i < items.Count; i++)
             {
@@ -149,10 +141,7 @@ public sealed class TintConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
-/// <summary>
-/// Brush → Schrift in derselben Farbe, die auf der Tönung dieser Farbe (Deckkraft aus dem Parameter, Standard 0,16; 0 = ohne Tönung)
-/// mindestens 4,5:1 erreicht. Mit Parameter „graphic:0.18“ für Symbole: mindestens 3:1. Folgt dem Design (siehe ThemeBrushes).
-/// </summary>
+/// <summary>Brush → Schrift derselben Farbe, die auf ihrer Tönung (Parameter, Standard 0,16; 0 = ohne) mindestens 4,5:1 erreicht; mit „graphic:0.18“ für Symbole 3:1.</summary>
 public sealed class ReadableConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
@@ -167,10 +156,7 @@ public sealed class ReadableConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
-/// <summary>
-/// Ergebnis eines Laufs oder Art eines Problems → Textfarbe des aktuellen Designs (grün komprimiert, blau ersetzt, gelb übersprungen, rot Fehler).
-/// Als MultiBinding mit (c:Tones.Accent) als zweitem Wert, damit die Farbe beim Designwechsel neu berechnet wird.
-/// </summary>
+/// <summary>Ergebnis oder Problemart → Textfarbe des Designs; als MultiBinding mit (c:Tones.Accent) als zweitem Wert, damit die Farbe beim Designwechsel neu berechnet wird.</summary>
 public sealed class OutcomeToneConverter : IMultiValueConverter, IValueConverter
 {
     public static Brush For(object? value) => value switch

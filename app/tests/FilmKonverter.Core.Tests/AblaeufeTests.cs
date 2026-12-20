@@ -11,8 +11,6 @@ public sealed class AblaeufeTests
 {
     private static readonly DateTime T0 = new(2026, 11, 30, 20, 0, 0);
 
-    // ---------------- Automatische Pause ----------------
-
     [Fact]
     public void Von_Hand_pausiert_Spiel_startet_Fortsetzen_bleibt_fortgesetzt()
     {
@@ -44,8 +42,6 @@ public sealed class AblaeufeTests
         Assert.False(s.ManualOverride);
         Assert.Equal(AutoPauseAction.Pause, s.Decide(true, true, paused: false, busy: true, T0.AddMinutes(6)));
     }
-
-    // ---------------- Ersetzen einer geöffneten Datei ----------------
 
     private static string NewDir()
     {
@@ -192,8 +188,6 @@ public sealed class AblaeufeMediaTests(TestMedia m)
     private static void SetHalt(LibraryRun run) =>
         typeof(LibraryRun).GetField("_halt", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(run, true);
 
-    // ---------------- Warteschlange ----------------
-
     [Fact]
     public async Task Spaeter_eingereihte_Datei_die_schon_dran_war_kommt_noch_einmal_dran()
     {
@@ -215,8 +209,6 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.Empty(WorkQueue.Read(output));
     }
 
-    // ---------------- Platz im Ziel ----------------
-
     [Fact]
     public async Task Voller_Datentraeger_beim_Kodieren_haelt_den_Lauf_an()
     {
@@ -236,8 +228,6 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.True(w.SawStatus("Platz") || w.SawStatus("space"));
         Assert.Null(ErrorMarks.Get(new LibraryPaths(p.InputDir, p.OutputDir, start.FullPath), new FileInfo(start.FullPath).Length));
     }
-
-    // ---------------- Anhalten während des Wartens ----------------
 
     [Fact]
     public async Task Angehalten_waehrend_auf_das_Zeitfenster_gewartet_wird_endet_der_Lauf()
@@ -282,8 +272,6 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.Empty(w.Starts);
     }
 
-    // ---------------- Ersetzen einer kaputten Zieldatei ----------------
-
     private (Profile P, string File, LibraryPaths Paths) BrokenTarget()
     {
         var p = NewProfile(out var input, out var output);
@@ -322,8 +310,6 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.Equal(100, new FileInfo(paths.Output).Length);
         Assert.False(File.Exists(paths.Temp));
     }
-
-    // ---------------- Testlauf ----------------
 
     [Fact]
     public async Task Testlauf_ohne_gelungenen_Ausschnitt_meldet_einen_Fehler()

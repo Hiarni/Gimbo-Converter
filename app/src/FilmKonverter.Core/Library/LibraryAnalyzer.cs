@@ -390,10 +390,8 @@ public static class LibraryAnalyzer
         return sets.OrderByDescending(s => s.Reclaimable).ToList();
     }
 
-    // Serie einer Folge: der Ordner ueber einem Staffelordner, sonst der eigene Ordner (wie beim Umbenennen). Die oberste
-    // Ordnerebene (Group) reicht nicht: liegt der Quellordner eine Ebene hoeher (Medien\Serien\Show A\Staffel 1), landen
-    // sonst alle Serien in einer Gruppe (falsche Doppelte, verdeckte Luecken). Name: der Serienordner relativ zur Quelle.
-    // Dateien direkt in der Quelle bleiben je Datei fuer sich, wie bisher.
+    // Serie einer Folge: der Ordner ueber einem Staffelordner, sonst der eigene Ordner. Die oberste Ordnerebene (Group) reicht nicht:
+    // liegt der Quellordner eine Ebene hoeher, landeten sonst alle Serien in einer Gruppe. Dateien direkt in der Quelle bleiben je Datei fuer sich.
     private static (string Key, string Name) SeriesOf(AnalyzedFile f)
     {
         var inFolder = f.Relative.Contains(Path.DirectorySeparatorChar) || f.Relative.Contains(Path.AltDirectorySeparatorChar);

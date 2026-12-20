@@ -41,10 +41,7 @@ public sealed class SettingCard : ContentControl
         set => SetValue(IconProperty, value);
     }
 
-    /// <summary>
-    /// Farbe des Symbols (nur mit den Ui-Stilen, siehe UiStyles.xaml). Standard ist grau wie die Beschreibung;
-    /// eine Farbe nur, wenn das Symbol einen Zustand zeigt (z. B. Ok/Error für „ffmpeg gefunden“).
-    /// </summary>
+    /// <summary>Farbe des Symbols (nur mit UiStyles.xaml); Standard grau, eine Farbe nur, wenn das Symbol einen Zustand zeigt.</summary>
     public UiTone Tone
     {
         get => (UiTone)GetValue(ToneProperty);

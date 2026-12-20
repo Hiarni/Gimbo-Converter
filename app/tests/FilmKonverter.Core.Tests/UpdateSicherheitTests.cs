@@ -6,7 +6,7 @@ using Xunit;
 
 namespace FilmKonverter.Core.Tests;
 
-// Prüfung nach 3.2.7: Sicherheitsgrenzen beim Update (ffmpeg-Paket, Prüfsummendatei) und Dolby Vision Profil 5 in MP4.
+// Sicherheitsgrenzen beim Update (ffmpeg-Paket, Prüfsummendatei) und Dolby Vision Profil 5 in MP4.
 public sealed class UpdateSicherheitTests
 {
     private static string NewDir()

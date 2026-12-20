@@ -121,13 +121,11 @@ internal sealed class AppTrayHost : ITrayHost
 
     public void Start() => Exec(_state.Run.StartCommand);
 
-    // pause: was der Eintrag beim Öffnen des Menüs versprach. Hat Gimbo inzwischen selbst pausiert (Pause bei PC-Nutzung),
-    // darf „Pause“ nicht umschalten und fortsetzen.
+    // pause: was der Eintrag beim Öffnen des Menüs versprach; hat Gimbo inzwischen selbst pausiert (Pause bei PC-Nutzung), darf „Pause“ nicht umschalten.
     public void PauseResume(bool pause)
     {
         var run = _state.Run;
-        // Alle laufenden Dateien einzeln angehalten (die Karte zeigt „Pausiert“): „Fortsetzen“ setzt sie fort, statt den Lauf
-        // zusätzlich anzuhalten.
+        // Alle laufenden Dateien einzeln angehalten: „Fortsetzen“ setzt sie fort, statt den Lauf zusätzlich anzuhalten.
         var busy = run.Slots.Where(x => x.Busy).ToList();
         var filesPaused = !run.IsPaused && busy.Count > 0 && busy.All(x => x.Paused);
         if (!pause && filesPaused)
@@ -146,7 +144,7 @@ internal sealed class AppTrayHost : ITrayHost
 
     public void SetPauseOnUse(bool on) => _state.SettingsPage.PauseWhenUserActive = on;
 
-    // Nur die Einstellung; ausgelöst wird die Aktion wie bisher erst am Ende eines Laufs (mit 60 Sekunden zum Abbrechen).
+    // Nur die Einstellung; ausgelöst wird die Aktion erst am Ende eines Laufs (mit 60 Sekunden zum Abbrechen).
     public void SetAfterRun(AfterRunAction action) => _state.SettingsPage.AfterRun = action;
 
     public void SelectProfile(string name)

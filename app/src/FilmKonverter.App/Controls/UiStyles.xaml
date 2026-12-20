@@ -1,8 +1,4 @@
-<!--
-    Gemeinsame Stile der Ui-Bausteine (Seitenkopf, Abschnittskarten, Leerzustand, Auswahlkarten, Filter-Chips, Listeneinträge)
-    und das Aussehen der SettingCard mit Symbol im farbigen Kreis. Jede Seite, die sie nutzt, bindet das Wörterbuch ein:
-    <Page.Resources><c:UiStyles /></Page.Resources>. Farben über {DynamicResource Ui.<Ton>} (siehe UiTheme.cs).
--->
+<!-- Seiten binden die Stile mit <Page.Resources><c:UiStyles /></Page.Resources> ein; Farben über {DynamicResource Ui.<Ton>} (UiTheme.cs). -->
 <ResourceDictionary
     x:Class="FilmKonverter.App.Controls.UiStyles"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -13,7 +9,6 @@
 
     <l:TextVisibilityConverter x:Key="UiTextVis" />
 
-    <!--  Seitenkopf  -->
     <Style TargetType="c:UiPageHeader">
         <Setter Property="Margin" Value="0,0,0,14" />
         <Setter Property="Template">
@@ -53,7 +48,6 @@
         </Setter>
     </Style>
 
-    <!--  Abschnittskarte mit Symbol im Kopf  -->
     <Style TargetType="c:UiSection">
         <Setter Property="Padding" Value="16,14,16,16" />
         <Setter Property="Template">
@@ -109,7 +103,6 @@
         </Setter>
     </Style>
 
-    <!--  Leerzustand zum Hineinziehen  -->
     <Style TargetType="c:UiDropZone">
         <Setter Property="Template">
             <Setter.Value>
@@ -168,7 +161,6 @@
         </Setter>
     </Style>
 
-    <!--  Auswahl als Karte (RadioButton): Inhalt links, rechts ein Auswahlkreis; gewählt mit Akzentrahmen und getöntem Grund  -->
     <Style x:Key="UiChoiceCard" TargetType="RadioButton">
         <Setter Property="Margin" Value="0,0,0,6" />
         <Setter Property="Padding" Value="10,9,12,9" />
@@ -222,7 +214,6 @@
         </Setter>
     </Style>
 
-    <!--  Filter-Chips: ListBox in Zeilen, ein Eintrag als Pille  -->
     <Style x:Key="UiChipList" TargetType="ListBox">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
@@ -282,7 +273,6 @@
         </Setter>
     </Style>
 
-    <!--  Listeneintrag wie in einer Seitenleiste: gewählt mit getöntem Grund und Akzentstrich links  -->
     <Style x:Key="UiListItem" TargetType="ListBoxItem">
         <Setter Property="Margin" Value="0,0,0,4" />
         <Setter Property="Padding" Value="12,8,10,8" />
@@ -329,7 +319,6 @@
         </Setter>
     </Style>
 
-    <!--  Zeile in Dateilisten (Konvertieren, Reparieren)  -->
     <Style x:Key="UiRow" TargetType="Border">
         <Setter Property="Margin" Value="0,0,4,6" />
         <Setter Property="Padding" Value="12,10" />
@@ -339,11 +328,7 @@
         <Setter Property="CornerRadius" Value="8" />
     </Style>
 
-    <!--
-        Einstellung mit schlichtem grauen Symbol (ersetzt für Seiten mit diesem Wörterbuch das Aussehen aus App.xaml).
-        Allein eine eigene Karte; in einer SettingGroup eine Zeile mit Trennlinie (wie im Gimbo Defragger und in den Windows-Einstellungen).
-        Farbe nur über Tone, wenn das Symbol einen Zustand zeigt.
-    -->
+    <!-- Ersetzt das Aussehen aus App.xaml. Allein eine eigene Karte, in einer SettingGroup eine Zeile mit Trennlinie; Farbe über Tone nur, wenn das Symbol einen Zustand zeigt. -->
     <Style TargetType="c:SettingCard">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="Margin" Value="0,0,0,4" />
@@ -430,7 +415,7 @@
         </Setter>
     </Style>
 
-    <!--  Gruppenkasten: ein Rahmen um mehrere Einstellungszeilen. Die Trennlinie der ersten Zeile liegt unter dem Rahmen.  -->
+    <!--  Gruppenkasten: die Trennlinie der ersten Zeile liegt unter dem Rahmen.  -->
     <Style TargetType="c:SettingGroup">
         <Setter Property="Focusable" Value="False" />
         <Setter Property="IsTabStop" Value="False" />
@@ -452,7 +437,6 @@
         </Setter>
     </Style>
 
-    <!--  Gruppenüberschrift mit kleinem Akzentstrich  -->
     <Style x:Key="UiGroupTitle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="13" />
         <Setter Property="FontWeight" Value="SemiBold" />

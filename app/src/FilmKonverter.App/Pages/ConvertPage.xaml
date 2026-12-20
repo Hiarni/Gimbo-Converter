@@ -15,11 +15,7 @@
                 <c:UiStyles />
             </ResourceDictionary.MergedDictionaries>
 
-            <!--
-                Ziel als Auswahlkarte. Ohne GroupName: welche Karte gewählt ist, regelt das ViewModel (TargetOption.IsSelected).
-                Ein GroupName würde ältere, noch nicht aufgeräumte Instanzen der Seite (nach mehrmaligem Navigieren) miteinander
-                koppeln; deren Knöpfe schalten sich dann gegenseitig um, bis der Stapel überläuft.
-            -->
+            <!-- Ohne GroupName, die Auswahl regelt das ViewModel: ein GroupName koppelt ältere, noch nicht aufgeräumte Instanzen der Seite, deren Knöpfe sich dann gegenseitig umschalten, bis der Stapel überläuft. -->
             <DataTemplate x:Key="TargetItem">
                 <RadioButton
                     AutomationProperties.Name="{Binding Title}"

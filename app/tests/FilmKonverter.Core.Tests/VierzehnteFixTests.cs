@@ -3,7 +3,7 @@ using FilmKonverter.Core.Rename;
 
 namespace FilmKonverter.Core.Tests;
 
-// Vierzehnte Prüfung nach 3.2.8: Fassung aus Release-Namen, ANSI-.nfo, verwaiste Vermerke beim Umbenennen, NAS-Papierkorb.
+// Fassung aus Release-Namen, ANSI-.nfo, verwaiste Vermerke beim Umbenennen, NAS-Papierkorb.
 [Collection("DataStoreLocal")]
 public sealed class VierzehnteFixTests
 {

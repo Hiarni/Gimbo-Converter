@@ -4,7 +4,7 @@ using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Tests;
 
-// Achte Prüfung nach 3.2.7: Update-Rücknahme, Warteschlange, Reparatur-Reste, Statusdateien.
+// Update-Rücknahme, Warteschlange, Reparatur-Reste, Statusdateien.
 [Collection("DataStoreLocal")]
 public sealed class AchteFixTests
 {

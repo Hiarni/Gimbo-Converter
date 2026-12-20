@@ -16,7 +16,7 @@ public sealed class VerifyOptions
     // nur, was im Zielordner des Profils liegt; Dateien von anderswo werden nur gemeldet.
     public IReadOnlyList<string>? Files { get; init; }
 
-    // Wie beim Nachbessern: was in den letzten Minuten geändert wurde, wird vielleicht noch geschrieben und kommt später dran.
+    // Was in den letzten Minuten geändert wurde, wird vielleicht noch geschrieben und kommt später dran.
     // Gezielt gewählte Dateien warten nur, solange sie noch geschrieben werden.
     public int SkipNewerThanMinutes { get; init; } = 10;
 }
@@ -38,7 +38,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
 
     public bool IsPaused => _paused;
 
-    // Die Pause gilt für den ganzen Lauf (wie bei RepairRun): ein laufendes ffmpeg wird angehalten, und vor der nächsten Datei
+    // Die Pause gilt für den ganzen Lauf: ein laufendes ffmpeg wird angehalten, und vor der nächsten Datei
     // wird gewartet. Sonst ginge eine Pause zwischen zwei Dateien (Suche, Sperre, ffprobe) verloren.
     public bool Pause()
     {
@@ -204,7 +204,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
             var fi = new FileInfo(file);
             size = fi.Length;
             written = fi.LastWriteTimeUtc;
-            // Wie beim Nachbessern: eine Datei, die noch geschrieben wird, ergäbe einen falschen DEFEKT-Befund. Gezielt gewählte
+            // Eine Datei, die noch geschrieben wird, ergäbe einen falschen DEFEKT-Befund. Gezielt gewählte
             // Dateien warten nur, solange sie noch offen sind (das Zeitfenster gilt für die Suche).
             if (opt.Files is { Count: > 0 } ? Scanner.StillBeingWritten(file) : Scanner.IsFresh(fi, Window(opt))) return TooNew();
         }

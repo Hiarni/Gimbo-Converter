@@ -32,8 +32,7 @@ public sealed class AppState
         Core.Library.SpaceForecast.Save(Store.SnapshotsFile, Snapshots);
     }
 
-    /// <summary>Profil umbenannt: der Stand der letzten Analyse zieht mit, sonst fehlte die Warnung „Speicherplatz wird knapp“
-    /// bis zur nächsten Analyse, und der alte Eintrag bliebe für immer in der Datei.</summary>
+    /// <summary>Profil umbenannt: der Stand der letzten Analyse zieht mit, sonst fehlte die Warnung „Speicherplatz wird knapp“ bis zur nächsten Analyse.</summary>
     public void RenameSnapshot(string oldName, string newName)
     {
         if (string.Equals(oldName, newName, StringComparison.OrdinalIgnoreCase) || !Snapshots.Remove(oldName, out var snap)) return;
@@ -99,8 +98,7 @@ public sealed class AppState
 
     private string _saveWarning = "";
 
-    /// <summary>Speichert die Einstellungen. Scheitert es auch nach den Wiederholungen (settings.json schreibgeschützt,
-    /// Ordner gesperrt), erscheint ein Hinweis auf der Übersicht statt einer Fehlerbox; der nächste gelungene Speichervorgang nimmt ihn weg.</summary>
+    /// <summary>Speichert die Einstellungen; scheitert es auch nach den Wiederholungen, erscheint ein Hinweis auf der Übersicht statt einer Fehlerbox.</summary>
     private bool TrySave()
     {
         var ok = Store.TrySaveSettings(Settings);
@@ -139,8 +137,7 @@ public sealed class AppState
         ApplyDataStore();
     }
 
-    // Hält ein Virenscanner oder eine Sicherung stats.json fest, nur ins Protokoll: eine Ausnahme hier ließe am Lauf-Ende
-    // die Merker für Abbruch und vollen Datenträger ungesetzt, und die Aktion danach (Herunterfahren) liefe trotzdem.
+    // Hält ein Virenscanner oder eine Sicherung stats.json fest, nur protokollieren: eine Ausnahme ließe am Lauf-Ende die Merker für Abbruch und vollen Datenträger ungesetzt.
     public void SaveStats()
     {
         try { Store.SaveStats(Stats); }
@@ -223,8 +220,7 @@ public sealed class AppState
 
     public bool WorkInProgress => Run.IsBusy || Convert.IsRunning || Repair.IsRunning || Rename.IsExecuting || Library.IsBusy;
 
-    /// <summary>Ein ffmpeg- oder Programm-Update wird gerade geladen oder eingerichtet (nicht in <see cref="WorkInProgress"/>:
-    /// das sperrt Updates während der Arbeit, ein Update sich aber nicht selbst).</summary>
+    /// <summary>Ein ffmpeg- oder Programm-Update läuft (nicht in <see cref="WorkInProgress"/>, sonst sperrte ein Update sich selbst).</summary>
     public bool UpdateInProgress => Ffmpeg.Updating || SettingsPage.AppUpdateLoading;
 
     /// <summary>Arbeit außer dem Komprimier-Lauf (der Lauf selbst wird über <see cref="RunViewModel.BetweenPasses"/> beurteilt).</summary>
@@ -318,8 +314,7 @@ public sealed class AppState
 
     private readonly object _logLock = new();
 
-    /// <summary>Hängt eine Zeile ans Tagesprotokoll. Mehrere Threads schreiben nacheinander (sonst scheitert einer an der
-    /// gesperrten Datei und seine Zeile fehlt); hält ein anderes Programm die Datei kurz fest, wird kurz gewartet.</summary>
+    /// <summary>Hängt eine Zeile ans Tagesprotokoll; Threads schreiben nacheinander, sonst fehlt eine Zeile an der gesperrten Datei.</summary>
     public void WriteLog(string line)
     {
         var now = DateTime.Now;

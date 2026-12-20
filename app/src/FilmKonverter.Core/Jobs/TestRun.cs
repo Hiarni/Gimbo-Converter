@@ -26,7 +26,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
 
     public bool IsPaused => _paused;
 
-    // Die Pause gilt für den ganzen Test (wie bei RepairRun): ein laufendes ffmpeg wird angehalten, und vor jedem weiteren
+    // Die Pause gilt für den ganzen Test: ein laufendes ffmpeg wird angehalten, und vor jedem weiteren
     // Schritt (Ausschnitt, SSIM-Messung) wird gewartet. Sonst ginge eine Pause zwischen zwei Schritten verloren.
     public bool Pause()
     {
@@ -154,7 +154,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
                 if (enc.QualityText != p.QualityText)
                     observer.Line(new InfoLine(clipName, L.T($"mit der Anpassung nach Auflösung: {enc.QualityText}", $"with the per-resolution adjustment: {enc.QualityText}"), LineKind.Dim));
                 var res = await EncodeClipAsync(enc, plan, source, media, output, startSec, len, clipName, ct, clipIndex, values.Count);
-                // Wie in der Bibliothek: scheitert die GPU-Kette, einmal mit der normalen Kette.
+                // Scheitert die GPU-Kette, einmal mit der normalen Kette.
                 if (!res.Success && !res.Cancelled && !res.Aborted && res.Started && plan.HwFrames is not null && Planner.DecideWithoutGpu(media, p, caps).Plan is { } cpuPlan)
                 {
                     observer.Line(new InfoLine(clipName, L.T("GPU-Kette nicht möglich, normale Kette.", "GPU pipeline not possible, normal pipeline."), LineKind.Warn));

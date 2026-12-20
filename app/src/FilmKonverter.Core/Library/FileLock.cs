@@ -84,7 +84,7 @@ public sealed class FileLock : IDisposable
             text = ReadShared(InfoFile(Folder), out missing);
         }
         if (text is not null) return text.Contains(_token, StringComparison.Ordinal) ? LockState.Owned : LockState.Lost;
-        // Nicht lesbar: liegt der Sperrordner sichtbar da (Freigabeverletzung, Virenscanner), gilt sie wie bisher als gehalten;
+        // Nicht lesbar: liegt der Sperrordner sichtbar da (Freigabeverletzung, Virenscanner), gilt sie als gehalten;
         // ist auch er nicht erreichbar (Netzfehler), ist sie offen, nicht verloren.
         if (!missing)
         {
@@ -207,10 +207,8 @@ public sealed class FileLock : IDisposable
 
     private static readonly Regex MachineIdRx = new(@"(?:^|\s)mid=(?<m>[0-9A-Za-z]+)", RegexOptions.Compiled);
 
-    // Derselbe PC nur, wenn Kennung UND Rechnername passen: geklonte PCs (ohne sysprep) haben dieselbe MachineGuid und
-    // dieselbe kopierte maschine-id.txt, aber verschiedene Rechnernamen. Ihre fremde PID waere hier nicht zu finden und
-    // eine lebende Sperre wuerde sonst sofort uebernommen. Ohne Kennung (Sperren aelterer Versionen) ist das nicht
-    // nachweisbar: ein gleichnamiger anderer PC mit aelterer Version sieht genauso aus. Dann gilt nur die Zeitregel.
+    // Derselbe PC nur, wenn Kennung UND Rechnername passen: geklonte PCs (ohne sysprep) teilen MachineGuid und maschine-id.txt,
+    // ihre fremde PID waere hier nicht zu finden. Ohne Kennung (Sperren aelterer Versionen) gilt nur die Zeitregel.
     private static bool SamePc(string infoText, string owner)
     {
         if (owner.Length == 0 || !owner.Equals(ComputerName, StringComparison.OrdinalIgnoreCase)) return false;
@@ -298,9 +296,8 @@ public sealed class FileLock : IDisposable
         owner = "";
         if (Native.TryCreateDirectoryExclusive(lockFolder)) return Take(lockFolder, purpose, token, out owner);
 
-        // info.txt genau einmal lesen und Prüfung wie Vergleich darauf stützen: las man sie erst nach der (langsamen,
-        // NAS-gestützten) Prüfung, konnte das schon die frische Sperre eines anderen PCs sein, der die verwaiste Sperre
-        // inzwischen übernommen hat, und dessen lebende Sperre würde verschoben und gelöscht.
+        // info.txt genau einmal lesen und Prüfung wie Vergleich darauf stützen: nach der langsamen Prüfung gelesen, könnte es schon
+        // die frische Sperre eines anderen PCs sein, und dessen lebende Sperre würde verschoben und gelöscht.
         var seen = ReadShared(InfoFile(lockFolder)) ?? "";
         owner = OwnerOf(seen);
         if (IsStale(lockFolder, owner, staleHours, seen))
@@ -362,9 +359,8 @@ public sealed class FileLock : IDisposable
             }
             catch (IOException) when (File.Exists(info))
             {
-                // Den Ordner hat dieser Aufruf selbst exklusiv angelegt. Liegt darin eine leere info.txt, hat das NAS das
-                // CreateNew ausgefuehrt und nur die Antwort ging verloren (der Fehler kommt dann mit oder vor dem naechsten
-                // Versuch): das ist die eigene Datei. Uebernehmen statt den Ordner (eine Stunde lang blockierend) liegen zu lassen.
+                // Den Ordner hat dieser Aufruf exklusiv angelegt; eine leere info.txt darin heißt: das NAS hat CreateNew ausgefuehrt,
+                // nur die Antwort ging verloren. Uebernehmen statt den Ordner eine Stunde blockierend liegen zu lassen.
                 if (TakeOwnEmpty(folder, bytes, token, purpose) is { } mine) return mine;
                 owner = ReadOwner(folder) is { Length: > 0 } o ? o : L.T("anderem PC", "another PC");
                 return null;
@@ -564,7 +560,7 @@ public sealed class FileLock : IDisposable
         }
     }
 
-    // ---------------- Freigaben, die wegen eines Aussetzers nachgeholt werden ----------------
+    // Freigaben, die wegen eines Aussetzers nachgeholt werden.
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Pending = new(StringComparer.Ordinal);
     private static Timer? _pendingTimer;

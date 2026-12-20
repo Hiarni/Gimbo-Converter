@@ -97,10 +97,7 @@ public sealed partial class FfmpegTools
 
     public bool HasEncoder(Profile p) => Encoders.Contains(EncoderName(p));
 
-    // ---------------- Fähigkeiten für die Bibliothek (je Encoder und Codec geprüft) ----------------
-
-    // Erfolge bleiben gemerkt. Gescheiterte Prüfungen (NVENC-Sitzungen kurz belegt, Zeitüberschreitung unter Last …)
-    // gelten nur so lange und werden danach erneut geprüft, statt bis zum Neustart „läuft nicht“ zu bleiben.
+    // Gescheiterte Prüfungen (NVENC-Sitzungen kurz belegt, Zeitüberschreitung unter Last) gelten nur so lange, Erfolge bleiben gemerkt.
     public static readonly TimeSpan CapsRetryAfter = TimeSpan.FromMinutes(10);
 
     // Uhr für die Wiederholung (Tests stellen sie vor).
@@ -201,8 +198,8 @@ public sealed partial class FfmpegTools
         }
         if (kind is EncoderKind.Nvenc or EncoderKind.Qsv && Encoders.Contains(name))
         {
-            // 10 Bit zuerst; scheitert es, entscheidet der 8-Bit-Test: läuft 8 Bit, kann die Karte kein 10 Bit (neu prüfen nach
-            // CapsRetryAfter, falls nur kurz alle Sitzungen belegt waren). Scheitert auch 8 Bit, ist nichts bekannt: wie früher 10 Bit.
+            // 10 Bit zuerst; scheitert es und läuft 8 Bit, kann die Karte kein 10 Bit (neu prüfen nach CapsRetryAfter, falls nur
+            // kurz alle Sitzungen belegt waren). Scheitert auch 8 Bit, ist nichts bekannt und 10 Bit bleibt angenommen.
             if (!(await TestCodecAsync(name, tenBit: true).ConfigureAwait(false)).Ok
                 && (eightBitOk ?? (await TestCodecAsync(name).ConfigureAwait(false)).Ok)
                 && !(await TestCodecAsync(name, tenBit: true).ConfigureAwait(false)).Ok)

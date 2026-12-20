@@ -73,9 +73,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         Tones.Changed += () => { if (_analysis is { } a) FillShares(a); };
     }
 
-    // Die Profilseite meldet Selected auch beim Speichern, Umbenennen und Auffrischen der Liste,
-    // obwohl das Profil dasselbe bleibt. Verworfen wird die Analyse nur, wenn wirklich ein anderes
-    // Profil gewählt ist oder sich Name oder Ordner geändert haben.
+    // Die Profilseite meldet Selected auch beim Speichern und Auffrischen: verworfen wird die Analyse nur bei anderem Profil oder geändertem Namen oder Ordner.
     private Profile? _shownProfile;
     private (string Name, string InputDir, string OutputDir)? _shownKey;
 
@@ -84,9 +82,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     public event Action? NavigateToDashboard;
     public event Action? NavigateToConvert;
 
-    /// <summary>Frei gewählte Quelle statt des ganzen Quellordners des Profils. Leer: Quellordner des Profils.
-    /// Ein Ordner im Quellordner wird mit Abgleich gegen das Ziel gelesen; ein Ordner außerhalb ohne Ziel
-    /// („kodieren“ geht dann über die Seite Konvertieren).</summary>
+    /// <summary>Frei gewählte Quelle statt des Quellordners des Profils (leer: Quellordner); ein Ordner außerhalb wird ohne Ziel gelesen, „kodieren“ geht dann über Konvertieren.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ProfileText), nameof(HasCustomSource))] private string _customSource = "";
 
     public bool HasCustomSource => CustomSource.Trim().Length > 0;
@@ -218,8 +214,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             if (!await Io.DirExistsAsync(src, 8000)) { Message = L.T($"Ordner nicht erreichbar: {src}", $"Folder not reachable: {src}"); return; }
             // Der Quellordner des Profils selbst ist keine Teilanalyse (sonst fehlten Platzvorschau und Prognose).
             if (Scanner.IsInside(src, p.InputDir)) scanRoot = PathText.Same(src, p.InputDir) ? null : src;
-            // Derselbe Ordner, nur anders geschrieben (M:\Filme\Neu gegen \\nas\filme\Neu): in der Schreibweise des Profils lesen,
-            // sonst gälte er als fremder Ordner ohne Ziel, ohne Abgleich und „kodieren“ ginge an Konvertieren.
+            // Derselbe Ordner anders geschrieben (M:\Filme\Neu gegen \\nas\filme\Neu): in der Schreibweise des Profils lesen, sonst gälte er als fremder Ordner ohne Ziel.
             else if (await Io.RunAsync(() => Scanner.RelativeInside(src, p.InputDir), null, 15000) is { } rel)
                 scanRoot = rel.Length == 0 ? null : Path.Combine(p.InputDir, rel);
             else
@@ -450,8 +445,6 @@ public sealed partial class LibraryViewModel : ObservableObject
                   $"{(count == 1 ? "1 episode is" : $"{count} episodes are")} missing in {(a.Missing.Count == 1 ? "1 season" : $"{a.Missing.Count} seasons")} (between episode 1 and the highest one present). Specials and seasons with very many gaps are not counted.");
     }
 
-    // ---------------- Probleme ----------------
-
     private bool CanRefreshProblems() => !ProblemsBusy;
 
     [RelayCommand(CanExecute = nameof(CanRefreshProblems))]
@@ -526,8 +519,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         return true;
     }
 
-    // Zeitüberschreitung: das Entfernen läuft im Hintergrund weiter. Melden und die Liste erst danach neu laden
-    // (vorher stünden die Einträge wieder da, im Widerspruch zur Meldung).
+    // Zeitüberschreitung: das Entfernen läuft im Hintergrund weiter; melden und erst danach neu laden, sonst stünden die Einträge wieder da.
     private async void SlowReset(Task work)
     {
         Message = L.T("Das NAS antwortet langsam: das Entfernen läuft noch. Danach wird die Problemliste neu geladen.",

@@ -35,8 +35,7 @@ public sealed class RenameItem
     public required EpisodeInfo Info { get; set; }
     public RenameLibrary? Library { get; init; }
 
-    // Weitere Bibliotheken mit derselben Quelle, aber anderem Ziel: jedes Ziel hat seine eigene Ablage, deren Vermerke
-    // (Merkliste, Fehlversuche, Prüfvermerke, Warteschlange) ebenfalls mitziehen.
+    // Weitere Bibliotheken mit derselben Quelle, aber anderem Ziel: jedes Ziel hat eine eigene Ablage, deren Vermerke ebenfalls mitziehen.
     public IReadOnlyList<RenameLibrary> SameSource { get; init; } = [];
 
     public string OldName => Path.GetFileNameWithoutExtension(Source);
@@ -59,16 +58,15 @@ public sealed class RenameItem
     // Im selben Ordner liegen Folgen verschiedener Serien.
     public bool MixedSeries { get; set; }
 
-    // Verwaiste Begleitdateien, die beim jetzigen neuen Namen wirklich verschoben würden (Render zählt sie; ist ihr Zielname
-    // schon belegt, überspringt das Umbenennen sie). null: noch nicht gezählt, dann zählen alle.
+    // Verwaiste Begleitdateien, die beim jetzigen neuen Namen wirklich verschoben würden (ist ihr Zielname belegt, überspringt
+    // das Umbenennen sie). null: noch nicht gezählt, dann zählen alle.
     public int? MovableOrphans { get; set; }
 
     public bool NameChanges => !string.Equals(OldName, NewName, StringComparison.Ordinal) && NewName.Length > 0;
     public bool Changes => NewName.Length > 0 && (NameChanges || (MovableOrphans ?? Orphans.Count) > 0);
     public bool CanRename => Status is RenameStatus.Ready or RenameStatus.Check && Changes;
 
-    // Arbeitskopie fuer Hintergrund-Aufgaben (Vorschau, Pruefen, Umbenennen): die Oberflaeche darf das Original derweil
-    // bearbeiten, ohne dass beide Seiten gleichzeitig dieselben Felder schreiben.
+    // Arbeitskopie fuer Hintergrund-Aufgaben: die Oberflaeche darf das Original derweil bearbeiten, ohne dass beide Seiten dieselben Felder schreiben.
     public RenameItem Clone()
     {
         var c = new RenameItem
@@ -150,8 +148,6 @@ public static partial class RenamePlanner
 
     private static readonly string[] CompanionExtensions = [".nfo", ".srt", ".ass", ".ssa", ".sub", ".idx", ".sup", ".vtt", ".smi", ".ttml", ".jpg", ".jpeg", ".png", ".webp", ".tbn", ".xml", ".mka", ".mks", ".edl"];
 
-    // ---------------- Quellen ----------------
-
     public static List<string> CollectFiles(IEnumerable<string> sources, IEnumerable<string> extensions)
     {
         var exts = new HashSet<string>(extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
@@ -176,8 +172,6 @@ public static partial class RenamePlanner
             return (Path.GetDirectoryName(dir) is { Length: > 0 } parent ? parent : dir, name);
         return (dir, null);
     }
-
-    // ---------------- Analyse ----------------
 
     public static List<RenameItem> Analyze(string root, RenameOptions opt, string? outputRoot = null, CancellationToken ct = default)
     {
@@ -207,8 +201,7 @@ public static partial class RenamePlanner
             var info = EpisodeParser.Parse(stem, seasonFolder);
             var notes = new List<string>(info.Notes);
 
-            // Samples und Trailer (auch im Ordner "Sample") nicht als Folge umbenennen: sonst Konflikt mit der echten Folge
-            // oder ein Sample unter dem Namen der Folge.
+            // Samples und Trailer nicht als Folge umbenennen: sonst Konflikt mit der echten Folge oder ein Sample unter deren Namen.
             if (IsSeriesSample(f))
             {
                 var sampleItem = new RenameItem
@@ -340,7 +333,7 @@ public static partial class RenamePlanner
     }
 
     // "Teil N" macht nur dann einen Teil-Buchstaben (S02E01a), wenn es zur selben Folge im selben Ordner auch andere Teile
-    // gibt. Allein ist "Teil 1" Titel(-bestandteil): sonst entstuende "S02E01a" mit leerem Titel und Status "sicher".
+    // gibt; allein ist es Titel, sonst entstuende "S02E01a" mit leerem Titel und Status "sicher".
     private static void SinglePartsAsTitle(List<RenameItem> items)
     {
         foreach (var g in items.Where(i => i.Info.Recognized && !i.Info.Movie)
@@ -416,8 +409,7 @@ public static partial class RenamePlanner
             var library = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
             var display = Path.GetRelativePath(Path.GetDirectoryName(dir) is { Length: > 0 } p ? p : dir, f);
 
-            // Serienfolgen gehören in den Modus Serien: nie als Film umbenennen (sonst wird aus "Serie (2019)\S01E01 - Pilot"
-            // der Ordnername "Serie (2019)" und die Folgenangabe ist weg).
+            // Serienfolgen gehören in den Modus Serien: als Film umbenannt wäre die Folgenangabe weg ("Serie (2019)\S01E01 - Pilot" → "Serie (2019)").
             var nfoPath = opt.UseNfo ? Sibling(f, ".nfo", folders) : null;
             if (EpisodeHint(f, stem, nfoPath) is { Length: > 0 } why)
             {
@@ -492,10 +484,7 @@ public static partial class RenamePlanner
         return "";
     }
 
-    /// <summary>
-    /// Passt die Art nicht? Sieht mehr als die Hälfte nach der anderen Art aus (im Modus Filme Serienfolgen, im Modus
-    /// Serien nicht erkannte Namen mit Jahr), die vorgeschlagene Art, sonst null.
-    /// </summary>
+    /// <summary>Passt die Art nicht? Sieht mehr als die Hälfte nach der anderen Art aus, die vorgeschlagene Art, sonst null.</summary>
     public static RenameKind? SuggestedKind(IReadOnlyCollection<RenameItem> items, RenameKind kind)
     {
         if (items.Count == 0 || items.Count(i => i.OtherKind) * 2 <= items.Count) return null;
@@ -524,8 +513,8 @@ public static partial class RenamePlanner
                 it.MovableOrphans = null;
                 if (it.Orphans.Count > 0)
                 {
-                    // Wie beim Umbenennen (Moves): ist der Zielname schon belegt, bleibt die Begleitdatei liegen. Nur was wirklich
-                    // verschoben wird, zählt als Änderung, sonst stünde der Eintrag nach jedem Lauf wieder als „sicher“ da.
+                    // Ist der Zielname schon belegt, bleibt die Begleitdatei liegen (wie in Moves): nur was wirklich verschoben wird,
+                    // zählt als Änderung, sonst stünde der Eintrag nach jedem Lauf wieder als „sicher“ da.
                     var movable = MovableOrphanFiles(it, folders);
                     it.MovableOrphans = movable.Count;
                     if (movable.Count > 0)
@@ -637,8 +626,8 @@ public static partial class RenamePlanner
         return Sanitize(Shorten(name));
     }
 
-    // Höchstlänge eines neuen Namens: Begleitdateien (".de.forced.srt") und die Vermerke der Bibliothek
-    // (".ok_G3_<Größe>_<Größe>.txt") hängen noch etwas an, und mehr als 255 Zeichen je Name kann Windows nicht.
+    // Höchstlänge eines neuen Namens: Begleitdateien (".de.forced.srt") und Vermerke (".ok_G3_<Größe>_<Größe>.txt") hängen noch
+    // etwas an, und mehr als 255 Zeichen je Name kann Windows nicht.
     public const int MaxNameLength = 180;
 
     private static string Shorten(string name)
@@ -683,8 +672,6 @@ public static partial class RenamePlanner
     {
         while (sb.Length > 0 && sb[^1] == ' ') sb.Length--;
     }
-
-    // ---------------- Begleitdateien und mitwandernde Dateien ----------------
 
     public static List<string> Companions(string videoFile, FolderFiles? folders = null) =>
         Companions(videoFile, (folders ?? new FolderFiles()).Of(Path.GetDirectoryName(videoFile)!));
@@ -736,8 +723,8 @@ public static partial class RenamePlanner
             .FirstOrDefault(f => string.Equals(Nfc(Path.GetFileName(f)), want, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Ordnerinhalt einmal je Ordner lesen: Analyse und Umbenennen fragten sonst für jede Datei den ganzen Ordner ab
-    /// (2000 Folgen auf dem NAS = Millionen Einträge). Eigene Verschiebungen trägt Moved nach.</summary>
+    /// <summary>Ordnerinhalt einmal je Ordner lesen: sonst fragte jede Datei den ganzen Ordner ab (2000 Folgen auf dem NAS = Millionen Einträge).
+    /// Eigene Verschiebungen trägt Moved nach.</summary>
     public sealed class FolderFiles
     {
         private readonly Dictionary<string, List<string>> _dirs = new(StringComparer.OrdinalIgnoreCase);
@@ -807,7 +794,7 @@ public static partial class RenamePlanner
                 var info = EpisodeParser.Parse(Path.GetFileNameWithoutExtension(f), null);
                 if (info.Season is null || info.Episode is null) continue;
                 // Nennt die Begleitdatei eine andere Serie als das Video (Sammelordner wie „Downloads“), gehört sie nicht dazu,
-                // auch wenn Staffel und Folge passen. Ohne Seriennamen auf einer Seite zählt wie bisher nur die Kennung.
+                // auch wenn Staffel und Folge passen. Ohne Seriennamen auf einer Seite zählt nur die Kennung.
                 var orphanKey = DuplicateNames.Episode(Path.GetFileNameWithoutExtension(f)).SeriesKey;
                 var match = group.Where(i => i.Info.Season == info.Season && i.Info.Episode == info.Episode && SameSeries(orphanKey, i)).ToList();
                 if (match.Count != 1) continue;
@@ -907,11 +894,8 @@ public static partial class RenamePlanner
     private static IEnumerable<RenameLibrary> DistinctStores(RenameItem item) =>
         StoresOf(item).DistinctBy(s => s.OutputRoot.TrimEnd('\\', '/'), StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// Zielordner erreichbar? Fehlt nur der Ordner selbst, sein Elternordner ist aber da und lesbar, wurde noch nichts komprimiert:
-    /// dann gibt es dort nichts mitzuziehen. Fehlt auch der Elternordner (Laufwerk, Freigabe oder Unterordner weg) oder lässt er
-    /// sich nicht lesen, darf die Quelle nicht umbenannt werden.
-    /// </summary>
+    /// <summary>Zielordner erreichbar? Fehlt nur er selbst bei lesbarem Elternordner, wurde noch nichts komprimiert; fehlt auch der Elternordner
+    /// (Laufwerk, Freigabe weg) oder ist er nicht lesbar, darf die Quelle nicht umbenannt werden.</summary>
     public static bool TargetReachable(RenameLibrary lib)
     {
         if (Directory.Exists(lib.OutputRoot)) return true;
@@ -974,8 +958,7 @@ public static partial class RenamePlanner
             return videosIn[dir] = v;
         }
 
-        // Wie DuplicateCleaner.IsBusy (Reparatur-Sperre <name>.lock / .reparatur.lock, Aufraeumen <datei>.gimbo-tmp,
-        // .part.mkv im Quellordner), aber je Ordner nur einmal gelesen: Validate laeuft ueber ganze Bibliotheken auf dem NAS.
+        // Wie DuplicateCleaner.IsBusy, aber je Ordner nur einmal gelesen: Validate laeuft ueber ganze Bibliotheken auf dem NAS.
         // Execute prueft vor dem Umbenennen noch einmal einzeln.
         var entriesIn = new Dictionary<string, HashSet<string>?>(StringComparer.OrdinalIgnoreCase);
         bool BusyInFolder(string source)
@@ -1013,8 +996,7 @@ public static partial class RenamePlanner
                     $"another video already has this name ({Path.GetFileName(same)}): output and lock depend on the name without extension"));
                 continue;
             }
-            // Wie Execute: ist der neue Name einer Begleitdatei (.nfo, Untertitel, Bilder) schon belegt, bricht das Umbenennen
-            // dort ab. Schon hier als Konflikt zeigen.
+            // Ist der neue Name einer Begleitdatei schon belegt, bricht Execute dort ab: schon hier als Konflikt zeigen.
             var (files, names) = FilesIn(dir);
             if (Companions(it.Source, files).Select(c => (Old: Path.GetFileName(c), New: it.NewName + SuffixAfter(Path.GetFileName(c), it.OldName)))
                     .FirstOrDefault(c => !string.Equals(c.Old, c.New, StringComparison.OrdinalIgnoreCase) && names.Contains(c.New)) is { New: not null } busy)
@@ -1044,8 +1026,6 @@ public static partial class RenamePlanner
             }
         }
     }
-
-    // ---------------- Ausfuehren und rueckgaengig ----------------
 
     // Arbeitet im Quellordner gerade etwas an der Datei (Reparatur mit <name>.lock / .reparatur.lock, Aufraeumen mit
     // <datei>.gimbo-tmp, eine noch offene Datei)? Die Sperre im Zielordner prueft Validate/Execute gesondert.
@@ -1122,8 +1102,7 @@ public static partial class RenamePlanner
             var locks = new List<FileLock>();
             try
             {
-                // Jedes Ziel derselben Quelle: dort liegt eine Ausgabe, die mit umbenannt wird (sonst kodierte das zweite Ziel
-                // die Folge unter dem neuen Namen neu, und die alte bliebe als Doppel liegen).
+                // Jedes Ziel derselben Quelle: sonst kodierte das zweite Ziel die Folge unter dem neuen Namen neu, und die alte bliebe als Doppel liegen.
                 foreach (var target in DistinctStores(item))
                     if (!TargetReachable(target)) throw new IOException(TargetUnreachableText(target));
                 // Vor dem Sperren pruefen: liegt der Zielordner im Quellordner, saehe IsBusy sonst die eigene Sperre.
@@ -1140,8 +1119,8 @@ public static partial class RenamePlanner
                     var newLock = Path.Combine(paths.TargetDir, item.NewName + ".lock");
                     if (!string.Equals(newLock, paths.Lock, StringComparison.OrdinalIgnoreCase))
                     {
-                        // Auch den neuen Namen sperren, solange verschoben wird: sonst koennte ein anderer PC zwischen dem
-                        // Umbenennen der Quelle und dem der Ausgabe unter dem neuen Namen zu kodieren beginnen.
+                        // Auch den neuen Namen sperren: sonst koennte ein anderer PC zwischen dem Umbenennen von Quelle und Ausgabe
+                        // unter dem neuen Namen zu kodieren beginnen.
                         var newLk = FileLock.TryAcquire(newLock, 24, out _, "Umbenennen");
                         if (newLk is null) throw NewNameBusy(newLock);
                         locks.Add(newLk);
@@ -1224,9 +1203,8 @@ public static partial class RenamePlanner
         return new RenameResult(renamed, files, failed, errors, journal) { Moved = moved };
     }
 
-    // Verschobene Vermerke der Ablage: im gemeinsamen Ordner die lokale Sicherung nachziehen, im lokalen Spiegel (Aussetzer)
-    // als offen vormerken. File.Move behaelt die alte Aenderungszeit, ohne Vormerkung uebernaehme der Abgleich die
-    // umbenannte Datei nicht und loeschte sie beim Angleichen des Spiegels.
+    // Verschobene Vermerke: im gemeinsamen Ordner die lokale Sicherung nachziehen, im lokalen Spiegel als offen vormerken. File.Move behaelt
+    // die alte Aenderungszeit, ohne Vormerkung uebernaehme der Abgleich die Datei nicht und loeschte sie beim Angleichen des Spiegels.
     private static void StoreMoved(string outputRoot, IEnumerable<FileMove> moves)
     {
         if (string.IsNullOrWhiteSpace(outputRoot)) return;
@@ -1245,12 +1223,11 @@ public static partial class RenamePlanner
     {
         public string Type { get; init; } = "header";
 
-        // Ordner, unter denen der Lauf umbenannt hat (Quell- und Zielordner, Ablage der Vermerke). Rückgängig verschiebt nur
-        // dort. Fehlt bei Protokollen älterer Versionen.
+        // Ordner, unter denen der Lauf umbenannt hat; Rückgängig verschiebt nur dort. Fehlt bei Protokollen älterer Versionen.
         public List<string>? Roots { get; init; }
 
-        // Alle Bibliotheken (Quell- und Zielordner der Profile) des Laufs. InputRoot/OutputRoot nennen nur die erste; ein Lauf
-        // über mehrere Profile muss beim Rückgängig je Datei die passende nachziehen. Fehlt bei Protokollen älterer Versionen.
+        // Alle Bibliotheken des Laufs: InputRoot/OutputRoot nennen nur die erste, Rückgängig braucht je Datei die passende.
+        // Fehlt bei Protokollen älterer Versionen.
         public List<RenameLibrary>? Libraries { get; init; }
     }
 
@@ -1293,8 +1270,8 @@ public static partial class RenamePlanner
         return roots;
     }
 
-    // Darf Rückgängig diesen Protokolleintrag ausführen? Umbenennen bleibt immer im selben Ordner, und bei neueren Protokollen
-    // nur unter den Ordnern aus dem Kopf. Ein beschädigtes oder fremd bearbeitetes Protokoll verschiebt so nichts anderswohin.
+    // Darf Rückgängig diesen Eintrag ausführen? Nur im selben Ordner und unter den Ordnern aus dem Kopf: ein beschädigtes oder
+    // fremd bearbeitetes Protokoll verschiebt so nichts anderswohin.
     private static string? UndoRefused(FileMove m, JournalHeader? h)
     {
         string from, to;
@@ -1378,8 +1355,7 @@ public static partial class RenamePlanner
     {
         var lines = File.ReadAllLines(journalFile);
         var header = ReadHeader(lines);
-        // Jede Zeile einzeln: eine kaputte oder abgeschnittene Zeile (Absturz, Netz weg) blockiert nicht das ganze Rückgängig.
-        // Unlesbare und nicht erlaubte Zeilen bleiben im Protokoll stehen und werden gemeldet.
+        // Jede Zeile einzeln: eine kaputte Zeile (Absturz, Netz weg) blockiert nicht das ganze Rückgängig; sie bleibt stehen und wird gemeldet.
         var read = new List<FileMove>();
         var kept = new List<(string Line, string Error)>();
         for (var i = 1; i < lines.Length; i++)
@@ -1430,9 +1406,8 @@ public static partial class RenamePlanner
         catch { return null; }
     }
 
-    // Wie Execute: fuer jede zurueckzubenennende Quelle die Sperren im Zielordner nehmen (aktueller und kuenftiger Name),
-    // damit dort waehrenddessen niemand unter einem der beiden Namen zu kodieren beginnt. Der Zielordner ergibt sich aus
-    // Quell- und Zielordner im Protokollkopf, nicht aus dem Ordner der Datei.
+    // Fuer jede zurueckzubenennende Quelle die Sperren im Zielordner nehmen (aktueller und kuenftiger Name), damit dort niemand
+    // zu kodieren beginnt. Der Zielordner ergibt sich aus dem Protokollkopf, nicht aus dem Ordner der Datei.
     private static string? LockTargets(List<RenameLibrary> libs, List<FileMove> moves, List<FileLock> locks)
     {
         var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1505,15 +1480,12 @@ public static partial class RenamePlanner
             if (!File.Exists(m.To))
             {
                 if (File.Exists(m.From)) continue;
-                // Beide fehlen, der Ordner ist aber erreichbar: die Datei (Vermerk, nfo, Ausgabe) ist inzwischen legitim
-                // verschwunden. Als erledigt verwerfen, sonst liesse sich der Lauf nie abschliessen. Nur bei nicht
-                // erreichbarem Ordner (NAS weg) bleibt der Schritt offen.
+                // Beide fehlen, der Ordner ist aber erreichbar: die Datei ist legitim verschwunden, als erledigt verwerfen, sonst liesse
+                // sich der Lauf nie abschliessen. Nur bei nicht erreichbarem Ordner (NAS weg) bleibt der Schritt offen.
                 if (FolderReachable(Path.GetDirectoryName(m.To)))
                 {
-                    // Ein verschwundenes Video (z. B. von Sonarr weiter umbenannt) nicht still übergehen: seine Begleitdateien
-                    // werden gleich zurückbenannt und passen dann nicht mehr dazu.
-                    // Der Schritt bleibt offen: so gilt der Lauf nicht als erledigt und lässt sich nach dem Zurücknehmen des anderen
-                    // Laufs erneut rückgängig machen (sonst bleibt „Lauf löschen“).
+                    // Ein verschwundenes Video (z. B. von Sonarr umbenannt) nicht still übergehen: seine Begleitdateien passten nicht mehr.
+                    // Der Schritt bleibt offen, damit sich der Lauf nach dem Zurücknehmen des anderen erneut rückgängig machen lässt.
                     if (DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(m.To)))
                     {
                         open.Insert(0, m);
@@ -1561,10 +1533,8 @@ public static partial class RenamePlanner
         return new RenameResult(ok, ok, open.Count + kept.Count, errors, journalFile) { Moved = moved };
     }
 
-    /// <summary>
-    /// Ordner da, oder zumindest ein Elternordner unterhalb von Laufwerk/Freigabe (ein leer gewordener Unterordner, z. B. in der
-    /// Merkliste, darf verschwunden sein)? Laufwerk oder Freigabe allein zählen nicht: dann ist eher das NAS weg.
-    /// </summary>
+    /// <summary>Ordner da, oder zumindest ein Elternordner unterhalb von Laufwerk/Freigabe (ein leer gewordener Unterordner darf verschwunden sein)?
+    /// Laufwerk oder Freigabe allein zählen nicht: dann ist eher das NAS weg.</summary>
     private static bool FolderReachable(string? dir)
     {
         if (string.IsNullOrEmpty(dir)) return false;

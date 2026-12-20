@@ -27,7 +27,7 @@ public sealed partial class SlotViewModel : ObservableObject
     [ObservableProperty] private bool _hasMore;
     [ObservableProperty] private string _moreText = "";
 
-    /// <summary>Dateiname groß, Ordner klein darunter (statt des ganzen relativen Pfads in einer Zeile).</summary>
+    /// <summary>Dateiname groß, Ordner klein darunter.</summary>
     [ObservableProperty] private string _fileTitle = "";
     [ObservableProperty] private string _folderText = "";
 
@@ -69,8 +69,7 @@ public sealed partial class SlotViewModel : ObservableObject
 
     public FileStart? Current { get; private set; }
 
-    /// <summary>Nummer der Datei im laufenden Durchgang, wie der Lauf sie kennt (Überspringen/Anhalten gehen damit an den Lauf).
-    /// <see cref="Current"/> zählt in einem Warteschlangen-Lauf ab der zweiten Runde für die Anzeige weiter.</summary>
+    /// <summary>Nummer der Datei im Durchgang, wie der Lauf sie kennt (für Überspringen/Anhalten); <see cref="Current"/> zählt im Warteschlangen-Lauf für die Anzeige weiter.</summary>
     public int RunNumber { get; private set; }
 
     [ObservableProperty] private bool _busy;
@@ -92,8 +91,7 @@ public sealed partial class SlotViewModel : ObservableObject
     [ObservableProperty] private bool _hasStage;
     [ObservableProperty] private string _elapsedText = "";
 
-    /// <summary>Karte sichtbar: nur solange auf diesem Platz eine Datei läuft (kurz nachlaufend, damit sie zwischen zwei
-    /// Dateien nicht flackert). Ungenutzte Plätze und Dateien nach dem Ende des Laufs zeigen keine leere oder alte Karte.</summary>
+    /// <summary>Karte sichtbar nur, solange auf diesem Platz eine Datei läuft (kurz nachlaufend gegen Flackern zwischen zwei Dateien).</summary>
     [ObservableProperty] private bool _shown;
     [ObservableProperty] private bool _paused;
     [ObservableProperty] private bool _skipping;

@@ -235,7 +235,7 @@
                             </DockPanel>
                         </c:SettingCard>
                     </c:SettingGroup>
-                    <!-- eingebauter Changelog (wie Gimbo Defragger): installierte Version und alle früheren, je zum Aufklappen -->
+                    <!-- eingebauter Changelog: installierte Version und alle früheren, je zum Aufklappen -->
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Changelog', 'Changelog'}" />
                     <StackPanel Margin="0,0,0,8">
                         <StackPanel.Resources>

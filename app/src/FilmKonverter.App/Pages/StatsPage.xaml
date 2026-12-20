@@ -14,7 +14,6 @@
                 <ResourceDictionary Source="/Controls/Visuals.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- Rangliste: Name und Nebenangabe, Wert rechts, darunter ein farbiger Balken -->
             <DataTemplate x:Key="RankRowTemplate">
                 <Grid Margin="0,5" Background="Transparent" ToolTip="{Binding Text}">
                     <Grid.RowDefinitions>
@@ -64,7 +63,6 @@
             <TextBlock Margin="0,0,0,8" Foreground="{Binding Path=(l:ThemeColors.Err)}" Text="{Binding Message}" TextWrapping="Wrap" Visibility="{Binding Message, Converter={StaticResource TextVis}}" />
             <TextBlock Margin="0,0,0,8" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Text="{Binding InfoText}" TextWrapping="Wrap" Visibility="{Binding InfoText, Converter={StaticResource TextVis}}" />
 
-            <!-- Kennzahlen -->
             <c:AdaptiveGrid Margin="0,0,0,12" MinItemWidth="200">
                 <c:KpiCard Caption="{l:T 'Gewonnen', 'Saved'}" Detail="{Binding GainDetail}" Symbol="Savings24" Tone="{Binding Path=(l:ThemeColors.Info)}" Value="{Binding GainText}" />
                 <c:KpiCard Caption="{l:T 'Dateien komprimiert', 'Files compressed'}" Detail="{Binding FilesDetail}" Symbol="CheckmarkCircle24" Tone="{Binding Path=(l:ThemeColors.Ok)}" Value="{Binding FilesText}" />
@@ -72,7 +70,6 @@
                 <c:KpiCard Caption="{l:T 'Rechenzeit', 'Encoding time'}" Detail="{Binding TimeDetail}" Symbol="Timer24" Tone="{Binding Path=(l:ThemeColors.Warn)}" Value="{Binding TimeText}" />
             </c:AdaptiveGrid>
 
-            <!-- Prognose -->
             <Border Style="{StaticResource Panel}" Padding="18,12">
                 <DockPanel>
                     <Grid Width="30" Height="30" Margin="0,0,12,0" VerticalAlignment="Center">
@@ -83,7 +80,6 @@
                 </DockPanel>
             </Border>
 
-            <!-- Leerzustand -->
             <Border Padding="24,28" Style="{StaticResource Panel}" Visibility="{Binding HasData, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
                 <StackPanel HorizontalAlignment="Center">
                     <Grid Width="64" Height="64" HorizontalAlignment="Center">
@@ -95,7 +91,6 @@
                 </StackPanel>
             </Border>
 
-            <!-- Säulendiagramm -->
             <Border Style="{StaticResource Panel}" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
                 <StackPanel>
                     <c:PanelHeader Subtitle="{Binding ChartSubtitle}" Symbol="DataBarVertical24" Title="{Binding ChartTitle}" Tone="{Binding Path=(c:Tones.Accent)}" />
@@ -112,7 +107,6 @@
                 </StackPanel>
             </Border>
 
-            <!-- Verlauf kumuliert und Ergebnisse -->
             <c:AdaptiveGrid Margin="0,0,0,12" Gap="12" MinItemWidth="380" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
                 <Border Margin="0" Style="{StaticResource Panel}">
                     <StackPanel>
@@ -147,7 +141,6 @@
                 </Border>
             </c:AdaptiveGrid>
 
-            <!-- Codecs und Auflösung -->
             <c:AdaptiveGrid Margin="0,0,0,12" Gap="12" MinItemWidth="380" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
                 <Border Margin="0" Style="{StaticResource Panel}">
                     <StackPanel>
@@ -176,7 +169,6 @@
                 </Border>
             </c:AdaptiveGrid>
 
-            <!-- PC-Vergleich -->
             <Border Style="{StaticResource Panel}" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
                 <StackPanel>
                     <c:PanelHeader Subtitle="{l:T 'Beitrag jedes PCs im Zeitraum', 'Contribution of each PC in the period'}" Symbol="Desktop24" Title="{l:T 'PC-Vergleich', 'PC comparison'}" Tone="{Binding Path=(c:Tones.Teal)}" />
@@ -245,7 +237,6 @@
                 </StackPanel>
             </Border>
 
-            <!-- Serien und Filme -->
             <Border Style="{StaticResource Panel}" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
                 <StackPanel>
                     <c:PanelHeader Subtitle="{l:T 'Die zwölf Serien und Filme, die am meisten Platz gebracht haben', 'The twelve series and movies that saved the most space'}" Symbol="Trophy24" Title="{l:T 'Serien und Filme mit der größten Ersparnis', 'Series and movies with the largest saving'}" Tone="{Binding Path=(c:Tones.Accent)}" />

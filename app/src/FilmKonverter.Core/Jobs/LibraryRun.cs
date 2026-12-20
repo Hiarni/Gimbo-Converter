@@ -421,8 +421,6 @@ public sealed class LibraryRun : IFileSkip
         }
     }
 
-    // ---------------- Warteschlange ----------------
-
     public bool UseQueue { get; init; }
 
     public bool QueueOnly { get; init; }
@@ -661,7 +659,7 @@ public sealed class LibraryRun : IFileSkip
 
     private const string SourceChangedReason = "Quelle geändert";
 
-    // Quelle weg, ihr Ordner aber erreichbar: gelöscht oder ersetzt. Ist auch der Ordner weg (NAS kurz aus), wie bisher dulden.
+    // Quelle weg, ihr Ordner aber erreichbar: gelöscht oder ersetzt. Ist auch der Ordner weg (NAS kurz aus), dulden.
     private static bool SourceGone(string source) => !File.Exists(source) && Directory.Exists(Path.GetDirectoryName(source));
 
     private const string GoneReason = "nicht mehr vorhanden";
@@ -931,8 +929,6 @@ public sealed class LibraryRun : IFileSkip
         }
         return true;
     }
-
-    // ---------------- Netzlaufwerk: auf Quelle und Ziel warten ----------------
 
     public const int MaxNetworkRetries = 10;
 
@@ -1218,7 +1214,7 @@ public sealed class LibraryRun : IFileSkip
                 }
             }
 
-            // Liegt noch eine Temp-Datei, erst die Sperre holen: dann wird sie unten weggeräumt (E10), sonst bliebe sie für immer.
+            // Liegt noch eine Temp-Datei, erst die Sperre holen: dann wird sie unten weggeräumt, sonst bliebe sie für immer.
             if (!outputExists && !File.Exists(paths.Temp) && FailedTooOften() is { } blockedEarly) return blockedEarly;
 
             string owner;
@@ -1231,9 +1227,8 @@ public sealed class LibraryRun : IFileSkip
             }
             if (fileLock is null)
                 return (new FileEnd(Outcome.OtherPc, L.T($"bei {owner} in Arbeit", $"in progress on {owner}")), null);
-            // Die Sperre gehört uns: eine liegende .part.mkv stammt von einem abgebrochenen Versuch. Gleich wegräumen, sonst bliebe sie bei
-            // jedem späteren Überspringen (bereits HEVC, Ausnahmeliste, zu oft fehlgeschlagen) liegen, und Umbenennen und Reparieren hielten
-            // die Datei für „wird gerade kodiert“.
+            // Eine liegende .part.mkv stammt von einem abgebrochenen Versuch: gleich wegräumen, sonst bliebe sie bei jedem späteren
+            // Überspringen liegen, und Umbenennen und Reparieren hielten die Datei für „wird gerade kodiert“.
             if (File.Exists(paths.Temp)) DeleteTempIfOwned(fileLock, paths);
 
             outputExists = File.Exists(paths.Output);
@@ -1807,8 +1802,6 @@ public sealed class LibraryRun : IFileSkip
         return covers;
     }
 
-    // ---------------- Zielqualität je Datei ----------------
-
     public static string TargetQualityTempRoot => Path.Combine(Path.GetTempPath(), "GimboZielqualitaet");
 
     // Ablage der Proben, je Datei ein eigener Unterordner. Austauschbar, damit Tests nur ihren eigenen Ordner sehen
@@ -1928,11 +1921,8 @@ public sealed class LibraryRun : IFileSkip
     };
 
     /// <summary>
-    /// Schnitt für einen Probe-Ausschnitt. <paramref name="timestampSeek"/>: Sprungpunkt bei TS/M2TS (siehe
-    /// <see cref="QualityCheck.TimestampSeekPointAsync"/>), null bei anderen Quellen. Dort landet -ss vor -i auf dem nächsten
-    /// Schlüsselbild nach dem Suchpunkt, bei langen GOPs also hinter dem Ausschnitt. Deshalb nur bis zum geprüften Punkt davor
-    /// springen und den Rest mit -ss nach -i genau dekodierend abschneiden: Ohne -copyts zählen die Zeitstempel ab dem
-    /// Sprungpunkt, zusammen ergibt das genau clip.Start, wie bei der Messung (QualityCheck bekommt dieselben clip.Start/clip.Length).
+    /// <paramref name="timestampSeek"/>: Sprungpunkt bei TS/M2TS, sonst null. Dort landet -ss vor -i erst auf dem nächsten Schlüsselbild,
+    /// bei langen GOPs hinter dem Ausschnitt: daher nur bis zum Punkt davor springen und den Rest mit -ss nach -i genau abschneiden.
     /// </summary>
     public static (string[] PreInput, string[] Output) ProbeCut(ProbeClip clip, double? timestampSeek)
     {
@@ -2055,7 +2045,7 @@ public sealed class LibraryRun : IFileSkip
 
     // Nur-Ton-Umbau: das Video ist unverändert kopiert. Meldet die Prüfung Fehler, die schon in der Quelle stecken (z. B.
     // DVB-Aufnahme mit offenem GOP am Anfang), wäre ein Verwerfen falsch: Quelle genauso prüfen und, wenn auch sie Fehler hat,
-    // die Videobilder zählen (wie CleanupRun). Hung: ffmpeg hing, sagt nichts über die Datei.
+    // die Videobilder zählen. Hung: ffmpeg hing, sagt nichts über die Datei.
     private async Task<(bool NotWorse, bool Hung)> CopiedVideoNotWorseAsync(int slot, string source, string temp, RunOptions options, CancellationToken ct)
     {
         var sres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(source, _p.FullDecodeTest, FfmpegTools.NullTarget), options),
@@ -2208,10 +2198,10 @@ public sealed class LibraryRun : IFileSkip
         return DurationCheck.Matches(source, output, tolerance ?? DurationCheck.EncodeTolerance(source)) ? null : MismatchText(source.DurationSeconds, output.DurationSeconds);
     }
 
-    // Bei "nur Ton" bleibt das Video unverändert, nur der Ton wird neu kodiert (wie RepairRun).
+    // Bei "nur Ton" bleibt das Video unverändert, nur der Ton wird neu kodiert.
     public const double AudioOnlyTolerance = 1.0;
 
-    // Bei mpegts/m2ts ist die Laufzeit nur aus Zeitstempeln geschätzt: dort die großzügigere Kodier-Toleranz (wie FileConverter).
+    // Bei mpegts/m2ts ist die Laufzeit nur aus Zeitstempeln geschätzt: dort die großzügigere Kodier-Toleranz.
     public static double AudioOnlyToleranceFor(MediaInfo source) =>
         source.DurationFromTimestamps ? DurationCheck.EncodeTolerance(source) : AudioOnlyTolerance;
 

@@ -15,8 +15,6 @@ public sealed class DoppelteUmbenennenFixTests
         return path;
     }
 
-    // ---------------- Folgennummern ----------------
-
     [Theory]
     [InlineData("Show 1x01-02 Titel", 1, 1, 2, "Titel")]
     [InlineData("Show 1x01x02 Titel", 1, 1, 2, "Titel")]
@@ -111,8 +109,6 @@ public sealed class DoppelteUmbenennenFixTests
         Assert.NotEqual(DuplicateNames.SampleIdentity("Show.S01E07.German.720p.mkv"), DuplicateNames.SampleIdentity("Show.S01E07.English.1080p.sample.mkv"));
     }
 
-    // ---------------- Doppelte: komprimierte Fassung ----------------
-
     [Fact]
     public void Komprimierte_Fassung_bleibt_wenn_ein_anderes_Video_mit_gleichem_Stamm_bleibt()
     {
@@ -179,8 +175,6 @@ public sealed class DoppelteUmbenennenFixTests
         Assert.Empty(result.Outputs);
         Assert.True(File.Exists(target));
     }
-
-    // ---------------- Umbenennen: Zielordner und Namen ----------------
 
     [Fact]
     public void Fehlender_Zielordner_zaehlt_nur_mit_lesbarem_Elternordner_als_leer()
@@ -333,8 +327,6 @@ public sealed class DoppelteUmbenennenFixTests
         Assert.Equal(1, RenamePlanner.Execute([it], opt).Failed);
         Assert.True(File.Exists(src));
     }
-
-    // ---------------- Rueckgaengig ----------------
 
     private static string Journal(string dir, params FileMove[] moves)
     {

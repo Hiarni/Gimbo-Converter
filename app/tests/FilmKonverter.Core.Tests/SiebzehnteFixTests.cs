@@ -2,7 +2,7 @@ using FilmKonverter.Core.Jobs;
 
 namespace FilmKonverter.Core.Tests;
 
-// Siebzehnte Prüfung nach 3.2.8: beim Ersetzen nie eine inzwischen neu geschriebene Datei überschreiben.
+// Beim Ersetzen nie eine inzwischen neu geschriebene Datei überschreiben.
 public sealed class SiebzehnteFixTests : TempDirs
 {
     [SkippableFact]

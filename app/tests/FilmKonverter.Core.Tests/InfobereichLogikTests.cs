@@ -6,8 +6,6 @@ namespace FilmKonverter.Core.Tests;
 /// ohne Fenster, ohne echtes Symbol und ohne echte Benachrichtigung.</summary>
 public class InfobereichLogikTests
 {
-    // ---------------- Symbol: Wunsch und Zustand getrennt ----------------
-
     private sealed class FakeShell : IShellIconCalls
     {
         public bool Exists;          // Symbol liegt wirklich im Infobereich
@@ -214,8 +212,6 @@ public class InfobereichLogikTests
         Assert.Equal(new[] { false, true }, h.Events);
     }
 
-    // ---------------- Lage von Karte und Hinweis ----------------
-
     private static readonly TrayNative.Rect Screen = TrayNative.Rect.Of(0, 0, 1920, 1080);
     private const int W = 360, H = 200, M = 20, Gap = 10;
 
@@ -304,8 +300,6 @@ public class InfobereichLogikTests
         Assert.Equal(1032 - Gap, Card(p).Bottom);
     }
 
-    // ---------------- Restzeit ----------------
-
     [Fact]
     public void Laufzeit_ohne_Pausen_und_je_Durchlauf()
     {
@@ -367,8 +361,6 @@ public class InfobereichLogikTests
         Assert.Equal(28 * 60, TrayEstimate.Remaining(1000, 990, [(0.07, 28 * 60)], TimeSpan.FromMinutes(5))!.Value, 3);
     }
 
-    // ---------------- Benachrichtigungen ----------------
-
     [Fact]
     public void Tag_nur_fuer_ersetzbare_Hinweise_gemeinsam()
     {
@@ -388,8 +380,6 @@ public class InfobereichLogikTests
     [InlineData(true, true, false)] // läuft sonst ohnehin im Infobereich: bleibt
     public void Start_nur_fuer_Zielordner_beendet_sich_wieder(bool startWithWindows, bool tray, bool exit) =>
         Assert.Equal(exit, NoticeRules.ExitAfterToastFolder(startWithWindows, tray));
-
-    // ---------------- Klicks aufs Symbol ----------------
 
     [Fact]
     public void Linksklick_zeigt_und_schliesst_die_Karte()

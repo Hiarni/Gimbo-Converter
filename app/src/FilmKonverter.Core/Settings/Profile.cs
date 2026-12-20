@@ -59,10 +59,8 @@ public sealed class Profile : IJsonOnDeserialized
     public string InputDir { get; set; } = "";
     public string OutputDir { get; set; } = "";
 
-    // ---------------- Encoder ----------------
     public EncoderKind Encoder { get; set; } = EncoderKind.Nvenc;
 
-    // Zielformat der Bibliothek. Fehlt in alten Einstellungen: HEVC.
     public VideoCodec TargetCodec { get; set; } = VideoCodec.Hevc;
 
     [JsonIgnore]
@@ -84,7 +82,6 @@ public sealed class Profile : IJsonOnDeserialized
     public string CpuPreset { get; set; } = "medium";
     public string QsvPreset { get; set; } = "slower";
 
-    // ---------------- Bild ----------------
     public int MaxWidth { get; set; } = 1920;
     public int MaxHeight { get; set; } = 1080;
 
@@ -96,18 +93,16 @@ public sealed class Profile : IJsonOnDeserialized
 
     public bool HardwareDecode { get; set; }
 
-    // NVIDIA: Dekodieren, Deinterlacing, Skalieren und Kodieren bleiben auf der Grafikkarte. Fehlt in alten Einstellungen: an.
+    // NVIDIA: Dekodieren, Deinterlacing, Skalieren und Kodieren bleiben auf der Grafikkarte.
     public bool GpuPipeline { get; set; } = true;
 
     [JsonIgnore]
-    // Unabhängig vom Schalter „Hardware-Dekodierung“ (Standard aus): die Kette dekodiert selbst auf der Karte
-    // und fällt bei Problemen automatisch auf die normale Kette zurück.
+    // Unabhängig vom Schalter „Hardware-Dekodierung“: die Kette dekodiert selbst auf der Karte und fällt bei Problemen auf die normale zurück.
     public bool UsesGpuPipeline => GpuPipeline && Encoder == EncoderKind.Nvenc;
 
     [JsonIgnore]
     public bool LimitsResolution => MaxWidth > 0 && MaxHeight > 0;
 
-    // ---------------- Untertitel ----------------
     public ForcedSubtitleMode ForcedSubtitles { get; set; } = ForcedSubtitleMode.Auto;
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -125,7 +120,6 @@ public sealed class Profile : IJsonOnDeserialized
 
     public bool KeepAttachments { get; set; } = true;
 
-    // ---------------- Ueberspringen ----------------
     public bool SkipAv1 { get; set; } = true;
     public bool SkipHevc { get; set; }
 
@@ -133,13 +127,12 @@ public sealed class Profile : IJsonOnDeserialized
 
     public bool AudioOnlyForSkipped { get; set; } = true;
 
-    // ---------------- Qualitaet nach Aufloesung der Quelle ----------------
     public int QualityAdjustSd { get; set; }
     public int QualityAdjust720 { get; set; }
     public int QualityAdjust1080 { get; set; }
     public int QualityAdjust4K { get; set; }
 
-    // Auflösungsklasse unabhängig von der Ausrichtung (wie Planner.MaxSize): Hochkant 1080x1920 ist 1080p, nicht 4K.
+    // Auflösungsklasse unabhängig von der Ausrichtung: Hochkant 1080x1920 ist 1080p, nicht 4K.
     public static int ClassHeight(int width, int height)
     {
         var (longSide, shortSide) = (Math.Max(width, height), Math.Min(width, height));
@@ -184,15 +177,13 @@ public sealed class Profile : IJsonOnDeserialized
         return c;
     }
 
-    // ---------------- Qualitaetskontrolle ----------------
     public bool SsimCheck { get; set; }
 
     public double SsimMin { get; set; } = 0.95;
 
     public int SsimSamples { get; set; } = 3;
 
-    // Zielqualität je Datei: vor dem Kodieren wird an kurzen Ausschnitten der sparsamste Wert gesucht
-    // (Quality bzw. QpI/QpP bis +TargetQualityRange), der TargetSsim noch erreicht. Fehlt in alten Einstellungen: aus.
+    // Zielqualität je Datei: vor dem Kodieren wird an kurzen Ausschnitten der sparsamste Wert (bis +TargetQualityRange) gesucht, der TargetSsim noch erreicht.
     public bool TargetQualityMode { get; set; }
 
     public double TargetSsim { get; set; } = 0.985;
@@ -215,7 +206,6 @@ public sealed class Profile : IJsonOnDeserialized
         _ => $"CRF {Quality}",
     };
 
-    // ---------------- Regeln ----------------
     public int EarlyAbortPercent { get; set; } = 95;
 
     public int EarlyAbortFromPercent { get; set; } = 10;
@@ -234,7 +224,6 @@ public sealed class Profile : IJsonOnDeserialized
 
     public bool CopySidecars { get; set; } = true;
 
-    // ---------------- Auswahl ----------------
     public string ExcludePatterns { get; set; } = "*sample*;*trailer*";
 
     public int MinSizeMb { get; set; } = 50;
@@ -247,7 +236,6 @@ public sealed class Profile : IJsonOnDeserialized
 
     public RateBasis RateBasis { get; set; } = RateBasis.Video;
 
-    // ---------------- Ton ----------------
     public bool ConvertLosslessAudio { get; set; } = true;
 
     public int AudioBitrateKbit { get; set; } = 640;
@@ -272,14 +260,12 @@ public sealed class Profile : IJsonOnDeserialized
 
     public bool RemoveAudioDescription { get; set; }
 
-    // ---------------- Dateien ----------------
     public List<string> Extensions { get; set; } = [.. DefaultExtensions];
 
     public static readonly string[] DefaultExtensions = [".mkv", ".m2ts", ".mp4", ".avi", ".ts", ".m4v", ".mov", ".mpg", ".mpeg", ".wmv"];
 
     public static readonly string[] OldDefaultExtensions = [".mkv", ".m2ts", ".mp4", ".avi"];
 
-    // ---------------- Testmodus ----------------
     public int TestStartSeconds { get; set; } = 600;
     public int TestLengthSeconds { get; set; } = 120;
 
@@ -315,8 +301,6 @@ public sealed class Profile : IJsonOnDeserialized
         var json = JsonSerializer.Serialize(this, JsonOptions.Default);
         return JsonSerializer.Deserialize<Profile>(json, JsonOptions.Default)!;
     }
-
-    // ---------------- Voreinstellungen ----------------
 
     public static Profile Nvidia() => new()
     {
@@ -359,11 +343,8 @@ public sealed class Profile : IJsonOnDeserialized
 
 public static class JsonOptions
 {
-    /// <summary>
-    /// Für Einstellungen, Profile und Statistik. Von Hand bearbeitete Dateien sollen nicht gleich ganz als „defekt“ gelten:
-    /// Kommentare, ein abschließendes Komma und Zahlen in Anführungszeichen werden angenommen; ein einzelnes Feld mit
-    /// falschem Typ oder unbekanntem Wert behält seinen Vorgabewert (<see cref="TolerantProperties"/>), der Rest wird gelesen.
-    /// </summary>
+    /// <summary>Für Einstellungen, Profile und Statistik: von Hand bearbeitete Dateien sollen nicht gleich als „defekt“ gelten (Kommentare,
+    /// abschließendes Komma, Zahlen in Anführungszeichen); ein falsches Feld behält seinen Vorgabewert (<see cref="TolerantProperties"/>).</summary>
     public static readonly JsonSerializerOptions Default = new()
     {
         WriteIndented = true,
@@ -375,12 +356,8 @@ public static class JsonOptions
     };
 }
 
-/// <summary>
-/// Liest jedes Feld für sich: passt der Wert nicht (falscher Typ, unbekannter Aufzählungswert, Objekt statt Zahl,
-/// Text statt Fensterlage), wird er übersprungen und das Feld bekommt den Vorgabewert der Eigenschaft (aus einem frisch
-/// erzeugten Objekt), statt die ganze Datei unlesbar zu machen. Eine unbrauchbare Profilliste wird so leer und die
-/// Datei wie bisher als defekt behandelt (Sicherung).
-/// </summary>
+/// <summary>Liest jedes Feld für sich: passt der Wert nicht, bekommt das Feld den Vorgabewert eines frisch erzeugten Objekts, statt die ganze Datei
+/// unlesbar zu machen. Eine unbrauchbare Profilliste wird so leer und die Datei als defekt behandelt (Sicherung).</summary>
 public static class TolerantProperties
 {
     public static void Apply(System.Text.Json.Serialization.Metadata.JsonTypeInfo info)

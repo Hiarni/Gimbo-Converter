@@ -5,7 +5,7 @@ using FilmKonverter.Core.Settings;
 
 namespace FilmKonverter.Core.Tests;
 
-// Sechste Prüfung nach 3.2.7: Profil-Import, Einstellungen, Konvertieren, Duplikate, Fehlvermerke.
+// Profil-Import, Einstellungen, Konvertieren, Duplikate, Fehlvermerke.
 [Collection("DataStoreLocal")]
 public sealed class SechsteFixTests
 {

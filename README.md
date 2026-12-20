@@ -20,40 +20,41 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 
 ## Schnellstart
 
-1. **Setup** (empfohlen): `Gimbo-Converter-Setup-….exe` aus [Releases](../../releases/latest) ausführen. Es installiert für den angemeldeten Benutzer ohne Administratorrechte, legt einen Startmenü-Eintrag an und lässt sich unter „Apps“ wieder entfernen (dabei verschwinden auch Autostart und Explorer-Menü; Einstellungen und Statistik bleiben).
-   **Portabel**: die ZIP entpacken und `Gimbo Converter.exe` starten, ohne Installation.
+1. **Setup** aus [Releases](../../releases/latest) ausführen (ohne Administratorrechte, unter „Apps“ wieder entfernbar) oder die **portable ZIP** entpacken.
 2. **Profil** wählen (*NVIDIA*, *AMD*, *Intel* oder *Prozessor*), Quell- und Zielordner eintragen.
-3. Optional unter **Werkzeuge → Testmodus** den passenden Qualitätswert ermitteln.
-4. **Start** drücken. Der Rest läuft von allein, auch über Nacht und im Hintergrund.
+3. **Start** drücken. Der Rest läuft von allein, auch über Nacht und im Hintergrund.
 
 > **Mehrere PCs:** überall denselben Quell- und Zielordner eintragen, die PCs stimmen sich selbst ab.
-> Zeigt Windows eine SmartScreen-Warnung: *Weitere Informationen* → *Trotzdem ausführen*.
+> SmartScreen-Warnung: *Weitere Informationen* → *Trotzdem ausführen*.
 
 ## Funktionen
 
 | Bereich | Was es tut |
 |---|---|
-| **Kodierung** | Bei NVIDIA läuft die ganze Kette auf der Grafikkarte (4K → 1080p etwa viermal so schnell), HEVC oder AV1, AMD kodiert 10 Bit und behält HDR, wenn die Karte es kann, auf Wunsch Zielqualität je Datei: der sparsamste Wert, der die gewünschte Bildqualität hält |
-| **Start** | Fortschrittsring mit Restzeit und Endzeit, laufende Dateien mit Fortschritt, Laufzeit, Tempo und Ersparnis, jede einzeln anhalten oder überspringen, farbige Kennzahlen, gemeinsame Warteschlange aller PCs, Ordner oder einzelne Dateien vorziehen |
-| **Bibliothek** | Größe, Codec und Ersparnis je Serie und Film, doppelte Dateien, fehlende Folgen, Probleme, für den ganzen Quellordner oder einen frei gewählten Ordner |
-| **Statistik** | Diagramme für Platzgewinn pro Tag, Woche oder Monat und Ersparnis über die Zeit, Ergebnisse und Codecs als Ring, PC-Vergleich, Ranglisten und Prognose bis zum Abschluss |
-| **Konvertieren** | Einzelne Dateien für Geräte (*Maximal kompatibel*, *Handy und Tablet*, *Apple*, *AV1, maximal klein*), Containerwechsel oder nur Ton |
-| **Umbenennen** | Einheitliches Schema wie `S01E02 - Titel.mkv`, Begleitdateien wandern mit, mit Vorschau und Rückgängig |
-| **Reparieren** | Macht fertige Dateien wieder direkt abspielbar: zu hohen HEVC-Level verlustfrei korrigieren, DTS, TrueHD, FLAC und Co. nach AC3 oder E-AC3 umwandeln, am Ort und geprüft |
-| **Werkzeuge** | Testmodus mit Bildvergleich, fertige Dateien nachbessern, Prüflauf auf beschädigte Dateien, jeweils für einen Ordner oder ausgewählte Dateien |
-| **Rechtsklickmenü** | Untermenü „Gimbo Konverter“ im Explorer an Videodateien und Ordnern: Komprimieren, Konvertieren, Umbenennen, Reparieren, Prüfen, Nachbessern, Analysieren, Testkodierung, jede Funktion einzeln einschaltbar, ohne Adminrechte |
-| **Infobereich** | Karte mit Fortschritt per Klick, Doppelklick öffnet das Fenster, Menü mit Pause, Stopp, „Danach“ (Standby, Ruhezustand, Herunterfahren), Profilwechsel und Ordnern, Windows-Benachrichtigungen mit Ergebnis und Knöpfen |
-| **Hintergrund** | Start mit Windows, Dauerbetrieb, Zeitfenster, Pause bei Spielen und Filmen im Vollbild oder solange jemand am PC arbeitet, wartet bei kurz fehlendem Netzlaufwerk oder belegtem GPU-Encoder (etwa durch ein Spiel) und versucht es später erneut, Benachrichtigung aufs Handy (ntfy oder Discord) |
-| **Updates** | Sucht täglich nach neuen Versionen von Gimbo und vom eingebauten ffmpeg und zeigt vorher, was neu ist; alle Änderungen stehen auch im Programm (Einstellungen → Daten und Info). Installiert auf Knopfdruck oder automatisch, sobald gerade nichts bearbeitet wird (im Dauerbetrieb in der Pause zwischen zwei Durchläufen), und macht danach von selbst weiter. Als Setup installiert, bleibt auch der Eintrag unter „Apps“ aktuell. Für mehrere PCs zusätzlich ein Update-Ordner im Netzwerk, ffmpeg lässt sich auf die vorherige Version zurückstellen |
-| **Einstellungen** | Helles oder dunkles Design oder wie Windows, Deutsch oder Englisch, alle Einstellungen und Profile in einer Datei sichern und wiederherstellen, etwa für eine Neuinstallation oder einen zweiten PC |
+| **Kodierung** | HEVC oder AV1 auf NVIDIA, AMD, Intel oder dem Prozessor; bei NVIDIA die ganze Kette auf der Grafikkarte; 10 Bit und HDR bleiben; auf Wunsch Zielqualität je Datei |
+| **Start** | Fortschritt mit Restzeit, laufende Dateien einzeln anhalten oder überspringen, gemeinsame Warteschlange aller PCs |
+| **Bibliothek** | Größe, Codec und Ersparnis je Serie und Film, Doppelte, fehlende Folgen, Probleme |
+| **Statistik** | Platzgewinn über die Zeit, PC-Vergleich, Prognose bis zum Abschluss |
+| **Konvertieren** | Einzelne Dateien für Fernseher, Handy, Apple oder kleinstes AV1, Containerwechsel, nur Ton |
+| **Umbenennen** | Einheitliche Namen wie `S01E02 - Titel.mkv`, mit Begleitdateien, Vorschau und Rückgängig |
+| **Reparieren** | Zu hohen HEVC-Level verlustfrei korrigieren, DTS, TrueHD und Co. nach AC3 oder E-AC3 |
+| **Werkzeuge** | Testmodus mit Bildvergleich, Nachbessern, Prüflauf auf beschädigte Dateien |
+| **Explorer und Infobereich** | Rechtsklickmenü für Dateien und Ordner, Fortschrittskarte, Pause, „Danach“ (Standby, Herunterfahren), Benachrichtigungen |
+| **Hintergrund** | Start mit Windows, Dauerbetrieb, Zeitfenster, Pause bei Spielen oder wenn jemand am PC arbeitet, Nachricht aufs Handy (ntfy, Discord) |
+| **Updates** | Gimbo und ffmpeg täglich prüfen, Neuerungen vorab sehen, installieren auf Knopfdruck oder automatisch in Arbeitspausen |
+| **Einstellungen** | Hell, dunkel oder wie Windows, Deutsch oder Englisch, alles in einer Datei sichern und wiederherstellen |
+
+**Was geht und was nicht:** Läuft unter Windows 10/11 (64 Bit), Quellen auf lokalen Platten oder NAS-Freigaben, Ausgabe als MKV oder MP4. Kein macOS oder Linux, keine kopiergeschützten Medien.
 
 ## Darauf ist Verlass
 
-- **Beim Komprimieren bleiben die Originale unangetastet.** Kodiert wird in einen eigenen Zielordner. Reparieren, Nachbessern, Umbenennen und das Löschen von Doppelten ändern Dateien nur auf Auftrag, mit Vorschau und Prüfung.
-- **Jede neue Datei wird geprüft:** alle Spuren vorhanden, gleiche Laufzeit, fehlerfrei dekodierbar (standardmäßig von Anfang bis Ende, im Profil umschaltbar).
-- **Keine Doppelarbeit:** Jede Datei bearbeitet nur ein PC. Fällt einer aus, übernehmen die anderen.
-- **Fernsehtauglich und HDR bleibt HDR:** Der Medienserver muss nicht umrechnen.
-- **Sichere Updates:** Jedes Update wird mit Prüfsumme und Gimbo-Signatur geprüft, ein Update ohne passende Signatur wird nicht installiert. Startet eine neue Version nicht sauber, holt Gimbo die vorherige von selbst zurück.
+Gimbo ändert nichts, was es nicht vorher geprüft hat.
+
+- **Originale bleiben unangetastet:** Kodiert wird in einen eigenen Zielordner; Reparieren, Umbenennen und Löschen von Doppelten nur auf Auftrag, mit Vorschau.
+- **Jede neue Datei wird geprüft:** alle Spuren da, gleiche Laufzeit, fehlerfrei dekodierbar.
+- **Keine Doppelarbeit:** Jede Datei bearbeitet nur ein PC; fällt einer aus, übernehmen die anderen.
+- **Fernsehtauglich, HDR bleibt HDR:** Der Medienserver muss nicht umrechnen.
+- **Sichere Updates:** nur mit passender Gimbo-Signatur; startet eine neue Version nicht sauber, kommt die vorherige zurück.
 
 ## Screenshots
 
@@ -99,11 +100,10 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 
 ## Lizenz und Rechtliches
 
-- **Lizenz:** Gimbo Konverter steht unter der [MIT-Lizenz](LICENSE). Nutzen, ändern und weitergeben ist erlaubt, solange der Copyright-Hinweis erhalten bleibt. Die Software wird ohne Gewähr bereitgestellt.
-- **FFmpeg:** Der Download enthält unveränderte FFmpeg-Programmdateien unter der GPL-3.0. Lizenztexte, Quellcode-Hinweise und alle weiteren Komponenten stehen in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-- **Datenschutz:** Keine Telemetrie, kein Konto. Das Programm verbindet sich nur mit GitHub (Update-Prüfung und Downloads von Gimbo und ffmpeg) und, wenn du es einrichtest, mit deiner Adresse für Handy-Benachrichtigungen (ntfy oder Discord).
-- **Nutzung:** Gimbo Konverter umgeht keinen Kopierschutz. Verwende es nur für Medien, die du rechtmäßig besitzt.
-- **Marken:** NVIDIA, AMD, Intel, Apple und Windows sind Marken ihrer jeweiligen Inhaber.
+- **Lizenz:** [MIT](LICENSE), ohne Gewähr.
+- **Fremdwerkzeuge:** Der Download enthält unverändertes FFmpeg (GPL-3.0); für mitgeladene Komponenten gelten deren Bedingungen, siehe [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+- **Server:** Keine Telemetrie, kein Konto. Gimbo spricht nur mit GitHub (Updates von Gimbo und ffmpeg) und, falls eingerichtet, mit deiner Adresse für Handy-Nachrichten (ntfy oder Discord).
+- **Nutzung:** Umgeht keinen Kopierschutz. Nur für Medien verwenden, die du besitzt oder bearbeiten darfst.
 
 ## Bauen
 
@@ -111,7 +111,7 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 dotnet publish app/src/FilmKonverter.App -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o publish
 ```
 
-Benötigt das .NET 10 SDK. Ergebnis: `publish\GimboKonverter.exe` (das Release benennt sie in `Gimbo Converter.exe` um). ffmpeg ist nur im Release eingebettet; ein eigener Build nutzt ein installiertes ffmpeg oder die Seite „ffmpeg“. Einstellungen und Protokolle liegen unter `%APPDATA%\GimboKonverter`.
+Benötigt das .NET 10 SDK. ffmpeg ist nur im Release eingebettet; ein eigener Build nutzt ein installiertes ffmpeg.
 
 ---
 

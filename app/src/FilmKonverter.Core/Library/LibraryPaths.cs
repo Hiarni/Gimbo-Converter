@@ -23,9 +23,8 @@ public sealed class LibraryPaths
     public string Lock { get; }
     public string OutputRoot { get; }
 
-    // Erst beim Zugriff bestimmt, nicht beim Anlegen: ein Lauf, der waehrend eines Aussetzers der gemeinsamen Ablage
-    // beginnt, schreibt seine Vermerke Stunden spaeter sonst weiter in den lokalen Spiegel, obwohl die Ablage laengst
-    // zurueck ist (und der Abgleich sie dort nicht mehr als Aussetzer-Vermerk erkennt).
+    // Erst beim Zugriff bestimmt: ein Lauf, der waehrend eines Aussetzers der gemeinsamen Ablage beginnt, schriebe sonst Stunden
+    // spaeter noch in den lokalen Spiegel, obwohl die Ablage laengst zurueck ist.
     public string MarkDir => RelativeDir.Length == 0 ? DataStore.Marks(OutputRoot) : Path.Combine(DataStore.Marks(OutputRoot), RelativeDir);
 
     public LibraryPaths(string inputRoot, string outputRoot, string source)
@@ -242,11 +241,8 @@ public static class Scanner
         }
     }
 
-    // ---------------- Uhr des Servers ----------------
-
-    // Die Zeitstempel einer Freigabe setzt der Server. Geht seine Uhr vor oder nach, wirkte eine frische Datei zu alt oder
-    // eine alte noch lange zu neu. Wie in FileLock: eine Probedatei zeigt in ihrer Erstellzeit das "Jetzt" des Servers.
-    // Nur bei Netzpfaden, je Freigabe höchstens alle zehn Minuten; kleine Abweichungen zählen nicht.
+    // Die Zeitstempel einer Freigabe setzt der Server: geht seine Uhr falsch, wirkte eine frische Datei zu alt oder eine alte zu neu.
+    // Eine Probedatei zeigt in ihrer Erstellzeit das "Jetzt" des Servers; nur bei Netzpfaden, je Freigabe höchstens alle zehn Minuten.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (TimeSpan Skew, DateTime CheckedUtc)> SkewCache = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly TimeSpan SkewRecheck = TimeSpan.FromMinutes(10);
@@ -333,8 +329,7 @@ public static class Scanner
         var excludedFiles = new List<string>();
         DateTime? firstReady = null, lastReady = null;
         // FileInfo aus der Aufzählung bringt Größe und Zeiten schon mit: kein zweiter Zugriff je Datei auf dem NAS.
-        // Junctions und Ordner-Links nicht betreten: sonst fände die Suche dieselben Filme doppelt (zweimal kodiert) oder liefe bei
-        // einem Link auf einen Ordner darüber endlos.
+        // Junctions und Ordner-Links nicht betreten: sonst fände die Suche dieselben Filme doppelt oder liefe endlos.
         var entries = new System.IO.Enumeration.FileSystemEnumerable<FileInfo>(root, (ref System.IO.Enumeration.FileSystemEntry e) => (FileInfo)e.ToFileSystemInfo(), opts)
         {
             ShouldIncludePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => !e.IsDirectory,
@@ -358,10 +353,8 @@ public static class Scanner
             long len;
             try { len = fi.Length; } catch { continue; }
             var tooSmall = filter.MinBytes > 0 && len < filter.MinBytes;
-            // Erst "zu neu", dann "zu klein": Eine Datei, die gerade kopiert oder entpackt wird, ist anfangs klein (über eine
-            // Freigabe meldet Windows während des Schreibens oft noch fast 0 Byte). Als "zu klein" fiele sie endgültig weg,
-            // als "zu neu" kommt sie beim nächsten Lauf dran. Auch ohne Wartezeit im Profil: was jung und klein ist, wartet,
-            // auch ohne sichtbare Sperre (ein Linux-Samba zeigt die Sperren anderer Programme nicht).
+            // Erst "zu neu", dann "zu klein": eine Datei, die gerade kopiert wird, ist anfangs klein (über eine Freigabe oft fast 0 Byte).
+            // Als "zu klein" fiele sie endgültig weg, als "zu neu" kommt sie beim nächsten Lauf dran, auch ohne sichtbare Sperre (Linux-Samba).
             bool isFresh;
             try { isFresh = IsFresh(fi, filter.SkipNewerThan, now) || (tooSmall && Young(fi, now)); } catch { continue; }
             if (!isFresh && tooSmall) { small++; continue; }

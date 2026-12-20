@@ -12,8 +12,7 @@ public partial class ProfilesPage
         DataContext = AppState.Instance.Profiles;
     }
 
-    // Das Menü ist ein eigener Fokusbereich: ein Feld mit „übernehmen beim Verlassen“ (AQ-Stärke, Dateitypen …) verliert
-    // beim Öffnen nicht den Fokus, und das neue Profil würde gewählt, bevor die Eingabe im alten Profil ankommt.
+    // Das Menü ist ein eigener Fokusbereich: ein Feld mit „übernehmen beim Verlassen“ verliert beim Öffnen den Fokus nicht, und das neue Profil würde vor seiner Eingabe gewählt.
     private void CommitPendingInput(object sender, RoutedEventArgs e)
     {
         var focused = FocusManager.GetFocusedElement(Window.GetWindow(this) ?? (DependencyObject)this) ?? Keyboard.FocusedElement;

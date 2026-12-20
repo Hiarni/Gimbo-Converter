@@ -7,7 +7,7 @@ using FilmKonverter.Core.Settings;
 
 namespace FilmKonverter.Core.Tests;
 
-// Prüfbefunde Runde 8 (Lauf und Scanner): wachsende Quelle in der Warteschlange, junge kleine Dateien ohne Sperre,
+// Lauf und Scanner: wachsende Quelle in der Warteschlange, junge kleine Dateien ohne Sperre,
 // gleichnamige Quellen mit einer noch entstehenden, Gesamtzahl bei Ordner-Einträgen, verschwundene Dateien, freie Plätze,
 // Zeitstempel in der Zukunft, „wird geschrieben“ nur bei echter Sperre.
 [Collection("media")]
@@ -90,8 +90,6 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         }
     }
 
-    // ---------------- S1: Quelle wächst beim Kodieren ----------------
-
     [Fact]
     public async Task Waechst_die_Quelle_beim_Kodieren_bleibt_der_Eintrag_und_kommt_erneut_dran()
     {
@@ -113,15 +111,13 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         Assert.True(ends.Count == 2, string.Join(" | ", ends.Select(e => e.Message)));
         Assert.Equal(Outcome.Skipped, ends[0].Outcome);
         Assert.Contains("Quelle hat sich", ends[0].Message);
-        // Früher wurde der Eintrag hier als erledigt ausgetragen, die Datei kam erst beim nächsten Rechtsklick dran.
+        // Der Eintrag wird nicht als erledigt ausgetragen, die Datei kommt im selben Lauf noch dran.
         Assert.Equal(Outcome.Encoded, ends[1].Outcome);
         Assert.Empty(WorkQueue.Read(output));
         // Zwei Versuche, zwei verarbeitet: die Gesamtzahl zählt den zweiten mit, sonst stünde „Verarbeitet“ über „Gesamt“.
         Assert.Equal(2, obs.Counters!.Total);
         Assert.Equal(obs.Counters.Total, obs.Counters.Processed);
     }
-
-    // ---------------- S2: junge kleine Datei ohne Sperre, Uhr des Servers ----------------
 
     [Fact]
     public void Eine_junge_kleine_Datei_ist_auch_ohne_Sperre_zu_neu()
@@ -160,8 +156,6 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         }
     }
 
-    // ---------------- S3: gleichnamige Quellen, eine entsteht gerade ----------------
-
     [Fact]
     public void Gleichnamige_Gruppe_wartet_wenn_eine_Quelle_noch_zu_neu_ist()
     {
@@ -170,7 +164,7 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         var mkv = Make(root, "Film/Film.mkv", 10_000, DateTime.UtcNow);
         var filter = new ScanFilter { Extensions = [".mkv", ".mp4"], SkipNewerThan = TimeSpan.FromMinutes(30) };
         var r = Scanner.Find(root, filter);
-        // Früher wurde Film.mp4 kodiert und belegte das Ziel, bevor die (größere) Film.mkv fertig war.
+        // Sonst würde Film.mp4 kodiert und belegte das Ziel, bevor die (größere) Film.mkv fertig ist.
         Assert.Empty(r.Files);
         Assert.Equal((2, 0), (r.TooNew, r.Duplicates));
 
@@ -206,8 +200,6 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         Assert.True(obs.Said("Film.mp4 wartet"), string.Join(" | ", obs.Statuses));
     }
 
-    // ---------------- S4: Gesamtzahl bei einem Ordner-Eintrag ----------------
-
     [Fact]
     public async Task Ordner_Eintrag_zaehlt_alle_Folgen_gleich_in_die_Gesamtzahl()
     {
@@ -217,12 +209,10 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         await new LibraryRun(p, m.Tools, obs) { Cache = null, QueueOnly = true, WriteStatsLog = false }
             .RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
         Assert.Equal(3, obs.Files.Count(f => f.End.Outcome == Outcome.Encoded));
-        // Früher: 1 von 1, 2 von 2, 3 von 3 (100 %, 50 %, 67 % …).
+        // Nicht 1 von 1, 2 von 2, 3 von 3 (100 %, 50 %, 67 % …).
         Assert.Equal(new[] { 3, 3, 3 }, obs.Starts.Select(s => s.Total).ToArray());
         Assert.Equal(3, obs.Counters!.Total);
     }
-
-    // ---------------- Sperre geht beim Kodieren an einen anderen PC ----------------
 
     [Fact]
     public async Task Uebernimmt_ein_anderer_PC_die_Sperre_beim_Kodieren_wird_das_Ergebnis_verworfen()
@@ -248,8 +238,6 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         Assert.Contains("fremde-kennung", File.ReadAllText(Path.Combine(paths.Lock, "info.txt")));
     }
 
-    // ---------------- S5: Datei verschwindet während des Laufs ----------------
-
     [Fact]
     public async Task Verschwundene_Datei_ist_uebersprungen_und_kein_Fehler()
     {
@@ -262,8 +250,6 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         Assert.Contains("Nicht mehr vorhanden", end.Message);
         Assert.Null(ErrorMarks.Get(new LibraryPaths(input, output, gone), 0));
     }
-
-    // ---------------- S6: freie Plätze warten, solange ein anderer arbeitet ----------------
 
     [SkippableFact]
     public async Task Freier_Platz_nimmt_einen_neuen_Auftrag_waehrend_der_andere_noch_arbeitet()
@@ -319,8 +305,6 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         Assert.False(obs.Cancelled);
     }
 
-    // ---------------- S7: Zeitstempel in der Zukunft, Datum in der Meldung ----------------
-
     [Fact]
     public void Zeitstempel_weit_in_der_Zukunft_halten_eine_Datei_nicht_tagelang_zurueck()
     {
@@ -345,8 +329,6 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         Assert.Equal("am 09.12. gegen 00:30", de);
         Assert.Equal("on 09.12. around 00:30", en);
     }
-
-    // ---------------- S9: „wird geschrieben“ nur bei echter Sperre ----------------
 
     [SkippableFact]
     public void Nur_eine_Sperre_gilt_als_wird_geschrieben()

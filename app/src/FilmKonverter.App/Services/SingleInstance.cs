@@ -26,8 +26,7 @@ public sealed class SingleInstance : IDisposable
         }
         catch (UnauthorizedAccessException)
         {
-            // Eine Instanz mit Administratorrechten hält den Mutex: eine normale darf ihn nicht einmal öffnen.
-            // Früher endete der Start dann mit „Zugriff verweigert“; jetzt gilt das als „läuft schon“.
+            // Eine Instanz mit Adminrechten hält den Mutex, eine normale darf ihn nicht einmal öffnen: gilt als „läuft schon“.
             _mutex = null;
             _owner = false;
             OtherIsElevated = true;
@@ -53,10 +52,7 @@ public sealed class SingleInstance : IDisposable
         try { _event?.Set(); } catch { }
     }
 
-    /// <summary>
-    /// Wartet, bis die laufende Instanz den Auftrag abgeholt hat (dann false) oder sich beendet (dann übernimmt diese: true).
-    /// Beendet sie sich gerade (Lauf wird abgebrochen), ginge ein Rechtsklick-Auftrag sonst verloren.
-    /// </summary>
+    /// <summary>Wartet, bis die laufende Instanz den Auftrag abgeholt hat (false) oder sich beendet (true, diese übernimmt), sonst ginge ein Rechtsklick-Auftrag beim Beenden verloren.</summary>
     public bool TakeOverIfFreed(string requestFile, TimeSpan wait)
     {
         if (_mutex is null) return false;

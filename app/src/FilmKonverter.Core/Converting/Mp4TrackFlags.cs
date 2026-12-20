@@ -2,14 +2,9 @@ using System.Buffers.Binary;
 
 namespace FilmKonverter.Core.Converting;
 
-/// <summary>
-/// Setzt in einer fertigen MP4-Datei das enabled-Kennzeichen (tkhd, Bit 0) der Untertitelspuren so, wie es geplant ist.
-/// Hintergrund: Der mov-Muxer von ffmpeg schaltet je Spurtyp die erste Spur ein, wenn keine „default“ ist; der Demuxer meldet
-/// eingeschaltete Spuren als Standard, Player blenden sie dann automatisch ein. ffmpeg hat dafür keine Option.
-/// Geändert wird nur ein Byte je Spur an Ort und Stelle (keine Größen, keine Verschiebung); Spuren werden nur ausgeschaltet.
-/// Untertitel erkennt der Patcher an der Probenbeschreibung (stsd: tx3g/wvtt/stpp), nicht am Handler: die Kapitel-Spur von
-/// ffmpeg ist auch eine Text-Spur, aber mit dem Eintrag „text“.
-/// </summary>
+/// <summary>Setzt in einer fertigen MP4 das enabled-Kennzeichen (tkhd, Bit 0) der Untertitelspuren wie geplant: der mov-Muxer schaltet je Typ
+/// die erste Spur ein, wenn keine „default“ ist, und ffmpeg hat dafür keine Option. Geändert wird nur ein Byte je Spur an Ort und Stelle.
+/// Untertitel erkennt der Patcher an stsd (tx3g/wvtt/stpp), nicht am Handler: die Kapitel-Spur von ffmpeg ist auch eine Text-Spur.</summary>
 public static class Mp4TrackFlags
 {
     private static readonly HashSet<string> SubtitleEntries = new(StringComparer.Ordinal) { "tx3g", "wvtt", "stpp" };
@@ -19,11 +14,8 @@ public static class Mp4TrackFlags
 
     private readonly record struct Box(string Type, long Start, long PayloadStart, long End);
 
-    /// <summary>
-    /// Schaltet die Untertitelspuren aus, deren Eintrag in <paramref name="enabled"/> false ist (Reihenfolge wie in der Datei).
-    /// Liefert false, wenn die Datei nicht so aussieht wie erwartet (dann bleibt sie unverändert); die Zahl der Untertitelspuren
-    /// muss zur Liste passen.
-    /// </summary>
+    /// <summary>Schaltet die Untertitelspuren aus, deren Eintrag in <paramref name="enabled"/> false ist (Reihenfolge wie in der Datei).
+    /// false, wenn die Datei nicht wie erwartet aussieht oder die Zahl der Spuren nicht passt; sie bleibt dann unverändert.</summary>
     public static bool ApplySubtitleEnabled(string file, IReadOnlyList<bool> enabled)
     {
         try

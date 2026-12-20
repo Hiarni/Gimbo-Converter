@@ -4,8 +4,7 @@ using System.Windows.Interop;
 
 namespace FilmKonverter.App.Services;
 
-/// <summary>Bildschirm-Helfer für die Fenster am Infobereich (Karte, Hinweis): alles in echten Pixeln, damit es bei
-/// mehreren Bildschirmen mit unterschiedlicher Skalierung passt.</summary>
+/// <summary>Bildschirm-Helfer für die Fenster am Infobereich, alles in echten Pixeln, damit es bei Bildschirmen mit unterschiedlicher Skalierung passt.</summary>
 public static partial class TrayNative
 {
     [StructLayout(LayoutKind.Sequential)]

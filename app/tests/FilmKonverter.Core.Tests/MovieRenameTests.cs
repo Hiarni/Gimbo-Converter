@@ -131,7 +131,6 @@ public sealed class MovieRenameTests
         Assert.True(name.Length <= RenamePlanner.MaxNameLength, name.Length.ToString());
         Assert.Contains("S01E02", name);
         Assert.False(name.EndsWith(' ') || name.EndsWith('-'), name);
-        // Kurze Namen bleiben unverändert.
         Assert.Equal("Serie - S01E02 - Pilot", RenamePlanner.BuildName("{Serie} - S{S}E{E} - {Titel}", new EpisodeInfo { Series = "Serie", Season = 1, Episode = 2, Title = "Pilot" }));
     }
 }

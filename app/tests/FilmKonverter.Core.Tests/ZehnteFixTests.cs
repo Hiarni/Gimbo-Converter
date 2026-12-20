@@ -4,7 +4,7 @@ using FilmKonverter.Core.Rename;
 
 namespace FilmKonverter.Core.Tests;
 
-// Zehnte Prüfung nach 3.2.7: Titel und Editionen beim Umbenennen, Ordnersuche mit Junctions und macOS-Begleitdateien.
+// Titel und Editionen beim Umbenennen, Ordnersuche mit Junctions und macOS-Begleitdateien.
 public sealed class ZehnteFixTests
 {
     [Theory]

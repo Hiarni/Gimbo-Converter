@@ -23,9 +23,7 @@ public static class FileReplace
 
     public static readonly TimeSpan DefaultDelay = TimeSpan.FromSeconds(2);
 
-    // keepReadOnly: eine schreibgeschützte Zieldatei (Attribut) wird trotzdem ersetzt, das Attribut kurz entfernt und an der
-    // neuen Datei wieder gesetzt. Ohne keepReadOnly scheitert das Ersetzen dann sofort mit ReadOnlyFileException, statt
-    // fünfmal als "gerade geöffnet" zu warten.
+    // keepReadOnly: Schreibschutz kurz entfernen und an der neuen Datei wieder setzen; sonst sofort ReadOnlyFileException statt fünfmal warten.
     /// <param name="unchanged">Vor jedem weiteren Versuch: ist das Ziel noch die Fassung von vorher? Sonst (ein anderes Programm
     /// hat es inzwischen neu geschrieben) wird abgebrochen, statt die neue Fassung zu überschreiben.</param>
     public static async Task MoveAsync(string from, string to, TimeSpan delay, CancellationToken ct, bool keepReadOnly = false, Func<bool>? unchanged = null)

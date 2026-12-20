@@ -20,11 +20,8 @@ public sealed record ProgressInfo(
     /// -1: unbekannt, dann gilt <see cref="Fraction"/> der laufenden Stufe.</summary>
     public double FileFraction { get; init; } = -1;
 
-    /// <summary>
-    /// Der Block zeigt Fortschritt: frame, out_time_us oder total_size hat sich seit dem letzten Block geändert (oder progress=end).
-    /// ffmpeg ab 7 schreibt den Block jede Sekunde auch dann, wenn Lesen oder Schreiben (NAS) hängt; nur solche Blöcke sind
-    /// ein Lebenszeichen für die Stall-Wächter.
-    /// </summary>
+    /// <summary>Der Block zeigt Fortschritt (frame, out_time_us oder total_size geändert, oder progress=end). ffmpeg ab 7 schreibt Blöcke
+    /// jede Sekunde auch bei hängendem NAS, nur solche mit Fortschritt sind ein Lebenszeichen für die Stall-Wächter.</summary>
     public bool Advanced { get; init; } = true;
 }
 
@@ -37,16 +34,14 @@ public sealed class RunOptions
     public int EarlyAbortPercent { get; init; }
     public int EarlyAbortFromPercent { get; init; } = 10;
 
-    // Bytes, die nicht mit der Laufzeit wachsen: übernommene MKV-Anhänge (Schriften, siehe EncodePlan.AttachmentBytes), die
-    // gleich am Anfang im Kopf stehen. Mit -attach angehängte Dateien (Titelbilder) zählt FfmpegRun selbst dazu.
-    // Die Prognose rechnet (Größe − fest) / Anteil + fest, sonst vervielfachte sie den Kopf.
+    // Bytes, die nicht mit der Laufzeit wachsen (übernommene MKV-Anhänge im Kopf; -attach-Dateien zählt FfmpegRun selbst dazu):
+    // die Prognose rechnet (Größe − fest) / Anteil + fest, sonst vervielfachte sie den Kopf.
     public long FixedBytes { get; init; }
 
     public ProcessPriorityClass Priority { get; init; } = ProcessPriorityClass.Normal;
 
-    // Stall-Wächter: kommt so lange (ohne Pause gerechnet) kein Fortschrittsblock mit neuem Stand (frame, out_time_us oder
-    // total_size geändert; gleichbleibende Blöcke schreibt ffmpeg ab 7 auch bei hängendem NAS) und ändert sich StallWatchFile nicht
-    // (Länge, Schreibzeit; +faststart schreibt am Ende ohne Meldung um), wird ffmpeg samt Unterprozessen beendet. null = aus.
+    // Stall-Wächter: kommt so lange (ohne Pause) kein Block mit neuem Stand und ändert sich StallWatchFile nicht (Länge, Schreibzeit;
+    // +faststart schreibt am Ende ohne Meldung um), wird ffmpeg samt Unterprozessen beendet. null = aus.
     public TimeSpan? StallTimeout { get; init; }
     public string? StallWatchFile { get; init; }
 }
@@ -155,8 +150,7 @@ public sealed class FfmpegRun
             ProcessRunner.TryKill(proc);
         });
 
-        // Lebenszeichen in aktiver Laufzeit (die Stoppuhr steht während einer Pause): Ticks, damit Interlocked genügt.
-        // Zählt nur ein Block mit neuem Stand (ProgressSign); nach einer Pause läuft die Uhr dort weiter, wo sie stand.
+        // Lebenszeichen in aktiver Laufzeit (Stoppuhr steht während einer Pause), als Ticks für Interlocked; zählt nur ein Block mit neuem Stand.
         long lastSign = 0;
         var sign = new ProgressSign();
         var fixedBytes = Math.Max(0, _opt.FixedBytes) + AttachedFileBytes(_args);
@@ -227,9 +221,8 @@ public sealed class FfmpegRun
 
     public const int ErrorHead = 400, ErrorTail = 400, ErrorKeep = 200;
 
-    /// <summary>Fehlerausgabe zeilenweise lesen, ohne alles im Speicher zu halten: eine beschädigte Datei kann beim Prüfen
-    /// zig MB Fehlerzeilen liefern. Behalten werden die ersten und letzten Zeilen und dazwischen Lese- und Platzfehler
-    /// (die entscheiden über das Ergebnis).</summary>
+    /// <summary>Fehlerausgabe zeilenweise lesen: eine beschädigte Datei kann zig MB Fehlerzeilen liefern. Behalten werden die ersten und
+    /// letzten Zeilen und dazwischen Lese- und Platzfehler (die entscheiden über das Ergebnis).</summary>
     public static List<string> ReadErrorLines(TextReader reader)
     {
         var head = new List<string>();
@@ -270,16 +263,14 @@ public sealed class FfmpegRun
                 try { File.SetLastWriteTimeUtc(watched, touched); } catch { }
             }
             var active = _sw.Elapsed;
-            // Viel länger gewartet als geplant: der PC hat geschlafen (Deckel zu, Ruhezustand), die Uhr lief weiter. Neu anfangen,
-            // sonst gälte ffmpeg beim Aufwachen als hängend, und Stunden an Kodierung wären verloren.
+            // Viel länger gewartet als geplant: der PC hat geschlafen. Neu anfangen, sonst gälte ffmpeg beim Aufwachen als hängend.
             if (active - before > poll + limit / 2)
             {
                 fileSign = active;
                 Interlocked.Add(ref _sleptTicks, (active - before - poll).Ticks);
             }
             var now = Jobs.FileReplace.Stamp(_opt.StallWatchFile ?? "");
-            // Nur gültige Stände: ein NAS-Aussetzer meldet „fehlt“ (-1) oder einen Lesefehler (-2). Sonst hielte das Hin und Her
-            // zwischen Aussetzer und echtem Stand ein Hängen ewig am Leben. Das erste Entstehen der Datei zählt weiter.
+            // Nur gültige Stände (NAS-Aussetzer melden -1 oder -2), sonst hielte das Hin und Her ein Hängen ewig am Leben; das erste Entstehen zählt weiter.
             if (now.Bytes >= 0 && now != seen) { seen = now; fileSign = active; }
             var last = TimeSpan.FromTicks(Math.Max(lastSign(), fileSign.Ticks));
             if (active - last <= limit) continue;
@@ -289,10 +280,7 @@ public sealed class FfmpegRun
         }
     }
 
-    /// <summary>
-    /// Merkt sich den Stand des letzten -progress-Blocks (frame, out_time_us, total_size). Next sagt, ob ein Block
-    /// Fortschritt zeigt; der erste Block und progress=end zählen immer.
-    /// </summary>
+    /// <summary>Merkt sich den Stand des letzten -progress-Blocks; der erste Block und progress=end zählen immer als Fortschritt.</summary>
     public sealed class ProgressSign
     {
         private string? _last;
@@ -325,12 +313,8 @@ public sealed class FfmpegRun
         return sum;
     }
 
-    /// <summary>
-    /// Fortschritt aus einem Block von -progress. Maßgeblich ist out_time (Zeitstempel der Ausgabe); Bilder ÷ mittlere Bildrate
-    /// nur, solange ffmpeg noch keine Zeit meldet (N/A, 0): bei variabler Bildrate liefe der Fortschritt damit zu schnell oder zu langsam.
-    /// progress=end ist immer fertig (1). <paramref name="fixedBytes"/> (Anhänge, Titelbilder im Kopf) wächst nicht mit und wird
-    /// für die Prognose nicht hochgerechnet.
-    /// </summary>
+    /// <summary>Fortschritt aus einem -progress-Block: maßgeblich ist out_time, Bilder ÷ mittlere Bildrate nur, solange ffmpeg keine Zeit meldet
+    /// (bei variabler Bildrate ungenau). <paramref name="fixedBytes"/> wächst nicht mit und wird nicht hochgerechnet.</summary>
     public static ProgressInfo Compute(IReadOnlyDictionary<string, string> v, double elapsed, bool final, double durationSeconds, double sourceFps, long fixedBytes = 0)
     {
         var t = Fmt.ParseDouble(v.GetValueOrDefault("out_time_us"), 0) / 1_000_000d;

@@ -15,11 +15,7 @@
     <Page.InputBindings>
         <KeyBinding Key="F5" Command="{Binding AnalyzeCommand}" />
     </Page.InputBindings>
-    <!--
-        Die Seite füllt das Fenster (Höhe = sichtbarer Bereich), die Liste bekommt den Rest und scrollt selbst (virtualisiert).
-        Reicht der Platz nicht für mindestens 220 px Liste (kleines Fenster, "Schema und Optionen" offen), wird die Seite
-        höher und scrollt als Ganzes (Höhe setzt FitPage im Code, die Bindung gilt nur bis zur ersten Messung).
-    -->
+    <!-- Die Liste füllt den Rest und scrollt selbst; reicht der Platz nicht für 220 px Liste, wird die Seite höher und scrollt als Ganzes (Höhe setzt FitPage im Code). -->
     <ScrollViewer x:Name="PageScroll" b:Wheel.ScrollPage="True" ScrollChanged="OnPageScrollChanged" SizeChanged="OnPageSizeChanged" VerticalScrollBarVisibility="Auto">
     <!-- Ablegen von Dateien auf der ganzen Seite, auch neben der mittigen Spalte -->
     <Border x:Name="PageBody" VerticalAlignment="Top" AllowDrop="True" Background="Transparent" Drop="OnDrop" DragOver="OnDragOver" Height="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
@@ -140,7 +136,6 @@
                 <ui:Button Appearance="Primary" Command="{Binding SwitchKindCommand}" Content="{Binding KindHintButton}" IsEnabled="{Binding IsBusy, Converter={StaticResource Not}}" />
             </c:UiInfoBar>
             <ProgressBar Height="4" Margin="0,0,0,8" IsIndeterminate="{Binding ProgressIndeterminate}" Maximum="100" Value="{Binding Progress}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}" />
-            <!--  Filter als Chips mit Zähler  -->
             <ListBox
                 Margin="0,0,0,2"
                 AutomationProperties.Name="{l:T 'Filter', 'Filter'}"

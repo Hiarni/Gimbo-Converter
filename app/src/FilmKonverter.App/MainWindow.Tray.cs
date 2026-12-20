@@ -25,8 +25,6 @@ public partial class MainWindow
         });
     }
 
-    // ---------------- Screenshot-Modus: Karte, Menü und Hinweise am Infobereich ----------------
-
     private sealed class DemoTrayHost : ITrayHost
     {
         public TrayState Demo { get; init; } = new();
@@ -45,8 +43,7 @@ public partial class MainWindow
         public void Exit() { }
     }
 
-    /// <summary>Bilder der Karte am Infobereich, des Menüs und der Hinweisfenster (dunkel und hell) sowie das Bild,
-    /// das in der Windows-Benachrichtigung „Lauf fertig“ steht. Die Benachrichtigung selbst zeichnet Windows.</summary>
+    /// <summary>Bilder von Karte, Menü und Hinweisfenstern (dunkel und hell) sowie das Bild der Benachrichtigung „Lauf fertig“; die Benachrichtigung selbst zeichnet Windows.</summary>
     private static async Task ShowcaseTrayAsync(string folder)
     {
         Directory.CreateDirectory(folder);
@@ -107,8 +104,7 @@ public partial class MainWindow
         await Task.Delay(200);
     }
 
-    /// <summary>Menü mit geöffnetem Untermenü „Danach: …“ nebeneinander, aus zwei Bildern zusammengesetzt
-    /// (ein Menü darf kein Elternelement haben).</summary>
+    /// <summary>Menü mit geöffnetem Untermenü „Danach: …“, aus zwei Bildern zusammengesetzt (ein Menü darf kein Elternelement haben).</summary>
     private static async Task<FrameworkElement> MenuShotAsync(TrayState state)
     {
         const double scale = 1.5;
@@ -138,9 +134,7 @@ public partial class MainWindow
 
     private static async Task<(BitmapSource Image, Size Size)> RenderMenuAsync(ContextMenu m, double scale)
     {
-        // Nicht öffnen (kein Popup auf dem Bildschirm): das Menü ohne Elternelement messen, anordnen und abbilden.
-        // Der Stil gibt dem Menü einen Rand (Platz für den Schatten im Popup); das Bild nimmt nur das Menü selbst,
-        // den Schatten zeichnet SaveTrayShotAsync.
+        // Nicht öffnen (kein Popup auf dem Bildschirm), sondern ohne Elternelement abbilden; das Bild nimmt nur das Menü ohne Rand, den Schatten zeichnet SaveTrayShotAsync.
         void Layout()
         {
             m.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

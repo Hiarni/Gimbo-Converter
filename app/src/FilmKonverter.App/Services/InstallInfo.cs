@@ -5,10 +5,7 @@ using Microsoft.Win32;
 
 namespace FilmKonverter.App.Services;
 
-/// <summary>
-/// Installierte Fassung (Setup): Eintrag unter „Apps“ aktuell halten und beim Deinstallieren aufräumen.
-/// Die portable Fassung (ZIP) hat keinen solchen Eintrag.
-/// </summary>
+/// <summary>Installierte Fassung (Setup): Eintrag unter „Apps“ aktuell halten und beim Deinstallieren aufräumen; die portable hat keinen.</summary>
 public static class InstallInfo
 {
     /// <summary>Startargument, mit dem das Deinstallieren die EXE aufruft (installer\GimboConverter.iss).</summary>
@@ -43,10 +40,7 @@ public static class InstallInfo
         }
     }
 
-    /// <summary>
-    /// Nach einem Update aus dem Programm heraus (tauscht nur die EXE) die Version unter „Apps“ nachziehen, damit Windows
-    /// den richtigen Stand sieht. Das Setup installiert je Benutzer: der Eintrag ist ohne Administratorrechte schreibbar.
-    /// </summary>
+    /// <summary>Nach einem Update aus dem Programm (tauscht nur die EXE) die Version unter „Apps“ nachziehen; das Setup installiert je Benutzer, der Eintrag ist ohne Adminrechte schreibbar.</summary>
     public static void RefreshVersion(string? exePath, string version)
     {
         if (string.IsNullOrEmpty(version)) return;
@@ -64,29 +58,19 @@ public static class InstallInfo
         }
     }
 
-    /// <summary>
-    /// Vom Deinstallieren aufgerufen: Autostart und Rechtsklickmenü entfernen, soweit sie auf diese Installation zeigen.
-    /// Eine portable Kopie an anderem Ort behält ihre Einträge. Einstellungen, Statistik und Vermerke bleiben.
-    /// </summary>
+    /// <summary>Vom Deinstallieren aufgerufen: Autostart und Rechtsklickmenü entfernen, soweit sie auf diese Installation zeigen; Einstellungen und Statistik bleiben.</summary>
     public static void Cleanup(string? exePath)
     {
         var dir = exePath is null ? null : Path.GetDirectoryName(Path.GetFullPath(exePath));
         if (string.IsNullOrEmpty(dir)) return;
         try { Autostart.RemoveIfIn(dir); } catch { }
         try { ExplorerMenu.RemoveIfIn(dir); } catch { }
-        // Anmeldung für Windows-Benachrichtigungen (AppUserModelId und COM-Eintrag mit dem Pfad dieser EXE) entfernen, sonst
-        // blieben Einträge auf eine gelöschte EXE. Die Kennung bildet das Toolkit aus dem Pfad der EXE: eine portable Kopie
-        // an anderem Ort hat ihre eigene und behält sie.
+        // Anmeldung für Benachrichtigungen (AppUserModelId, COM-Eintrag) entfernen, sonst blieben Einträge auf eine gelöschte EXE; die Kennung hängt am Pfad, eine portable Kopie behält ihre.
         try { ToastNotificationManagerCompat.Uninstall(); } catch { }
     }
 
-    /// <summary>
-    /// Vom Deinstallieren aufgerufen, bevor aufgeräumt und gelöscht wird: läuft diese Installation noch (anderer Prozess derselben
-    /// EXE), sie beenden wie Windows beim Abmelden bzw. das Setup über den Restart Manager (WM_QUERYENDSESSION): Gimbo speichert
-    /// und bricht laufende Arbeiten sauber ab. Das Fenster zu schließen (taskkill ohne /F) reichte nicht, es ginge nur in den
-    /// Infobereich oder fragte nach. Eine portable Kopie an anderem Ort (gleicher Name, gleicher Mutex) bleibt unberührt.
-    /// Hart beendet wird nur als Rückfall (das Setup prüft danach noch einmal, siehe installer\GimboConverter.iss).
-    /// </summary>
+    /// <summary>Läuft diese Installation noch, sie wie Windows beim Abmelden beenden (WM_QUERYENDSESSION): Gimbo speichert und bricht sauber ab. Schließen (taskkill ohne /F) reichte nicht, es ginge nur in den Infobereich.
+    /// Eine portable Kopie an anderem Ort bleibt unberührt; hart beendet wird nur als Rückfall (siehe installer\GimboConverter.iss).</summary>
     public static void CloseRunning(string? exePath)
     {
         if (string.IsNullOrEmpty(exePath)) return;
@@ -135,8 +119,7 @@ public static class InstallInfo
         }
     }
 
-    /// <summary>Schickt allen Fenstern des Prozesses „Sitzung endet“ (wie der Restart Manager). WPF beendet sich darauf
-    /// selbst (App.SessionEnding speichert vorher). false, wenn kein Fenster die Nachricht annahm.</summary>
+    /// <summary>Schickt allen Fenstern des Prozesses „Sitzung endet“ (wie der Restart Manager), WPF beendet sich darauf selbst; false, wenn kein Fenster die Nachricht annahm.</summary>
     private static bool AskToEnd(int pid)
     {
         var windows = new List<IntPtr>();
@@ -149,8 +132,7 @@ public static class InstallInfo
         foreach (var hwnd in windows)
             if (SendMessageTimeout(hwnd, WmQueryEndSession, IntPtr.Zero, EndSessionCloseApp, SmtoAbortIfHung, 20000, out _) != IntPtr.Zero)
                 asked = true;
-        // Wie der Restart Manager danach "Sitzung endet jetzt": erst darauf beendet sich WPF (Shutdown). Auf die Rückfrage allein
-        // speichert Gimbo nur und bliebe offen, bis es nach der Wartezeit hart beendet würde.
+        // Danach "Sitzung endet jetzt" wie der Restart Manager: erst darauf beendet sich WPF, auf die Rückfrage allein speichert Gimbo nur.
         if (asked)
             foreach (var hwnd in windows)
                 SendMessageTimeout(hwnd, WmEndSession, (IntPtr)1, EndSessionCloseApp, SmtoAbortIfHung, 10000, out _);

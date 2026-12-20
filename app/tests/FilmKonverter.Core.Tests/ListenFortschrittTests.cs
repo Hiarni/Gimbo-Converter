@@ -2,8 +2,8 @@ using FilmKonverter.Core.Jobs;
 
 namespace FilmKonverter.Core.Tests;
 
-// Fehler aus der Praxis (3.2.0): Karte und Menü am Infobereich zählten nur fertige Dateien. Bei einer einzelnen Datei
-// blieben sie bis zum Schluss auf 0 %, obwohl die Datei schon zur Hälfte kodiert war.
+// Karte und Menü am Infobereich zählen den Anteil laufender Dateien mit, sonst stünde eine einzelne Datei bis zum
+// Schluss auf 0 %, obwohl sie schon zur Hälfte kodiert ist.
 public sealed class ListenFortschrittTests
 {
     [Fact]
