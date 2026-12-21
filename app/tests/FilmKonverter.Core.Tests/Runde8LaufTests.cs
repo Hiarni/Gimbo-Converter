@@ -288,6 +288,28 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
     }
 
     [Fact]
+    public async Task Neu_eingereiht_waehrend_die_Datei_laeuft_bleibt_der_Eintrag_stehen()
+    {
+        var (p, input, output) = Library("A.mkv");
+        var file = Path.Combine(input, "A.mkv");
+        Assert.Equal(1, WorkQueue.Add(output, input, [file], "PC1"));
+        using var cts = new CancellationTokenSource();
+        var obs = new Obs();
+        var encoding = 0;
+        // Erneut eingereiht (neue Kennung), während die Datei läuft; der zweite Platz liest den Eintrag, dann Abbruch: kein Ende „erledigt“.
+        obs.OnStart = _ => WorkQueue.Add(output, input, [file], "PC1");
+        obs.OnProgress = s =>
+        {
+            if (s != "Encoding" || Interlocked.Increment(ref encoding) != 1) return;
+            Thread.Sleep(7000);
+            cts.Cancel();
+        };
+        await new LibraryRun(p, m.Tools, obs) { Cache = null, QueueOnly = true, WriteStatsLog = false, Parallel = 2, QueueIdlePoll = TimeSpan.FromMilliseconds(200) }
+            .RunAsync(cts.Token).WaitAsync(TimeSpan.FromMinutes(3));
+        Assert.Contains(WorkQueue.Read(output), e => e.Relative == "A.mkv");
+    }
+
+    [Fact]
     public async Task Ordner_Eintrag_zaehlt_alle_Folgen_gleich_in_die_Gesamtzahl()
     {
         var (p, input, output) = Library(Path.Combine("Serie", "S01E01.mkv"), Path.Combine("Serie", "S01E02.mkv"), Path.Combine("Serie", "S01E03.mkv"));

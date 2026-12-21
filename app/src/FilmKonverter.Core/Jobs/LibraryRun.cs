@@ -433,6 +433,9 @@ public sealed class LibraryRun : IFileSkip
     private readonly HashSet<string> _claimed = new(PathComparer);
     // Über einen Eintrag der Warteschlange übernommen (nicht aus der normalen Liste).
     private readonly HashSet<string> _qClaimedFiles = new(PathComparer);
+    // Über welchen Eintrag eine Datei kam: wird er ersetzt (neu eingereiht), trägt der neue sie weiter.
+    private readonly Dictionary<string, string> _qFileEntry = new(PathComparer);
+    private readonly HashSet<string> _qExpanding = [];
 
     // Dateien, die schon in Counters.Total zählen. Ein Eintrag der Warteschlange zählt beim Auflösen alle seine Dateien auf einmal
     // (ein Ordner mit 20 Folgen zeigt sonst 100 %, 50 %, 67 % …); eine zurückgestellte Datei zählt beim erneuten Abholen nicht neu.
@@ -507,7 +510,17 @@ public sealed class LibraryRun : IFileSkip
                 foreach (var e in _qEntries)
                 {
                     if (_qExhausted.Contains(e.Id)) continue;
-                    if (!_qFiles.TryGetValue(e.Id, out var fs)) { toExpand = e; break; }
+                    if (!_qFiles.TryGetValue(e.Id, out var fs))
+                    {
+                        // Löst ein anderer Platz ihn gerade auf: auf dessen Ergebnis warten statt dieselbe Suche noch einmal.
+                        while (_qExpanding.Contains(e.Id)) Monitor.Wait(_qLock);
+                        if (!_qFiles.TryGetValue(e.Id, out fs))
+                        {
+                            toExpand = e;
+                            _qExpanding.Add(e.Id);
+                            break;
+                        }
+                    }
                     foreach (var f in fs)
                     {
                         var again = false;
@@ -519,7 +532,8 @@ public sealed class LibraryRun : IFileSkip
                             // Nur, wenn der Eintrag selbst nichts übernommen hat: seine eigenen Dateien trägt QueueFileDone aus.
                             if (!_finishedAt.TryGetValue(f, out var done))
                             {
-                                if (!_qClaimedFiles.Contains(f)) _qKeep.Add(e.Id);
+                                if (!_qClaimedFiles.Contains(f) || (_qFileEntry.TryGetValue(f, out var via) && via != e.Id && _qEntries.All(x => x.Id != via)))
+                                    _qKeep.Add(e.Id);
                                 continue;
                             }
                             // Eingereiht ist der Eintrag spätestens beim ersten Lesen, oft schon früher (AddedUtc): sonst gälte ein Eintrag,
@@ -535,6 +549,7 @@ public sealed class LibraryRun : IFileSkip
                         var pr = _qProgress.GetValueOrDefault(e.Id);
                         _qProgress[e.Id] = (pr.Claimed + 1, pr.Done);
                         _qClaimedFiles.Add(f);
+                        _qFileEntry[f] = e.Id;
                         result = (f, e.Id, again);
                         // Es geht weiter: die Höchstdauer des Wartens auf zu neue Einträge beginnt beim nächsten Warten neu.
                         _qWaitSince = null;
@@ -548,10 +563,18 @@ public sealed class LibraryRun : IFileSkip
             foreach (var id in toRemove) WorkQueue.Remove(_p.OutputDir, id);
             if (result is not null) return result;
             if (toExpand is null) return null;
-            var x = ExpandQueueEntry(toExpand);
+            QueueExpansion x;
+            try { x = ExpandQueueEntry(toExpand); }
+            catch
+            {
+                lock (_qLock) { _qExpanding.Remove(toExpand.Id); Monitor.PulseAll(_qLock); }
+                throw;
+            }
             string? note = null;
             lock (_qLock)
             {
+                _qExpanding.Remove(toExpand.Id);
+                Monitor.PulseAll(_qLock);
                 // Ein leeres Ergebnis mit Keep (zu neu, Quelle kurz weg) gilt nicht dauerhaft: nach der Wartezeit neu auflösen,
                 // sonst käme eine vorgezogene, noch zu neue Datei in diesem Lauf nie mehr dran.
                 _qFiles[toExpand.Id] = x.Files;
@@ -1001,20 +1024,32 @@ public sealed class LibraryRun : IFileSkip
     // Wie oft beim Warten auf das Zeitfenster nachgesehen wird (auch, ob der Lauf inzwischen angehalten wurde).
     public TimeSpan WindowPollInterval { get; init; } = TimeSpan.FromSeconds(20);
 
+    private int _windowWaiters;
+
     private async Task<bool> WaitForWindowAsync(int slot, CancellationToken ct)
     {
         if (Window is not { } w || w.IsOpen(DateTime.Now)) return true;
         if (_halt) return false;
-        if (slot == 0) _obs.Status(L.T($"Wartet auf das Zeitfenster {w} (Beginn {w.NextOpen(DateTime.Now):dd.MM. HH:mm}).", $"Waiting for the time window {w} (starts {w.NextOpen(DateTime.Now):dd.MM. HH:mm})."));
-        // Jedes Mal neu gelesen: wird das Fenster abgeschaltet oder geändert, geht es gleich weiter.
-        while (Window is { } now && !now.IsOpen(DateTime.Now))
+        // Der erste wartende Platz meldet es, egal welcher: Platz 0 kann noch kodieren, während die anderen schon warten.
+        if (Interlocked.Increment(ref _windowWaiters) == 1)
+            _obs.Status(L.T($"Wartet auf das Zeitfenster {w} (Beginn {w.NextOpen(DateTime.Now):dd.MM. HH:mm}).", $"Waiting for the time window {w} (starts {w.NextOpen(DateTime.Now):dd.MM. HH:mm})."));
+        var opened = false;
+        try
         {
-            if (StopAfterCurrent || _halt) return false;
-            try { await Task.Delay(WindowPollInterval, ct).ConfigureAwait(false); }
-            catch (OperationCanceledException) { return false; }
+            // Jedes Mal neu gelesen: wird das Fenster abgeschaltet oder geändert, geht es gleich weiter.
+            while (Window is { } now && !now.IsOpen(DateTime.Now))
+            {
+                if (StopAfterCurrent || _halt) return false;
+                try { await Task.Delay(WindowPollInterval, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { return false; }
+            }
+            opened = true;
+            return true;
         }
-        if (slot == 0) _obs.Status(L.T("Zeitfenster offen, es geht weiter.", "Time window open, continuing."));
-        return true;
+        finally
+        {
+            if (Interlocked.Decrement(ref _windowWaiters) == 0 && opened) _obs.Status(L.T("Zeitfenster offen, es geht weiter.", "Time window open, continuing."));
+        }
     }
 
     private async Task<RunResult> RunFfmpegAsync(int slot, FfmpegRun run, string stage, bool report, CancellationToken ct)
