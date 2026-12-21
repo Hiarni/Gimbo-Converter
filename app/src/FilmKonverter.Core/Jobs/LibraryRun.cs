@@ -1478,11 +1478,11 @@ public sealed class LibraryRun : IFileSkip
             if (!res.Started) return FfmpegNotStarted(res, state);
             if (res.Stalled)
             {
-                // Hängen sagt nichts über die Datei (meist NAS oder Netz): kein Fehlversuch, beim nächsten Lauf erneut.
+                // Zählt als Fehlversuch nur, wenn Quelle und Ziel danach erreichbar sind (Remember): sonst käme eine Datei, an der
+                // ffmpeg jedes Mal hängt, in jedem Lauf wieder.
                 ShowErrors(res.ErrorLines, true);
                 DeleteTempIfOwned(fileLock, paths);
-                state.NotTheFile = true;
-                return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Kodieren (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "ffmpeg hung while encoding (network or disk?). Discarded, tried again next run.")), null);
+                return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Kodieren (Netzwerk oder Datenträger?). Verworfen.", "ffmpeg hung while encoding (network or disk?). Discarded.")), null);
             }
             long nowBytes;
             try { nowBytes = new FileInfo(source).Length; } catch { nowBytes = SourceGone(source) ? -1 : srcBytes; }
@@ -1587,11 +1587,10 @@ public sealed class LibraryRun : IFileSkip
             if (!dres.Started) { DeleteTempIfOwned(fileLock, paths); return FfmpegNotStarted(dres, state); }
             if (dres.Stalled)
             {
-                // Hängen sagt nichts über die Datei: kein Fehlversuch, beim nächsten Lauf erneut.
+                // Wie beim Kodieren: Fehlversuch nur, wenn Quelle und Ziel danach erreichbar sind.
                 ShowErrors(dres.ErrorLines, true);
                 DeleteTempIfOwned(fileLock, paths);
-                state.NotTheFile = true;
-                return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Prüfen (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "ffmpeg hung while checking (network or disk?). Discarded, tried again next run.")), null);
+                return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Prüfen (Netzwerk oder Datenträger?). Verworfen.", "ffmpeg hung while checking (network or disk?). Discarded.")), null);
             }
             if (FfmpegErrors.ReadErrors(dres.ErrorLines) is { Count: > 0 } readErrors)
             {
@@ -1616,8 +1615,7 @@ public sealed class LibraryRun : IFileSkip
                     if (hung)
                     {
                         DeleteTempIfOwned(fileLock, paths);
-                        state.NotTheFile = true;
-                        return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Prüfen der Quelle (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "ffmpeg hung while checking the source (network or disk?). Discarded, tried again next run.")), null);
+                        return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Prüfen der Quelle (Netzwerk oder Datenträger?). Verworfen.", "ffmpeg hung while checking the source (network or disk?). Discarded.")), null);
                     }
                     notWorse = same;
                 }

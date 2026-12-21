@@ -73,7 +73,7 @@ public sealed class Runde8FehlerTests(TestMedia m)
     }
 
     [SkippableFact]
-    public async Task Haengt_ffmpeg_beim_Kodieren_zaehlt_das_nicht_als_Fehlversuch()
+    public async Task Haengt_ffmpeg_bei_erreichbarem_Ziel_jedes_Mal_wird_die_Datei_gesperrt()
     {
         var (p, input, output) = NewLibrary();
         var file = Path.Combine(input, "Serie", "Folge.mkv");
@@ -82,13 +82,17 @@ public sealed class Runde8FehlerTests(TestMedia m)
             for a in "$@"; do if [ "$a" = "libx265" ]; then sleep 60; exit 0; fi; done
             exec "$REAL" "$@"
             """);
-        var rec = new Recorder();
-        await new LibraryRun(p, tools, rec) { Cache = null, StallTimeout = TimeSpan.FromSeconds(3) }.RunAsync(CancellationToken.None);
-        var end = rec.EndOf("Folge");
-        Assert.Equal(Outcome.Error, end.Outcome);
-        Assert.Contains("hing beim Kodieren", end.Message);
         var paths = new LibraryPaths(input, output, file);
-        Assert.Null(ErrorMarks.Get(paths, new FileInfo(file).Length));
+        for (var i = 1; i <= ErrorMarks.MaxFailures; i++)
+        {
+            var rec = new Recorder();
+            await new LibraryRun(p, tools, rec) { Cache = null, StallTimeout = TimeSpan.FromSeconds(3) }.RunAsync(CancellationToken.None);
+            var end = rec.EndOf("Folge");
+            Assert.Equal(Outcome.Error, end.Outcome);
+            Assert.Contains("hing beim Kodieren", end.Message);
+            Assert.Equal(i, ErrorMarks.Get(paths, new FileInfo(file).Length)?.OwnCount);
+        }
+        Assert.True(ErrorMarks.Get(paths, new FileInfo(file).Length)!.Blocks);
         Assert.False(File.Exists(paths.Output));
     }
 
