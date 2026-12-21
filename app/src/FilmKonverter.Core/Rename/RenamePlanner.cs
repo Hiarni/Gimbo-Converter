@@ -630,11 +630,11 @@ public static partial class RenamePlanner
     // etwas an, und mehr als 255 Zeichen je Name kann Windows nicht.
     public const int MaxNameLength = 180;
 
-    private static string Shorten(string name)
+    public static string Shorten(string name)
     {
         if (name.Length <= MaxNameLength) return name;
         // Die Folgenangabe bleibt: ohne sie erkennten Plex, Jellyfin und das Umbenennen selbst die Folge nicht mehr.
-        var ep = Regex.Match(name, @"\bS\d{1,3}E\d{1,4}(?:-?E\d{1,4})*\b", RegexOptions.IgnoreCase);
+        var ep = Regex.Match(name, @"\bS\d{1,3}E\d{1,4}(?:-?E\d{1,4})*[a-i]?\b", RegexOptions.IgnoreCase);
         var cut = ep.Success && ep.Index + ep.Length > MaxNameLength
             ? Cut(name, MaxNameLength - ep.Length - 3).TrimEnd(' ', '-', '.', '_', '–', '—') + " - " + ep.Value
             : Cut(name, MaxNameLength);

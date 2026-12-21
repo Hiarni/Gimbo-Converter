@@ -133,4 +133,23 @@ public sealed class MovieRenameTests
         Assert.False(name.EndsWith(' ') || name.EndsWith('-'), name);
         Assert.Equal("Serie - S01E02 - Pilot", RenamePlanner.BuildName("{Serie} - S{S}E{E} - {Titel}", new EpisodeInfo { Series = "Serie", Season = 1, Episode = 2, Title = "Pilot" }));
     }
+
+    [Fact]
+    public void Gekuerzt_bleibt_auch_eine_Teilfolge_mit_Buchstaben_erhalten()
+    {
+        var series = string.Join(" ", Enumerable.Repeat("Sehr langer Serientitel", 12));
+        var name = RenamePlanner.BuildName("{Serie} - S{S}E{E} - {Titel}", new EpisodeInfo { Series = series, Season = 1, Episode = 2, PartLetter = "a", Title = "Pilot" });
+        Assert.True(name.Length <= RenamePlanner.MaxNameLength, name.Length.ToString());
+        Assert.Contains("S01E02a", name);
+    }
+
+    [Fact]
+    public void Ein_von_Hand_eingegebener_langer_Name_wird_auf_die_Grenze_gekuerzt()
+    {
+        var typed = string.Join(" ", Enumerable.Repeat("Von Hand getippt", 20)) + " - S03E04";
+        var name = RenamePlanner.Shorten(typed);
+        Assert.True(name.Length <= RenamePlanner.MaxNameLength, name.Length.ToString());
+        Assert.EndsWith("S03E04", name);
+        Assert.Equal("Kurz", RenamePlanner.Shorten("Kurz"));
+    }
 }

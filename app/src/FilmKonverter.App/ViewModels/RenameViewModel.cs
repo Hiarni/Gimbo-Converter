@@ -54,7 +54,7 @@ public sealed partial class RenameRow : ObservableObject
     {
         if (_syncing) return;
         NameVersion++;
-        var clean = RenamePlanner.Sanitize(value ?? "");
+        var clean = RenamePlanner.Sanitize(RenamePlanner.Shorten(value ?? ""));
         if (clean.Length == 0) clean = Item.OldName;
         Item.NewName = clean;
         Item.Edited = true;
