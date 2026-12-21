@@ -702,6 +702,9 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
     }
 
+    // Ein geplanter Lauf wartet so lange: er kodierte sonst Dateien, die gerade gelöscht werden.
+    public bool IsDeletingDuplicates { get; private set; }
+
     [RelayCommand(CanExecute = nameof(CanDeleteDuplicates))]
     private async Task DeleteDuplicatesAsync()
     {
@@ -735,6 +738,7 @@ public sealed partial class LibraryViewModel : ObservableObject
 
         var gen = _generation;
         IsBusy = true;
+        IsDeletingDuplicates = true;
         ProgressIndeterminate = true;
         ProgressText = L.T($"Lösche {FilesText(del.Count)} …", $"Deleting {FilesText(del.Count)} …");
         try
@@ -765,6 +769,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         }
         finally
         {
+            IsDeletingDuplicates = false;
             EndBusy();
         }
     }

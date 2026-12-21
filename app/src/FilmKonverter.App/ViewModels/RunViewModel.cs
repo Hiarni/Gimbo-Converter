@@ -569,6 +569,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             StartFailed(L.T("Gerade wird umbenannt. Der Lauf startet danach von Hand oder beim nächsten automatischen Start.", "Renaming is in progress. Start the run afterwards manually or at the next automatic start."));
             return;
         }
+        if (_app.Library.IsDeletingDuplicates)
+        {
+            StartFailed(L.T("Gerade werden Doppelte gelöscht. Der Lauf startet danach von Hand oder beim nächsten automatischen Start.", "Duplicates are being deleted. Start the run afterwards manually or at the next automatic start."));
+            return;
+        }
         CancelPending();
         ErrorText = "";
         StopRequested = false; // vom vorigen Lauf: Meldungen für neue Aufträge in der Startphase sonst „beim nächsten Lauf“
