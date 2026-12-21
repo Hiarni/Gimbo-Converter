@@ -578,6 +578,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         var answer = Dialog.Ask(L.T($"Profil \"{Selected.Name}\" löschen?", $"Delete profile \"{Selected.Name}\"?"));
         if (!answer) return;
         var i = Items.IndexOf(Selected);
+        _app.RemoveSnapshot(Selected.Name);
         Items.Remove(Selected);
         // Absichtlich am Feld vorbei: das geloeschte Profil soll beim Wechsel nicht noch einmal gespeichert werden.
 #pragma warning disable MVVMTK0034

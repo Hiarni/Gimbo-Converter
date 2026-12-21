@@ -40,6 +40,12 @@ public sealed class AppState
         SaveSnapshot(snap);
     }
 
+    // Sonst erbte ein späteres Profil gleichen Namens die alte Analyse samt Platzwarnung.
+    public void RemoveSnapshot(string name)
+    {
+        if (Snapshots.Remove(name)) Core.Library.SpaceForecast.Save(Store.SnapshotsFile, Snapshots);
+    }
+
     public void ApplyDataStore()
     {
         Core.Library.DataStore.Configure(
