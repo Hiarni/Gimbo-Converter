@@ -40,21 +40,12 @@ public static class ChartMath
         return (top * unit, ticks);
     }
 
-    public static (double Max, List<ChartTick> Ticks) CountAxis(double max, int target = 4)
+    private static (double Top, double Step) Nice(double max, int target)
     {
-        var (top, step) = Nice(Math.Max(max, 1), target, integer: true);
-        var ticks = new List<ChartTick>();
-        for (var v = 0d; v <= top + step / 2; v += step) ticks.Add(new ChartTick(v, v.ToString("N0", Core.Util.Fmt.De)));
-        return (top, ticks);
-    }
-
-    private static (double Top, double Step) Nice(double max, int target, bool integer = false)
-    {
-        if (double.IsNaN(max) || max <= 0) return (1, integer ? 1 : 0.25);
+        if (double.IsNaN(max) || max <= 0) return (1, 0.25);
         var raw = max / Math.Max(1, target);
         var mag = Math.Pow(10, Math.Floor(Math.Log10(raw)));
         var step = new[] { 1, 2, 2.5, 5, 10 }.Select(f => f * mag).First(s => s >= raw * 0.999);
-        if (integer) step = Math.Max(1, Math.Ceiling(step));
         var top = Math.Ceiling(max / step - 1e-9) * step;
         if (top <= 0) top = step;
         return (top, step);

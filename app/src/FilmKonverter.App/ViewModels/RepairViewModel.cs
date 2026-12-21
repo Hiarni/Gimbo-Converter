@@ -494,10 +494,7 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
     {
         if (!_active.TryGetValue(file, out var r) || r.State != RepairRowState.Running) return;
         r.Percent = Math.Clamp(pi.Fraction * 100, 0, 100);
-        var parts = new List<string> { pi.Fraction >= 0 ? (pi.Fraction * 100).ToString("N0", Fmt.De) + " %" : "…" };
-        if (pi.EtaSeconds > 0) parts.Add(RunTexts.Eta(pi.EtaSeconds));
-        if (pi.Speed > 0) parts.Add(RunTexts.Speed(pi.Speed));
-        r.ProgressText = pi.Final ? L.T("prüfe das Ergebnis …", "checking the result …") : string.Join(" · ", parts);
+        r.ProgressText = pi.Final ? L.T("prüfe das Ergebnis …", "checking the result …") : RunTexts.ProgressLine(pi.Fraction, pi.EtaSeconds, pi.Speed);
         UpdateTotal();
     });
 

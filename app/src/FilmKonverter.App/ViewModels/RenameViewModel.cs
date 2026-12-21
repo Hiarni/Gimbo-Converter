@@ -29,7 +29,6 @@ public sealed partial class RenameRow : ObservableObject
     public RenameStatus Status => Item.Status;
     public string Notes => string.Join(" · ", Item.Notes);
     public bool CanSelect => Item.CanRename;
-    public bool HasLibrary => Item.Library is not null;
 
     [ObservableProperty] private bool _selected;
     [ObservableProperty] private string _newName;

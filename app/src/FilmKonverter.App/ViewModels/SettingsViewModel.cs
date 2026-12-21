@@ -332,21 +332,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     public string ComputerName => App.ScreenshotFolder is null ? Environment.MachineName : "PC-1";
     public string AppVersion => typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3) ?? "";
 
-    public string TotalSaved => app.Stats.BytesSaved > 0 ? Fmt.Size(app.Stats.BytesSaved) : "0 GB";
-    public string TotalFiles => (app.Stats.FilesEncoded + app.Stats.FilesReplaced).ToString("N0", Fmt.De);
-    public string TotalReplaced => app.Stats.FilesReplaced.ToString("N0", Fmt.De);
-    public string TotalTime => TimeSpan.FromSeconds(app.Stats.EncodeSeconds).TotalHours.ToString("N1", Fmt.De) + " h";
-    public string Since => app.Stats.FirstRun?.ToString(L.German ? "dd.MM.yyyy" : "d", L.Culture) ?? "-";
-
-    public void RefreshStats()
-    {
-        OnPropertyChanged(nameof(TotalSaved));
-        OnPropertyChanged(nameof(TotalFiles));
-        OnPropertyChanged(nameof(TotalReplaced));
-        OnPropertyChanged(nameof(TotalTime));
-        OnPropertyChanged(nameof(Since));
-        OnPropertyChanged(nameof(ScheduleText));
-    }
+    public void RefreshStats() => OnPropertyChanged(nameof(ScheduleText));
 
     private AppRelease? _appOffer;
 
@@ -781,20 +767,6 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             return;
         }
         if ((System.Windows.Application.Current as App)?.Restart(null) != true) app.Store.CancelRestore();
-    }
-
-    [RelayCommand]
-    private void ResetStats()
-    {
-        var answer = Dialog.Ask(L.T("Gesamtstatistik auf null setzen?", "Reset the overall statistics to zero?"));
-        if (!answer) return;
-        app.Stats.BytesSaved = 0;
-        app.Stats.FilesEncoded = 0;
-        app.Stats.FilesReplaced = 0;
-        app.Stats.EncodeSeconds = 0;
-        app.Stats.FirstRun = null;
-        app.SaveStats();
-        RefreshStats();
     }
 }
 

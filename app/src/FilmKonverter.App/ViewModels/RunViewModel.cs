@@ -184,9 +184,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     [ObservableProperty] private double _shareSkipped = double.NaN;
     [ObservableProperty] private double _shareOther = double.NaN;
     [ObservableProperty] private double _shareErrors = double.NaN;
-    [ObservableProperty] private string _chipNewText = "";
-    [ObservableProperty] private string _chipSkippedText = "";
-    [ObservableProperty] private string _chipErrorsText = "";
 
     partial void OnIsRunningChanged(bool value)
     {
@@ -222,10 +219,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         ShareSkipped = Share(CountSkipped);
         ShareOther = Share(CountOther);
         ShareErrors = Share(CountErrors);
-        string N(int n) => n.ToString("N0", Fmt.De);
-        ChipNewText = L.T($"{N(CountNew)} komprimiert", $"{N(CountNew)} compressed");
-        ChipSkippedText = L.T($"{N(CountSkipped)} übersprungen", $"{N(CountSkipped)} skipped");
-        ChipErrorsText = CountErrors == 1 ? L.T("1 Fehler", "1 error") : L.T($"{N(CountErrors)} Fehler", $"{N(CountErrors)} errors");
     }
 
     private Profile? SelectedProfile => _app.Settings.FindProfile(_app.Settings.SelectedProfile) ?? _app.Settings.Profiles.FirstOrDefault();

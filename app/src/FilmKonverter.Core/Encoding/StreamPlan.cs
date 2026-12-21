@@ -44,7 +44,6 @@ public sealed record AudioPlan(IReadOnlyList<AudioTrackPlan> Tracks)
 
     // Nicht mitgezählt: was nur der Behälter verlangt (PCM → FLAC, AAC-LATM → AAC), keine Umwandlung für Fernseher.
     public int Converted => Tracks.Count(t => t.Convert && t.Codec is not ("flac" or "aac"));
-    public int LosslessConverted => Tracks.Count(t => t.Convert && t.Lossless);
     public bool Changed => Tracks.Any(t => t.Convert) || Removed.Count > 0 || Tracks.Any(t => t.Disposition is not null) || MovedFirst || Note.Length > 0;
 
     public IEnumerable<string> TitleChanges => Tracks.Where(t => t.NewTitle is not null).Select(t => t.NewTitle!.Length == 0

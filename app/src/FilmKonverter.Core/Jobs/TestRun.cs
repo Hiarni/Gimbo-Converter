@@ -80,7 +80,7 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
     }
 
     public string TestFolder(string source) =>
-        Path.Combine(DataStore.TestClips(profile.OutputDir), Path.GetFileNameWithoutExtension(source));
+        Path.Combine(DataStore.TestBase, Path.GetFileNameWithoutExtension(source));
 
     public async Task<List<TestRow>> RunAsync(string source, CancellationToken ct)
     {

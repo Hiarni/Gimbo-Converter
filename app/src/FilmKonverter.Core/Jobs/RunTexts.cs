@@ -30,6 +30,14 @@ public static class RunTexts
 
     public static string Speed(double factor) => factor > 0 ? factor.ToString("N2", Fmt.De) + "×" : "";
 
+    public static string ProgressLine(double fraction, double etaSeconds, double speed)
+    {
+        var parts = new List<string> { fraction >= 0 ? (fraction * 100).ToString("N0", Fmt.De) + " %" : "…" };
+        if (etaSeconds > 0) parts.Add(Eta(etaSeconds));
+        if (speed > 0) parts.Add(Speed(speed));
+        return string.Join(" · ", parts);
+    }
+
     public static string Gain(long bytes) => bytes > 0 ? Fmt.Size(bytes) : "0 MB";
 
     public static string SummaryLine(RunKind kind, RunTally t, RunCounters? last)

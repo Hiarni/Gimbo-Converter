@@ -70,7 +70,7 @@ public sealed class AnalysisTests(TestMedia m)
             plan.Args().ToArray());
 
         p.ConvertLosslessAudio = false;
-        Assert.Equal(0, AudioPlanner.Plan(info, p).LosslessConverted);
+        Assert.Equal(0, AudioPlanner.Plan(info, p).Tracks.Count(t => t.Convert && t.Lossless));
     }
 
     [Fact]

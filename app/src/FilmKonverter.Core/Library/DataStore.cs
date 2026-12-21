@@ -690,8 +690,6 @@ public static class DataStore
     // und taucht beim nächsten Aussetzer wieder auf (Erledigtes überspringen die Vermerke). Zusammenführen, falls das stört.
     public static string Queue(string outputRoot) => Path.Combine(Root(outputRoot), QueueName);
 
-    public static string TestClips(string outputRoot) => TestBase;
-
     public static void CleanTestClips(string keepDir, TimeSpan age)
     {
         try

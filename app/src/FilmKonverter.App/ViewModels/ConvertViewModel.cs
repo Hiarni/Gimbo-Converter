@@ -642,7 +642,7 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
     {
         if (!_jobRows.TryGetValue(job.Id, out var r) || r.State != ConvertRowState.Running) return;
         r.Percent = Math.Clamp(pi.Fraction * 100, 0, 100);
-        r.ProgressText = ProgressLine(pi.Fraction, pi.EtaSeconds, pi.Speed);
+        r.ProgressText = RunTexts.ProgressLine(pi.Fraction, pi.EtaSeconds, pi.Speed);
         UpdateTotal();
     });
 
@@ -665,14 +665,6 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         UpdateTotal();
         UpdateSummary();
     });
-
-    private static string ProgressLine(double fraction, double etaSeconds, double speed)
-    {
-        var parts = new List<string> { fraction >= 0 ? (fraction * 100).ToString("N0", Fmt.De) + " %" : "…" };
-        if (etaSeconds > 0) parts.Add(RunTexts.Eta(etaSeconds));
-        if (speed > 0) parts.Add(RunTexts.Speed(speed));
-        return string.Join(" · ", parts);
-    }
 
     private void UpdateTotal()
     {
@@ -706,7 +698,7 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
         const double gb = 1024d * 1024 * 1024, mb = 1024d * 1024;
         var subs = L.T("3 UT", "3 subs");
         Rows.Add(Row(@"D:\Videos\Clips\Video A.MOV", $"H.264 4K · AAC Stereo · 00:04:12 · {Fmt.Size(2.1 * gb)}", L.T("Video → H.264 · verkleinert auf höchstens 1080p · Ton kopiert", "video → H.264 · scaled down to at most 1080p · audio copied"), "", ConvertRowState.Done, $"{Fmt.Size(2.1 * gb)} » {Fmt.Size(412 * mb)}", 100));
-        Rows.Add(Row(@"D:\Videos\Clips\Video B.mkv", $"HEVC 1080p · HDR10 · TrueHD 7.1 · {subs} · 01:52:40 · {Fmt.Size(14.8 * gb)}", L.T("Video → H.264 · HDR → SDR umgerechnet · Ton TrueHD → AAC 5.1", "video → H.264 · HDR → SDR converted · audio TrueHD → AAC 5.1"), L.T("2 Bild-Untertitel entfallen (MP4 kann keine PGS/VobSub)", "2 image subtitles are dropped (MP4 cannot hold PGS/VobSub)"), ConvertRowState.Running, "", 63, ProgressLine(0.63, 591, 4.2)));
+        Rows.Add(Row(@"D:\Videos\Clips\Video B.mkv", $"HEVC 1080p · HDR10 · TrueHD 7.1 · {subs} · 01:52:40 · {Fmt.Size(14.8 * gb)}", L.T("Video → H.264 · HDR → SDR umgerechnet · Ton TrueHD → AAC 5.1", "video → H.264 · HDR → SDR converted · audio TrueHD → AAC 5.1"), L.T("2 Bild-Untertitel entfallen (MP4 kann keine PGS/VobSub)", "2 image subtitles are dropped (MP4 cannot hold PGS/VobSub)"), ConvertRowState.Running, "", 63, RunTexts.ProgressLine(0.63, 591, 4.2)));
         Rows.Add(Row(DemoText.T(@"D:\Videos\Archiv\Video C (DVD).vob"), $"MPEG-2 576p · AC3 5.1 · 01:12:05 · {Fmt.Size(3.9 * gb)}", L.T("Video → H.264 · Halbbilder entfernt · Ton AC3 → AAC 5.1", "video → H.264 · deinterlaced · audio AC3 → AAC 5.1"), "", ConvertRowState.Queued, L.T("wartet", "waiting")));
         Rows.Add(Row(DemoText.T(@"D:\Videos\Archiv\Video D.avi"), $"MPEG-4 480p · MP3 Stereo · 00:38:20 · {Fmt.Size(699 * mb)}", L.T("Video → H.264 · Ton MP3 → AAC", "video → H.264 · audio MP3 → AAC"), "", ConvertRowState.Queued, L.T("wartet", "waiting")));
         Rows.Add(Row(DemoText.T(@"D:\Videos\Serien\Video E.mp4"), $"H.264 1080p · AAC Stereo · 00:44:10 · {Fmt.Size(1.2 * gb)}", L.T("Video kopiert (schon H.264) · Ton kopiert", "video copied (already H.264) · audio copied"), "", ConvertRowState.Exists, L.T("Gibt es schon, nichts überschrieben.", "Already exists, nothing overwritten.")));
