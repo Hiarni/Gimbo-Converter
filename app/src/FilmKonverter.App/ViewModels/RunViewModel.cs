@@ -553,6 +553,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         finally
         {
             Starting = false;
+            if (!IsRunning) RunningFfmpeg = null;
             _startProfile = null;
             _activeFolders = [];
             if (_cts == cts) _cts = null;
@@ -595,6 +596,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         _activeFolders = folders?.Invoke(profile) ?? [profile.InputDir, profile.OutputDir];
         var tools = await _app.EnsureToolsAsync(encoder: needsEncoder ? profile.Encoder : null).WaitAsync(startCt);
         if (tools is null) { StartFailed(L.T("ffmpeg nicht gefunden. Auf der Seite \"ffmpeg\" den Ordner wählen.", "ffmpeg not found. Choose the folder on the \"ffmpeg\" page.")); return; }
+        // Schon ab hier: „Zur Vorversion“ löscht sonst in der Startphase den Ordner dieses ffmpeg.
+        RunningFfmpeg = tools.FfmpegPath;
         if (needsEncoder && !tools.HasEncoder(profile.Encoder))
         {
             StartFailed(L.T($"Dieses ffmpeg kennt den Encoder {FfmpegTools.EncoderName(profile.Encoder)} nicht. Profil oder ffmpeg prüfen.", $"This ffmpeg does not know the encoder {FfmpegTools.EncoderName(profile.Encoder)}. Check the profile or ffmpeg."));
@@ -627,7 +630,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         IsRunning = true;
         IsPaused = false;
         StopRequested = false;
-        RunningFfmpeg = tools.FfmpegPath;
         _runFfmpegVersion = tools.Version;
         var started = DateTime.UtcNow;
         string? error = null;
