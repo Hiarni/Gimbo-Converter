@@ -186,6 +186,27 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
     }
 
     [Fact]
+    public async Task Bei_knappem_Platz_wartet_eine_zweite_Datei_bis_die_erste_fertig_ist()
+    {
+        var (p, _, _) = Library("A.mkv", "B.mkv");
+        p.MinFreeSpaceGb = 1;
+        var obs = new Obs();
+        var waited = 0;
+        var encoding = 0;
+        obs.OnLine = l => { if (l.Label is "Platz" or "Space") Interlocked.Increment(ref waited); };
+        // Die erste Kodierung hält kurz an, damit die zweite sicher gleichzeitig ankommt.
+        obs.OnProgress = s => { if (s == "Encoding" && Interlocked.Increment(ref encoding) == 1) Thread.Sleep(3000); };
+        await new LibraryRun(p, m.Tools, obs)
+        {
+            Cache = null, WriteStatsLog = false, Parallel = 2, SpaceWaitInterval = TimeSpan.FromMilliseconds(200),
+            // Frei ist genau die Reserve plus 1 KB: zwei Kodierungen zugleich passen nicht.
+            FreeSpace = _ => 1024L * 1024 * 1024 + 1024,
+        }.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
+        Assert.True(waited > 0);
+        Assert.Equal(2, obs.Files.Count(f => f.End.Outcome == Outcome.Encoded));
+    }
+
+    [Fact]
     public void Eine_junge_kleine_Datei_ist_auch_ohne_Sperre_zu_neu()
     {
         var root = NewDir();

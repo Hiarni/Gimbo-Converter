@@ -1060,11 +1060,56 @@ public sealed class LibraryRun : IFileSkip
             .Select(m => double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
             .DefaultIfEmpty(0).Max();
 
+    public Func<string, long> FreeSpace { get; init; } = Native.FreeBytes;
+
+    public TimeSpan SpaceWaitInterval { get; init; } = TimeSpan.FromSeconds(30);
+
+    // Je Platz: was die laufende Kodierung höchstens schreibt (Frühabbruch-Anteil der Quelle) und ihre Temp-Datei.
+    private readonly ConcurrentDictionary<int, (long Expected, string Temp)> _writing = new();
+    private readonly object _spaceLock = new();
+
+    // Bei mehreren Dateien gleichzeitig gilt die Reserve nach dem, was die anderen noch schreiben: sonst starteten bei knappem
+    // Platz alle und liefen gemeinsam voll. Dieser Platz wartet dann, bis sie fertig sind.
+    private async Task<bool> ReserveSpaceAsync(int slot, long srcBytes, string temp, CancellationToken ct)
+    {
+        var expected = _p.EarlyAbortPercent is > 0 and < 100 ? srcBytes * _p.EarlyAbortPercent / 100 : srcBytes;
+        var noted = false;
+        while (true)
+        {
+            long need;
+            lock (_spaceLock)
+            {
+                need = _writing.Values.Sum(w => Math.Max(0, w.Expected - SafeLength(w.Temp)));
+                var free = need > 0 && _p.MinFreeSpaceGb > 0 ? FreeSpace(_p.OutputDir) : -1;
+                if (free < 0 || free - need >= _p.MinFreeSpaceGb * 1024L * 1024L * 1024L)
+                {
+                    _writing[slot] = (expected, temp);
+                    return true;
+                }
+            }
+            if (!noted)
+            {
+                noted = true;
+                Info(L.T("Platz", "Space"), L.T($"Wartet, bis die anderen Dateien fertig sind: sie schreiben noch bis zu {Fmt.Size(need)}, die Reserve im Ziel bliebe sonst nicht frei.",
+                    $"Waiting for the other files to finish: they still write up to {Fmt.Size(need)}, otherwise the reserve in the target would not stay free."), LineKind.Warn, slot);
+            }
+            if (_halt) return false;
+            try { await Task.Delay(SpaceWaitInterval, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return false; }
+        }
+
+        static long SafeLength(string f)
+        {
+            try { return new FileInfo(f).Length; }
+            catch { return 0; }
+        }
+    }
+
     private bool EnoughSpace(out string text)
     {
         text = "";
         if (_p.MinFreeSpaceGb <= 0) return true;
-        var free = Native.FreeBytes(_p.OutputDir);
+        var free = FreeSpace(_p.OutputDir);
         if (free < 0 || free >= _p.MinFreeSpaceGb * 1024L * 1024L * 1024L) return true;
         text = L.T($"Im Ziel sind nur noch {Fmt.Size(free)} frei (Grenze {_p.MinFreeSpaceGb} GB). Lauf angehalten.", $"Only {Fmt.Size(free)} free in the target (limit {_p.MinFreeSpaceGb} GB). Run stopped.");
         return false;
@@ -1374,6 +1419,8 @@ public sealed class LibraryRun : IFileSkip
             if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } notStarted) return notStarted;
             DeleteTempIfOwned(fileLock, paths);
             if (TempStillThere(paths, state, fileLock) is { } tempBusy) return tempBusy;
+            if (!await ReserveSpaceAsync(slot, srcBytes, paths.Temp, ct).ConfigureAwait(false))
+                return (new FileEnd(Outcome.Cancelled, L.T("Angehalten: im Ziel ist zu wenig Platz frei.", "Stopped: not enough free space in the target.")), null);
             RunResult res;
             facts.EncodeSeconds = 0;
             var hwRetried = false;
@@ -1425,6 +1472,7 @@ public sealed class LibraryRun : IFileSkip
                 Info("GPU", L.T("GPU-Kette nicht möglich, normale Kette.", "GPU pipeline not possible, normal pipeline."), LineKind.Warn);
                 plan = cpuPlan.Covers.Count == 0 ? cpuPlan with { Covers = plan.Covers } : cpuPlan;
             }
+            _writing.TryRemove(slot, out _);
 
             if (res.Cancelled) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             if (!res.Started) return FfmpegNotStarted(res, state);
@@ -1747,6 +1795,7 @@ public sealed class LibraryRun : IFileSkip
         }
         finally
         {
+            _writing.TryRemove(slot, out _);
             if (coverDir is not null) try { if (Directory.Exists(coverDir)) Directory.Delete(coverDir, true); } catch { }
         }
     }
