@@ -426,7 +426,7 @@ public partial class MainWindow
     private bool NeedsExitPrompt()
     {
         var app = AppState.Instance;
-        return app.Rename.IsExecuting || app.UpdateInProgress || ((app.Run.IsBusy || app.Convert.IsRunning || app.Repair.IsRunning) && app.Settings.ConfirmExit && !QuietExit);
+        return app.Rename.IsExecuting || app.Library.IsDeletingDuplicates || app.UpdateInProgress || ((app.Run.IsBusy || app.Convert.IsRunning || app.Repair.IsRunning) && app.Settings.ConfirmExit && !QuietExit);
     }
 
     /// <summary>Schließt das Fenster zum Beenden. Gibt zurück, ob es wirklich geschlossen wurde.</summary>
@@ -489,6 +489,13 @@ public partial class MainWindow
         if (app.Rename.IsExecuting)
         {
             Dialog.Info(L.T("Gerade wird umbenannt. Bitte warten, bis es fertig ist.", "Renaming is in progress. Please wait until it has finished."));
+            e.Cancel = true;
+            return;
+        }
+        // Mitten in der Liste abgebrochen, fehlten Protokoll und gelöschte Ausgaben.
+        if (app.Library.IsDeletingDuplicates)
+        {
+            Dialog.Info(L.T("Gerade werden doppelte Dateien gelöscht. Bitte warten, bis es fertig ist.", "Duplicate files are being deleted. Please wait until it has finished."));
             e.Cancel = true;
             return;
         }
