@@ -734,6 +734,7 @@ public sealed partial class LibraryViewModel : ObservableObject
                 + (withTarget ? "\n\nIf a deleted file already has a compressed version in the target folder, that one is deleted too. The kept file and its compressed version stay untouched." : "")), DialogKind.Warning, defaultNo: true);
         if (!ok) return;
         if (_app.Run.IsBusy) { Message = L.T(runBusy, "Please clean up after the running job has finished."); return; }
+        if (_app.Rename.IsExecuting) { Message = L.T("Gerade wird umbenannt. Bitte danach bereinigen.", "Renaming is in progress. Please clean up afterwards."); return; }
         if (IsBusy || !ReferenceEquals(a, _analysis) || !ReferenceEquals(plan, _plan)) return;
 
         var gen = _generation;

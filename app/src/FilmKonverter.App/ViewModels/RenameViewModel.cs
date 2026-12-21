@@ -818,10 +818,19 @@ public sealed partial class RenameViewModel : ObservableObject
 
     private bool BlockedByRun(IEnumerable<string> files)
     {
+        if (DeletingDuplicates()) return true;
         var active = _app.Run.ActiveFolders;
         if (active.Count == 0 || RenameGuard.Conflict(files, active) is not { } hit) return false;
         Message = L.T($"Im Ordner {Path.GetDirectoryName(hit)} arbeitet gerade ein Lauf (siehe Startseite). Dort erst umbenennen oder rückgängig machen, wenn er beendet ist. Andere Ordner gehen jederzeit.",
                       $"A job is working in the folder {Path.GetDirectoryName(hit)} right now (see the start page). Rename or undo there once it has finished. Other folders work anytime.");
+        return true;
+    }
+
+    // Beides zugleich im selben Ordner: verwaiste Zieldateien und Fehlmeldungen.
+    private bool DeletingDuplicates()
+    {
+        if (!_app.Library.IsDeletingDuplicates) return false;
+        Message = L.T("Gerade werden doppelte Dateien gelöscht. Bitte danach umbenennen oder rückgängig machen.", "Duplicate files are being deleted. Please rename or undo afterwards.");
         return true;
     }
 
@@ -912,6 +921,7 @@ public sealed partial class RenameViewModel : ObservableObject
                 return;
             }
         }
+        if (DeletingDuplicates()) return;
         IsBusy = true;
         IsExecuting = true;
         string msg;
