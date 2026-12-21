@@ -120,6 +120,30 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
     }
 
     [Fact]
+    public async Task Waechst_die_Quelle_beim_Kodieren_kommt_sie_erst_nach_der_Wartezeit_erneut_dran()
+    {
+        var (p, input, output) = Library("Film.mkv");
+        var src = Path.Combine(input, "Film.mkv");
+        Assert.Equal(1, WorkQueue.Add(output, input, [src], "PC1"));
+        var obs = new Obs();
+        var grown = 0;
+        var starts = new ConcurrentQueue<DateTime>();
+        obs.OnStart = _ => starts.Enqueue(DateTime.UtcNow);
+        obs.OnLine = line =>
+        {
+            if (line.Label is "Quelle" or "Source" && Interlocked.Exchange(ref grown, 1) == 0)
+                using (var fs = new FileStream(src, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                    fs.Write(new byte[4096]);
+        };
+        await new LibraryRun(p, m.Tools, obs) { Cache = null, QueueOnly = true, WriteStatsLog = false, QueueRetryInterval = TimeSpan.FromSeconds(4) }
+            .RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
+        var at = starts.ToList();
+        Assert.True(at.Count == 2, $"{at.Count} Starts");
+        Assert.True(at[1] - at[0] >= TimeSpan.FromSeconds(3), $"zweiter Start nach {(at[1] - at[0]).TotalSeconds:0.0} s");
+        Assert.Equal(Outcome.Encoded, obs.Files.Last().End.Outcome);
+    }
+
+    [Fact]
     public void Eine_junge_kleine_Datei_ist_auch_ohne_Sperre_zu_neu()
     {
         var root = NewDir();

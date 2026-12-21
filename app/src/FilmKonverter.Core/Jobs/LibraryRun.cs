@@ -679,6 +679,8 @@ public sealed class LibraryRun : IFileSkip
             // Der Versuch zählte schon als verarbeitet: kommt die Datei wieder dran, zählt sie auch in der Gesamtzahl noch einmal,
             // sonst stünde „Verarbeitet“ über „Gesamt“.
             _counted.Remove(file);
+            // Aus der aufgelösten Liste nehmen: sonst holte der nächste Aufruf sie sofort wieder, ohne die Wartezeit.
+            if (_qFiles.TryGetValue(id, out var files)) files.Remove(file);
             _qKeep.Add(id);
             _qRetryAt[id] = RetryAt(null);
             _qWaitFor.Add(id);
