@@ -204,6 +204,10 @@ public sealed class OptionsTests
         Assert.Equal("Eigenes", s.SelectedProfile);
         Assert.Contains(s.Profiles, p => p.Name == "Eigenes");
         Assert.Equal(42, store.LoadStats().FilesEncoded);
+        // Einige Sekunden von einer Sicherung gesperrt: die Gesamtzahlen bleiben.
+        var locked = new FileStream(store.StatsFile, FileMode.Open, FileAccess.Read, FileShare.None);
+        _ = Task.Delay(2500).ContinueWith(_ => locked.Dispose());
+        Assert.Equal(42, store.LoadStats().FilesEncoded);
 
         store.SaveSettings(s);
         Assert.Equal("Eigenes", new SettingsStore(neu).LoadSettings().SelectedProfile);

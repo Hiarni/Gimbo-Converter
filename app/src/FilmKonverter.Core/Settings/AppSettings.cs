@@ -454,10 +454,11 @@ public sealed class SettingsStore
             {
                 return File.Exists(file) ? JsonSerializer.Deserialize<TotalStats>(File.ReadAllText(file), JsonOptions.Default) ?? new() : new();
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 4)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 20)
             {
-                // Kurz von einer Sicherung oder dem Virenscanner gesperrt: das ist keine kaputte Datei, sonst gingen die Gesamtzahlen verloren.
-                Thread.Sleep(250);
+                // Von einer Sicherung oder dem Virenscanner gesperrt: keine kaputte Datei. So lange wie bei den Einstellungen warten,
+                // sonst speicherte die nächste Datei leere Gesamtzahlen über die alten.
+                Thread.Sleep(500);
             }
             catch
             {
