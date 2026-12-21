@@ -790,7 +790,13 @@ public static class DataStore
                 LogSyncError(LocalRoot(outputRoot), $"{file}: {ex.Message}");
                 return false;
             }
-            UsableCache[shared] = (false, DateTime.UtcNow);
+            // Gemeinsamer Ordner noch da: nur diese Datei geht dort nicht (etwa Namensgrenze des NAS in Byte statt Zeichen).
+            UsableCache[shared] = (true, DateTime.MinValue);
+            if (Usable(shared))
+            {
+                LogSyncError(LocalRoot(outputRoot), $"{file}: {ex.Message}");
+                return false;
+            }
             // Root vermerkt den Aussetzer (lokal ab jetzt), der naechste Abgleich uebernimmt den Vermerk.
             if (!PathCmp.Equals(Root(outputRoot), LocalRoot(outputRoot))) return false;
             LogSyncError(LocalRoot(outputRoot), $"{file}: {ex.Message} (lokal geschrieben)");

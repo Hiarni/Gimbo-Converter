@@ -101,10 +101,10 @@ public sealed class SperrenAblageFixTests
         var p = Paths(lib, "Serie", "Folge.mkv");
         DataStore.Sync(lib.Target);
         Assert.Equal(SharingState.Shared, DataStore.State(lib.Target));
-        // Eine Datei, wo der Ordner hin muss: Schreiben im gemeinsamen Ordner scheitert (wie ein Aussetzer nach der Pruefung).
-        Directory.CreateDirectory(Shared(lib, "Merkliste"));
-        var block = Shared(lib, "Merkliste", "Serie");
-        File.WriteAllText(block, "blockiert");
+        // Aussetzer nach der Pruefung: der gemeinsame Ordner ist weg (an seiner Stelle eine Datei, damit er nicht neu entsteht).
+        var shared = Path.Combine(lib.Source, DataStore.SharedFolder);
+        Directory.Move(shared, shared + ".weg");
+        File.WriteAllText(shared, "weg");
 
         Assert.True(MarkList.Mark(p, "G95", "ueber der Grenze", "CQ 27", 95));
         var local = Path.Combine(DataStore.LocalRoot(lib.Target), "Merkliste", "Serie");
@@ -113,7 +113,8 @@ public sealed class SperrenAblageFixTests
         Assert.Equal(1, ErrorMarks.Add(p, 1234, "Kodieren fehlgeschlagen"));
         Assert.True(File.Exists(Path.Combine(local, "Folge.fehler_1234.txt")));
 
-        File.Delete(block);
+        File.Delete(shared);
+        Directory.Move(shared + ".weg", shared);
         DataStore.ResetUsable();
         DataStore.Sync(lib.Target);
         Assert.True(File.Exists(Shared(lib, "Merkliste", "Serie", "Folge.G95.txt")));
@@ -134,6 +135,21 @@ public sealed class SperrenAblageFixTests
         // Andere Vermerke dieses PCs landen weiter gemeinsam, nicht für zwei Minuten nur lokal.
         Assert.True(MarkList.Mark(Paths(lib, "Serie", "Folge.mkv"), "G95", "ueber der Grenze", "CQ 27", 95));
         Assert.True(File.Exists(Shared(lib, "Merkliste", "Serie", "Folge.G95.txt")));
+    }
+
+    [Fact]
+    public void Ein_Vermerk_der_nur_auf_dem_NAS_scheitert_legt_die_gemeinsame_Ablage_nicht_still()
+    {
+        var lib = NewLib();
+        DataStore.Sync(lib.Target);
+        // Lokal geht der Vermerk, im gemeinsamen Ordner nicht (dort steht eine Datei, wo sein Ordner hin müsste).
+        Directory.CreateDirectory(Shared(lib, "Merkliste"));
+        File.WriteAllText(Shared(lib, "Merkliste", "Serie"), "blockiert");
+        Assert.False(MarkList.Mark(Paths(lib, "Serie", "Folge.mkv"), "G95", "ueber der Grenze", "CQ 27", 95));
+        Assert.Equal(SharingState.Shared, DataStore.State(lib.Target));
+        Assert.False(DataStore.HasPending(lib.Target));
+        Assert.True(MarkList.Mark(Paths(lib, "Andere", "Folge.mkv"), "G95", "ueber der Grenze", "CQ 27", 95));
+        Assert.True(File.Exists(Shared(lib, "Merkliste", "Andere", "Folge.G95.txt")));
     }
 
     [Fact]
