@@ -144,6 +144,48 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
     }
 
     [Fact]
+    public async Task Vermerke_aus_einem_Aussetzer_teilt_der_Lauf_schon_vor_seinem_Ende()
+    {
+        var (p, input, output) = Library("A.mkv", "B.mkv", "C.mkv");
+        var shared = Path.Combine(input, DataStore.SharedFolder);
+        var obs = new Obs();
+        bool? pendingAtThird = null;
+        // Erste Datei im Aussetzer der Ablage, ab der zweiten ist sie wieder da; vor der dritten muss abgeglichen sein.
+        obs.OnStart = _ =>
+        {
+            switch (obs.Starts.Count)
+            {
+                case 1:
+                    Directory.Move(shared, shared + ".weg");
+                    File.WriteAllText(shared, "weg");
+                    DataStore.ResetUsable();
+                    break;
+                case 2:
+                    File.Delete(shared);
+                    Directory.Move(shared + ".weg", shared);
+                    DataStore.ResetUsable();
+                    break;
+                case 3:
+                    pendingAtThird = DataStore.HasPending(output);
+                    break;
+            }
+        };
+        var every = LibraryRun.PendingSyncEvery;
+        LibraryRun.PendingSyncEvery = TimeSpan.Zero;
+        try
+        {
+            await new LibraryRun(p, m.Tools, obs) { Cache = null, WriteStatsLog = false }
+                .RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
+        }
+        finally
+        {
+            LibraryRun.PendingSyncEvery = every;
+        }
+        Assert.Equal(3, obs.Starts.Count);
+        Assert.False(pendingAtThird);
+    }
+
+    [Fact]
     public void Eine_junge_kleine_Datei_ist_auch_ohne_Sperre_zu_neu()
     {
         var root = NewDir();

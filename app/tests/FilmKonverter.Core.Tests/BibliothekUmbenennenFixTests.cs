@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FilmKonverter.Core.Library;
 using FilmKonverter.Core.Rename;
 using Xunit;
@@ -376,5 +377,26 @@ public class UmbenennenSperrenFixTests
         item.TakeResult(copy);
         Assert.Equal(("S01E04 - Neu", RenameStatus.Ready), (item.NewName, item.Status));
         Assert.False(item.Edited);
+    }
+}
+
+public class RueckgaengigListeTests
+{
+    [Fact]
+    public void Die_Rueckgaengig_Liste_zeigt_nur_die_neuesten_Protokolle()
+    {
+        var dir = Path.Combine(TestTemp.Root, "journals-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        var start = DateTime.UtcNow.AddDays(-1);
+        for (var i = 0; i <= RenamePlanner.MaxJournals; i++)
+        {
+            var f = Path.Combine(dir, $"lauf-{i:000}.jsonl");
+            File.WriteAllText(f, JsonSerializer.Serialize(new RenamePlanner.JournalHeader("in", "out", "PC", start.AddMinutes(i), 1)) + "\n");
+            File.SetLastWriteTimeUtc(f, start.AddMinutes(i));
+        }
+        var list = RenamePlanner.Journals([dir]);
+        Assert.Equal(RenamePlanner.MaxJournals, list.Count);
+        Assert.DoesNotContain(list, j => j.File.EndsWith("lauf-000.jsonl", StringComparison.Ordinal));
+        Assert.Contains(list, j => j.File.EndsWith($"lauf-{RenamePlanner.MaxJournals:000}.jsonl", StringComparison.Ordinal));
     }
 }

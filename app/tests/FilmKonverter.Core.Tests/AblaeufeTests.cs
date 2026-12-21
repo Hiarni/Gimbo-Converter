@@ -128,9 +128,14 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         public List<string> Statuses { get; } = [];
         public bool? Cancelled { get; private set; }
         public Action<FileStart, FileEnd>? OnFinished { get; init; }
+        public Action<FileStart>? OnStarted { get; init; }
         public void ScanStarted(string folder) { }
         public void ScanDone(int total) { }
-        public void FileStarted(FileStart start) { lock (_lock) Starts.Add(start); }
+        public void FileStarted(FileStart start)
+        {
+            lock (_lock) Starts.Add(start);
+            OnStarted?.Invoke(start);
+        }
         public void Line(InfoLine line) { }
         public void Progress(string stage, ProgressInfo info) { }
         public void FileFinished(FileStart start, FileEnd end)
@@ -206,6 +211,21 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.Equal(2, w.Starts.Count);
         Assert.All(w.Starts, s => Assert.Equal(file, s.FullPath));
         Assert.All(w.Starts, s => Assert.True(s.Total >= s.Number));
+        Assert.Empty(WorkQueue.Read(output));
+    }
+
+    [Fact]
+    public async Task Waehrend_des_Kodierens_hier_eingereihte_Datei_kommt_nicht_noch_einmal_dran()
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipHevc = true;
+        var file = Path.Combine(input, "Serie", "S01E01.mkv");
+        File.Copy(m.Hevc8, file);
+        // Von diesem PC eingereiht, während die Datei läuft; gelesen wird der Eintrag erst danach.
+        var w = new Watch { OnStarted = _ => Assert.Equal(1, WorkQueue.Add(output, input, [file], FileLock.ComputerName)) };
+        await new LibraryRun(p, m.Tools, w) { UseQueue = true, Cache = null, WriteStatsLog = false }.RunAsync(CancellationToken.None);
+
+        Assert.Single(w.Starts);
         Assert.Empty(WorkQueue.Read(output));
     }
 
