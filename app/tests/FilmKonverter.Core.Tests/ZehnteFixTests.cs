@@ -7,6 +7,22 @@ namespace FilmKonverter.Core.Tests;
 // Titel und Editionen beim Umbenennen, Ordnersuche mit Junctions und macOS-Begleitdateien.
 public sealed class ZehnteFixTests
 {
+    [Fact]
+    public void Dateisuche_laesst_sich_abbrechen_und_laesst_ausgeschlossene_Ordner_aus()
+    {
+        var root = TestTemp.Dir("suche-abbruch-");
+        foreach (var dir in new[] { "Serie", ".gimbo", "#snapshot", "Ziel" })
+        {
+            Directory.CreateDirectory(Path.Combine(root, dir));
+            File.WriteAllText(Path.Combine(root, dir, "Folge.mkv"), "x");
+        }
+        var files = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], ExcludeDir = Path.Combine(root, "Ziel") }).Files;
+        Assert.Equal([Path.Combine(root, "Serie", "Folge.mkv")], files);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], Cancel = cts.Token }));
+    }
+
     [Theory]
     [InlineData("S01E01 - Pilot (German)", "Pilot")]
     [InlineData("S01E01 - Titel German 2019 1080p", "Titel")]

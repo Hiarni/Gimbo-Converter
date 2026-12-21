@@ -147,7 +147,7 @@ public sealed class LibraryRun : IFileSkip
 
             _obs.ScanStarted(QueueOnly ? L.T("Warteschlange", "queue") : Sources is null ? _p.InputDir : string.Join(", ", Sources.Select(s => Path.GetFileName(PathText.TrimEnd(s)) is { Length: > 0 } leaf ? leaf : s)));
             _queueFilter = ScanFilter.FromProfile(_p);
-            var scan = QueueOnly ? new ScanResult([], 0, 0, 0) : await Task.Run(BuildList, ct).ConfigureAwait(false);
+            var scan = QueueOnly ? new ScanResult([], 0, 0, 0) : await Task.Run(() => BuildList(ct), ct).ConfigureAwait(false);
             var files = scan.Files;
             total = files.Count;
             Counters.Total = files.Count;
@@ -795,12 +795,12 @@ public sealed class LibraryRun : IFileSkip
         });
     }
 
-    private ScanResult BuildList()
+    private ScanResult BuildList(CancellationToken ct)
     {
         var cache = Cache;
         Func<string, long, DateTime, double?>? rate = cache is null ? null : (path, size, mtime) =>
             cache.Get(path, size, mtime) is { DurationSeconds: > 0 } m ? size / m.DurationSeconds : null;
-        var filter = ScanFilter.FromProfile(_p, rate);
+        var filter = ScanFilter.FromProfile(_p, rate, ct);
         if (Sources is null) return Scanner.Find(_p.InputDir, filter);
 
         var exts = VideoExtensions();

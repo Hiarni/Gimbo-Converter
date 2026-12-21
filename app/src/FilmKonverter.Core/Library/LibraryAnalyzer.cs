@@ -200,6 +200,7 @@ public static class LibraryAnalyzer
             ExcludePatterns = filter.ExcludePatterns,
             MinBytes = filter.MinBytes,
             ExcludeDir = filter.ExcludeDir,
+            Cancel = ct,
         }), ct).ConfigureAwait(false);
         var files = scan.Files.Concat(scan.DroppedDuplicates).ToList();
         var mainCount = scan.Files.Count;

@@ -85,11 +85,14 @@ public sealed class ScanFilter
     public FileOrder Order { get; init; } = FileOrder.Name;
     public string? ExcludeDir { get; init; }
 
+    public CancellationToken Cancel { get; init; }
+
     public Func<string, long, DateTime, double?>? RateOf { get; init; }
 
-    public static ScanFilter FromProfile(Profile p, Func<string, long, DateTime, double?>? rateOf = null) => new()
+    public static ScanFilter FromProfile(Profile p, Func<string, long, DateTime, double?>? rateOf = null, CancellationToken cancel = default) => new()
     {
         RateOf = rateOf,
+        Cancel = cancel,
         Extensions = p.Extensions,
         ExcludePatterns = p.ExcludePatterns,
         MinBytes = Math.Max(0, p.MinSizeMb) * 1024L * 1024L,
@@ -155,6 +158,13 @@ public static class Scanner
         "#recycle", "@Recycle", "#snapshot", "@eaDir"];
 
     // Der erste Arbeitsordner unter den Ordnerteilen eines relativen Pfads (der Dateiname selbst zählt nicht), sonst null.
+    private static bool IsExcludedFolderName(ReadOnlySpan<char> name)
+    {
+        foreach (var x in ExcludedFolders)
+            if (name.Equals(x, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     public static string? ExcludedFolderOf(string relative)
     {
         if (string.IsNullOrEmpty(relative)) return null;
@@ -333,11 +343,15 @@ public static class Scanner
         var entries = new System.IO.Enumeration.FileSystemEnumerable<FileInfo>(root, (ref System.IO.Enumeration.FileSystemEntry e) => (FileInfo)e.ToFileSystemInfo(), opts)
         {
             ShouldIncludePredicate = (ref System.IO.Enumeration.FileSystemEntry e) => !e.IsDirectory,
+            // Ausgeschlossene Ordner gar nicht erst betreten (.gimbo bildet die Bibliothek nach, #snapshot ist eine ganze Kopie).
             ShouldRecursePredicate = (ref System.IO.Enumeration.FileSystemEntry e) =>
-                (e.Attributes & FileAttributes.ReparsePoint) == 0 || LinkLeavesRoot(e.ToFullPath(), root),
+                !IsExcludedFolderName(e.FileName)
+                && (excludeDir is null || !PathText.TrimEnd(e.ToFullPath()).Equals(excludeDir, StringComparison.OrdinalIgnoreCase))
+                && ((e.Attributes & FileAttributes.ReparsePoint) == 0 || LinkLeavesRoot(e.ToFullPath(), root)),
         };
         foreach (var fi in entries)
         {
+            filter.Cancel.ThrowIfCancellationRequested();
             var f = fi.FullName;
             if (!exts.Contains(Path.GetExtension(f))) continue;
             // macOS-Begleitdateien auf Samba-Freigaben („._Film.mkv“, wenige KB): keine Videos.

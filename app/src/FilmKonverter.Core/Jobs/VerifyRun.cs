@@ -102,7 +102,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
             else
             {
                 observer.ScanStarted(root);
-                var scan = await Task.Run(() => Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = Window(opt) }), ct);
+                var scan = await Task.Run(() => Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = Window(opt), Cancel = ct }), ct);
                 files = scan.Files;
                 if (opt.Days > 0)
                 {
