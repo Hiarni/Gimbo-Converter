@@ -225,7 +225,8 @@ public static partial class RenamePlanner
                     year = tv.Year;
                 }
                 var fromFolder = title.Length == 0;
-                if (fromFolder) title = seriesFolder;
+                // Kennungen am Ende gehören nicht zum Namen: "Doctor Who (2005) [tvdbid-78804]".
+                if (fromFolder) title = FolderIds.Replace(seriesFolder, "") is { Length: > 0 } plain ? plain : seriesFolder;
                 if (year.Length == 0 && Regex.Match(seriesFolder, @"\((?<y>[0-9]{4})\)") is { Success: true } fy) year = fy.Groups["y"].Value;
                 shows[seriesDir] = show = (title, year, fromFolder);
             }
@@ -372,6 +373,8 @@ public static partial class RenamePlanner
     }
 
     // Jahr in Klammern am Ende des Ordnernamens, auch vor Fassung oder Kennung: "Avatar (2009) [Extended]", "Inception (2010) {imdb-tt1375666}".
+    private static readonly Regex FolderIds = new(@"(?:\s*(?:\[[^\]]*\]|\{[^}]*\}))+\s*$", RegexOptions.Compiled);
+
     private static readonly Regex FolderYear = new(@"\((?<y>(?:19|20)[0-9]{2})\)(?:\s*(?:\[[^\]]*\]|\{[^}]*\}))*\s*$", RegexOptions.Compiled);
 
     private static List<RenameItem> AnalyzeMovies(List<string> files, RenameOptions opt, CancellationToken ct)

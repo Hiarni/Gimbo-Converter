@@ -137,6 +137,15 @@ public sealed class UmbenennenRunde4Tests
     }
 
     [Fact]
+    public void Kennungen_im_Serienordner_kommen_nicht_in_den_Namen()
+    {
+        var root = NewDir();
+        Touch(Path.Combine(root, "Doctor Who (2005) [tvdbid-78804]", "Staffel 1", "Doctor.Who.2005.S01E01.Rose.German.mkv"));
+        var item = RenamePlanner.Analyze([root], Opt(RenameKind.Series, root, "{Serie} ({Jahr}) - S{S}E{E} - {Titel}")).Single();
+        Assert.Equal("Doctor Who (2005) - S01E01 - Rose", item.NewName);
+    }
+
+    [Fact]
     public void Mehrere_Serien_flach_im_Ordner()
     {
         var root = NewDir();
