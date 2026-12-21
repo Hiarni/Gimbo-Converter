@@ -103,6 +103,9 @@ public static class Languages
     public static bool Matches(string? code, string? wanted) =>
         !string.IsNullOrWhiteSpace(wanted) && !IsUnknown(code) && Normalize(code) == Normalize(wanted);
 
+    // Jede Kennung mit Eintrag oben, auch ohne Anzeigenamen („sv“, „dan“).
+    public static bool IsCode(string? code) => Alias.ContainsKey((code ?? "").Trim());
+
     public static bool IsKnown(string? code) => !IsUnknown(code) && Names.ContainsKey(Normalize(code));
 
     public static string Display(string? code)

@@ -80,6 +80,9 @@ public sealed class RenameCompanionTests
     [InlineData("Die.Mustermanns.S07E02.Fernsehstar.GERMAN.DL.x264.de.forced.srt", ".de.forced.srt")]
     [InlineData("Die.Mustermanns.S07E02.Fernsehstar.GERMAN.DL.x264.deu.srt", ".deu.srt")]
     [InlineData("Die.Mustermanns.S07E02.Fernsehstar.GERMAN.DL.x264-thumb.jpg", "-thumb.jpg")]
+    [InlineData("Alt.S01E01.sv.srt", ".sv.srt")]
+    [InlineData("Alt.S01E01.dan.forced.srt", ".dan.forced.srt")]
+    [InlineData("Alt.S01E01.fi.srt", ".fi.srt")]
     public void Kennungen_alter_Dateien_bleiben(string file, string suffix) => Assert.Equal(suffix, RenamePlanner.OrphanSuffix(file));
 
     [Fact]
