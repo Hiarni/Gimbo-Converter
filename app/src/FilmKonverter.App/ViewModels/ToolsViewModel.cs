@@ -363,6 +363,8 @@ public sealed partial class ToolsViewModel : ObservableObject
         if (RefuseWhileBusy()) return;
         var file = TestFile.Trim().Trim('"');
         if (file.Length == 0 || !await Io.RunAsync(() => File.Exists(file), false, 4000)) { Message = L.T("Bitte zuerst eine Datei wählen.", "Please choose a file first."); return; }
+        // Während der Prüfung oben kann ein geplanter Lauf begonnen haben.
+        if (RefuseWhileBusy()) return;
         TestRows.Clear();
         TestedFile = file;
         TestFolder = "";
