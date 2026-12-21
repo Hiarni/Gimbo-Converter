@@ -507,8 +507,10 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
     {
         // Liegt die Datei im Ziel eines Profils, wandert dessen Ok-Vermerk auf die neue Größe (läuft noch im Hintergrund, nicht im UI-Thread).
         if (res.Outcome == RepairOutcome.Repaired)
-            foreach (var p in _profiles.Where(p => Scanner.IsInside(file, p.OutputDir)))
-                CleanupRun.UpdateMarks(p, Path.GetRelativePath(p.OutputDir, file), res.OldBytes, res.NewBytes);
+            // RelativeInside erkennt auch Laufwerksbuchstabe gegen UNC-Pfad als denselben Ordner.
+            foreach (var p in _profiles)
+                if (Scanner.RelativeInside(file, p.OutputDir) is { Length: > 0 } rel)
+                    CleanupRun.UpdateMarks(p, rel, res.OldBytes, res.NewBytes);
         FinishedUi(file, res);
     }
 
