@@ -153,6 +153,38 @@ public sealed class SperrenAblageFixTests
     }
 
     [Fact]
+    public void Ist_der_gemeinsame_Ordner_nicht_beschreibbar_bleiben_Vermerke_lokal_vorgemerkt()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var lib = NewLib();
+        DataStore.Sync(lib.Target);
+        var dir = new DirectoryInfo(Shared(lib));
+        var me = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(me,
+            System.Security.AccessControl.FileSystemRights.CreateFiles | System.Security.AccessControl.FileSystemRights.CreateDirectories | System.Security.AccessControl.FileSystemRights.WriteData,
+            System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+            System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Deny);
+        var acl = dir.GetAccessControl();
+        acl.AddAccessRule(deny);
+        dir.SetAccessControl(acl);
+        try
+        {
+            // Wie eine volle oder nur lesbare Freigabe: der Ordner ist da, schreiben geht nicht.
+            Assert.True(MarkList.Mark(Paths(lib, "Serie", "Folge.mkv"), "G95", "ueber der Grenze", "CQ 27", 95));
+            Assert.True(DataStore.HasPending(lib.Target));
+        }
+        finally
+        {
+            acl = dir.GetAccessControl();
+            acl.RemoveAccessRule(deny);
+            dir.SetAccessControl(acl);
+        }
+        DataStore.ResetUsable();
+        DataStore.Sync(lib.Target);
+        Assert.True(File.Exists(Shared(lib, "Merkliste", "Serie", "Folge.G95.txt")));
+    }
+
+    [Fact]
     public void Scheitert_das_Zurueckspielen_bleiben_die_lokalen_Vermerke_offen_und_kommen_spaeter_an()
     {
         var lib = NewLib();

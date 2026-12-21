@@ -788,9 +788,11 @@ public static class DataStore
                 LogSyncError(LocalRoot(outputRoot), $"{file}: {ex.Message}");
                 return false;
             }
-            // Gemeinsamer Ordner noch da: nur diese Datei geht dort nicht (etwa Namensgrenze des NAS in Byte statt Zeichen).
-            UsableCache[shared] = (true, DateTime.MinValue);
-            if (Usable(shared))
+            // Voll, schreibgeschützt oder ohne Rechte trifft alle Vermerke: Aussetzer. Sonst mit echtem Schreibtest prüfen; geht der,
+            // liegt es nur an dieser Datei (etwa Namensgrenze des NAS in Byte statt Zeichen).
+            var storeWide = ex is UnauthorizedAccessException || (ex.HResult & 0xFFFF) is 19 or 39 or 112 or 1295;
+            UsableCache[shared] = (false, storeWide ? DateTime.UtcNow : DateTime.MinValue);
+            if (!storeWide && Usable(shared))
             {
                 LogSyncError(LocalRoot(outputRoot), $"{file}: {ex.Message}");
                 return false;
