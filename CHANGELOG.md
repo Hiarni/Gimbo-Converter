@@ -12,6 +12,27 @@
 
 </div>
 
+## 4.0.6
+
+- Gründliche Prüfung: 7 Fehler behoben, vor allem in der Warteschlange, bei mehreren PCs und beim Umbenennen
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-7.svg" alt="7 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine eingereihte Datei, die noch kopiert wird, kommt erst nach der Wartezeit wieder dran statt sofort immer wieder |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Während „Doppelte löschen“ startet kein geplanter Lauf mehr |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Lässt das NAS einen einzelnen Vermerk nicht zu, bleibt die gemeinsame Ablage für alle anderen an |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Nach dem Reparieren gilt ein Film auch über einen anderen Pfad (Laufwerk statt Netzwerkpfad) als fertig und wird nicht noch einmal kodiert |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein neues Profil mit dem Namen eines gelöschten zeigt keine alte Platzwarnung mehr |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Der Testmodus meldet richtig, wenn während seiner Dateiprüfung ein geplanter Lauf startet |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Von Hand eingegebene sehr lange Namen werden gekürzt, Teilfolgen wie S01E01a bleiben dabei erhalten |
+
+</details>
+
 ## 4.0.5
 
 - Gründliche Prüfung: 15 Fehler behoben, vor allem bei mehreren PCs am NAS, beim Umbenennen und in der Warteschlange

@@ -12,6 +12,27 @@
 
 </div>
 
+## 4.0.6
+
+- Thorough review: 7 bugs fixed, mainly in the queue, with several PCs and when renaming
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-7.svg" alt="7 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A queued file that is still being copied is retried after the waiting time instead of again and again right away |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A scheduled run no longer starts while duplicates are being deleted |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | If the NAS rejects a single mark, the shared store stays on for all others |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | After a repair, a film also counts as done via another path (drive letter instead of network path) and is not encoded again |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A new profile named like a deleted one no longer shows an old space warning |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Test mode reports correctly when a scheduled run starts while it checks the file |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Very long names typed by hand are shortened, part episodes such as S01E01a are kept |
+
+</details>
+
 ## 4.0.5
 
 - Thorough review: 15 bugs fixed, mainly with several PCs on a NAS, renaming and the queue
