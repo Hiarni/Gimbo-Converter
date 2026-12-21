@@ -136,6 +136,13 @@ public sealed class Runde7Tests
     [InlineData("1984", "1984")]
     [InlineData("2012 Revisited", "2012 Revisited")]
     [InlineData("Der Anfang.2019.German.DL", "Der Anfang")]
+    [InlineData("Ein Tag bei RTL", "Ein Tag bei RTL")]
+    [InlineData("Das DVD-Komplott", "Das DVD-Komplott")]
+    [InlineData("Die ZDF-Hitparade", "Die ZDF-Hitparade")]
+    [InlineData("Die SD-Karte", "Die SD-Karte")]
+    [InlineData("Ein Tag bei RTL 1080p WEB-DL", "Ein Tag bei")]
+    [InlineData("Titel.RTL.1080p", "Titel")]
+    [InlineData("Titel 1080p WEB-DL x264-FLUX", "Titel")]
     public void Jahr_vor_Release_Angaben_ist_kein_Titel(string rest, string title)
     {
         var cut = rest.StartsWith("S01E01.", StringComparison.Ordinal) ? rest["S01E01.".Length..] : rest;
