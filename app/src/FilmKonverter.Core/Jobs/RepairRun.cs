@@ -140,6 +140,8 @@ public static class RepairPlanner
         }
         a.AddRange(["-map_metadata", "0", "-map_chapters", "0", "-max_muxing_queue_size", "9999"]);
         if (mp4) a.AddRange(["-movflags", "+faststart"]);
+        // Sonst schreibt ffmpeg die Dolby-Vision-Kennung in MP4 nicht mit (nur eine Warnung).
+        if (mp4 && v.HasDolbyVision) a.AddRange(["-strict", "unofficial"]);
         a.AddRange(["-f", mp4 ? "mp4" : "matroska", output]);
         return a;
     }
@@ -358,6 +360,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         static bool Real(StreamInfo s) => s.CodecType == "video" && !s.AttachedPic;
         static bool Pic(StreamInfo s) => s.CodecType == "video" && s.AttachedPic;
         if (!ov.CodecName.Equals(v.CodecName, StringComparison.OrdinalIgnoreCase) || ov.Width != v.Width || ov.Height != v.Height) return L.T("Video verändert", "video changed");
+        if (v.HasDolbyVision && !ov.HasDolbyVision) return L.T("Dolby Vision ginge verloren", "Dolby Vision would be lost");
         if (o.Streams.Count(Real) != media.Streams.Count(Real)) return L.T("Videospuren weichen ab", "video tracks differ");
         if (o.Streams.Count(Pic) != pictures) return L.T("Titelbild fehlt", "cover picture missing");
         if (o.Audio.Count() != media.Audio.Count()) return L.T($"Tonspuren fehlen ({o.Audio.Count()} statt {media.Audio.Count()})", $"audio tracks missing ({o.Audio.Count()} instead of {media.Audio.Count()})");

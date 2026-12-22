@@ -172,8 +172,10 @@ public static class ConvertPlanner
     private static string I(int v) => v.ToString(CultureInfo.InvariantCulture);
 
     // Dolby Vision ohne kompatible Basis (Profil 5) braucht in MP4 „dvh1“: mit „hvc1“ zeigen Apple-Geräte nur die Basis, grün und lila.
-    // Der Eintrag gilt bei ffmpeg als inoffiziell, daher -strict unofficial.
-    public static string[] HevcMp4Tag(MediaInfo m) => m.DolbyVisionWithoutBase ? ["-tag:v", "dvh1", "-strict", "unofficial"] : ["-tag:v", "hvc1"];
+    public static string[] HevcMp4Tag(MediaInfo m) => ["-tag:v", m.DolbyVisionWithoutBase ? "dvh1" : "hvc1", .. KeepDolbyVision(m)];
+
+    // Die Dolby-Vision-Kennung gilt bei ffmpeg in MP4 als inoffiziell: ohne -strict unofficial fehlt sie ohne Fehlermeldung.
+    private static string[] KeepDolbyVision(MediaInfo m) => m.Video?.HasDolbyVision == true ? ["-strict", "unofficial"] : [];
 
     public static readonly HashSet<string> Mp4Video = new(StringComparer.OrdinalIgnoreCase) { "h264", "hevc", "av1", "mpeg4", "mpeg2video", "mpeg1video", "vp9" };
 
@@ -304,7 +306,7 @@ public static class ConvertPlanner
                                                 $"Video {CodecName(v.CodecName)} does not fit into MP4. The “Maximum compatibility” preset converts it."));
                 videoArgs.AddRange(["-c:v", "copy"]);
                 if (v.CodecName.Equals("mpeg4", StringComparison.OrdinalIgnoreCase)) videoArgs.AddRange(["-bsf:v", "mpeg4_unpack_bframes"]);
-                if (mp4 && v.CodecName.Equals("hevc", StringComparison.OrdinalIgnoreCase)) videoArgs.AddRange(HevcMp4Tag(m));
+                if (mp4) videoArgs.AddRange(v.CodecName.Equals("hevc", StringComparison.OrdinalIgnoreCase) ? HevcMp4Tag(m) : KeepDolbyVision(m));
                 changes.Add(L.T($"Video kopiert ({CodecName(v.CodecName)})", $"video copied ({CodecName(v.CodecName)})"));
                 break;
             case ConvertTarget.Apple when v.CodecName.Equals("hevc", StringComparison.OrdinalIgnoreCase):

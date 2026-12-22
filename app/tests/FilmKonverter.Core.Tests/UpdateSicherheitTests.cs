@@ -52,6 +52,8 @@ public sealed class UpdateSicherheitTests
         var dv5 = Hevc(""","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":5,"dv_bl_signal_compatibility_id":0}]""");
         Assert.Equal(["-tag:v", "dvh1", "-strict", "unofficial"], ConvertPlanner.HevcMp4Tag(dv5));
         Assert.Equal(["-tag:v", "hvc1"], ConvertPlanner.HevcMp4Tag(Hevc("")));
+        var dv8 = Hevc(""","side_data_list":[{"side_data_type":"DOVI configuration record","dv_profile":8,"dv_bl_signal_compatibility_id":1}]""");
+        Assert.Equal(["-tag:v", "hvc1", "-strict", "unofficial"], ConvertPlanner.HevcMp4Tag(dv8));
         // Mit Titelbild wird auf die erste Videospur beschränkt: -strict muss trotzdem beim Muxer ankommen.
         Assert.Equal(["-tag:v:0", "dvh1", "-strict", "unofficial"], ConvertPlanner.ScopeToFirstVideo(ConvertPlanner.HevcMp4Tag(dv5)));
     }
