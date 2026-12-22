@@ -60,11 +60,12 @@ public sealed class FuenfzehnteFixTests
     }
 
     [Fact]
-    public void Zusammengefasste_ffmpeg_Meldungen_zaehlen_einzeln_und_wenige_mehr_sind_kein_neuer_Schaden()
+    public void Wenige_Fehlerzeilen_mehr_als_im_Original_sind_kein_neuer_Schaden()
     {
+        // Wie die Vermerke älterer Versionen: eine zusammengefasste Zeile zählt als eine.
         var text = "[hevc @ 0x1] Could not find ref with POC 3\n    Last message repeated 5 times\n[hevc @ 0x1] Error constructing the frame RPS.\n[null @ 0x2] ignored\n";
         FilmKonverter.Core.Media.FfmpegRun.ReadErrorLines(new StringReader(text), out var count);
-        Assert.Equal(7, count);
+        Assert.Equal(3, count);
         Assert.True(VerifyRun.SameDamage(12, 14));
         Assert.True(VerifyRun.SameDamage(400, 430));
         Assert.False(VerifyRun.SameDamage(12, 40));
