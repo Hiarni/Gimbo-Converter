@@ -257,8 +257,9 @@ public static partial class EpisodeParser
             // sonst gehört es zum Titel („Johnny English (2003)“).
             var next = i + 1 < tokens.Length ? tokens[i + 1].Trim('-', '[', ']', '(', ')') : null;
             var releaseYear = next is not null && YearToken().IsMatch(next) && i + 2 < tokens.Length && IsReleaseToken(tokens[i + 2]);
-            // Mit Punkten nur mitten im Titel („The.Complete.Story.1080p“); am Ende ist es dort meist eine Angabe („Titel.German“).
-            if ((spaced || next is not null) && t == bare && (PlainWord(bare) || SpokenTag.Contains(bare) || TagCompound(bare)) && !(next is not null && IsReleaseToken(next)) && !releaseYear) { kept.Add(t); continue; }
+            // Mit Punkten nur vor einem weiteren Titelwort („The.Complete.Story“) und nie bei Sprachangaben: „German.DD51.DL“ ist Release.
+            var dottedTitle = !spaced && next is not null && PlainWord(next) && !LanguageTags.Contains(bare);
+            if ((spaced || dottedTitle) && t == bare && (PlainWord(bare) || SpokenTag.Contains(bare) || TagCompound(bare)) && !(next is not null && IsReleaseToken(next)) && !releaseYear) { kept.Add(t); continue; }
             if (ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare)) break;
             // Ein Jahr direkt vor Release-Angaben gehört zum Release, nicht zum Titel ("S01E01.2019.1080p.WEB").
             // Allein oder vor weiteren Wörtern bleibt es Titel ("1984", "2012 Revisited").
@@ -330,7 +331,8 @@ public static partial class EpisodeParser
     // Folgt auf ein Editionswort, ist es eine Edition („Extended Cut“), kein Titelwort („The Extended Family“).
     private static readonly HashSet<string> EditionTail = new(StringComparer.OrdinalIgnoreCase) { "cut", "edition", "version", "fassung" };
 
-    private static readonly HashSet<string> CodecTags = new(StringComparer.OrdinalIgnoreCase) { "hevc", "avc", "xvid", "divx", "aac", "dts", "dd", "ddp", "truehd", "atmos", "flac", "remux" };
+    private static readonly HashSet<string> CodecTags = new(StringComparer.OrdinalIgnoreCase) { "x264", "x265", "h264", "h265", "av1", "hevc", "avc", "xvid", "divx", "aac", "ac3", "eac3", "dts", "dd", "ddp", "truehd", "atmos", "flac", "remux", "10bit" };
+    private static readonly HashSet<string> LanguageTags = new(StringComparer.OrdinalIgnoreCase) { "german", "deutsch", "english", "multi", "dual", "dubbed", "subbed" };
 
     // Senderkürzel, die in Titeln mit Leerzeichen meist Titelwort sind („Ein Tag bei RTL“).
     private static readonly HashSet<string> SpokenTag = new(StringComparer.OrdinalIgnoreCase) { "rtl", "ard", "zdf", "joyn" };
@@ -341,8 +343,8 @@ public static partial class EpisodeParser
         var dash = t.IndexOf('-');
         if (dash <= 0) return false;
         var head = t[..dash];
-        // „x265-Sparks“, „HEVC-Kira“: Codec mit Gruppe.
-        if (head.Any(char.IsAsciiDigit) || CodecTags.Contains(head)) return false;
+        // „x265-Sparks“, „HEVC-Kira“: Codec mit Gruppe. „MP3-Player“ oder „4K-Fernseher“ bleiben Titelwörter.
+        if (CodecTags.Contains(head)) return false;
         var tail = t[(dash + 1)..];
         return tail.Length >= 3 && char.IsUpper(tail[0]) && tail.Skip(1).All(char.IsLower) && !ReleaseTags.Contains(tail)
             && !ReleaseTags.Contains(t) && !ReleaseTags.Contains(t.Replace("-", ""));
