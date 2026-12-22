@@ -1510,6 +1510,7 @@ public static partial class RenamePlanner
     {
         var ok = 0;
         var open = new List<FileMove>();
+        var gone = new List<FileMove>();
         var errors = kept.Select(k => k.Error).ToList();
         var back = new List<(string From, string To)>();
         var moved = new List<(string From, string To)>();
@@ -1545,6 +1546,7 @@ public static partial class RenamePlanner
                         errors.Add(L.T($"Video nicht mehr da (anders umbenannt oder gelöscht?), nicht zurückbenannt: {Path.GetFileName(m.To)}",
                                        $"video no longer there (renamed elsewhere or deleted?), not renamed back: {Path.GetFileName(m.To)}"));
                     }
+                    else gone.Add(m);
                     continue;
                 }
                 open.Insert(0, m);
@@ -1567,6 +1569,11 @@ public static partial class RenamePlanner
             }
             catch (Exception ex) { open.Insert(0, m); errors.Add($"{Path.GetFileName(m.To)}: {ex.Message}"); }
         }
+        // Begleitdateien eines offen gebliebenen Videos mit offen lassen: sonst nähme das spätere Rückgängig nur das Video zurück.
+        var keepWith = gone.Where(c => open.Any(v => DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(v.From))
+            && string.Equals(Path.GetDirectoryName(v.From), Path.GetDirectoryName(c.From), StringComparison.OrdinalIgnoreCase)
+            && StartsWithName(Path.GetFileName(c.From), Path.GetFileNameWithoutExtension(v.From)))).ToList();
+        if (keepWith.Count > 0) open = [.. moves.Where(m => open.Contains(m) || keepWith.Contains(m))];
         FollowQueue();
         if (open.Count == 0 && kept.Count == 0)
         {

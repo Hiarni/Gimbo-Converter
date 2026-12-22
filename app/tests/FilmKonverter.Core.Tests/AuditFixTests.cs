@@ -77,6 +77,26 @@ public sealed class AuditFixTests
     }
 
     [Fact]
+    public void Bleibt_das_Video_offen_bleiben_auch_seine_Begleitdateien_offen()
+    {
+        var dir = NewDir();
+        var v = Touch(Path.Combine(dir, "Alt.mkv"));
+        var srt = Touch(Path.Combine(dir, "Alt.de.srt"));
+        var r = RenamePlanner.Execute([Item(v, "Neu")], Opt(dir));
+        Assert.Equal(1, r.Renamed);
+        // Sonarr benennt Video und Untertitel anders.
+        File.Move(Path.Combine(dir, "Neu.mkv"), Path.Combine(dir, "X.mkv"));
+        File.Move(Path.Combine(dir, "Neu.de.srt"), Path.Combine(dir, "X.de.srt"));
+        Assert.Equal(0, RenamePlanner.Undo(r.Journal!).Renamed);
+
+        File.Move(Path.Combine(dir, "X.mkv"), Path.Combine(dir, "Neu.mkv"));
+        File.Move(Path.Combine(dir, "X.de.srt"), Path.Combine(dir, "Neu.de.srt"));
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(v));
+        Assert.True(File.Exists(srt));
+    }
+
+    [Fact]
     public void Zweites_Video_mit_demselben_neuen_Namen_wird_im_selben_Lauf_abgelehnt()
     {
         var dir = NewDir();
