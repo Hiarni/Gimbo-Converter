@@ -154,12 +154,13 @@ public static class StatsLog
                     using var sr = new StreamReader(fs);
                     while (sr.ReadLine() is { } line)
                     {
-                        if (line.Length < 2 || seenLines is not null && !seenLines.Add(line)) continue;
+                        if (line.Length < 2) continue;
                         try
                         {
                             // 10 min Spielraum: die Zeit des Zurücksetzens stammt von einem PC, ein nachgehender schriebe sonst unsichtbar.
-                            // Das eigentliche Zurücksetzen erledigt das Archivieren der Protokolle.
-                            if (JsonSerializer.Deserialize<StatsRecord>(line, Json) is { } r && (since == DateTime.MinValue || r.TimeUtc >= since - ResetSlack) && (after is null || r.TimeUtc > after)) list.Add(r);
+                            // Das eigentliche Zurücksetzen erledigt das Archivieren der Protokolle. Gemerkt werden nur die neuen Zeilen.
+                            if (JsonSerializer.Deserialize<StatsRecord>(line, Json) is { } r && (since == DateTime.MinValue || r.TimeUtc >= since - ResetSlack) && (after is null || r.TimeUtc > after)
+                                && (seenLines is null || seenLines.Add(line))) list.Add(r);
                         }
                         catch
                         {
