@@ -963,17 +963,24 @@ public static partial class RenamePlanner
 
     // Gewählt über einen anderen Pfad als im Profil (Z:\ statt \\nas\…): ohne Bibliothek würde die Ausgabe nicht mit umbenannt.
     // Je gewähltem Ordner einmal, nicht je Unterordner: jede Prüfung legt eine Markierdatei in jedem Profil-Quellordner an.
+    // Liegt der Profilordner unter dem gewählten (Z:\ statt \\nas\daten\Serien), merkt sich die Prüfung, wo genau.
     private static Func<string, string?> OtherSpellingFor(IReadOnlyCollection<string> chosen, IReadOnlyList<RenameLibrary> libraries)
     {
-        var cache = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var cache = new Dictionary<string, List<(string Alias, string Root)>>(StringComparer.OrdinalIgnoreCase);
         return dir =>
         {
             var root = chosen.Where(c => Scanner.IsInside(dir, c)).OrderByDescending(c => c.Length).FirstOrDefault() ?? dir;
-            if (cache.TryGetValue(root, out var known)) return known;
-            string? hit = null;
-            foreach (var l in libraries)
-                if (!Scanner.IsInside(root, l.InputRoot) && Scanner.RelativeInside(root, l.InputRoot) is not null) { hit = l.InputRoot; break; }
-            return cache[root] = hit;
+            if (!cache.TryGetValue(root, out var aliases))
+            {
+                aliases = [];
+                foreach (var l in libraries.Where(l => !Scanner.IsInside(root, l.InputRoot)))
+                {
+                    if (Scanner.RelativeInside(root, l.InputRoot) is not null) aliases.Add((root, l.InputRoot));
+                    else if (Scanner.RelativeInside(l.InputRoot, root) is { } rel) aliases.Add((rel.Length == 0 ? root : Path.Combine(root, rel), l.InputRoot));
+                }
+                cache[root] = aliases;
+            }
+            return aliases.FirstOrDefault(a => Scanner.IsInside(dir, a.Alias)).Root;
         };
     }
 

@@ -181,6 +181,33 @@ public sealed class ZehnteFixTests
         }
     }
 
+    [SkippableFact]
+    public void Ordner_ueber_dem_Profil_unter_anderem_Pfad_wird_gemeldet()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Junctions nur unter Windows.");
+        var root = TestTemp.Dir("anderer-pfad-oben-");
+        var data = Path.Combine(root, "Daten");
+        var source = Path.Combine(data, "Serien");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(source, "Show", "Staffel 1")).FullName, "Show.S01E01.Pilot.German.1080p.mkv"), "x");
+        // Z:\ statt \\nas\daten gewählt, das Profil zeigt auf \\nas\daten\Serien.
+        var alias = Path.Combine(root, "Z");
+        Junction(alias, data);
+        try
+        {
+            var opt = new RenameOptions
+            {
+                UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Libraries = [new RenameLibrary(source, Path.Combine(root, "Ziel"))],
+            };
+            var item = Assert.Single(RenamePlanner.Analyze([alias], opt));
+            Assert.Null(item.Library);
+            Assert.Contains(item.AnalysisNotes, n => n.Contains(source));
+        }
+        finally
+        {
+            Directory.Delete(alias);
+        }
+    }
+
     private static void Junction(string link, string target)
     {
         using var p = Process.Start(new ProcessStartInfo("cmd", $"/c mklink /J \"{link}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
