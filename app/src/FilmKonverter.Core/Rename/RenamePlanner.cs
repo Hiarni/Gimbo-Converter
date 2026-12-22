@@ -958,7 +958,7 @@ public static partial class RenamePlanner
     private static bool SharesWord(string a, string b)
     {
         static IEnumerable<string> Words(string s) => Regex.Split(s.ToLowerInvariant(), @"[^\p{L}\p{N}]+").Where(w => w.Length >= 3);
-        return a.Length == 0 || Words(a).Intersect(Words(b)).Any();
+        return a.Length == 0 || string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase) || Words(a).Intersect(Words(b)).Any();
     }
 
     // Gewählt über einen anderen Pfad als im Profil (Z:\ statt \\nas\…): ohne Bibliothek würde die Ausgabe nicht mit umbenannt.
