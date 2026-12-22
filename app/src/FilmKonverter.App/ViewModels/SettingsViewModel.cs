@@ -413,10 +413,18 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         if (AppUpdating) return;
         AppUpdateText = L.T("Suche …", "Checking …");
         S.LastAppUpdateCheckUtc = DateTime.UtcNow;
-        (_appOffer, AppUpdateText) = await FindOwnUpdateAsync();
+        await RefreshOfferAsync();
+        RetrySoonIfOffline();
+    }
+
+    private async Task RefreshOfferAsync()
+    {
+        (var offer, AppUpdateText) = await FindOwnUpdateAsync();
+        // Ohne Netz sagt die Suche nichts über die schon gefundene Version: das Angebot bleibt.
+        if (offer is null && _gitHubFailed) return;
+        _appOffer = offer;
         AppUpdateAvailable = _appOffer is not null;
         ShowUpdateNotes();
-        RetrySoonIfOffline();
     }
 
     // Netz beim Start oder nach dem Aufwachen noch nicht da: in einer Stunde erneut, nicht erst morgen. 5 min Luft, weil der
@@ -447,9 +455,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
             try
             {
-                (_appOffer, AppUpdateText) = await FindOwnUpdateAsync();
-                AppUpdateAvailable = _appOffer is not null;
-                ShowUpdateNotes();
+                await RefreshOfferAsync();
                 if (_appOffer is { } o)
                     notes.Add(L.T($"Gimbo {o.VersionText} (Einstellungen → Daten und Info → Jetzt aktualisieren)", $"Gimbo {o.VersionText} (Settings → Data and info → Update now)"));
             }
