@@ -37,8 +37,6 @@ public sealed record AnalyzedFile(
 
     public string ResolutionText => Height > 0 ? LibraryAnalyzer.ResolutionClass(Height) : "?";
 
-    public double BytesPerSecond => DurationSeconds > 0 ? SourceBytes / DurationSeconds : 0;
-
     public long EstimatedSaving => State == AnalysisState.Open ? Math.Max(0, SourceBytes - EstimatedBytes) : 0;
 
     public long ActualSaving => State == AnalysisState.Done ? Math.Max(0, SourceBytes - OutputBytes) : 0;

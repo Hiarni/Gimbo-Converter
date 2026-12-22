@@ -362,6 +362,36 @@ public sealed class LibraryTests(TestMedia m)
     }
 
     [Fact]
+    public async Task Prueflauf_mit_Tagesgrenze_prueft_nur_neue_Dateien()
+    {
+        var root = Path.Combine(m.Dir, "vfy-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(Path.Combine(root, "S"));
+        var neu = Path.Combine(root, "S", "neu.mkv");
+        var alt = Path.Combine(root, "S", "alt.mkv");
+        File.Copy(m.Sdr8, neu);
+        File.Copy(m.Sdr8, alt);
+        File.SetLastWriteTime(alt, DateTime.Now.AddDays(-30));
+        File.SetCreationTime(alt, DateTime.Now.AddDays(-30));
+        var p = Profile.Nvidia();
+        p.OutputDir = root;
+        var rec = new Recorder();
+        await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions { Days = 7, SkipNewerThanMinutes = 0 }, CancellationToken.None);
+        Assert.Equal("neu.mkv", Path.GetFileName(Assert.Single(rec.Files).Start.FullPath));
+    }
+
+    [Fact]
+    public void Setup_entfernt_das_Explorer_Menue_fuer_dieselben_Endungen()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "installer", "GimboConverter.iss"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var iss = File.ReadAllText(Path.Combine(dir!.FullName, "installer", "GimboConverter.iss"));
+        var inSetup = System.Text.RegularExpressions.Regex.Matches(iss, @"SystemFileAssociations\\(\.[a-z0-9]+)\\shell\\GimboKonverter")
+            .Select(x => x.Groups[1].Value).Distinct().Order();
+        Assert.Equal(Profile.DefaultExtensions.Order(), inSetup);
+    }
+
+    [Fact]
     public async Task Prueflauf_verschiebt_keine_Kopie_eines_schon_beschaedigten_Originals()
     {
         var root = Path.Combine(m.Dir, "vfy-" + Guid.NewGuid().ToString("N")[..6]);
