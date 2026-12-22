@@ -912,8 +912,12 @@ public static class DataStore
             }
             PendingSeen[local] = (stamp, set);
             // Nach dem Löschen im selben Aussetzer neu geschrieben: nicht mehr gemeinsam löschen.
-            var deleted = ReadDeleted(local);
-            if (deleted.Remove(rel)) WriteDeleted(local, deleted);
+            var deleted = CachedDeleted(local);
+            if (deleted.Remove(rel))
+            {
+                WriteDeleted(local, deleted);
+                DeletedSeen[local] = (StampOf(Path.Combine(local, DeletedFile)), deleted);
+            }
         }
     }
 
@@ -943,13 +947,29 @@ public static class DataStore
             && !rel.StartsWith(VerifyName + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return;
         lock (PendingLock)
         {
-            var deleted = ReadDeleted(local);
-            deleted[rel] = DateTime.UtcNow;
-            WriteDeleted(local, deleted);
+            // Wie bei den offenen Vermerken nur anhängen (die letzte Zeile je Datei gilt), statt bei jedem die ganze Liste zu schreiben.
+            var deleted = CachedDeleted(local);
+            var now = DateTime.UtcNow;
+            deleted[rel] = now;
+            var path = Path.Combine(local, DeletedFile);
+            File.AppendAllText(path, "\n" + rel + "\t" + now.Ticks);
+            DeletedSeen[local] = (StampOf(path), deleted);
             // Im Aussetzer geschrieben und wieder gelöscht: nichts mehr hochzuspielen.
-            var pending = ReadPending(local);
+            var pendingPath = Path.Combine(local, PendingFile);
+            var pstamp = StampOf(pendingPath);
+            var pending = pstamp != default && PendingSeen.TryGetValue(local, out var seen) && seen.Stamp == pstamp ? seen.Set : ReadPending(local);
             if (pending.Remove(rel)) WritePending(local, pending);
+            PendingSeen[local] = (StampOf(pendingPath), pending);
         }
+    }
+
+    private static readonly Dictionary<string, ((DateTime, long) Stamp, Dictionary<string, DateTime> Map)> DeletedSeen = new(PathCmp);
+
+    // Nur unter PendingLock: die gemerkte Liste gilt, solange sich die Datei nicht anders geändert hat.
+    private static Dictionary<string, DateTime> CachedDeleted(string local)
+    {
+        var stamp = StampOf(Path.Combine(local, DeletedFile));
+        return stamp != default && DeletedSeen.TryGetValue(local, out var seen) && seen.Stamp == stamp ? seen.Map : ReadDeleted(local);
     }
 
     private static Dictionary<string, DateTime> ReadDeleted(string local)

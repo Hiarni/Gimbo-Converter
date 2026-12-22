@@ -295,6 +295,28 @@ public sealed class Runde7AblageTests
     }
 
     [Fact]
+    public void Im_Aussetzer_geloeschte_Vermerke_werden_an_die_Liste_angehaengt()
+    {
+        var lib = NewLib();
+        DataStore.Sync(lib.Target, force: true);
+        Assert.Equal(1, ErrorMarks.Add(Paths(lib, "Serie", "B.mkv"), 1, "x"));
+        Assert.Equal(1, ErrorMarks.Add(Paths(lib, "Serie", "A.mkv"), 1, "x"));
+        DataStore.Sync(lib.Target, force: true);
+
+        var away = Offline(lib);
+        Assert.Equal(1, ErrorMarks.Clear(Paths(lib, "Serie", "B.mkv")));
+        Assert.Equal(1, ErrorMarks.Clear(Paths(lib, "Serie", "A.mkv")));
+        var lines = File.ReadAllLines(Path.Combine(DataStore.LocalRoot(lib.Target), "loeschen-offen.txt")).Where(l => l.Length > 0).ToArray();
+        Online(lib, away);
+        // Angehängt in der Reihenfolge des Löschens, nicht jedes Mal sortiert neu geschrieben.
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("B.fehler_1.txt", lines[0]);
+        DataStore.Sync(lib.Target);
+        Assert.False(File.Exists(Shared(lib, "Merkliste", "Serie", "A.fehler_1.txt")));
+        Assert.False(File.Exists(Shared(lib, "Merkliste", "Serie", "B.fehler_1.txt")));
+    }
+
+    [Fact]
     public void Fehlversuch_im_Aussetzer_zaehlt_auch_wenn_die_NAS_Uhr_vorgeht()
     {
         var lib = NewLib();
