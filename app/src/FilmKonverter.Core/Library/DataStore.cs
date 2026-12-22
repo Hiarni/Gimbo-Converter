@@ -81,7 +81,8 @@ public static class DataStore
         {
             Link(outputRoot, inputRoot);
             var first = !Active.TryGetValue(key, out var a);
-            Active[key] = first ? (Norm(inputRoot), 1) : (a.Input, a.Count + 1);
+            // Teilen sich mehrere Quellen ein Ziel, gilt dieselbe Ablage wie für die Anzeige, nicht die Quelle dieses Laufs.
+            Active[key] = first ? (SourceOf(outputRoot) ?? Norm(inputRoot), 1) : (a.Input, a.Count + 1);
             // Der Lauf legt den Zielordner kurz vorher an: eine ohne ihn ungeklärte Zuordnung jetzt neu bestimmen, nicht
             // erst nach Ablauf der Wartezeit mitten im Lauf. Danach bleibt sie bis zum Ende des Laufs fest.
             if (first) ForgetUnsettled(outputRoot);
