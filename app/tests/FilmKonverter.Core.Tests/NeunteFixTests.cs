@@ -39,6 +39,11 @@ public sealed class NeunteFixTests
     [InlineData("Show Ep03v2", "Staffel 1", "", "")]
     [InlineData("Show Folge 5a", "Staffel 1", "", "a")]
     [InlineData("Show Folge 5b - Zweiter Teil", "Staffel 1", "Zweiter Teil", "b")]
+    [InlineData("Show.S01E01.HDRip.XviD-GRP", null, "", "")]
+    [InlineData("Show.S01E02.SATRip.x264-GRP", null, "", "")]
+    [InlineData("Show.S01E03.German.DVBRip.XviD-GRP", null, "", "")]
+    [InlineData("Show.S01E04.HDTVRip.x264-GRP", null, "", "")]
+    [InlineData("Show.S01E05.WEBHD.x264-GRP", null, "", "")]
     public void Titel_ohne_Qualitaet_Version_und_Teil(string name, string? folder, string title, string part)
     {
         var i = EpisodeParser.Parse(name, folder);
@@ -49,6 +54,8 @@ public sealed class NeunteFixTests
     [InlineData("Film (2010) Dual Audio Hindi 720p", "")]
     [InlineData("Film (2010) German Line Dubbed 720p", "")]
     [InlineData("Film (2010) Directors Cut German 720p", "Director's Cut")]
+    [InlineData("Film.2010.HDRip.XviD-GRP", "")]
+    [InlineData("Film.2010.SATRip.x264-GRP", "")]
     public void Fassung_endet_an_Sprachangaben(string name, string edition) =>
         Assert.Equal(edition, EpisodeParser.ParseMovie(name).Edition);
 
