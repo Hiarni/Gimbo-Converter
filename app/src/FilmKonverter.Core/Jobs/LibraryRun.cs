@@ -1655,7 +1655,8 @@ public sealed class LibraryRun : IFileSkip
             {
                 ShowErrors(dres.ExitCode != 0 && decodeErrors.Count == 0 ? dres.ErrorLines : decodeErrors, true);
                 var notWorse = false;
-                if (plan.VideoCopy && dres.ExitCode == 0 && decodeErrors.Count > 0)
+                // Auch mit Fehlercode: über der Fehlerquote bricht ffmpeg ab, bei Quelle und Kopie gleich.
+                if (plan.VideoCopy && decodeErrors.Count > 0)
                 {
                     var (same, hung) = await CopiedVideoNotWorseAsync(slot, source, paths.Temp, decodeOptions, ct).ConfigureAwait(false);
                     if (ct.IsCancellationRequested) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }

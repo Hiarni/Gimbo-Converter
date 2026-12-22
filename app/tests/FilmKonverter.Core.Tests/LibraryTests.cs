@@ -492,6 +492,32 @@ public sealed class LibraryTests(TestMedia m)
     }
 
     [SkippableFact]
+    public async Task Kopiertes_Video_mit_Fehlercode_wird_mit_der_Quelle_verglichen()
+    {
+        var (p, input, output) = NewLibrary();
+        var src = Path.Combine(input, "S", "Folge.mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(src)!);
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24", "-f", "lavfi", "-i", "sine=440:sample_rate=48000", "-t", "4",
+            "-map", "0:v", "-map", "1:a", "-map", "1:a", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error",
+            "-c:a", "ac3", "-metadata:s:a:0", "language=deu", "-metadata:s:a:1", "language=fra", src]);
+        File.SetLastWriteTime(src, DateTime.Now.AddHours(-1));
+        // Stark beschädigte Aufnahme: ffmpeg meldet Fehler und endet über der Fehlerquote mit Code 69, bei Quelle und Kopie gleich.
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(input, "..", "wrap"), m.Tools, """
+            for a in "$@"; do if [ "$a" = "null" ]; then
+              i=0; while [ $i -lt 50 ]; do echo "[hevc @ 0x1] error while decoding MB $i 1" >&2; i=$((i+1)); done; exit 69
+            fi; done
+            exec "$REAL" "$@"
+            """);
+        p.MinRateMbit = 50;
+        p.AudioOnlyForSkipped = true;
+        p.AudioLanguages = "de";
+        p.ConvertDts = false;
+        var rec = new Recorder();
+        await new LibraryRun(p, tools, rec).RunAsync(CancellationToken.None);
+        Assert.True(File.Exists(new LibraryPaths(input, output, src).Output), string.Join(" | ", rec.Lines.Select(l => l.Text)));
+    }
+
+    [SkippableFact]
     public async Task Prueflauf_verschiebt_keine_Kopie_eines_schon_beschaedigten_Originals()
     {
         var root = Path.Combine(m.Dir, "vfy-" + Guid.NewGuid().ToString("N")[..6]);
