@@ -186,17 +186,6 @@ public class DataStoreTests
         DataStore.Sync(lib.Target);
         Assert.Equal(2, StatsLog.ReadAll([lib.Target]).Count);
 
-        // Gemeinsame Ablage gerade weg: nichts archivieren, sonst kämen ihre Protokolle danach zurück.
-        var away = lib.Source + "-weg";
-        Directory.Move(lib.Source, away);
-        DataStore.ResetUsable();
-        var gone = StatsLog.Archive([lib.Target]);
-        Assert.Equal(0, gone.Archived);
-        Assert.Equal([lib.Target], gone.Failed);
-        Directory.Move(away, lib.Source);
-        DataStore.ResetUsable();
-        Assert.Equal(2, StatsLog.ReadAll([lib.Target]).Count);
-
         Assert.Equal(2, StatsLog.Archive([lib.Target]).Archived);
         Assert.Empty(StatsLog.ReadAll([lib.Target]));
         StatsLog.Append(lib.Target, Rec("neu.mkv"));

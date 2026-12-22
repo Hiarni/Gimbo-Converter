@@ -495,8 +495,9 @@ public sealed class SettingsStore
                 if (old.LastRun is { } l && (stats.LastRun is null || l > stats.LastRun)) stats.LastRun = l;
             }
         }
-        WriteAtomic(StatsFile, JsonSerializer.Serialize(stats, JsonOptions.Default));
+        // Schon hier: die Zahlen im Speicher stimmen jetzt; scheitert das Schreiben, zählte der nächste Versuch sie sonst doppelt.
         StatsLocked = false;
+        WriteAtomic(StatsFile, JsonSerializer.Serialize(stats, JsonOptions.Default));
     }
 
     public int CleanLogs(int days)

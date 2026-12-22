@@ -204,6 +204,23 @@ public sealed class OptionsTests
     }
 
     [Fact]
+    public void Scheitert_das_Speichern_nach_gesperrtem_Start_zaehlt_der_naechste_Versuch_nicht_doppelt()
+    {
+        var store = new SettingsStore(NewDir());
+        store.SaveStats(new TotalStats { FilesEncoded = 100 });
+        TotalStats loaded;
+        using (new FileStream(store.StatsFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            loaded = store.LoadStats();
+        loaded.FilesEncoded = 1;
+        // Lesbar, aber nicht ersetzbar (Sicherung hält die Datei offen): das Speichern scheitert.
+        using (new FileStream(store.StatsFile, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.ThrowsAny<Exception>(() => store.SaveStats(loaded));
+        loaded.FilesEncoded++;
+        store.SaveStats(loaded);
+        Assert.Equal(102, store.LoadStats().FilesEncoded);
+    }
+
+    [Fact]
     public void Scheitert_die_Kopie_beim_Umzug_kommen_die_alten_Profile_trotzdem()
     {
         var root = NewDir();
