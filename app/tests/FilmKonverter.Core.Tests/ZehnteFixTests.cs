@@ -55,10 +55,44 @@ public sealed class ZehnteFixTests
     [InlineData("Film.2019.KORSUB.HDRip")]
     [InlineData("Film.2010.PAL.DVDR-GRP")]
     [InlineData("Film.2012.TURKISH.1080p.WEB")]
+    [InlineData("Film.2006.DOKU.GERMAN.1080p.WEB")]
+    [InlineData("Film.2006.REPACK2.1080p.BluRay")]
+    [InlineData("Film.2006.RERIP.720p")]
+    [InlineData("Film.2006.LD.GERMAN.720p")]
+    [InlineData("Film.2006.NETFLIX.1080p")]
+    [InlineData("Film.2006.ANiME.1080p")]
+    [InlineData("Film.2006.HDR10P.2160p")]
     public void Sprach_und_Szenewoerter_sind_keine_Fassung(string name)
     {
         var i = EpisodeParser.ParseMovie(name);
         Assert.Equal(("Film", ""), (i.Title, i.Edition));
+    }
+
+    [Theory]
+    [InlineData("Universum.S01E01.Der.Amazonas.DOKU.GERMAN.1080p", "Der Amazonas")]
+    [InlineData("Show.S01E01.Pilot.FiNAL.GERMAN.720p", "Pilot")]
+    [InlineData("Show.S01E01.Pilot.REPACK2.720p", "Pilot")]
+    [InlineData("Show.S01E01.Pilot.GERMAN.DisneyPlus.1080p", "Pilot")]
+    [InlineData("Show.S01E01.The.Final.Battle.1080p", "The Final Battle")]
+    [InlineData("Mr. Robot - S01E01 - eps1.0_hellofriend.mov", "eps1.0 hellofriend.mov")]
+    [InlineData("Show - S01E02 - A.I", "A.I")]
+    [InlineData("Breaking Bad - S05E07 - ...And the Bag's in the River", "...And the Bag's in the River")]
+    [InlineData("Show.S01E01.Mr.Robot.720p", "Mr Robot")]
+    public void Folgentitel_ohne_Szene_Kennungen_und_mit_ihren_Punkten(string name, string title) =>
+        Assert.Equal(title, EpisodeParser.Parse(name, null).Title);
+
+    [Theory]
+    [InlineData("Blade Runner (1982) {edition-Final Cut}", "Blade Runner", "Final Cut")]
+    [InlineData("Alien (1979) {edition-Director's Cut}", "Alien", "Director's Cut")]
+    [InlineData("Movie (2010) {edition-Extended}", "Movie", "Extended")]
+    [InlineData("Movie (2010) {edition-Ultimate Fan Cut} {imdb-tt1234567}", "Movie", "Ultimate Fan Cut")]
+    [InlineData("Movie (2010) {imdb-tt1234567}", "Movie", "")]
+    [InlineData("Blade Runner (1982) - Theatrical Cut", "Blade Runner", "Theatrical Cut")]
+    [InlineData("Das Boot (1981) - Kinofassung", "Das Boot", "Kinofassung")]
+    public void Plex_Fassung_und_Kinofassung_bleiben_wie_benannt(string name, string title, string edition)
+    {
+        var i = EpisodeParser.ParseMovie(name);
+        Assert.Equal((title, edition), (i.Title, i.Edition));
     }
 
     [SkippableFact]

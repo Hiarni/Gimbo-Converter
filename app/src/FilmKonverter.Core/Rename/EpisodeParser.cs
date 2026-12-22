@@ -148,7 +148,7 @@ public static partial class EpisodeParser
         "hdrip", "hdtvrip", "satrip", "dvbrip", "pdtv", "uhdrip", "bdremux", "hddvd", "dvdr", "dvdscr", "hdcam", "hdts", "itunes",
         "x264", "x265", "h264", "h265", "h.264", "h.265", "hevc", "avc", "av1", "xvid", "divx", "10bit", "8bit",
         "aac", "ac3", "eac3", "dd", "dd+", "ddp", "ddp5", "dd5", "dts", "dts-hd", "dtshd", "truehd", "atmos", "flac", "mp3",
-        "amzn", "nf", "dsnp", "atvp", "hmax", "hulu", "pcok", "rtl", "ard", "zdf", "joyn",
+        "amzn", "nf", "dsnp", "atvp", "hmax", "hulu", "pcok", "rtl", "ard", "zdf", "joyn", "netflix", "disneyplus", "hdr10p",
         "repack", "proper", "internal", "complete", "extended", "uncut", "remastered", "read.nfo", "subs",
     };
 
@@ -237,10 +237,10 @@ public static partial class EpisodeParser
             if (start < 0) return "";
             var rest = name[start..];
             var pm = Parens().Match(rest);
-            if (!pm.Success || rest[..pm.Index].Trim(TitleTrim).Length > 0) return CleanTitle(rest).Trim();
+            if (!pm.Success || rest[..pm.Index].Trim(TitleTrim).Length > 0) return CleanTitle(rest, name.Contains(' ')).Trim();
             // Eine reine Jahreszahl in Klammern ("10x10 (2018)") ist kein Folgentitel.
             var inner = pm.Groups["t"].Value.Trim();
-            return OnlyYear().IsMatch(inner) ? "" : CleanTitle(inner).Trim();
+            return OnlyYear().IsMatch(inner) ? "" : CleanTitle(inner, name.Contains(' ')).Trim();
         }
         var title = TitleFrom(titleStart);
         return new EpisodeInfo
@@ -264,11 +264,15 @@ public static partial class EpisodeParser
     // Trenner vor und nach einem Titel, auch Gedankenstriche ("S01E04 – Titel").
     private static readonly char[] TitleTrim = [' ', '-', '.', '_', '–', '—'];
 
-    public static string CleanTitle(string rest)
+    public static string CleanTitle(string rest) => CleanTitle(rest, null);
+
+    // spacedName: hat der ganze Dateiname Leerzeichen, gehört der Punkt auch in einem einzelnen Titelwort dazu („eps1.0_hellofriend“, „A.I“).
+    private static string CleanTitle(string rest, bool? spacedName)
     {
         var s = rest.Trim(TitleTrim);
+        if (spacedName == true && rest.Trim(' ', '-', '_', '–', '—').StartsWith("...", StringComparison.Ordinal)) s = "..." + s;
         // Mit Leerzeichen ist der Punkt Teil des Titels ("Mr. Smith"); nur an Release-Angaben trennen ("Titel.1080p").
-        var spaced = s.Contains(' ');
+        var spaced = spacedName ?? s.Contains(' ');
         var tokens = !spaced ? s.Split(new[] { '.', ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
             : s.Split(new[] { ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
                 .SelectMany(t => t.Contains('.') && t.Split('.').Any(IsReleaseToken) ? t.Split('.', StringSplitOptions.RemoveEmptyEntries) : [t]).ToArray();
@@ -296,7 +300,8 @@ public static partial class EpisodeParser
             if ((spaced || dottedTitle) && t == bare && (PlainWord(bare) || SpokenTag.Contains(bare) || TagCompound(bare)) && !(next is not null && IsReleaseToken(next) && !sonarrEnd) && !releaseYear) { kept.Add(t); continue; }
             if (ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare)) break;
             // Szene-Kürzel in Großbuchstaben („WS.PDTV“, „UNRATED“); als normales Wort („The.Limited“) bleiben sie Titel.
-            if (bare.Any(char.IsLetter) && !bare.Any(char.IsLower) && (SceneNoise.Contains(bare) || EditionWords.Contains(bare))) break;
+            // Szene-Schreibweise mit kleinem i zählt mit („FiNAL“, „ANiME“), „Final“ als Wort nicht.
+            if (bare.Any(char.IsLetter) && bare.Where(char.IsLower).All(c => c == 'i') && (SceneNoise.Contains(bare) || EditionWords.Contains(bare))) break;
             // Ein Jahr direkt vor Release-Angaben gehört zum Release, nicht zum Titel ("S01E01.2019.1080p.WEB").
             // Allein oder vor weiteren Wörtern bleibt es Titel ("1984", "2012 Revisited").
             if (YearToken().IsMatch(bare) && i + 1 < tokens.Length && IsReleaseToken(tokens[i + 1])) break;
@@ -421,7 +426,9 @@ public static partial class EpisodeParser
         (new(@"(?<![a-z])collector(?:'|’)?s[ ._-]*edition(?![a-z])", RegexOptions.IgnoreCase), "Collector's Edition"),
         (new(@"(?<![a-z])anniversary[ ._-]*edition(?![a-z])", RegexOptions.IgnoreCase), "Anniversary Edition"),
         (new(@"(?<![a-z])extended(?:[ ._-]*(?:edition|cut|version|fassung))?(?![a-z])", RegexOptions.IgnoreCase), "Extended"),
-        (new(@"(?<![a-z])(?:kinofassung|theatrical(?:[ ._-]*cut)?)(?![a-z])", RegexOptions.IgnoreCase), "Kinofassung"),
+        // Nicht übersetzen: derselbe Name auf jedem PC, gleich in welcher Sprache die Oberfläche läuft.
+        (new(@"(?<![a-z])kinofassung(?![a-z])", RegexOptions.IgnoreCase), "Kinofassung"),
+        (new(@"(?<![a-z])theatrical(?:[ ._-]*cut)?(?![a-z])", RegexOptions.IgnoreCase), "Theatrical Cut"),
         (new(@"(?<![a-z])uncut(?![a-z])", RegexOptions.IgnoreCase), "Uncut"),
         (new(@"(?<![a-z])unrated(?![a-z])", RegexOptions.IgnoreCase), "Unrated"),
         (new(@"(?<![a-z])remastered(?![a-z])", RegexOptions.IgnoreCase), "Remastered"),
@@ -443,6 +450,7 @@ public static partial class EpisodeParser
         "pdtv", "dsr", "dsrip", "real", "dirfix", "nfofix", "cam", "ts", "tc", "r5", "vostfr", "vost", "hybrid",
         "turkish", "tur", "norwegian", "finnish", "portuguese", "czech", "hungarian", "chinese", "hindi", "tamil", "telugu", "arabic",
         "greek", "hebrew", "latino", "castellano", "ukrainian", "korsub", "hc", "pal", "ntsc",
+        "doku", "ld", "final", "anime", "rerip", "repack2", "repack3", "proper2", "proper3", "sky", "magenta",
         "yify", "yts", "rarbg", "ettv", "eztv",
     };
 
@@ -556,7 +564,19 @@ public static partial class EpisodeParser
         return e.Length > 0 && rest.Trim().Length == 0 ? e : "";
     }
 
+    // Plex-Fassung „{edition-Final Cut}“ gilt vor allem anderen; andere Gruppen in {} sind Kennungen („{imdb-tt…}“).
     public static EpisodeInfo ParseMovie(string fileNameWithoutExt)
+    {
+        var plex = PlexEdition().Match(fileNameWithoutExt);
+        var info = ParseMovieName(Regex.Replace(fileNameWithoutExt, @"\s*\{[^}]*\}", "").Trim());
+        if (!plex.Success || plex.Groups["e"].Value.Trim() is not { Length: > 0 } e) return info;
+        return info with { Edition = EditionOnly(e) is { Length: > 0 } known ? known : e };
+    }
+
+    [GeneratedRegex(@"\{edition-(?<e>[^}]*)\}", RegexOptions.IgnoreCase)]
+    private static partial Regex PlexEdition();
+
+    private static EpisodeInfo ParseMovieName(string fileNameWithoutExt)
     {
         var name = fileNameWithoutExt.Trim();
         name = Regex.Replace(name, @"^\[[^\]]*\]\s*", "");
