@@ -78,8 +78,9 @@ public sealed class Runde8FehlerTests(TestMedia m)
         var (p, input, output) = NewLibrary();
         var file = Path.Combine(input, "Serie", "Folge.mkv");
         File.Copy(m.Sdr8, file);
-        var tools = await WrappedFfmpeg("""
-            for a in "$@"; do if [ "$a" = "libx265" ]; then sleep 60; exit 0; fi; done
+        var count = Path.Combine(m.Dir, "haenger-" + Guid.NewGuid().ToString("N")[..6] + ".txt").Replace('\\', '/');
+        var tools = await WrappedFfmpeg($$"""
+            for a in "$@"; do if [ "$a" = "libx265" ]; then echo x >> '{{count}}'; sleep 60; exit 0; fi; done
             exec "$REAL" "$@"
             """);
         var paths = new LibraryPaths(input, output, file);
@@ -91,6 +92,8 @@ public sealed class Runde8FehlerTests(TestMedia m)
             Assert.Equal(Outcome.Error, end.Outcome);
             Assert.Contains("hing beim Kodieren", end.Message);
             Assert.Equal(i, ErrorMarks.Get(paths, new FileInfo(file).Length)?.OwnCount);
+            // Je Lauf ein Versuch und genau ein Neuversuch: jede Kodierung kann Stunden dauern.
+            Assert.Equal(2 * i, File.ReadAllLines(count).Length);
         }
         Assert.True(ErrorMarks.Get(paths, new FileInfo(file).Length)!.Blocks);
         Assert.False(File.Exists(paths.Output));

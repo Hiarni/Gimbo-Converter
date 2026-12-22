@@ -144,7 +144,8 @@ public sealed class LibraryRun : IFileSkip
             await Task.Run(() => DataStore.Sync(_p.OutputDir), ct).ConfigureAwait(false);
 
             _obs.ScanStarted(QueueOnly ? L.T("Warteschlange", "queue") : _p.InputDir);
-            _queueFilter = ScanFilter.FromProfile(_p);
+            // Mit dem Signal des Laufs: das Auflösen eines großen Ordners auf einem hängenden NAS muss sich abbrechen lassen.
+            _queueFilter = ScanFilter.FromProfile(_p, cancel: ct);
             var scan = QueueOnly ? new ScanResult([], 0, 0, 0) : await Task.Run(() => BuildList(ct), ct).ConfigureAwait(false);
             var files = scan.Files;
             total = files.Count;
@@ -323,7 +324,8 @@ public sealed class LibraryRun : IFileSkip
                         if (missing is null && !attempt.State.Transient) break;
                         // Sind Quelle und Ziel erreichbar, ist der Aussetzer nach wenigen Versuchen kein Aussetzer mehr (z. B. eine
                         // dauerhaft unlesbare Quelle): nicht zehnmal je Lauf wiederholen, beim nächsten Lauf erneut.
-                        if (missing is null && transientRetries++ >= MaxTransientRetries) break;
+                        // Ein Hänger kostet eine ganze Kodierung: nur ein Neuversuch.
+                        if (missing is null && transientRetries++ >= (attempt.State.Hung ? 1 : MaxTransientRetries)) break;
                         attempt.Release();
                         if (missing is null)
                         {
@@ -1101,6 +1103,7 @@ public sealed class LibraryRun : IFileSkip
         public List<string> MadeDirs = [];
         // Kurzer Aussetzer: auch dann erneut versuchen, wenn Quelle und Ziel beim Nachsehen schon wieder erreichbar sind.
         public bool Transient;
+        public bool Hung;
     }
 
     public async Task<(FileEnd End, string? SkipReason)> ProcessFileAsync(string source, CancellationToken ct, int slot = 0, FileFacts? facts = null, bool chosen = false)
@@ -1454,7 +1457,7 @@ public sealed class LibraryRun : IFileSkip
                 // Fehlversuch, wenn Quelle und Ziel danach erreichbar sind (Remember); sonst käme sie in jedem Lauf wieder.
                 ShowErrors(res.ErrorLines, true);
                 DeleteTempIfOwned(fileLock, paths);
-                state.Transient = true;
+                state.Transient = state.Hung = true;
                 return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Kodieren (Netzwerk oder Datenträger?). Verworfen.", "ffmpeg hung while encoding (network or disk?). Discarded.")), null);
             }
             long nowBytes;
@@ -1534,7 +1537,7 @@ public sealed class LibraryRun : IFileSkip
             {
                 // Erreichbar, aber ffprobe hing (zähes NAS): in diesem Lauf erneut versuchen. Hängt es jedes Mal (kaputte Ausgabe),
                 // zählt es am Ende als Fehlversuch, sonst kodierte der Dauerbetrieb dieselbe Datei ewig neu.
-                state.Transient = true;
+                state.Transient = state.Hung = true;
                 DeleteTempIfOwned(fileLock, paths);
                 return (new FileEnd(Outcome.Error, L.T("ffprobe hing beim Prüfen der neuen Datei (Netzwerk oder kaputte Ausgabe?).",
                     "ffprobe hung while checking the new file (network or broken output?).")), null);
@@ -1563,7 +1566,7 @@ public sealed class LibraryRun : IFileSkip
                 // Wie beim Kodieren: erst erneut, dann Fehlversuch nur, wenn Quelle und Ziel danach erreichbar sind.
                 ShowErrors(dres.ErrorLines, true);
                 DeleteTempIfOwned(fileLock, paths);
-                state.Transient = true;
+                state.Transient = state.Hung = true;
                 return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Prüfen (Netzwerk oder Datenträger?). Verworfen.", "ffmpeg hung while checking (network or disk?). Discarded.")), null);
             }
             if (FfmpegErrors.ReadErrors(dres.ErrorLines) is { Count: > 0 } readErrors)
@@ -1589,7 +1592,7 @@ public sealed class LibraryRun : IFileSkip
                     if (hung)
                     {
                         DeleteTempIfOwned(fileLock, paths);
-                        state.Transient = true;
+                        state.Transient = state.Hung = true;
                         return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Prüfen der Quelle (Netzwerk oder Datenträger?). Verworfen.", "ffmpeg hung while checking the source (network or disk?). Discarded.")), null);
                     }
                     notWorse = same;
