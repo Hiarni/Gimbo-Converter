@@ -1637,7 +1637,8 @@ public sealed class LibraryRun : IFileSkip
             ShowErrors(res.ErrorLines, false);
             if (!await TempThereAsync(paths, ct).ConfigureAwait(false))
             {
-                if (NetPath.DirReachable(paths.TargetDir, RootTimeout)) return (new FileEnd(Outcome.Error, L.T("Temp-Datei fehlt.", "Temp file missing.")), null);
+                // Kam das NAS erst während dieser Prüfung zurück, liegt die Datei wieder da.
+                if (NetPath.DirReachable(paths.TargetDir, RootTimeout) && !File.Exists(paths.Temp)) return (new FileEnd(Outcome.Error, L.T("Temp-Datei fehlt.", "Temp file missing.")), null);
                 if (TempUnreachable(state, paths) is { } tempGone) return tempGone;
             }
 
@@ -1666,9 +1667,16 @@ public sealed class LibraryRun : IFileSkip
                 return (new FileEnd(Outcome.Error, L.T("ffprobe hing beim Prüfen der neuen Datei (Netzwerk oder kaputte Ausgabe?).",
                     "ffprobe hung while checking the new file (network or broken output?).")), null);
             }
-            var realTimeOk = outInfo is not null && OutputDurationMismatch(media, outInfo, plan) is not null
-                && await DurationCheck.MatchesRealTimeAsync(_tools, source, media, outInfo, Priority, ct).ConfigureAwait(false);
-            var check = CheckOutput(outInfo, plan, media, realTimeOk);
+            bool? realTimeOk = outInfo is not null && OutputDurationMismatch(media, outInfo, plan) is not null
+                ? await DurationCheck.MatchesRealTimeAsync(_tools, source, media, outInfo, Priority, ct).ConfigureAwait(false) : false;
+            if (realTimeOk is null)
+            {
+                DeleteTempIfOwned(fileLock, paths);
+                state.NotTheFile = state.ReadError = state.Transient = true;
+                return (new FileEnd(Outcome.Error, L.T("Quelle gerade nicht lesbar (Netzwerk oder Datenträger?): Laufzeit der neuen Datei nicht prüfbar. Verworfen.",
+                    "Source not readable right now (network or disk?): duration of the new file cannot be checked. Discarded.")), null);
+            }
+            var check = CheckOutput(outInfo, plan, media, realTimeOk.Value);
             if (outInfo?.Video is { } ov)
             {
                 Info(L.T("Ausgabe", "Output"), FileCard.Output(outInfo, 0));
@@ -2405,14 +2413,15 @@ public sealed class LibraryRun : IFileSkip
                         srcInfo = fresh;
                     }
                 }
-                if (srcInfo is not null && DurationMismatch(srcInfo, info!) is not null
-                    && !await DurationCheck.MatchesRealTimeAsync(_tools, source, srcInfo, info!, Priority, ct).ConfigureAwait(false))
+                var fits = srcInfo is null || DurationMismatch(srcInfo, info!) is null ? true
+                    : await DurationCheck.MatchesRealTimeAsync(_tools, source, srcInfo, info!, Priority, ct).ConfigureAwait(false);
+                if (srcInfo is not null && fits == false)
                 {
                     // Abgeschnitten gilt als kaputt: wird ersetzt, auch wenn die neue Datei größer wird.
                     unreadable = true;
                     why.Add(L.T($"Laufzeit {Fmt.Time(info!.DurationSeconds)} statt {Fmt.Time(srcInfo.DurationSeconds)}", $"duration {Fmt.Time(info.DurationSeconds)} instead of {Fmt.Time(srcInfo.DurationSeconds)}"));
                 }
-                sourceChecked = srcInfo is not null;
+                sourceChecked = srcInfo is not null && fits is not null;
                 // Kleinere Auflösungsklasse, als die Quelle (mit Profilgrenze) hergibt: die Quelle wurde z. B. von 1080p gegen 2160p getauscht.
                 // Wie kaputt behandeln, sonst bliebe das alte Ergebnis stehen (das neue ist größer und gälte als „nicht kleiner“).
                 if (srcInfo?.Video is { DisplayWidth: > 0, DisplayHeight: > 0 } sv)

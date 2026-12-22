@@ -24,15 +24,27 @@ public static class DurationCheck
 
     /// <summary>
     /// Zweite Meinung bei MPEG-TS/-PS, wenn die Laufzeit nicht passt: ein Zeitsprung in der Aufnahme macht aus einer Stunde leicht
-    /// einen Tag. Liest die ganze Quelle.
+    /// einen Tag. Liest die ganze Quelle. null: sie war auch beim zweiten Versuch nicht lesbar (NAS weg), die Laufzeit ist also unklar.
     /// </summary>
-    public static async Task<bool> MatchesRealTimeAsync(FfmpegTools tools, string file, MediaInfo source, MediaInfo output,
+    public static async Task<bool?> MatchesRealTimeAsync(FfmpegTools tools, string file, MediaInfo source, MediaInfo output,
         System.Diagnostics.ProcessPriorityClass? priority = null, CancellationToken ct = default)
     {
         if (!source.DurationFromTimestamps) return false;
-        var real = await tools.RealVideoSecondsAsync(file, priority, ct).ConfigureAwait(false);
+        var real = await RealSecondsAsync().ConfigureAwait(false);
+        if (real < 0)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+            real = await RealSecondsAsync().ConfigureAwait(false);
+            if (real < 0) return null;
+        }
         var have = output.VideoSeconds > 0 ? output.VideoSeconds : output.DurationSeconds;
         return real > 0 && have > 0 && Math.Abs(real - have) <= Math.Max(3, real * 0.015);
+
+        async Task<double> RealSecondsAsync()
+        {
+            try { return await tools.RealVideoSecondsAsync(file, priority, ct).ConfigureAwait(false); }
+            catch (TimeoutException) { return -1; }
+        }
     }
 
     // Video endet früher als in der Quelle, der Ton läuft weiter: die Behälter-Laufzeit (längste Spur) allein verdeckt das.

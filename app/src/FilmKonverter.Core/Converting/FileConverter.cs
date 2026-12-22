@@ -339,8 +339,10 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         if (o is null) return (L.T("Ergebnis nicht lesbar", "result not readable"), null);
         if (plan.HasVideo && o.Video is null) return (L.T("Video fehlt", "video missing"), o);
         if (o.Audio.Count() < plan.AudioCount) return (L.T("Tonspuren fehlen", "audio tracks missing"), o);
-        if (DurationMismatch(source, o, plan) is not null
-            && !(plan.HasVideo && await DurationCheck.MatchesRealTimeAsync(tools, source.Path, source, o, ct: ct).ConfigureAwait(false)))
+        bool? fits = DurationMismatch(source, o, plan) is null ? true
+            : plan.HasVideo ? await DurationCheck.MatchesRealTimeAsync(tools, source.Path, source, o, ct: ct).ConfigureAwait(false) : false;
+        if (fits is null) return (L.T("Quelle gerade nicht lesbar, Laufzeit nicht prüfbar", "source not readable right now, duration cannot be checked"), o);
+        if (fits == false)
             return (L.T($"Laufzeit {Fmt.Time(o.DurationSeconds)} statt {Fmt.Time(source.DurationSeconds)}", $"duration {Fmt.Time(o.DurationSeconds)} instead of {Fmt.Time(source.DurationSeconds)}"), o);
         if (plan.HasVideo)
         {

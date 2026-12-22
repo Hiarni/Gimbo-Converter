@@ -56,6 +56,14 @@ public sealed class BibliothekslaufTests(TestMedia m)
         return file;
     }
 
+    // Ohne „.ok_…“-Vermerk zählt die Prüfung der vorhandenen Datei.
+    private static void DropOkMarks(string input)
+    {
+        var marks = Directory.GetFiles(input, "*.ok_*.txt", SearchOption.AllDirectories);
+        Assert.NotEmpty(marks);
+        foreach (var mark in marks) File.Delete(mark);
+    }
+
     [Fact]
     public async Task TS_mit_Zeitsprung_wird_kodiert_und_beim_naechsten_Mal_erkannt()
     {
@@ -64,8 +72,7 @@ public sealed class BibliothekslaufTests(TestMedia m)
         Assert.True((await m.Tools.ProbeAsync(file))!.DurationSeconds > 900);
         var end = (await Run(p)).EndOf("Aufnahme");
         Assert.True(end.Outcome == Outcome.Encoded, end.Message);
-        // Ohne Vermerk zählt die Prüfung der vorhandenen Datei.
-        foreach (var mark in Directory.GetFiles(input, "*.ok", SearchOption.AllDirectories).Concat(Directory.GetFiles(output, "*.ok", SearchOption.AllDirectories))) File.Delete(mark);
+        DropOkMarks(input);
         end = (await Run(p)).EndOf("Aufnahme");
         Assert.True(end.Outcome == Outcome.AlreadyOk, end.Message);
     }
@@ -83,6 +90,40 @@ public sealed class BibliothekslaufTests(TestMedia m)
         var end = (await Run(p, tools)).EndOf("Aufnahme");
         Assert.Equal(Outcome.Error, end.Outcome);
         Assert.Contains("Laufzeit", end.Message);
+    }
+
+    // Die zweite Prüfung liest die ganze Quelle: fällt das NAS dabei kurz weg, ist die Laufzeit unklar, nicht falsch.
+    private async Task<FfmpegTools> ProbeFailing(bool once)
+    {
+        var flag = Path.Combine(m.Dir, "einmal-" + Guid.NewGuid().ToString("N")[..6]).Replace('\\', '/');
+        return await ScriptFfmpeg.CreateAsync(Path.Combine(m.Dir, "wrapp-" + Guid.NewGuid().ToString("N")[..6]), m.Tools, null, $$"""
+            case "$*" in *packet=dts_time*) if [ {{(once ? 0 : 1)}} = 1 ] || [ ! -e '{{flag}}' ]; then touch '{{flag}}'; echo 'x: Input/output error' >&2; exit 1; fi;; esac
+            exec "$REAL" "$@"
+            """);
+    }
+
+    [SkippableFact]
+    public async Task TS_mit_Zeitsprung_uebersteht_einen_Aussetzer_bei_der_Laufzeitpruefung()
+    {
+        var (p, input, _) = NewLibrary();
+        await JumpingTs(Path.Combine(input, "Serie"));
+        var end = (await Run(p, await ProbeFailing(once: true))).EndOf("Aufnahme");
+        Assert.True(end.Outcome == Outcome.Encoded, end.Message);
+    }
+
+    [SkippableFact]
+    public async Task Vorhandene_Ausgabe_bleibt_wenn_die_Laufzeit_der_Quelle_nicht_pruefbar_ist()
+    {
+        var (p, input, output) = NewLibrary();
+        await JumpingTs(Path.Combine(input, "Serie"));
+        Assert.Equal(Outcome.Encoded, (await Run(p)).EndOf("Aufnahme").Outcome);
+        DropOkMarks(input);
+        var made = Assert.Single(Directory.GetFiles(output, "Aufnahme.mkv", SearchOption.AllDirectories));
+        var before = File.GetLastWriteTimeUtc(made);
+        var end = (await Run(p, await ProbeFailing(once: false))).EndOf("Aufnahme");
+        Assert.Equal(Outcome.Error, end.Outcome);
+        Assert.Contains("nicht prüfbar", end.Message);
+        Assert.Equal(before, File.GetLastWriteTimeUtc(made));
     }
 
     [Fact]
