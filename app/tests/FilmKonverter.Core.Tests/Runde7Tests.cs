@@ -309,6 +309,26 @@ public sealed class Runde7AblageTests
     }
 
     [Fact]
+    public void Nach_fremdem_Zuruecksetzen_kommen_weder_alte_noch_fremde_Zeilen_zurueck()
+    {
+        var lib = NewLib();
+        DataStore.Sync(lib.Target, force: true);
+        var reset = DateTime.UtcNow.AddMinutes(-1);
+        // Kurz vor dem Zurücksetzen: eigene Zeile und die Kopie der Zeilen eines anderen PCs.
+        Assert.True(StatsLog.Append(lib.Target, new StatsRecord { TimeUtc = reset.AddMinutes(-5), Machine = FileLock.ComputerName, File = "vorher.mkv", Outcome = "Encoded" }));
+        Assert.True(StatsLog.Append(lib.Target, new StatsRecord { TimeUtc = reset.AddMinutes(-4), Machine = "PC-X", File = "fremd-vorher.mkv", Outcome = "Encoded" }));
+        var (shared, _) = DataStore.StatsDirs(lib.Target);
+        DataStore.ArchiveLogs(shared, "anderer-PC");
+        DataStore.WriteReset(shared, reset);
+        // PC-X schreibt nach dem Zurücksetzen eine frische Zeile.
+        File.WriteAllText(Path.Combine(shared, "PC-X.jsonl"), System.Text.Json.JsonSerializer.Serialize(
+            new StatsRecord { TimeUtc = DateTime.UtcNow, Machine = "PC-X", File = "fremd-neu.mkv", Outcome = "Encoded" }) + "\n");
+        DataStore.Sync(lib.Target, force: true);
+
+        Assert.Equal("fremd-neu.mkv", Assert.Single(StatsLog.ReadAll([lib.Target])).File);
+    }
+
+    [Fact]
     public void Statistik_zurueckgesetzt_im_Aussetzer_behaelt_die_neuen_Datensaetze()
     {
         var lib = NewLib();

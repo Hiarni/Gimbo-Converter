@@ -45,10 +45,7 @@ public static class StatsLog
     public static bool Append(string outputRoot, StatsRecord r)
     {
         if (string.IsNullOrWhiteSpace(outputRoot)) return false;
-        var bad = Path.GetInvalidFileNameChars();
-        // Eigene Datensätze mit der Kennung der Installation: zwei PCs mit gleichem Namensanfang überschrieben sich sonst im Abgleich.
-        var id = r.Machine == FileLock.ComputerName ? "-" + FileLock.MachineId[..Math.Min(6, FileLock.MachineId.Length)] : "";
-        var name = new string((r.Machine + id).Select(c => bad.Contains(c) ? '_' : c).ToArray()) + ".jsonl";
+        var name = FileName(r.Machine);
         var line = JsonSerializer.Serialize(r, Json) + "\n";
         lock (WriteLock)
         {
@@ -56,6 +53,14 @@ public static class StatsLog
             var saved = backup is not null && AppendLine(Path.Combine(backup, name), line);
             return AppendLine(Path.Combine(dir, name), line) || saved;
         }
+    }
+
+    internal static string FileName(string machine)
+    {
+        var bad = Path.GetInvalidFileNameChars();
+        // Eigene Datensätze mit der Kennung der Installation: zwei PCs mit gleichem Namensanfang überschrieben sich sonst im Abgleich.
+        var id = machine == FileLock.ComputerName ? "-" + FileLock.MachineId[..Math.Min(6, FileLock.MachineId.Length)] : "";
+        return new string((machine + id).Select(c => bad.Contains(c) ? '_' : c).ToArray()) + ".jsonl";
     }
 
     private static bool AppendLine(string file, string line)
@@ -120,7 +125,7 @@ public static class StatsLog
 
     /// <summary>Alle Datensätze seit dem letzten Zurücksetzen. <paramref name="after"/>: nur jüngere; Protokolle, die seitdem
     /// nicht mehr geschrieben wurden, werden dann gar nicht gelesen.</summary>
-    internal static readonly TimeSpan ResetSlack = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan ResetSlack = TimeSpan.FromMinutes(10);
 
     public static List<StatsRecord> ReadAll(IEnumerable<string> outputRoots, DateTime? after = null)
     {

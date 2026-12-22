@@ -1249,12 +1249,12 @@ public static class DataStore
         if (resetShared > resetLocal)
         {
             // Ein anderer PC hat zurückgesetzt. Was dieser PC seitdem nur lokal schrieb (Aussetzer, Teilen aus), kannte er nicht:
-            // behalten, der Abgleich unten bringt es in die Ablage.
-            var newer = LinesSince(localStats, resetShared - Jobs.StatsLog.ResetSlack);
+            // behalten, der Abgleich unten bringt es in die Ablage. Nur die eigene Datei: die übrigen sind Spiegel der anderen PCs.
+            var own = Path.Combine(localStats, Jobs.StatsLog.FileName(FileLock.ComputerName));
+            var newer = LinesSince(own, resetShared);
             ArchiveLogs(localStats, resetShared.ToLocalTime().ToString("yyyy-MM-dd_HH-mm-ss"));
-            // Liess sich eine Datei nicht archivieren, liegt sie noch ganz da: nicht auf die neuen Zeilen kürzen.
-            foreach (var (name, lines) in newer)
-                if (!File.Exists(Path.Combine(localStats, name))) WriteText(Path.Combine(localStats, name), string.Concat(lines.Select(l => l + "\n")));
+            // Liess sich die Datei nicht archivieren, liegt sie noch ganz da: nicht auf die neuen Zeilen kürzen.
+            if (newer.Count > 0 && !File.Exists(own)) WriteText(own, string.Concat(newer.Select(l => l + "\n")));
             WriteReset(localStats, resetShared);
         }
         else if (resetLocal > resetShared)
@@ -1288,26 +1288,19 @@ public static class DataStore
         return restored;
     }
 
-    private static List<(string Name, List<string> Lines)> LinesSince(string statsDir, DateTime since)
+    private static List<string> LinesSince(string file, DateTime since)
     {
-        var result = new List<(string, List<string>)>();
-        foreach (var f in SafeFiles(statsDir, "*.jsonl"))
+        var lines = new List<string>();
+        foreach (var line in (ReadText(file) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var t = ReadText(f);
-            if (t is null) continue;
-            var lines = new List<string>();
-            foreach (var line in t.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            try
             {
-                try
-                {
-                    using var doc = System.Text.Json.JsonDocument.Parse(line);
-                    if (doc.RootElement.TryGetProperty("TimeUtc", out var time) && time.TryGetDateTime(out var utc) && utc >= since) lines.Add(line);
-                }
-                catch (System.Text.Json.JsonException) { }
+                using var doc = System.Text.Json.JsonDocument.Parse(line);
+                if (doc.RootElement.TryGetProperty("TimeUtc", out var time) && time.TryGetDateTime(out var utc) && utc.ToUniversalTime() >= since) lines.Add(line);
             }
-            if (lines.Count > 0) result.Add((Path.GetFileName(f), lines));
+            catch (System.Text.Json.JsonException) { }
         }
-        return result;
+        return lines;
     }
 
     public static int ArchiveLogs(string statsDir, string stamp)
