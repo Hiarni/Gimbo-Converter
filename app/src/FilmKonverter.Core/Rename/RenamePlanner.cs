@@ -688,22 +688,19 @@ public static partial class RenamePlanner
         while (sb.Length > 0 && sb[^1] == ' ') sb.Length--;
     }
 
-    public static List<string> Companions(string videoFile, FolderFiles? folders = null) =>
-        Companions(videoFile, (folders ?? new FolderFiles()).Of(Path.GetDirectoryName(videoFile)!));
-
-    // Wie oben, mit schon gelesenem Ordnerinhalt (Validate liest jeden Ordner nur einmal).
-    private static List<string> Companions(string videoFile, IReadOnlyList<string> all)
+    public static List<string> Companions(string videoFile, FolderFiles? folders = null)
     {
+        folders ??= new FolderFiles();
         var name = Nfc(Path.GetFileNameWithoutExtension(videoFile));
         var result = new List<string>();
-        var candidates = all.Where(f => Nfc(Path.GetFileName(f)).StartsWith(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var candidates = folders.Of(Path.GetDirectoryName(videoFile)!).Where(f => folders.NameOf(f).StartsWith(name, StringComparison.OrdinalIgnoreCase)).ToList();
         var longer = candidates.Where(f => !string.Equals(f, videoFile, StringComparison.OrdinalIgnoreCase)
                                            && DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(f)))
-            .Select(f => Nfc(Path.GetFileNameWithoutExtension(f))).Where(n => n.Length > name.Length).ToList();
+            .Select(f => Path.GetFileNameWithoutExtension(folders.NameOf(f))).Where(n => n.Length > name.Length).ToList();
         foreach (var f in candidates)
         {
             if (string.Equals(f, videoFile, StringComparison.OrdinalIgnoreCase)) continue;
-            var own = Nfc(Path.GetFileName(f));
+            var own = folders.NameOf(f);
             if (longer.Any(l => StartsWithName(own, l))) continue;
             if (own.Length <= name.Length) continue;
             var next = own[name.Length];
@@ -734,9 +731,7 @@ public static partial class RenamePlanner
         var exact = Path.ChangeExtension(file, ext);
         // Mit Ordnerinhalt keine eigene Abfrage: bei 2000 Folgen auf dem NAS wären das 2000 Zugriffe mehr.
         if (folders is null && File.Exists(exact)) return exact;
-        var want = Nfc(Path.GetFileName(exact));
-        return (folders ?? new FolderFiles()).Of(Path.GetDirectoryName(file)!)
-            .FirstOrDefault(f => string.Equals(Nfc(Path.GetFileName(f)), want, StringComparison.OrdinalIgnoreCase));
+        return (folders ?? new FolderFiles()).Named(Path.GetDirectoryName(file)!, Nfc(Path.GetFileName(exact)));
     }
 
     /// <summary>Ordnerinhalt einmal je Ordner lesen: sonst fragte jede Datei den ganzen Ordner ab (2000 Folgen auf dem NAS = Millionen Einträge).
@@ -744,6 +739,8 @@ public static partial class RenamePlanner
     public sealed class FolderFiles
     {
         private readonly Dictionary<string, List<string>> _dirs = new(StringComparer.OrdinalIgnoreCase);
+        // Normalisierte Namen je Ordner, einmal gebildet: sonst normalisierte jede Datei den ganzen Ordner neu (quadratisch).
+        private readonly Dictionary<string, (Dictionary<string, string> NameOf, Dictionary<string, string> ByName)> _index = new(StringComparer.OrdinalIgnoreCase);
 
         public List<string> Of(string dir)
         {
@@ -753,12 +750,39 @@ public static partial class RenamePlanner
             catch { return []; }
         }
 
-        public void Forget(string dir) => _dirs.Remove(dir);
+        private (Dictionary<string, string> NameOf, Dictionary<string, string> ByName) Index(string dir)
+        {
+            if (_index.TryGetValue(dir, out var idx)) return idx;
+            var files = Of(dir);
+            idx = (new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase));
+            foreach (var f in files)
+            {
+                var n = Nfc(Path.GetFileName(f));
+                idx.NameOf[f] = n;
+                idx.ByName.TryAdd(n, f);
+            }
+            if (_dirs.ContainsKey(dir)) _index[dir] = idx;
+            return idx;
+        }
+
+        /// <summary>Dateiname in Form C (macOS-Freigaben liefern zerlegte Umlaute).</summary>
+        public string NameOf(string file) =>
+            Index(Path.GetDirectoryName(file)!).NameOf.TryGetValue(file, out var n) ? n : Nfc(Path.GetFileName(file));
+
+        public string? Named(string dir, string name) => Index(dir).ByName.GetValueOrDefault(Nfc(name));
+
+        public void Forget(string dir)
+        {
+            _dirs.Remove(dir);
+            _index.Remove(dir);
+        }
 
         public void Moved(string from, string to)
         {
             if (_dirs.TryGetValue(Path.GetDirectoryName(from)!, out var a)) a.RemoveAll(f => string.Equals(f, from, StringComparison.OrdinalIgnoreCase));
             if (_dirs.TryGetValue(Path.GetDirectoryName(to)!, out var b)) b.Add(to);
+            _index.Remove(Path.GetDirectoryName(from)!);
+            _index.Remove(Path.GetDirectoryName(to)!);
         }
     }
 
@@ -802,13 +826,15 @@ public static partial class RenamePlanner
     private static void FindOrphans(List<RenameItem> items)
     {
         var places = new List<(string Dir, RenameItem Item)>();
+        var exists = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        bool Exists(string dir) => exists.TryGetValue(dir, out var e) ? e : exists[dir] = Directory.Exists(dir);
         foreach (var it in items.Where(i => i.Info.Recognized))
         {
             places.Add((Path.GetDirectoryName(it.Source)!, it));
-            if (it.Library is { } lib && Directory.Exists(lib.OutputRoot))
+            if (it.Library is { } lib && Exists(lib.OutputRoot))
             {
                 var target = new LibraryPaths(lib.InputRoot, lib.OutputRoot, it.Source).TargetDir;
-                if (Directory.Exists(target)) places.Add((target, it));
+                if (Exists(target)) places.Add((target, it));
             }
         }
         foreach (var group in places.GroupBy(p => p.Dir, p => p.Item, StringComparer.OrdinalIgnoreCase))
@@ -953,7 +979,7 @@ public static partial class RenamePlanner
         L.T($"Zielordner nicht erreichbar ({lib.OutputRoot}): die komprimierte Fassung würde nicht mit umbenannt. Gibt es dieses Ziel nicht mehr, das Profil dafür löschen oder ändern.",
             $"target folder not reachable ({lib.OutputRoot}): the compressed version would not be renamed along. If this target is gone, delete or change its profile.");
 
-    public static void Validate(List<RenameItem> items, RenameItem? only = null) => Validate(items, only is null ? null : [only]);
+    public static void Validate(List<RenameItem> items) => Validate(items, null);
 
     public static void Validate(List<RenameItem> items, IReadOnlyCollection<RenameItem>? only)
     {
@@ -976,24 +1002,7 @@ public static partial class RenamePlanner
                 Conflict(it, L.T($"{list.Count} Folgen ergeben denselben Namen", $"{list.Count} episodes end up with the same name"));
 
         var reachable = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        var moveFolders = new FolderFiles();
-        var filesIn = new Dictionary<string, (List<string> Files, HashSet<string> Names)>(StringComparer.OrdinalIgnoreCase);
-        (List<string> Files, HashSet<string> Names) FilesIn(string dir)
-        {
-            if (filesIn.TryGetValue(dir, out var v)) return v;
-            List<string> list;
-            try { list = Directory.EnumerateFiles(dir).ToList(); }
-            catch { list = []; }
-            return filesIn[dir] = (list, list.Select(f => Path.GetFileName(f)).ToHashSet(StringComparer.OrdinalIgnoreCase));
-        }
-        var videosIn = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        List<string> VideosIn(string dir)
-        {
-            if (videosIn.TryGetValue(dir, out var v)) return v;
-            try { v = Directory.EnumerateFiles(dir).Where(f => DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(f))).ToList(); }
-            catch { v = []; }
-            return videosIn[dir] = v;
-        }
+        var folders = new FolderFiles();
 
         // Wie DuplicateCleaner.IsBusy, aber je Ordner nur einmal gelesen: Validate laeuft ueber ganze Bibliotheken auf dem NAS.
         // Execute prueft vor dem Umbenennen noch einmal einzeln.
@@ -1024,23 +1033,20 @@ public static partial class RenamePlanner
         {
             var dir = Path.GetDirectoryName(it.Source)!;
             var newFile = Path.Combine(dir, it.NewName + Path.GetExtension(it.Source));
-            if (FilesIn(dir).Names.Contains(Path.GetFileName(newFile)) && !string.Equals(newFile, it.Source, StringComparison.OrdinalIgnoreCase))
+            if (folders.Named(dir, Path.GetFileName(newFile)) is not null && !string.Equals(newFile, it.Source, StringComparison.OrdinalIgnoreCase))
             {
                 Conflict(it, L.T("Eine Datei mit dem neuen Namen gibt es schon", "A file with the new name already exists"));
                 continue;
             }
-            if (!string.Equals(it.NewName, it.OldName, StringComparison.OrdinalIgnoreCase)
-                && VideosIn(dir).FirstOrDefault(f => !string.Equals(f, it.Source, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(Nfc(Path.GetFileNameWithoutExtension(f)), Nfc(it.NewName), StringComparison.OrdinalIgnoreCase)) is { } same)
+            if (OtherVideoNamed(it, folders) is { } same)
             {
                 Conflict(it, L.T($"Ein anderes Video heißt schon so ({Path.GetFileName(same)}): Ausgabe und Sperre hängen am Namen ohne Endung",
                     $"another video already has this name ({Path.GetFileName(same)}): output and lock depend on the name without extension"));
                 continue;
             }
             // Ist der neue Name einer Begleitdatei schon belegt, bricht Execute dort ab: schon hier als Konflikt zeigen.
-            var (files, names) = FilesIn(dir);
-            if (Companions(it.Source, files).Select(c => (Old: Path.GetFileName(c), New: it.NewName + SuffixAfter(Path.GetFileName(c), it.OldName)))
-                    .FirstOrDefault(c => !string.Equals(c.Old, c.New, StringComparison.OrdinalIgnoreCase) && names.Contains(c.New)) is { New: not null } busy)
+            if (Companions(it.Source, folders).Select(c => (Old: Path.GetFileName(c), New: it.NewName + SuffixAfter(Path.GetFileName(c), it.OldName)))
+                    .FirstOrDefault(c => !string.Equals(c.Old, c.New, StringComparison.OrdinalIgnoreCase) && folders.Named(dir, c.New) is not null) is { New: not null } busy)
             {
                 Conflict(it, L.T($"Eine Begleitdatei mit dem neuen Namen gibt es schon ({busy.New})", $"a companion file with the new name already exists ({busy.New})"));
                 continue;
@@ -1051,8 +1057,8 @@ public static partial class RenamePlanner
                 continue;
             }
             // Auch im Zielordner (Ausgabe und ihre Begleitdateien); Vermerke in der Ablage ersetzt Execute selbst.
-            if (Moves(it, moveFolders, marks: false).FirstOrDefault(m => !string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase)
-                    && FilesIn(Path.GetDirectoryName(m.To)!).Names.Contains(Path.GetFileName(m.To))
+            if (Moves(it, folders, marks: false).FirstOrDefault(m => !string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase)
+                    && folders.Named(Path.GetDirectoryName(m.To)!, Path.GetFileName(m.To)) is not null
                     && !DistinctStores(it).Any(s => DataStore.InStore(s.OutputRoot, m.To))) is { } taken)
             {
                 Conflict(it, L.T($"Im Zielordner gibt es den neuen Namen schon ({Path.GetFileName(taken.To)})", $"the new name already exists in the target folder ({Path.GetFileName(taken.To)})"));
@@ -1104,11 +1110,9 @@ public static partial class RenamePlanner
     private static string? OtherVideoNamed(RenameItem item, FolderFiles folders)
     {
         if (string.Equals(item.NewName, item.OldName, StringComparison.OrdinalIgnoreCase)) return null;
-        var want = Nfc(item.NewName);
-        return folders.Of(Path.GetDirectoryName(item.Source)!)
-            .FirstOrDefault(f => !string.Equals(f, item.Source, StringComparison.OrdinalIgnoreCase)
-                && DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(f))
-                && string.Equals(Nfc(Path.GetFileNameWithoutExtension(f)), want, StringComparison.OrdinalIgnoreCase));
+        var dir = Path.GetDirectoryName(item.Source)!;
+        return DuplicateCleaner.VideoExtensions.Select(ext => folders.Named(dir, item.NewName + ext))
+            .FirstOrDefault(f => f is not null && !string.Equals(f, item.Source, StringComparison.OrdinalIgnoreCase));
     }
 
     public static RenameResult Execute(IEnumerable<RenameItem> items, RenameOptions opt,
