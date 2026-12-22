@@ -95,13 +95,37 @@ public static class MarkList
 
     public static bool IsVerified(string outputRoot, string outputFile, long size) => File.Exists(VerifyFile(outputRoot, outputFile, size));
 
-    // Video unverändert aus einem schon beschädigten Original übernommen: dieselben Fehler sind kein Grund, die Datei auszusortieren.
-    public const string SourceDamaged = "Quelle schon beschaedigt";
+    // Video unverändert aus einem schon beschädigten Original übernommen: Zahl der Dekodierfehler der ganzen Datei, leer solange
+    // unbekannt. Eigener Name, damit die Datei nicht als geprüft gilt; „.ok“ am Ende, damit Umbenennen den Vermerk mitnimmt.
+    public static string SourceDamagedFile(string outputRoot, string outputFile, long size) =>
+        VerifyFile(outputRoot, outputFile, size)[..^".ok".Length] + ".quelle.ok";
 
-    public static bool IsSourceDamaged(string outputRoot, string outputFile, long size)
+    public static bool MarkSourceDamaged(string outputRoot, string outputFile, long size, int? errors)
     {
-        try { return File.ReadAllText(VerifyFile(outputRoot, outputFile, size)).Contains(SourceDamaged, StringComparison.Ordinal); }
-        catch { return false; }
+        try
+        {
+            var text = errors?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+            return DataStore.WriteFile(outputRoot, SourceDamagedFile(outputRoot, outputFile, size), f => File.WriteAllText(f, text));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // null: kein Vermerk, -1: Fehlerzahl noch unbekannt.
+    public static int? SourceErrors(string outputRoot, string outputFile, long size)
+    {
+        try
+        {
+            var f = SourceDamagedFile(outputRoot, outputFile, size);
+            if (!File.Exists(f)) return null;
+            return int.TryParse(File.ReadAllText(f).Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : -1;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public static bool MarkVerified(string outputRoot, string outputFile, long size, string how)

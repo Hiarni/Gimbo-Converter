@@ -403,14 +403,25 @@ public sealed class LibraryTests(TestMedia m)
             var rnd = new Random(7);
             for (var i = 1; i < 40; i++) { fs.Position = fs.Length * i / 41; var junk = new byte[600]; rnd.NextBytes(junk); fs.Write(junk); }
         }
-        Assert.True(MarkList.MarkVerified(root, bad, new FileInfo(bad).Length, "beim Kodieren - " + MarkList.SourceDamaged));
+        var size = new FileInfo(bad).Length;
+        // Beim Kodieren nur der Anfang geprüft (AMD): Fehlerzahl unbekannt, die Datei gilt noch nicht als geprüft.
+        Assert.True(MarkList.MarkSourceDamaged(root, bad, size, null));
+        Assert.False(MarkList.IsVerified(root, bad, size));
         var p = Profile.Nvidia();
         p.OutputDir = root;
         var rec = new Recorder();
-        // Ausdrücklich gewählt: der Vermerk überspringt die Prüfung nicht, darf aber auch nicht zum Verschieben führen.
-        await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions { Files = [bad], DeleteBroken = true, SkipNewerThanMinutes = 0 }, CancellationToken.None);
+        await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions { DeleteBroken = true, SkipNewerThanMinutes = 0 }, CancellationToken.None);
         Assert.Equal(Outcome.Skipped, rec.EndOf("kaputt").Outcome);
         Assert.True(File.Exists(bad));
+        Assert.True(MarkList.SourceErrors(root, bad, size) > 0);
+        Assert.True(MarkList.IsVerified(root, bad, size));
+
+        // Ausdrücklich gewählt und mehr Fehler als beim Übernehmen: neuer Schaden, wird aussortiert.
+        Assert.True(MarkList.MarkSourceDamaged(root, bad, size, 0));
+        var rec2 = new Recorder();
+        await new VerifyRun(p, m.Tools, rec2).RunAsync(new VerifyOptions { Files = [bad], DeleteBroken = true, SkipNewerThanMinutes = 0 }, CancellationToken.None);
+        Assert.Equal(Outcome.Error, rec2.EndOf("kaputt").Outcome);
+        Assert.False(File.Exists(bad));
     }
 }
 

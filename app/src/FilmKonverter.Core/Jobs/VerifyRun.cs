@@ -282,9 +282,14 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         // Fehler in einer Datei, die gerade noch wächst, sind kein Schaden: kein DEFEKT-Bericht, nichts verschieben.
         if (changed) return TooNewChanged();
         // Sonst verschöbe jeder Prüflauf die Datei und der nächste Lauf baute sie aus demselben Original wieder auf.
-        if (marked is not null && MarkList.IsSourceDamaged(root, marked, size))
+        // Mehr Fehler als beim Übernehmen sind neuer Schaden und zählen wie bei jeder anderen Datei.
+        if (marked is not null && MarkList.SourceErrors(root, marked, size) is { } known && (known < 0 || errors.Count <= known))
+        {
+            if (known < 0) MarkList.MarkSourceDamaged(root, marked, size, errors.Count);
+            MarkList.MarkVerified(root, marked, size, "im Prueflauf, Fehler wie im Original");
             return new FileEnd(Outcome.Skipped, L.T("Fehler wie im Original (Video unverändert übernommen). Nichts verschoben.",
                                                     "Same errors as the original (video copied unchanged). Nothing moved."));
+        }
         // Ab hier wird vermerkt und verschoben: ein Überspringen, das jetzt noch ankommt, darf das Ergebnis nicht mehr als „nichts verändert“ ausgeben.
         if (!_skip.Commit()) return new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled."));
 

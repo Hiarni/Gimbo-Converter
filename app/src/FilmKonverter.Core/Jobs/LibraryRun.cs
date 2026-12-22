@@ -1596,7 +1596,7 @@ public sealed class LibraryRun : IFileSkip
             if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             // Die Prüfung dekodiert bewusst mit dem Prozessor: NVDEC war zwar rund 1,6- bis 3,7-mal schneller, hat aber in Tests
             // manche Fehler mitten in den Bilddaten nicht gemeldet (z. B. 0 statt 4). Vor dem Übernehmen zählt Sicherheit.
-            var sourceDamaged = false;
+            int? sourceDamaged = null;
             var dres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath,
                 ArgsBuilder.BuildDecodeTest(paths.Temp, _p.FullDecodeTest, FfmpegTools.NullTarget), decodeOptions),
                 "Decode", _p.FullDecodeTest, ct).ConfigureAwait(false);
@@ -1645,7 +1645,7 @@ public sealed class LibraryRun : IFileSkip
                     return (new FileEnd(Outcome.Error, L.T("Prüfung: Datei ist beschädigt (Fehler beim Dekodieren).", "Check: file is damaged (decoding errors).")), null);
                 }
                 Info(L.T("Hinweis", "Note"), L.T("Das Video ist unverändert übernommen und war im Original schon so beschädigt, das Ergebnis ist nicht schlechter.", "The video is copied unchanged and was already damaged like this in the original, the result is not worse."), LineKind.Warn);
-                sourceDamaged = true;
+                sourceDamaged = decodeErrors.Count;
             }
             else Info("Test", _p.FullDecodeTest ? L.T("vollständig dekodiert, keine Fehler", "fully decoded, no errors") : L.T("Anfang dekodiert, keine Fehler", "beginning decoded, no errors"), LineKind.Ok);
 
@@ -1801,8 +1801,9 @@ public sealed class LibraryRun : IFileSkip
                 try { File.SetLastWriteTimeUtc(paths.Output, File.GetLastWriteTimeUtc(source)); } catch { }
             }
             CopySidecars(source, paths);
-            if (sourceDamaged) MarkList.MarkVerified(paths.OutputRoot, paths.Output, newBytes, "beim Kodieren - " + MarkList.SourceDamaged);
-            else if (_p.FullDecodeTest) MarkList.MarkVerified(paths.OutputRoot, paths.Output, newBytes, "beim Kodieren");
+            // Ohne vollständige Prüfung ist die Fehlerzahl der ganzen Datei unbekannt: die legt der erste Prüflauf fest.
+            if (sourceDamaged is { } found) MarkList.MarkSourceDamaged(paths.OutputRoot, paths.Output, newBytes, _p.FullDecodeTest ? found : null);
+            if (_p.FullDecodeTest) MarkList.MarkVerified(paths.OutputRoot, paths.Output, newBytes, "beim Kodieren");
             if (newBytes * 100d / srcBytes <= Limit || plan.VideoCopy || existingBroken) MarkList.MarkOk(paths, tag, srcBytes, newBytes);
 
             // Wird eine kaputte Zieldatei (oder nur der Ton) durch eine größere ersetzt, ist nichts gespart: nie negativ zählen.
