@@ -151,6 +151,32 @@ public sealed class ZehnteFixTests
         Assert.Equal(("Nordwind", "1988"), items.Single(i => i.Source.EndsWith("Nordwind.mkv")).Info is var b ? (b.Title, b.Year) : default);
     }
 
+    [SkippableFact]
+    public void Quelle_unter_anderem_Pfad_als_im_Profil_wird_gemeldet()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Junctions nur unter Windows.");
+        var root = TestTemp.Dir("anderer-pfad-");
+        var source = Path.Combine(root, "Serien");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(source, "Show", "Staffel 1")).FullName, "Show.S01E01.Pilot.German.1080p.mkv"), "x");
+        var alias = Path.Combine(root, "Laufwerk");
+        Junction(alias, source);
+        try
+        {
+            var opt = new RenameOptions
+            {
+                UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Libraries = [new RenameLibrary(source, Path.Combine(root, "Ziel"))],
+            };
+            var item = Assert.Single(RenamePlanner.Analyze([Path.Combine(alias, "Show")], opt));
+            Assert.Null(item.Library);
+            Assert.Contains(item.AnalysisNotes, n => n.Contains(source));
+            Assert.Empty(Assert.Single(RenamePlanner.Analyze([Path.Combine(source, "Show")], opt)).AnalysisNotes);
+        }
+        finally
+        {
+            Directory.Delete(alias);
+        }
+    }
+
     private static void Junction(string link, string target)
     {
         using var p = Process.Start(new ProcessStartInfo("cmd", $"/c mklink /J \"{link}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;

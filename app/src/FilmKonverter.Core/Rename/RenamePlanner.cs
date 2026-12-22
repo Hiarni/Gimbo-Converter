@@ -193,6 +193,7 @@ public static partial class RenamePlanner
         if (opt.IncludeTarget) files = WithoutPulledOutputs(files, opt.Libraries);
         if (opt.Kind == RenameKind.Movies) return AnalyzeMovies(files, opt, ct);
         var shows = new Dictionary<string, (string Title, string Year, bool FromFolder)>(StringComparer.OrdinalIgnoreCase);
+        var spelled = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var items = new List<RenameItem>();
         var folders = new FolderFiles();
         foreach (var f in files)
@@ -269,6 +270,8 @@ public static partial class RenamePlanner
             info = info with { Series = seriesTitle, Year = seriesYear };
 
             var library = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
+            if (library is null && opt.IncludeTarget && opt.Libraries.Count > 0 && OtherSpelling(seriesDir, opt.Libraries, spelled) is { } otherRoot)
+                notes.Add(OtherSpellingNote(otherRoot));
             var display = Path.GetRelativePath(Path.GetDirectoryName(seriesDir) is { Length: > 0 } p ? p : seriesDir, f);
             var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library, SameSource = SameSourceAs(library, opt.Libraries), SeriesFromName = seriesFromName };
             item.AnalysisNotes.AddRange(notes);
@@ -395,6 +398,7 @@ public static partial class RenamePlanner
         var folders = new FolderFiles();
         var exts = new HashSet<string>(opt.Extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
         var perFolder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var spelled = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         int VideosIn(string dir)
         {
             if (perFolder.TryGetValue(dir, out var n)) return n;
@@ -422,6 +426,8 @@ public static partial class RenamePlanner
             var notes = new List<string>();
             var info = EpisodeParser.ParseMovie(stem);
             var library = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
+            if (library is null && opt.IncludeTarget && opt.Libraries.Count > 0 && OtherSpelling(dir, opt.Libraries, spelled) is { } otherRoot)
+                notes.Add(OtherSpellingNote(otherRoot));
             var display = Path.GetRelativePath(Path.GetDirectoryName(dir) is { Length: > 0 } p ? p : dir, f);
 
             // Serienfolgen gehören in den Modus Serien: als Film umbenannt wäre die Folgenangabe weg ("Serie (2019)\S01E01 - Pilot" → "Serie (2019)").
@@ -954,6 +960,20 @@ public static partial class RenamePlanner
         static IEnumerable<string> Words(string s) => Regex.Split(s.ToLowerInvariant(), @"[^\p{L}\p{N}]+").Where(w => w.Length >= 3);
         return a.Length == 0 || Words(a).Intersect(Words(b)).Any();
     }
+
+    // Gewählt über einen anderen Pfad als im Profil (Z:\ statt \\nas\…): ohne Bibliothek würde die Ausgabe nicht mit umbenannt.
+    private static string? OtherSpelling(string dir, IReadOnlyList<RenameLibrary> libraries, Dictionary<string, string?> cache)
+    {
+        if (cache.TryGetValue(dir, out var known)) return known;
+        string? hit = null;
+        foreach (var l in libraries)
+            if (!Scanner.IsInside(dir, l.InputRoot) && Scanner.RelativeInside(dir, l.InputRoot) is not null) { hit = l.InputRoot; break; }
+        return cache[dir] = hit;
+    }
+
+    private static string OtherSpellingNote(string root) =>
+        L.T($"liegt im Profil-Quellordner {root}, aber unter anderem Pfad: die Ausgabe würde nicht mit umbenannt. Ordner über {root} wählen",
+            $"inside the profile source folder {root}, but under another path: the output would not be renamed. Pick the folder via {root}");
 
     public static RenameLibrary? LibraryFor(string file, IEnumerable<RenameLibrary> libraries) =>
         libraries.Where(l => Scanner.IsInside(file, l.InputRoot)).OrderByDescending(l => l.InputRoot.TrimEnd('\\', '/').Length).FirstOrDefault();
