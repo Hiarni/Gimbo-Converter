@@ -291,6 +291,8 @@ public sealed class FileLock : IDisposable
         catch { return folder; }
     }
 
+    private static readonly HashSet<string> ShellLitter = new(StringComparer.OrdinalIgnoreCase) { ".DS_Store", "Thumbs.db", "desktop.ini" };
+
     private static FileLock? TryAcquireCore(string lockFolder, int staleHours, out string owner, string purpose, string token)
     {
         owner = "";
@@ -309,8 +311,10 @@ public sealed class FileLock : IDisposable
                 Directory.Move(lockFolder, grave);
                 movedAway = true;
                 var moved = ReadShared(InfoFile(grave)) ?? "";
-                var isLock = Directory.GetDirectories(grave).Length == 0
-                             && Directory.GetFiles(grave).All(f => Path.GetFileName(f).Equals("info.txt", StringComparison.OrdinalIgnoreCase));
+                // Fremdes, das Finder oder Explorer anlegen (.DS_Store, Thumbs.db), macht daraus keinen fremden Ordner.
+                var isLock = Directory.GetDirectories(grave).All(d => Path.GetFileName(d).Equals("@eaDir", StringComparison.OrdinalIgnoreCase))
+                             && Directory.GetFiles(grave).All(f => Path.GetFileName(f) is var n
+                                 && (n.Equals("info.txt", StringComparison.OrdinalIgnoreCase) || ShellLitter.Contains(n) || n.StartsWith("._", StringComparison.Ordinal)));
                 if (moved != seen || !isLock)
                 {
                     if (!Directory.Exists(lockFolder)) Directory.Move(grave, lockFolder);

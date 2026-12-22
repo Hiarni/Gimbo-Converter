@@ -166,6 +166,20 @@ public class FremdeAlteSperreFixTests
     }
 
     [Fact]
+    public void Verwaiste_Sperre_mit_DS_Store_wird_uebernommen()
+    {
+        var dir = NewLockDir();
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "info.txt"), "ANDERER-PC 2026-01-01 12:00 #abcdefabcd");
+        File.WriteAllText(Path.Combine(dir, ".DS_Store"), "x");
+        var old = DateTime.UtcNow.AddHours(-48);
+        File.SetLastWriteTimeUtc(Path.Combine(dir, "info.txt"), old);
+        Directory.SetCreationTimeUtc(dir, old);
+        using var l = FileLock.TryAcquire(dir, 24, out _);
+        Assert.NotNull(l);
+    }
+
+    [Fact]
     public void Sperre_dieses_Prozesses_ohne_Kennung_wird_weiter_erkannt()
     {
         var dir = NewLockDir();
