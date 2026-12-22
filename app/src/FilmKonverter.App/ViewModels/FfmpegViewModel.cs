@@ -66,6 +66,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
         set
         {
             if (_app.Settings.FfmpegMode == value) return;
+            _choice++;
             _app.Settings.FfmpegMode = value;
             _app.Save();
             OnPropertyChanged();
@@ -124,17 +125,23 @@ public sealed partial class FfmpegViewModel : ObservableObject
         return p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Path.GetDirectoryName(p) is { Length: > 0 } dir ? dir : p;
     }
 
+    // Zählt jede Wahl (Modus, Laden): ein langsames Laden von einem schlafenden NAS darf eine spätere Wahl nicht überschreiben.
+    private int _choice;
+
     [RelayCommand]
     private async Task LoadAsync()
     {
         Folder = FolderOf(Folder);
         var folder = Folder;
+        var mine = ++_choice;
         // Abseits der Oberfläche: ein schlafendes NAS ließe das Fenster sonst minutenlang hängen.
-        if (await Task.Run(() => FfmpegTools.TryLoadAsync(folder)) is null)
+        var loaded = await Task.Run(() => FfmpegTools.TryLoadAsync(folder));
+        if (mine != _choice) return;
+        if (loaded is null)
         {
             var (hasFfmpeg, hasProbe) = await Task.Run(() => (File.Exists(Path.Combine(folder, "ffmpeg.exe")), File.Exists(Path.Combine(folder, "ffprobe.exe"))));
             var old = hasFfmpeg && hasProbe && await Task.Run(() => FfmpegTools.VersionOfAsync(folder)) is { } v && FfmpegTools.TooOld(v) ? v : null;
-            Message = old is not null
+            var text = old is not null
                 ? L.T($"Dieses ffmpeg ist zu alt (Version {old}). Gebraucht wird mindestens 4.4.", $"This ffmpeg is too old (version {old}). At least 4.4 is needed.")
                 : hasFfmpeg && !hasProbe
                 ? L.T($"Neben ffmpeg.exe fehlt ffprobe.exe (im Ordner {folder}). Beide gehören zusammen, z.B. aus demselben ZIP-Paket.",
@@ -143,6 +150,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
                     ? L.T("ffmpeg.exe und ffprobe.exe liegen in diesem Ordner, ließen sich aber nicht starten. Ist es eine Windows-Version (64 Bit)?",
                           "ffmpeg.exe and ffprobe.exe are in this folder but could not be started. Is it a Windows build (64 bit)?")
                     : L.T("In diesem Ordner wurden ffmpeg und ffprobe nicht gefunden.", "ffmpeg and ffprobe were not found in this folder.");
+            if (mine == _choice) Message = text;
             return;
         }
         // Übernommen wird der geprüfte Ordner, auch wenn das Feld inzwischen etwas anderes zeigt (getippt oder von Refresh gesetzt).
