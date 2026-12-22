@@ -457,8 +457,9 @@ public static partial class RenamePlanner
 
             if (opt.UseNfo)
             {
-                var nfo = EpisodeParser.ReadMovieNfo(nfoPath ?? Path.ChangeExtension(f, ".nfo"))
-                          ?? (ownFolder ? EpisodeParser.ReadMovieNfo(Path.Combine(dir, "movie.nfo")) : null);
+                // Aus dem schon gelesenen Ordnerinhalt: eigene Abfragen je Film wären bei 5000 Filmen auf dem NAS 10000 Zugriffe mehr.
+                var nfo = (nfoPath is not null ? EpisodeParser.ReadMovieNfo(nfoPath) : null)
+                          ?? (ownFolder && folders.Named(dir, "movie.nfo") is { } movieNfo ? EpisodeParser.ReadMovieNfo(movieNfo) : null);
                 if (nfo is not null)
                 {
                     if (nfo.Title.Length > 0) info = info with { Title = nfo.Title, TitleSource = "nfo" };
