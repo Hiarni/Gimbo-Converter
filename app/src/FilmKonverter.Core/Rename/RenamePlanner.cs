@@ -714,6 +714,9 @@ public static partial class RenamePlanner
 
     private static string Nfc(string s) => s.IsNormalized(NormalizationForm.FormC) ? s : s.Normalize(NormalizationForm.FormC);
 
+    // Manche Server (macOS, SMB) sehen „é“ als ein oder zwei Zeichen als dieselbe Datei: dann ist der neue Name kein anderer.
+    public static bool SameName(string a, string b) => string.Equals(Nfc(a), Nfc(b), StringComparison.OrdinalIgnoreCase);
+
     public static string SuffixAfter(string fileName, string baseName)
     {
         var f = Nfc(fileName);
@@ -1184,7 +1187,7 @@ public static partial class RenamePlanner
                     folders.Forget(paths.TargetDir);
                     if (File.Exists(paths.Temp)) throw new IOException(L.T("wird gerade kodiert (.part.mkv vorhanden)", "being encoded right now (.part.mkv exists)"));
                     var newLock = Path.Combine(paths.TargetDir, item.NewName + ".lock");
-                    if (!string.Equals(newLock, paths.Lock, StringComparison.OrdinalIgnoreCase))
+                    if (!SameName(newLock, paths.Lock))
                     {
                         // Auch den neuen Namen sperren: sonst koennte ein anderer PC zwischen dem Umbenennen von Quelle und Ausgabe
                         // unter dem neuen Namen zu kodieren beginnen.
@@ -1193,14 +1196,14 @@ public static partial class RenamePlanner
                         locks.Add(newLk);
                     }
                     var newTemp = Path.Combine(paths.TargetDir, item.NewName + ".part.mkv");
-                    if (!string.Equals(newTemp, paths.Temp, StringComparison.OrdinalIgnoreCase) && File.Exists(newTemp))
+                    if (!SameName(newTemp, paths.Temp) && File.Exists(newTemp))
                         throw new IOException(L.T($"unter dem neuen Namen wird gerade kodiert ({Path.GetFileName(newTemp)})", $"being encoded under the new name right now ({Path.GetFileName(newTemp)})"));
                 }
                 if (OtherVideoNamed(item, folders) is { } taken)
                     throw new IOException(L.T($"ein anderes Video heißt schon so: {Path.GetFileName(taken)}", $"another video already has this name: {Path.GetFileName(taken)}"));
                 var moves = Moves(item, folders);
                 foreach (var m in moves)
-                    if (File.Exists(m.To) && !string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase))
+                    if (File.Exists(m.To) && !SameName(m.From, m.To))
                     {
                         // Verwaister Vermerk eines Videos, das es unter dem neuen Namen nicht mehr gibt (oben geprüft): ersetzen statt abbrechen.
                         // Liegt unter dem neuen Namen aber noch dessen Ausgabe, gehört der Vermerk dazu: dann abbrechen.
@@ -1545,7 +1548,7 @@ public static partial class RenamePlanner
             if (ct.IsCancellationRequested) FollowQueue();
             ct.ThrowIfCancellationRequested();
             var m = moves[i];
-            var caseOnly = string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase);
+            var caseOnly = SameName(m.From, m.To);
             if (!File.Exists(m.To))
             {
                 if (File.Exists(m.From)) continue;

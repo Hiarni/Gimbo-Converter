@@ -48,6 +48,14 @@ public sealed class NeunteFixTests
     public void Titel_ohne_Qualitaet_Version_und_Teil(string name, string? folder, string title, string part)
         => TitelUndTeil(name, folder, title, part);
 
+    [Fact]
+    public void Nur_anders_normalisierter_Name_ist_derselbe_Name()
+    {
+        var nfc = "C:\\x\\Caf\u00e9.S01E01.mkv";
+        Assert.True(RenamePlanner.SameName(nfc, nfc.Normalize(System.Text.NormalizationForm.FormD).ToUpperInvariant()));
+        Assert.False(RenamePlanner.SameName(nfc, "C:\\x\\Cafe.S01E01.mkv"));
+    }
+
     [Theory]
     [InlineData("13 Reasons Why - E01 - Tape 1", "Season 1", 1, 1)]
     [InlineData("24 - Folge 5 - Titel", "Staffel 2", 2, 5)]
