@@ -177,7 +177,7 @@ public static class FileTitle
             if (marker.Length > 0)
             {
                 var at = name.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-                var series = at > 0 ? Case(EpisodeParser.CleanTitle(name[..at])) : "";
+                var series = at > 0 ? Case(EpisodeParser.CleanSeries(name[..at])) : "";
                 var folder = Path.GetFileName(Path.GetDirectoryName(path) ?? "");
                 if (series.Length == 0) series = SeriesFromFolders(path);
                 var info = EpisodeParser.Parse(name, folder);

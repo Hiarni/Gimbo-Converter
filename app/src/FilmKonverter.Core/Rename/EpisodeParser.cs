@@ -121,6 +121,9 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"^[0-9]{1,2}$")]
     private static partial Regex CopyNumber();
 
+    [GeneratedRegex(@"^(?:\([0-9]{1,2}\)|(?:Kopie|Copy)(?:\s*\([0-9]{1,2}\))?)$", RegexOptions.IgnoreCase)]
+    private static partial Regex CopyMark();
+
     [GeneratedRegex(@"[0-9]\.[0-9]")]
     private static partial Regex DecimalDot();
 
@@ -253,7 +256,7 @@ public static partial class EpisodeParser
             var after = rest[(pm.Index + pm.Length)..];
             // Folgt noch ein Titel („(Teil 1) - Der Fluch“), bleibt beides; eine Gruppe ohne Leerzeichen („(Pilot)-GRP“) ist keiner.
             var behind = after.Length > 0 && after[0] is ' ' or '.' or '_' ? CleanTitle(after, spacedSep).Trim() : "";
-            if (OnlyYear().IsMatch(behind)) behind = "";
+            if (OnlyYear().IsMatch(behind) || CopyMark().IsMatch(behind)) behind = "";
             if (OnlyYear().IsMatch(inner) || CopyNumber().IsMatch(inner)) return behind;
             return CleanTitle(behind.Length > 0 ? rest : inner, spacedSep).Trim();
         }
@@ -322,7 +325,7 @@ public static partial class EpisodeParser
             var next = i + 1 < tokens.Length ? tokens[i + 1].Trim('-', '[', ']', '(', ')') : null;
             var releaseYear = next is not null && YearToken().IsMatch(next) && i + 2 < tokens.Length && IsReleaseToken(tokens[i + 2]);
             // Mit Punkten nur vor einem weiteren Titelwort („The.Complete.Story“) und nie bei Sprachangaben: „German.DD51.DL“ ist Release.
-            var dottedTitle = !spaced && next is not null && PlainWord(next) && (series || !LanguageTags.Contains(bare));
+            var dottedTitle = !spaced && next is not null && PlainWord(next) && (!LanguageTags.Contains(bare) || series && !SceneNoise.Contains(next) && !SceneMaybe.Contains(next));
             var sonarrEnd = spaced && next is not null && SonarrQuality().IsMatch(next) && !LanguageTags.Contains(bare) && tokens.Skip(i + 2).All(IsReleaseToken);
             if ((spaced || dottedTitle) && t == bare && (PlainWord(bare) || SpokenTag.Contains(bare) || TagCompound(bare)) && !(next is not null && IsReleaseToken(next) && !sonarrEnd) && !releaseYear) { kept.Add(t); continue; }
             if (ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare)) break;

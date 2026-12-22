@@ -68,4 +68,24 @@ public sealed class NamenErkennungFixTests
         Assert.Equal(("show", ""), (DuplicateNames.Episode("Show.S01E1000").SeriesKey, DuplicateNames.Episode("Show.S01E1000").TitleKey));
         Assert.Equal("", DuplicateNames.Episode("Show.S01E1000-E1001.1080p").TitleKey);
     }
+
+    [Theory]
+    [InlineData("Show S01E05 (Pilot) (1)", "Pilot")]
+    [InlineData("Show S01E05 (Pilot) - Kopie", "Pilot")]
+    [InlineData("Show S01E05 (Pilot) - Kopie (2)", "Pilot")]
+    [InlineData("Show S01E05 (2019) (1)", "")]
+    [InlineData("Show S01E05 (2019) - Kopie", "")]
+    public void Kopie_hinter_einer_Klammer_kommt_nicht_in_den_Titel(string name, string title) =>
+        Assert.Equal(title, EpisodeParser.Parse(name, "Staffel 1").Title);
+
+    [Theory]
+    [InlineData("Show.German.Synced.S01E01", "Show")]
+    [InlineData("Show.German.Doku.S01E01", "Show")]
+    [InlineData("English.Teacher.S01E01", "English Teacher")]
+    public void Sprachwort_vor_einem_Szene_Wort_gehoert_nicht_zum_Seriennamen(string name, string series) =>
+        Assert.Equal(series, EpisodeParser.SeriesFromName(name).Series);
+
+    [Fact]
+    public void Doppelfolge_mit_wiederholter_Staffel_ist_auch_bei_Doppelten_eine_Kennung() =>
+        Assert.Equal(DuplicateNames.Episode("Show S01E01-E02 Pilot 720p").TitleKey, DuplicateNames.Episode("Show S01E01 und S01E02 Pilot").TitleKey);
 }
