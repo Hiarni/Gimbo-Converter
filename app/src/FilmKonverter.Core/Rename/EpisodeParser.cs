@@ -428,7 +428,8 @@ public static partial class EpisodeParser
     [
         (new(@"(?<![a-z])director(?:'|’)?s[ ._-]*cut(?![a-z])", RegexOptions.IgnoreCase), "Director's Cut"),
         (new(@"(?<![a-z])final[ ._-]*cut(?![a-z])", RegexOptions.IgnoreCase), "Final Cut"),
-        (new(@"(?<![a-z])ultimate[ ._-]*(?:edition|cut)(?![a-z])", RegexOptions.IgnoreCase), "Ultimate Edition"),
+        (new(@"(?<![a-z])ultimate[ ._-]*edition(?![a-z])", RegexOptions.IgnoreCase), "Ultimate Edition"),
+        (new(@"(?<![a-z])ultimate[ ._-]*cut(?![a-z])", RegexOptions.IgnoreCase), "Ultimate Cut"),
         (new(@"(?<![a-z])special[ ._-]*edition(?![a-z])", RegexOptions.IgnoreCase), "Special Edition"),
         (new(@"(?<![a-z])collector(?:'|’)?s[ ._-]*edition(?![a-z])", RegexOptions.IgnoreCase), "Collector's Edition"),
         (new(@"(?<![a-z])anniversary[ ._-]*edition(?![a-z])", RegexOptions.IgnoreCase), "Anniversary Edition"),
@@ -592,7 +593,9 @@ public static partial class EpisodeParser
         var plex = PlexEdition().Match(fileNameWithoutExt);
         var info = ParseMovieName(Regex.Replace(fileNameWithoutExt, @"\s*\{[^}]*\}", "").Trim());
         if (!plex.Success || plex.Groups["e"].Value.Trim() is not { Length: > 0 } e) return info;
-        return info with { Edition = EditionOnly(e) is { Length: > 0 } known ? known : e };
+        // Wie benannt; nur die Schreibweise der bekannten Fassung („directors cut“ → „Director's Cut“), nie eine andere Fassung.
+        static string Letters(string x) => new(x.Where(char.IsLetter).Select(char.ToLowerInvariant).ToArray());
+        return info with { Edition = EditionOnly(e) is { Length: > 0 } known && Letters(known) == Letters(e) ? known : e };
     }
 
     [GeneratedRegex(@"\{edition-(?<e>[^}]*)\}", RegexOptions.IgnoreCase)]

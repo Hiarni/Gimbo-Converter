@@ -100,6 +100,11 @@ public sealed class ZehnteFixTests
     [InlineData("Blade Runner (1982) - Theatrical Cut", "Blade Runner", "Theatrical Cut")]
     [InlineData("Das Boot (1981) - Kinofassung", "Das Boot", "Kinofassung")]
     [InlineData("Movie (2010) - Final Version", "Movie", "Final Version")]
+    [InlineData("Watchmen (2009) {edition-Ultimate Cut}", "Watchmen", "Ultimate Cut")]
+    [InlineData("Watchmen.2009.Ultimate.Cut.1080p", "Watchmen", "Ultimate Cut")]
+    [InlineData("Movie (2010) {edition-Theatrical}", "Movie", "Theatrical")]
+    [InlineData("Movie (2010) {edition-Extended Edition}", "Movie", "Extended Edition")]
+    [InlineData("Movie (2010) {edition-directors cut}", "Movie", "Director's Cut")]
     public void Plex_Fassung_und_Kinofassung_bleiben_wie_benannt(string name, string title, string edition)
     {
         var i = EpisodeParser.ParseMovie(name);
