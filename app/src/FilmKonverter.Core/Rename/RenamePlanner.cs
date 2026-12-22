@@ -774,6 +774,9 @@ public static partial class RenamePlanner
         /// <summary>Letztes Lesen scheiterte (nicht: Ordner fehlt): „keine Ausgabe da“ wäre dann nur geraten.</summary>
         public bool Unreadable(string dir) => _failed.Contains(dir);
 
+        /// <summary>Der Ordner wurde wirklich gelesen (nicht: er fehlte gerade).</summary>
+        public bool Listed(string dir) => _dirs.ContainsKey(dir);
+
         private (Dictionary<string, string> NameOf, Dictionary<string, string> ByName) Index(string dir)
         {
             if (_index.TryGetValue(dir, out var idx)) return idx;
@@ -1239,6 +1242,7 @@ public static partial class RenamePlanner
                     if (!TargetReachable(target)) throw new IOException(TargetUnreachableText(target));
                 // Vor dem Sperren pruefen: liegt der Zielordner im Quellordner, saehe IsBusy sonst die eigene Sperre.
                 if (SourceBusy(item.Source)) throw new IOException(SourceBusyText);
+                var locked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var lib in DistinctStores(item))
                 {
                     if (!Directory.Exists(lib.OutputRoot)) continue;
@@ -1247,6 +1251,7 @@ public static partial class RenamePlanner
                     var lk = FileLock.TryAcquire(paths.Lock, 24, out var owner, "Umbenennen");
                     if (lk is null) throw new IOException(L.T($"gerade bei {owner} in Arbeit", $"currently in progress on {owner}"));
                     locks.Add(lk);
+                    locked.Add(paths.TargetDir);
                     // Erst jetzt neu lesen: eine während der Liste fertig gewordene Ausgabe bliebe sonst unter dem alten Namen.
                     folders.Forget(paths.TargetDir);
                     if (File.Exists(paths.Temp)) throw new IOException(L.T("wird gerade kodiert (.part.mkv vorhanden)", "being encoded right now (.part.mkv exists)"));
@@ -1268,6 +1273,12 @@ public static partial class RenamePlanner
                 var moves = Moves(item, folders);
                 if (DistinctStores(item).Select(s => new LibraryPaths(s.InputRoot, s.OutputRoot, item.Source).TargetDir).FirstOrDefault(folders.Unreadable) is { } unreadable)
                     throw new IOException(L.T($"Zielordner gerade nicht lesbar: {unreadable}", $"target folder not readable right now: {unreadable}"));
+                // Fiel das Ziel seit der ersten Prüfung weg (auch nur kurz), sähe es wie „keine Ausgabe da“ aus, und nur die Quelle bekäme den neuen Namen.
+                foreach (var target in DistinctStores(item))
+                {
+                    var dir = new LibraryPaths(target.InputRoot, target.OutputRoot, item.Source).TargetDir;
+                    if (Directory.Exists(dir) ? !locked.Contains(dir) || !folders.Listed(dir) : !TargetReachable(target)) throw new IOException(TargetUnreachableText(target));
+                }
                 foreach (var m in moves)
                     if (File.Exists(m.To) && !SameName(m.From, m.To))
                     {
@@ -1568,7 +1579,7 @@ public static partial class RenamePlanner
             {
                 var dir = new LibraryPaths(s.InputRoot, s.OutputRoot, m.To).TargetDir;
                 // Fehlt der Ordner, kann das Ziel auch erst während dieser Schleife weggefallen sein: neu prüfen statt der gemerkten Antwort.
-                if (folders.Unreadable(dir) || !Directory.Exists(dir) && !(reachable[s.OutputRoot] = TargetReachable(s))) Block(m);
+                if (folders.Unreadable(dir) || (Directory.Exists(dir) ? !folders.Listed(dir) : !(reachable[s.OutputRoot] = TargetReachable(s)))) Block(m);
             }
         }
         return result;

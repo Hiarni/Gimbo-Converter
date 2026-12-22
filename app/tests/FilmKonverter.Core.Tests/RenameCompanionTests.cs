@@ -203,6 +203,56 @@ public sealed class RenameCompanionTests
         Assert.True(File.Exists(new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output));
     }
 
+    // Lässt das Ziel beim n-ten Durchgang durch die Zielliste verschwinden, auf Wunsch nur bis zum nächsten.
+    private sealed class DropAt(int n, bool comesBack, Action away, Action back) : IReadOnlyList<RenameLibrary>
+    {
+        private int _calls;
+        public bool Dropped { get; private set; }
+        public int Count => 0;
+        public RenameLibrary this[int index] => throw new ArgumentOutOfRangeException(nameof(index));
+        public IEnumerator<RenameLibrary> GetEnumerator()
+        {
+            _calls++;
+            if (_calls == n) { away(); Dropped = true; }
+            else if (comesBack && _calls == n + 1) back();
+            return Enumerable.Empty<RenameLibrary>().GetEnumerator();
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Faellt_das_Ziel_mitten_im_Umbenennen_weg_heissen_Quelle_und_Ausgabe_trotzdem_gleich(bool comesBack)
+    {
+        var dropped = 0;
+        for (var n = 1; n <= 12; n++)
+        {
+            var root = NewRoot();
+            var source = Path.Combine(root, "Serien");
+            var nas = Path.Combine(root, "NAS");
+            var target = Path.Combine(nas, "Ziel");
+            var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+            var output = new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output;
+            Touch(output);
+            var opt = new RenameOptions
+            {
+                UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+                Libraries = [new RenameLibrary(source, target)],
+            };
+            var item = Assert.Single(RenamePlanner.Analyze([source], opt));
+            void Back() { if (Directory.Exists(nas + "-weg")) Directory.Move(nas + "-weg", nas); }
+            var drop = new DropAt(n, comesBack, () => Directory.Move(nas, nas + "-weg"), Back);
+            var hooked = new RenameItem { Source = item.Source, RelativeSource = item.RelativeSource, Info = item.Info, Library = item.Library, SameSource = drop, NewName = item.NewName, Status = item.Status, Selected = true };
+            RenamePlanner.Execute([hooked], opt);
+            Back();
+            if (drop.Dropped) dropped++;
+            var newOutput = Path.Combine(Path.GetDirectoryName(output)!, "Show - S01E01 - Pilot.mkv");
+            Assert.True(File.Exists(a) == File.Exists(output) && File.Exists(a) != File.Exists(newOutput), $"n={n}: Quelle alt {File.Exists(a)}, Ausgabe alt {File.Exists(output)}, neu {File.Exists(newOutput)}");
+        }
+        Assert.True(dropped >= 4, $"nur {dropped} Aussetzer ausgelöst");
+    }
+
     [Fact]
     public void Rueckgaengig_bei_nicht_erreichbarem_Ziel_laesst_die_Folge_beim_neuen_Namen()
     {
