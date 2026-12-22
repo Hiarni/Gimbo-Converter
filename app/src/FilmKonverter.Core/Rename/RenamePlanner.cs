@@ -235,7 +235,7 @@ public static partial class RenamePlanner
                 // Kennungen am Ende gehören nicht zum Namen: "Doctor Who (2005) [tvdbid-78804]".
                 if (fromFolder) title = FolderIds.Replace(seriesFolder, "") is { Length: > 0 } plain ? plain : seriesFolder;
                 // Staffelpaket als Serienordner („Breaking.Bad.S01.1080p.BluRay-GRP“): nur der Teil vor der Staffel ist der Name.
-                if (fromFolder && SeasonPack().Match(title) is { Success: true } pack && EpisodeParser.CleanTitle(pack.Groups["t"].Value) is { Length: > 0 } packTitle)
+                if (fromFolder && SeasonPack().Match(title) is { Success: true } pack && EpisodeParser.CleanSeries(pack.Groups["t"].Value) is { Length: > 0 } packTitle)
                     title = packTitle;
                 if (year.Length == 0 && Regex.Match(seriesFolder, @"\((?<y>[0-9]{4})\)") is { Success: true } fy) year = fy.Groups["y"].Value;
                 shows[seriesDir] = show = (title, year, fromFolder);

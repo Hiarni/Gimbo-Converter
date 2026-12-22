@@ -48,4 +48,13 @@ public sealed class NamenErkennungFixTests
     [InlineData("Show - S01E02 - Agent.47", "Agent.47")]
     public void Punkte_zwischen_Woertern_mit_Zahl_oder_Bindestrich(string name, string title) =>
         Assert.Equal(title, EpisodeParser.Parse(name, null).Title);
+
+    [Theory]
+    [InlineData("English.Teacher.S01E01", "English Teacher")]
+    [InlineData("German.Genius.S01E02.1080p", "German Genius")]
+    [InlineData("Show.German.S01E01", "Show")]
+    [InlineData("Show.German.DL.S01E01", "Show")]
+    [InlineData("Show.German.Dubbed.S01E01", "Show")]
+    public void Sprachwort_im_Seriennamen(string name, string series) =>
+        Assert.Equal(series, EpisodeParser.SeriesFromName(name).Series);
 }

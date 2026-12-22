@@ -281,12 +281,15 @@ public static partial class EpisodeParser
 
     public static string CleanTitle(string rest) => CleanTitle(rest, false);
 
+    /// <summary>Text vor der Folgenkennung: ein Sprachwort vor einem weiteren Wort gehört zum Namen („English.Teacher“).</summary>
+    public static string CleanSeries(string before) => CleanTitle(before, false, series: true);
+
     // spacedSep: steht ein Leerzeichen vor dem Titel, bleibt der Punkt auch in einem einzelnen Titelwort („eps1.0_hellofriend“, „A.I“),
     // außer ein Teil ist eine Release-Angabe („Pilot.FRENCH“).
     private static readonly HashSet<string> DottedAbbreviations = new(["mrs", "prof", "sgt", "capt", "rev"], StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> DottedDomains = new(["com", "net", "org"], StringComparer.OrdinalIgnoreCase);
 
-    private static string CleanTitle(string rest, bool spacedSep)
+    private static string CleanTitle(string rest, bool spacedSep, bool series = false)
     {
         var s = rest.Trim(TitleTrim);
         if (spacedSep && rest.Trim(' ', '-', '_', '–', '—').StartsWith("...", StringComparison.Ordinal)) s = "..." + s;
@@ -319,7 +322,7 @@ public static partial class EpisodeParser
             var next = i + 1 < tokens.Length ? tokens[i + 1].Trim('-', '[', ']', '(', ')') : null;
             var releaseYear = next is not null && YearToken().IsMatch(next) && i + 2 < tokens.Length && IsReleaseToken(tokens[i + 2]);
             // Mit Punkten nur vor einem weiteren Titelwort („The.Complete.Story“) und nie bei Sprachangaben: „German.DD51.DL“ ist Release.
-            var dottedTitle = !spaced && next is not null && PlainWord(next) && !LanguageTags.Contains(bare);
+            var dottedTitle = !spaced && next is not null && PlainWord(next) && (series || !LanguageTags.Contains(bare));
             var sonarrEnd = spaced && next is not null && SonarrQuality().IsMatch(next) && !LanguageTags.Contains(bare) && tokens.Skip(i + 2).All(IsReleaseToken);
             if ((spaced || dottedTitle) && t == bare && (PlainWord(bare) || SpokenTag.Contains(bare) || TagCompound(bare)) && !(next is not null && IsReleaseToken(next) && !sonarrEnd) && !releaseYear) { kept.Add(t); continue; }
             if (ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare)) break;
@@ -367,7 +370,7 @@ public static partial class EpisodeParser
         var m = SxE().Match(name);
         if (!m.Success && !(m = NxN().Match(name)).Success) return ("", "");
         var before = Regex.Replace(name[..m.Index], @"^\s*\[[^\]]*\]\s*", "");
-        var s = CleanTitle(before);
+        var s = CleanSeries(before);
         var y = "";
         if (Regex.Match(s, @"^(?<t>.+?)[\s(]+(?<y>(?:19|20)[0-9]{2})\)?$") is { Success: true } ym)
         {
