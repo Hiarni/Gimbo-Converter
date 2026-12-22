@@ -129,4 +129,22 @@ public sealed class NasAussetzerFixTests(TestMedia m) : TempDirs
         var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(root, "wrap"), m.Tools, null, $"mv '{unix}' '{unix}-weg'; exit 1");
         await Assert.ThrowsAnyAsync<IOException>(() => LibraryAnalyzer.AnalyzeAsync(p, tools, new ProbeCache(), null, CancellationToken.None));
     }
+
+    [SkippableFact]
+    public async Task Faellt_nur_die_Quelle_weg_gilt_eine_fertige_Datei_nicht_als_null_Byte_gross()
+    {
+        var root = NewTempDir("ana");
+        var input = Path.Combine(root, "Serien");
+        Directory.CreateDirectory(input);
+        File.Copy(m.Sdr8, Path.Combine(input, "A.S01E01.mkv"));
+        var p = Profile.Nvidia();
+        p.InputDir = input;
+        p.MinSizeMb = 0;
+        p.OutputDir = Path.Combine(root, "Ziel");
+        Directory.CreateDirectory(p.OutputDir);
+        File.Copy(m.Hevc8, Path.Combine(p.OutputDir, "A.S01E01.mkv"));
+        var unix = input.Replace('\\', '/');
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(root, "wrap"), m.Tools, null, $"mv '{unix}' '{unix}-weg'; exit 1");
+        await Assert.ThrowsAnyAsync<IOException>(() => LibraryAnalyzer.AnalyzeAsync(p, tools, new ProbeCache(), null, CancellationToken.None));
+    }
 }

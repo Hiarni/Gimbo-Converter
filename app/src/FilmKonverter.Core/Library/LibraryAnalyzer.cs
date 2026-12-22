@@ -197,9 +197,9 @@ public static class LibraryAnalyzer
             if (!string.IsNullOrWhiteSpace(p.OutputDir) && !Directory.Exists(p.OutputDir) && !Directory.Exists(Path.GetPathRoot(Path.GetFullPath(p.OutputDir))))
                 throw new DirectoryNotFoundException(L.T($"Zielordner nicht erreichbar: {p.OutputDir}", $"Target folder not reachable: {p.OutputDir}"));
         }
-        EnsureReachable();
+        // Nicht im Aufrufer-Thread (Oberfläche): ein schlafendes oder fehlendes NAS antwortet erst nach vielen Sekunden.
+        var filter = await Task.Run(() => { EnsureReachable(); return ScanFilter.FromProfile(p); }, ct).ConfigureAwait(false);
         if (!Scanner.IsInside(root, p.InputDir)) throw new ArgumentException(L.T($"{root} liegt nicht im Quellordner {p.InputDir}.", $"{root} is not inside the source folder {p.InputDir}."));
-        var filter = ScanFilter.FromProfile(p);
         var scan = await Task.Run(() => Scanner.Find(root, new ScanFilter
         {
             Extensions = filter.Extensions,
@@ -208,7 +208,7 @@ public static class LibraryAnalyzer
             ExcludeDir = filter.ExcludeDir,
             Cancel = ct,
         }), ct).ConfigureAwait(false);
-        EnsureReachable();
+        await Task.Run(EnsureReachable, ct).ConfigureAwait(false);
         var files = scan.Files.Concat(scan.DroppedDuplicates).ToList();
         var mainCount = scan.Files.Count;
         // Wer sie per Muster ausschließt, sieht die Beispiel-Clips trotzdem (zum Aufräumen). Aus derselben Suche, kein zweiter Durchlauf.
@@ -230,7 +230,7 @@ public static class LibraryAnalyzer
                 try { media = await cache.GetOrProbeAsync(tools, f, token).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { media = null; }
                 results[i] = Classify(p, f, media, perDir, caps);
-                if (results[i].File.State is not (AnalysisState.Done or AnalysisState.InProgress)) EnsureReachable();
+                if (media is null || results[i].File.State is not (AnalysisState.Done or AnalysisState.InProgress)) EnsureReachable();
                 var n = Interlocked.Increment(ref done);
                 if (n % 10 == 0 || n == files.Count) progress?.Report(new AnalyzeProgress(n, files.Count, Path.GetRelativePath(p.InputDir, f)));
             }).ConfigureAwait(false);
