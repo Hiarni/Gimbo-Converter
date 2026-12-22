@@ -53,7 +53,10 @@ public static class SpaceForecast
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, JsonSerializer.Serialize(data, Json));
+            // Über eine Temp-Datei: ein Absturz beim Schreiben ließe sonst eine unlesbare Datei und alle Analyse-Stände wären weg.
+            var temp = file + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(data, Json));
+            File.Move(temp, file, overwrite: true);
         }
         catch { }
     }
