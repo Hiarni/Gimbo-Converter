@@ -400,6 +400,34 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Rueckgaengig_wartet_auf_ein_abgezogenes_Ziel_auch_ohne_Ausgabe_im_Protokoll()
+    {
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var usb = Path.Combine(root, "usb");
+        var target = Path.Combine(usb, "Ziel");
+        Directory.CreateDirectory(usb);
+        var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(source, target)],
+        };
+        var r = RenamePlanner.Execute(RenamePlanner.Analyze([source], opt), opt);
+        Assert.Equal(1, r.Renamed);
+        // Erst nach dem Umbenennen kodiert, danach wird die Platte abgezogen.
+        var newA = Path.Combine(Path.GetDirectoryName(a)!, "Show - S01E01 - Pilot.mkv");
+        Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, newA).Output);
+        Directory.Move(usb, usb + "-weg");
+        Assert.Single(RenamePlanner.Undo(r.Journal!).Errors);
+        Assert.True(File.Exists(newA));
+        Directory.Move(usb + "-weg", usb);
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(a));
+        Assert.True(File.Exists(new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output));
+    }
+
+    [Fact]
     public void Rueckgaengig_wird_fertig_wenn_die_Ausgabe_danach_entfernt_wurde()
     {
         var root = NewRoot();

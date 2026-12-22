@@ -1514,7 +1514,8 @@ public static partial class RenamePlanner
             read.Add(m);
         }
         var libs = HeaderLibraries(header);
-        return UndoMoves(journalFile, lines, WithLateOutputs(WithoutRolledBack(read), libs), libs, kept, ct);
+        var blocked = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        return UndoMoves(journalFile, lines, WithLateOutputs(WithoutRolledBack(read), libs, blocked), libs, blocked, kept, ct);
     }
 
     // Je Folge prüfen und sperren: eine belegte Folge bleibt offen, statt das ganze Rückgängig aufzuhalten. Eine verwaiste Sperre
@@ -1539,11 +1540,15 @@ public static partial class RenamePlanner
 
     // Nach dem Umbenennen kodiert (anderer PC, späterer Lauf): Ausgabe und Vermerke stehen nicht im Protokoll, gehören aber zur Folge.
     // Sonst hieße die Quelle wieder alt, die Ausgabe neu, und der nächste Lauf kodierte die Folge noch einmal.
-    private static List<FileMove> WithLateOutputs(List<FileMove> moves, List<RenameLibrary> libs)
+    // blocked: Quellen, deren Ziel gerade nicht erreichbar oder lesbar ist. Dort könnte eine Ausgabe liegen, die Folge bleibt offen.
+    private static List<FileMove> WithLateOutputs(List<FileMove> moves, List<RenameLibrary> libs, Dictionary<string, string> blocked)
     {
         if (libs.Count == 0) return moves;
         var known = moves.Select(m => m.To).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var folders = new FolderFiles();
+        var reachable = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        bool Reachable(RenameLibrary l) => reachable.TryGetValue(l.OutputRoot, out var up) ? up : reachable[l.OutputRoot] = TargetReachable(l);
+        void Block(FileMove m) => blocked[m.To] = L.T($"Ziel nicht erreichbar, nicht zurückbenannt: {Path.GetFileName(m.To)}", $"target not reachable, not renamed back: {Path.GetFileName(m.To)}");
         var result = new List<FileMove>(moves.Count);
         foreach (var m in moves)
         {
@@ -1556,8 +1561,10 @@ public static partial class RenamePlanner
                 Source = m.To, RelativeSource = "", Info = new EpisodeInfo(), Library = lib, SameSource = SameSourceAs(lib, libs),
                 NewName = Path.GetFileNameWithoutExtension(m.From),
             };
+            if (!DistinctStores(item).All(Reachable)) { Block(m); continue; }
             foreach (var late in Moves(item, folders))
                 if (known.Add(late.From)) result.Add(new FileMove(late.To, late.From));
+            if (DistinctStores(item).Any(s => folders.Unreadable(new LibraryPaths(s.InputRoot, s.OutputRoot, m.To).TargetDir))) Block(m);
         }
         return result;
     }
@@ -1611,7 +1618,7 @@ public static partial class RenamePlanner
     }
 
     private static RenameResult UndoMoves(string journalFile, string[] lines, List<FileMove> moves, List<RenameLibrary> libs,
-        List<(string Line, string Error)> kept, CancellationToken ct)
+        Dictionary<string, string> blocked, List<(string Line, string Error)> kept, CancellationToken ct)
     {
         var ok = 0;
         var open = new List<FileMove>();
@@ -1700,7 +1707,7 @@ public static partial class RenamePlanner
                 // Sperre nicht anlegbar (Ordner schreibgeschützt, NAS kurz weg): diese Folge bleibt offen. Ein Abbruch hier ließe das Protokoll
                 // und die Warteschlange für die schon zurückgenommenen Folgen auf dem alten Stand.
                 string? why;
-                try { why = GroupBusy(g, libs, groupLocks); }
+                try { why = g.Select(m => blocked.GetValueOrDefault(m.To)).FirstOrDefault(b => b is not null) ?? GroupBusy(g, libs, groupLocks); }
                 catch (Exception ex) { why = ex.Message; }
                 if (why is not null)
                 {
