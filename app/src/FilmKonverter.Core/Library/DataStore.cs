@@ -1250,11 +1250,15 @@ public static class DataStore
         {
             // Ein anderer PC hat zurückgesetzt. Was dieser PC seitdem nur lokal schrieb (Aussetzer, Teilen aus), kannte er nicht:
             // behalten, der Abgleich unten bringt es in die Ablage. Nur die eigene Datei: die übrigen sind Spiegel der anderen PCs.
+            // Die Zeit des Zurücksetzens kommt von der NAS-Uhr, die Datensätze tragen die Uhr dieses PCs.
             var own = Path.Combine(localStats, Jobs.StatsLog.FileName(FileLock.ComputerName));
-            var newer = LinesSince(own, resetShared);
+            var newer = LinesSince(own, resetShared - Scanner.ClockSkew(sharedStats));
             ArchiveLogs(localStats, resetShared.ToLocalTime().ToString("yyyy-MM-dd_HH-mm-ss"));
             // Liess sich die Datei nicht archivieren, liegt sie noch ganz da: nicht auf die neuen Zeilen kürzen.
             if (newer.Count > 0 && !File.Exists(own)) WriteText(own, string.Concat(newer.Select(l => l + "\n")));
+            // Blieb die alte Kopie eines anderen PCs liegen, überschriebe sie im Abgleich unten dessen neue, kürzere Datei:
+            // das Zurücksetzen beim nächsten Abgleich erneut versuchen.
+            if (SafeFiles(localStats, "*.jsonl").Any(f => !string.Equals(f, own, StringComparison.OrdinalIgnoreCase))) return 0;
             WriteReset(localStats, resetShared);
         }
         else if (resetLocal > resetShared)

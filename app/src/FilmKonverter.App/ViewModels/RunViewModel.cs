@@ -1319,10 +1319,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         {
             var free = Native.FreeBytes(target);
             // Nur was seit der Analyse geschrieben wurde (ältere Protokolle werden gar nicht erst geöffnet).
-            var v = SpaceForecast.Evaluate(snap, free, reserve, StatsLog.ReadAll([target], after: snap.CreatedUtc));
+            var warn = SpaceForecast.Outdated(snap, target) ? ""
+                : SpaceForecast.Evaluate(snap, free, reserve, StatsLog.ReadAll([target], after: snap.CreatedUtc)) is { Warn: true } v ? v.Text : "";
             Ui(() =>
             {
-                if (SameTarget(target, StatusTarget)) SpaceWarning = v.Warn ? v.Text : "";
+                if (SameTarget(target, StatusTarget)) SpaceWarning = warn;
             });
         });
     }

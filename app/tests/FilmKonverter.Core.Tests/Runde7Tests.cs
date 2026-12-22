@@ -90,6 +90,12 @@ public sealed class Runde7Tests
         var v = SpaceForecast.Evaluate(snap, freeBytes: 100L << 30, reserveBytes: 0, stats);
         Assert.Equal(290L << 30, v.NeededBytes);
         Assert.True(v.Warn);
+
+        var target = Path.Combine(TestTemp.Root, "r7-sf-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(StatsLog.Folder(target));
+        Assert.False(SpaceForecast.Outdated(snap, target));
+        DataStore.WriteReset(StatsLog.Folder(target), DateTime.UtcNow);
+        Assert.True(SpaceForecast.Outdated(snap, target));
     }
 
     [Fact]
@@ -326,6 +332,51 @@ public sealed class Runde7AblageTests
         DataStore.Sync(lib.Target, force: true);
 
         Assert.Equal("fremd-neu.mkv", Assert.Single(StatsLog.ReadAll([lib.Target])).File);
+    }
+
+    [Fact]
+    public void Geht_die_Uhr_dieses_PCs_nach_bleiben_seine_Datensaetze_nach_dem_Zuruecksetzen()
+    {
+        var lib = NewLib();
+        DataStore.Sync(lib.Target, force: true);
+        var (shared, _) = DataStore.StatsDirs(lib.Target);
+        // Die NAS-Uhr geht 3 Minuten vor: zurückgesetzt um „jetzt“ (NAS), geschrieben eine Minute danach (PC-Uhr 2 Minuten früher).
+        Scanner.SkewForTests = d => d.StartsWith(lib.Source, StringComparison.OrdinalIgnoreCase) ? TimeSpan.FromMinutes(3) : null;
+        try
+        {
+            var away = Offline(lib);
+            Assert.True(StatsLog.Append(lib.Target, new StatsRecord { TimeUtc = DateTime.UtcNow.AddMinutes(-2), Machine = FileLock.ComputerName, File = "danach.mkv", Outcome = "Encoded" }));
+            Online(lib, away);
+            DataStore.ArchiveLogs(shared, "anderer-PC");
+            DataStore.WriteReset(shared, DateTime.UtcNow);
+            DataStore.Sync(lib.Target, force: true);
+        }
+        finally
+        {
+            Scanner.SkewForTests = null;
+        }
+        Assert.Equal("danach.mkv", Assert.Single(StatsLog.ReadAll([lib.Target])).File);
+    }
+
+    [Fact]
+    public void Laesst_sich_die_Kopie_eines_anderen_PCs_nicht_archivieren_bleibt_dessen_neue_Datei()
+    {
+        var lib = NewLib();
+        DataStore.Sync(lib.Target, force: true);
+        var (shared, local) = DataStore.StatsDirs(lib.Target);
+        string Line(string file, DateTime t) => System.Text.Json.JsonSerializer.Serialize(new StatsRecord { TimeUtc = t, Machine = "PC-X", File = file, Outcome = "Encoded" }) + "\n";
+        Assert.NotNull(local);
+        Directory.CreateDirectory(local);
+        File.WriteAllText(Path.Combine(local, "PC-X.jsonl"), Line("alt1.mkv", DateTime.UtcNow.AddDays(-2)) + Line("alt2.mkv", DateTime.UtcNow.AddDays(-1)));
+        DataStore.ArchiveLogs(shared, "anderer-PC");
+        DataStore.WriteReset(shared, DateTime.UtcNow.AddMinutes(-5));
+        File.WriteAllText(Path.Combine(shared, "PC-X.jsonl"), Line("neu.mkv", DateTime.UtcNow));
+        using (new FileStream(Path.Combine(local, "PC-X.jsonl"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            DataStore.Sync(lib.Target, force: true);
+        Assert.Contains("neu.mkv", File.ReadAllText(Path.Combine(shared, "PC-X.jsonl")));
+
+        DataStore.Sync(lib.Target, force: true);
+        Assert.Equal("neu.mkv", Assert.Single(StatsLog.ReadAll([lib.Target])).File);
     }
 
     [Fact]
