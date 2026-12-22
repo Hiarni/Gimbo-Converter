@@ -1658,7 +1658,7 @@ public sealed class LibraryRun : IFileSkip
                 // Auch mit Fehlercode: über der Fehlerquote bricht ffmpeg ab, bei Quelle und Kopie gleich.
                 if (plan.VideoCopy && decodeErrors.Count > 0)
                 {
-                    var (same, hung) = await CopiedVideoNotWorseAsync(slot, source, paths.Temp, decodeOptions, ct).ConfigureAwait(false);
+                    var (same, hung) = await CopiedVideoNotWorseAsync(slot, source, paths.Temp, decodeOptions, dres.ExitCode != 0, ct).ConfigureAwait(false);
                     if (ct.IsCancellationRequested) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
                     if (hung)
                     {
@@ -2204,7 +2204,7 @@ public sealed class LibraryRun : IFileSkip
     // Nur-Ton-Umbau: das Video ist unverändert kopiert. Meldet die Prüfung Fehler, die schon in der Quelle stecken (z. B.
     // DVB-Aufnahme mit offenem GOP am Anfang), wäre ein Verwerfen falsch: Quelle genauso prüfen und, wenn auch sie Fehler hat,
     // die Videobilder zählen. Hung: ffmpeg hing, sagt nichts über die Datei.
-    private async Task<(bool NotWorse, bool Hung)> CopiedVideoNotWorseAsync(int slot, string source, string temp, RunOptions options, CancellationToken ct)
+    private async Task<(bool NotWorse, bool Hung)> CopiedVideoNotWorseAsync(int slot, string source, string temp, RunOptions options, bool copyAborted, CancellationToken ct)
     {
         var sres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(source, true, FfmpegTools.NullTarget), options),
             "Decode", true, ct).ConfigureAwait(false);
@@ -2212,6 +2212,8 @@ public sealed class LibraryRun : IFileSkip
         if (sres.Stalled) return (false, true);
         // Quelle sauber: dann hat der Umbau etwas kaputt gemacht.
         if (sres.ExitCode == 0 && ArgsBuilder.DecodeErrors(sres.ErrorLines).Count == 0) return (false, false);
+        // Kopie bricht über der Fehlerquote ab, die Quelle nicht: die Pakete zählen gleich, lesbar sind sie trotzdem nicht.
+        if (copyAborted && sres.ExitCode == 0) return (false, false);
         if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) return (false, false);
         var src = await _tools.CountVideoPacketsAsync(source, Priority, ct).ConfigureAwait(false);
         // Jede Zählung liest die ganze Datei: zwischendurch auf „Anhalten“ und das Ende des Zeitfensters hören.

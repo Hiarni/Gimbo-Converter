@@ -518,6 +518,33 @@ public sealed class LibraryTests(TestMedia m)
     }
 
     [SkippableFact]
+    public async Task Kopiertes_Video_das_abbricht_waehrend_die_Quelle_durchlaeuft_wird_verworfen()
+    {
+        var (p, input, output) = NewLibrary();
+        var src = Path.Combine(input, "S", "Folge.mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(src)!);
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24", "-f", "lavfi", "-i", "sine=440:sample_rate=48000", "-t", "4",
+            "-map", "0:v", "-map", "1:a", "-map", "1:a", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error",
+            "-c:a", "ac3", "-metadata:s:a:0", "language=deu", "-metadata:s:a:1", "language=fra", src]);
+        File.SetLastWriteTime(src, DateTime.Now.AddHours(-1));
+        // Quelle: ein paar Fehler, läuft aber durch. Kopie: dieselben Fehler und Abbruch über der Fehlerquote (69).
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(input, "..", "wrap"), m.Tools, """
+            for a in "$@"; do if [ "$a" = "null" ]; then
+              i=0; while [ $i -lt 50 ]; do echo "[hevc @ 0x1] error while decoding MB $i 1" >&2; i=$((i+1)); done
+              for b in "$@"; do case "$b" in *.part.mkv) exit 69;; esac; done; exit 0
+            fi; done
+            exec "$REAL" "$@"
+            """);
+        p.MinRateMbit = 50;
+        p.AudioOnlyForSkipped = true;
+        p.AudioLanguages = "de";
+        p.ConvertDts = false;
+        var rec = new Recorder();
+        await new LibraryRun(p, tools, rec).RunAsync(CancellationToken.None);
+        Assert.False(File.Exists(new LibraryPaths(input, output, src).Output), string.Join(" | ", rec.Lines.Select(l => l.Text)));
+    }
+
+    [SkippableFact]
     public async Task Prueflauf_verschiebt_keine_Kopie_eines_schon_beschaedigten_Originals()
     {
         var root = Path.Combine(m.Dir, "vfy-" + Guid.NewGuid().ToString("N")[..6]);
