@@ -275,7 +275,9 @@ public static partial class EpisodeParser
         var s = rest.Trim(TitleTrim);
         if (spacedSep && rest.Trim(' ', '-', '_', '–', '—').StartsWith("...", StringComparison.Ordinal)) s = "..." + s;
         // Mit Leerzeichen ist der Punkt Teil des Titels ("Mr. Smith"); nur an Release-Angaben trennen ("Titel.1080p").
-        var spaced = s.Contains(' ') || spacedSep && !s.Split('.').Any(c => IsReleaseToken(c) || SceneChunk(c));
+        // „Der.Anfang“ (nur Wörter ab drei Buchstaben) ist trotzdem mit Punkten geschrieben, „A.I“ und „Mr.Robot“ nicht.
+        var dottedWords = s.Split('.') is { Length: > 1 } parts && parts.All(c => c.Length >= 3 && c.All(char.IsLetter));
+        var spaced = s.Contains(' ') || spacedSep && !dottedWords && !s.Split('.').Any(c => IsReleaseToken(c) || SceneChunk(c));
         var tokens = !spaced ? s.Split(new[] { '.', ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
             : s.Split(new[] { ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
                 .SelectMany(t => t.Contains('.') && t.Split('.').Any(IsReleaseToken) ? t.Split('.', StringSplitOptions.RemoveEmptyEntries) : [t]).ToArray();
