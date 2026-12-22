@@ -1050,7 +1050,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         if (_cts is not null) _lastCancelled = true;
         try { _cts?.Cancel(); } catch { }
         try { _work?.Wait(wait); } catch { }
-        if (!_app.Settings.ShareData || !_app.Settings.ShareStatus || App.ScreenshotFolder is not null || StatusTarget is not { } target) return;
+        // Die Ablage des Laufs zählt, nicht ein während des Laufs geänderter Schalter.
+        if (!FilmKonverter.Core.Library.DataStore.Share || !_app.Settings.ShareStatus || App.ScreenshotFolder is not null || StatusTarget is not { } target) return;
         var idle = BuildStatus(running: false, L.T("Programm beendet.", "Program closed."));
         try
         {
@@ -1173,7 +1174,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private void WriteOwnStatus()
     {
-        if (!_app.Settings.ShareData || !_app.Settings.ShareStatus || App.ScreenshotFolder is not null) return;
+        if (!FilmKonverter.Core.Library.DataStore.Share || !_app.Settings.ShareStatus || App.ScreenshotFolder is not null) return;
         var target = StatusTarget;
         if (target is null) return;
         _lastStatusWrite = DateTime.UtcNow;

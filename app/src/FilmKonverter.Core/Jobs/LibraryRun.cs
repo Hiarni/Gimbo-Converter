@@ -760,7 +760,11 @@ public sealed class LibraryRun : IFileSkip
                 return new([single], false);
             }
             // Kurzer NAS-Aussetzer: Datei und Ordner fehlen scheinbar, obwohl sie da sind. Dann nicht austragen.
-            if (DateTime.UtcNow - e.AddedUtc < MissingGrace || !NetPath.DirReachable(_p.InputDir, RootTimeout)) return new([], true);
+            // Die Uhr eines anderen PCs kann nachgehen: dessen Einträge zählen erst ab dem ersten Lesen auf diesem PC.
+            DateTime added;
+            lock (_qLock)
+                added = e.AddedBy.Equals(FileLock.ComputerName, StringComparison.OrdinalIgnoreCase) ? e.AddedUtc : _qSeenAt.GetValueOrDefault(e.Id, DateTime.UtcNow);
+            if (DateTime.UtcNow - added < MissingGrace || !NetPath.DirReachable(_p.InputDir, RootTimeout)) return new([], true);
             // Nach der Wartezeit verfällt der Eintrag, aber nicht still.
             _obs.Status(L.T($"{e.Name} ist nicht mehr da (umbenannt, verschoben oder gelöscht?) und wurde aus der Warteschlange genommen.",
                             $"{e.Name} no longer exists (renamed, moved or deleted?) and was removed from the queue."));

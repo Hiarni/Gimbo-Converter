@@ -179,15 +179,17 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         DataStore.Link(output, input);
         Assert.True(WorkQueue.Modify(output, l =>
         {
-            l.Add(new QueueEntry { Relative = Path.Combine("Weg", "Alt.mkv"), AddedBy = "PC1", AddedUtc = DateTime.UtcNow.AddMinutes(-20), IsFile = true });
+            l.Add(new QueueEntry { Relative = Path.Combine("Weg", "Alt.mkv"), AddedBy = FileLock.ComputerName, AddedUtc = DateTime.UtcNow.AddMinutes(-20), IsFile = true });
             l.Add(new QueueEntry { Relative = Path.Combine("Weg", "Jung.mkv"), AddedBy = "PC1", AddedUtc = DateTime.UtcNow, IsFile = true });
+            // Die Uhr von PC1 geht nach: der Eintrag ist hier eben erst aufgetaucht und bekommt die volle Wartezeit.
+            l.Add(new QueueEntry { Relative = Path.Combine("Weg", "Fremd.mkv"), AddedBy = "PC1", AddedUtc = DateTime.UtcNow.AddMinutes(-20), IsFile = true });
         }));
         var obs = new Obs();
         var sw = Stopwatch.StartNew();
         await new LibraryRun(p, m.Tools, obs) { Cache = null, QueueOnly = true, WriteStatsLog = false }.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(1));
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(30));
         Assert.True(obs.Said($"{Path.Combine("Weg", "Alt.mkv")} ist nicht mehr da"), string.Join(" | ", obs.Statuses));
-        Assert.Equal(Path.Combine("Weg", "Jung.mkv"), Assert.Single(WorkQueue.Read(output)).Relative);
+        Assert.Equal([Path.Combine("Weg", "Fremd.mkv"), Path.Combine("Weg", "Jung.mkv")], WorkQueue.Read(output).Select(e => e.Relative).Order().ToArray());
     }
 
     [Fact]
