@@ -70,13 +70,13 @@ public partial class App : Application
             SessionIsEnding = true;
             var s = AppState.Instance;
             try { s.Save(); } catch { }
-            // Eine lange Analyse soll beim nächsten Start nicht alle Dateien neu prüfen.
-            try { Core.Media.ProbeCache.Shared?.Save(); } catch { }
             // Erst alles abbrechen, dann warten: Windows beendet das Programm beim Abmelden nach wenigen Sekunden.
             // Umbenennen und „Doppelte löschen“ nicht mitten in der Liste abbrechen (Protokoll, Warteschlange) und zuerst abwarten.
             if (s.Run.IsBusy) s.Run.CancelNow();
             if (s.Convert.IsRunning) s.Convert.CancelAndWait(TimeSpan.Zero);
             if (s.Repair.IsRunning) s.Repair.CancelAndWait(TimeSpan.Zero);
+            // Eine lange Analyse soll beim nächsten Start nicht alle Dateien neu prüfen.
+            try { Core.Media.ProbeCache.Shared?.Save(); } catch { }
             if (s.Rename.IsExecuting) s.Rename.WaitForWork(TimeSpan.FromSeconds(20));
             if (s.Library.IsDeletingDuplicates) s.Library.WaitForDelete(TimeSpan.FromSeconds(20));
             if (s.Run.IsBusy) s.Run.CancelAndWait(TimeSpan.FromSeconds(6));
