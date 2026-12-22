@@ -1621,7 +1621,11 @@ public sealed class LibraryRun : IFileSkip
                 return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Kodieren: die Quelle ist wohl beschädigt oder unvollständig, das Ergebnis wäre unvollständig. Verworfen.", "Read error while encoding: the source is probably damaged or incomplete, the result would be incomplete. Discarded.")), null);
             }
             ShowErrors(res.ErrorLines, false);
-            if (!File.Exists(paths.Temp)) return (new FileEnd(Outcome.Error, L.T("Temp-Datei fehlt.", "Temp file missing.")), null);
+            if (!await TempThereAsync(paths, ct).ConfigureAwait(false))
+            {
+                if (NetPath.DirReachable(paths.TargetDir, RootTimeout)) return (new FileEnd(Outcome.Error, L.T("Temp-Datei fehlt.", "Temp file missing.")), null);
+                if (TempUnreachable(state, paths) is { } tempGone) return tempGone;
+            }
 
             // Ein hängendes ffprobe (zähes NAS) eigens behandeln: sonst landete es in der allgemeinen Fehlerbehandlung.
             var probeHung = false;
@@ -1783,6 +1787,7 @@ public sealed class LibraryRun : IFileSkip
                 }
             }
 
+            if (!await TempThereAsync(paths, ct).ConfigureAwait(false) && TempUnreachable(state, paths) is { } sizeGone) return sizeGone;
             var newBytes = new FileInfo(paths.Temp).Length;
             var change = (newBytes - srcBytes) * 100d / srcBytes;
             var sizeText = FileCard.Size(srcBytes, newBytes, replace ? oldBytes : null);
@@ -2273,6 +2278,14 @@ public sealed class LibraryRun : IFileSkip
         if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) return (false, false);
         var outp = await _tools.CountVideoPacketsAsync(temp, Priority, ct).ConfigureAwait(false);
         return (CopyNotWorse(src, outp), false);
+    }
+
+    // Fehlt die fertige Zwischendatei, einmal kurz warten: bei einem Aussetzer von Sekunden wären sonst Stunden an Arbeit verloren.
+    private static async Task<bool> TempThereAsync(LibraryPaths paths, CancellationToken ct)
+    {
+        if (File.Exists(paths.Temp)) return true;
+        await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+        return File.Exists(paths.Temp);
     }
 
     // Temp-Datei gerade nicht erreichbar (NAS weg): liegt nicht an der Datei. Kein Fehlversuch, nichts gelöscht.
