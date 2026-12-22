@@ -553,8 +553,10 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                     var src = await tools.CountVideoPacketsAsync(file, Priority, ct);
                     await WaitWhilePausedAsync(ct);
                     var outp = await tools.CountVideoPacketsAsync(temp, Priority, ct);
-                    if (FfmpegTools.NotWorse(src, outp))
+                    var notWorse = LibraryRun.CopyNotWorse(src, outp);
+                    if (notWorse == true)
                         Info(L.T("Hinweis", "Note"), L.T("Das Original war schon beschädigt, das Ergebnis ist nicht schlechter.", "The original was already damaged, the result is not worse."), LineKind.Warn);
+                    else if (notWorse is null) problem = L.T("Videobilder lassen sich nicht zählen (Lesefehler, Netzwerk?)", "video frames cannot be counted (read error, network?)");
                     else problem = L.T($"Original zu stark beschädigt (Ergebnis hätte {outp} statt {src} Videobilder)", $"original too damaged (result would have {outp} instead of {src} video frames)");
                 }
             }

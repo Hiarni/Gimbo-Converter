@@ -379,7 +379,8 @@ public sealed partial class FfmpegTools
         }
     }
 
-    // Liest die ganze Datei und kann lange dauern.
+    // Liest die ganze Datei und kann lange dauern. -1: nicht zählbar. Bricht das Netz mittendrin ab, endet ffprobe trotzdem
+    // mit 0 und nennt die Zahl bis dahin, nur die Fehlerzeile verrät es.
     public async Task<long> CountVideoPacketsAsync(string file, System.Diagnostics.ProcessPriorityClass? priority = null,
         CancellationToken ct = default)
     {
@@ -389,6 +390,7 @@ public sealed partial class FfmpegTools
         var r = await ProcessRunner.RunAsync(FfprobePath,
             ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file],
             TimeSpan.FromSeconds(Math.Max(1800, bytes / 5_000_000)), ct, priority).ConfigureAwait(false);
+        if (r.ExitCode != 0 || r.StdErr.Split('\n').Any(FfmpegErrors.IsReadError)) return -1;
         return long.TryParse(r.StdOut.Trim().TrimEnd(','), out var n) ? n : -1;
     }
 

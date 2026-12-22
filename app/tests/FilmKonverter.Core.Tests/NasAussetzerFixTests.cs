@@ -1,0 +1,48 @@
+using System.Diagnostics;
+using FilmKonverter.Core.Jobs;
+using FilmKonverter.Core.Library;
+using FilmKonverter.Core.Media;
+using FilmKonverter.Core.Settings;
+
+namespace FilmKonverter.Core.Tests;
+
+// Kurze NAS-Aussetzer dürfen kein falsches Ergebnis hinterlassen.
+[Collection("media")]
+public sealed class NasAussetzerFixTests(TestMedia m) : TempDirs
+{
+    [SkippableFact]
+    public async Task Zaehlen_mit_Lesefehler_liefert_keine_Zahl()
+    {
+        var tools = await ScriptFfmpeg.CreateAsync(NewTempDir("wrap"), m.Tools, null, "echo 250; echo '[matroska,webm @ 0] Read error at pos. 4096 (0x1000)' >&2; exit 0");
+        Assert.Equal(-1, await tools.CountVideoPacketsAsync(m.Sdr8));
+        var cut = await ScriptFfmpeg.CreateAsync(NewTempDir("wrap"), m.Tools, null, "echo 250; echo '[matroska,webm @ 0] File ended prematurely at pos. 4096 (0x1000)' >&2; exit 0");
+        Assert.Equal(250, await cut.CountVideoPacketsAsync(m.Sdr8));
+    }
+
+    [SkippableFact]
+    public async Task Nachbessern_nennt_einen_Lesefehler_beim_Zaehlen_nicht_beschaedigt()
+    {
+        var lib = NewTempDir("zaehl");
+        var file = Path.Combine(lib, "Folge.mkv");
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24", "-f", "lavfi", "-i", "sine=440:sample_rate=48000", "-t", "10",
+            "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:level-idc=62", "-c:a", "aac", file]);
+        using (var fs = new FileStream(file, FileMode.Open, FileAccess.ReadWrite))
+        {
+            fs.Seek(20_000, SeekOrigin.Begin);
+            fs.Write(Enumerable.Repeat((byte)0xFF, 300).ToArray());
+        }
+        File.SetLastWriteTime(file, DateTime.Now.AddHours(-1));
+        var tools = await ScriptFfmpeg.CreateAsync(NewTempDir("wrap"), m.Tools, null, """
+            case " $* " in *" -count_packets "*) case "$*" in *gimbo-tmp*) echo 100;; *) echo 240;; esac; echo 'Read error at pos. 4096' >&2; exit 0;; esac
+            exec "$REAL" "$@"
+            """);
+        var p = Profile.Nvidia();
+        p.OutputDir = Path.Combine(lib, "nirgends");
+        var rec = new Recorder();
+        await new CleanupRun(p, tools, rec) { Cache = null }.RunAsync(new CleanupOptions { Folder = lib, ApplyProfileRules = false }, CancellationToken.None);
+        var end = rec.Files.Single().End;
+        Assert.Equal(Outcome.Error, end.Outcome);
+        Assert.True(end.Message.Contains("Lesefehler") || end.Message.Contains("read error"), end.Message);
+        Assert.DoesNotContain("beschädigt", end.Message);
+    }
+}

@@ -2266,7 +2266,7 @@ public sealed class LibraryRun : IFileSkip
         if (sres.ExitCode == 0 && ArgsBuilder.DecodeErrors(sres.ErrorLines).Count == 0) return (false, false);
         // Kopie bricht über der Fehlerquote ab, die Quelle nicht: die Pakete zählen gleich, lesbar sind sie trotzdem nicht.
         if (copyAborted && sres.ExitCode == 0) return (false, false);
-        if (IsIoReadError(FfmpegErrors.ReadErrors(sres.ErrorLines))) return (null, false);
+        if (IsIoReadError(FfmpegErrors.ReadErrors(sres.ErrorLines)) || sres.ErrorLines.Any(VerifyRun.CannotOpen)) return (null, false);
         if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) return (false, false);
         var src = await _tools.CountVideoPacketsAsync(source, Priority, ct).ConfigureAwait(false);
         // Jede Zählung liest die ganze Datei: zwischendurch auf „Anhalten“ und das Ende des Zeitfensters hören.
