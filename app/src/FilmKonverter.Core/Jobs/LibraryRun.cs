@@ -1417,6 +1417,18 @@ public sealed class LibraryRun : IFileSkip
 
             var (probeSize, probeTime) = FileReplace.Stamp(source);
             var media = await _tools.ProbeAsync(source, ct).ConfigureAwait(false);
+            if (media is null && !Scanner.StillBeingWritten(source))
+            {
+                // Kurzer NAS-Aussetzer: noch einmal lesen, bevor es als Fehlversuch zählt.
+                await Task.Delay(TimeSpan.FromSeconds(3), ct).ConfigureAwait(false);
+                media = await _tools.ProbeAsync(source, ct).ConfigureAwait(false);
+                if (media is null && !NetPath.FileReachable(source, RootTimeout))
+                {
+                    state.NotTheFile = state.Transient = true;
+                    return (new FileEnd(Outcome.Error, L.T("Quelle gerade nicht erreichbar (Netzwerk?). Kein Fehlversuch, die Datei wird erneut versucht.",
+                        "Source not reachable right now (network?). No failed attempt, the file is tried again.")), null);
+                }
+            }
             if (media is not null)
             {
                 if (probeSize >= 0) Cache?.Put(source, media, probeSize, probeTime);
