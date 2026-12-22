@@ -192,6 +192,28 @@ public sealed class RepairRunTests(TestMedia m)
         Assert.Equal(bytes, File.ReadAllBytes(file));
     }
 
+    [Fact]
+    public async Task Alte_Zwischendatei_einer_passenden_Datei_wird_entfernt()
+    {
+        var dir = NewDir();
+        var file = Path.Combine(dir, "Gut.mkv");
+        File.Copy(m.Sdr8, file);
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-2));
+        var temp = CleanupRun.TempFor(file);
+        File.WriteAllText(temp, "rest");
+        var run = new RepairRun(m.Tools, new Sink());
+        Assert.Equal(RepairOutcome.Fine, (await run.RepairFileAsync(file, Options(), CancellationToken.None)).Outcome);
+        Assert.True(File.Exists(temp));
+        File.SetLastWriteTimeUtc(temp, DateTime.UtcNow.AddHours(-3));
+        // Prüft ein anderer PC gerade (Sperre), bleibt sie.
+        var lockDir = Directory.CreateDirectory(Path.Combine(dir, "Gut.lock"));
+        Assert.Equal(RepairOutcome.Fine, (await run.RepairFileAsync(file, Options(), CancellationToken.None)).Outcome);
+        Assert.True(File.Exists(temp));
+        lockDir.Delete();
+        Assert.Equal(RepairOutcome.Fine, (await run.RepairFileAsync(file, Options(), CancellationToken.None)).Outcome);
+        Assert.False(File.Exists(temp));
+    }
+
     private sealed class Recorder : IRepairObserver
     {
         public volatile int StartedCount;

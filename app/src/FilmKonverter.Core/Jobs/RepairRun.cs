@@ -228,7 +228,11 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             var media = await tools.ProbeAsync(file, ct);
             if (media?.Video is null) return new RepairResult(RepairOutcome.Failed, L.T("Datei nicht lesbar oder ohne Video.", "File not readable or without video."));
             var plan = RepairPlanner.Plan(media, opt);
-            if (!plan.NeedsWork) return new RepairResult(RepairOutcome.Fine, L.T("Nichts zu tun.", "Nothing to do."));
+            if (!plan.NeedsWork)
+            {
+                CleanupRun.DropStaleTemp(file);
+                return new RepairResult(RepairOutcome.Fine, L.T("Nichts zu tun.", "Nothing to do."));
+            }
             var all = string.Join("; ", plan.Changes.Concat(plan.Notes));
             if (opt.DryRun) return new RepairResult(RepairOutcome.WouldChange, L.T($"Probelauf, würde ändern: {all}", $"Dry run, would change: {all}"));
             // Schreibgeschützt (Attribut): vorab melden, statt die Datei erst komplett umzuschreiben und dann bei jedem Lauf

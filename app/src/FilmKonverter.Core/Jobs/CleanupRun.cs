@@ -373,6 +373,16 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         catch { return true; }
     }
 
+    // Rest nach Absturz bei einer Datei, die nichts mehr braucht: sonst fände kein Lauf ihn je wieder. Eine Sperre heißt, ein
+    // anderer PC prüft gerade (das kann ohne Schreiben länger als eine Stunde dauern).
+    public static void DropStaleTemp(string file)
+    {
+        var temp = TempFor(file);
+        if (File.Exists(temp) && !FreshTemp(temp)
+            && !Directory.Exists(Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file) + ".lock")))
+            FileReplace.TryDelete(temp);
+    }
+
     public static DateTime TouchedTime(DateTime oldWriteUtc) => oldWriteUtc.AddSeconds(2);
 
     private static string Seconds(double s) => s.ToString("0.0", Fmt.De) + " s";
@@ -416,7 +426,11 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
 
             FileResult? Stop(TouchUpPlan p)
             {
-                if (p.Changes.Count == 0) return Plain(new FileEnd(Outcome.AlreadyOk, L.T("Nichts zu tun.", "Nothing to do.")) { Label = L.T("PASST", "FINE") });
+                if (p.Changes.Count == 0)
+                {
+                    DropStaleTemp(file);
+                    return Plain(new FileEnd(Outcome.AlreadyOk, L.T("Nichts zu tun.", "Nothing to do.")) { Label = L.T("PASST", "FINE") });
+                }
                 if (!playabilityOnly || p.Losses.Count == 0) return null;
                 foreach (var c in p.Losses) Info(L.T("Hinweis", "Note"), c.Text, LineKind.Warn);
                 return Plain(new FileEnd(Outcome.Skipped,

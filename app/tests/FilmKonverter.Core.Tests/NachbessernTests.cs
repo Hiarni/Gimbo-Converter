@@ -55,6 +55,21 @@ public sealed class NachbessernTests(TestMedia m)
     }
 
     [Fact]
+    public async Task Alte_Zwischendatei_einer_passenden_Datei_wird_entfernt()
+    {
+        var lib = NewDir("rest");
+        var file = Path.Combine(lib, "Gut.mkv");
+        File.Copy(m.Sdr8, file);
+        Age(file);
+        var temp = CleanupRun.TempFor(file);
+        File.WriteAllText(temp, "rest");
+        File.SetLastWriteTimeUtc(temp, DateTime.UtcNow.AddHours(-3));
+        var (rec, _) = await Clean(Foreign(), new CleanupOptions { Folder = lib, ApplyProfileRules = false });
+        Assert.Equal(Outcome.AlreadyOk, rec.Files.Single().End.Outcome);
+        Assert.False(File.Exists(temp));
+    }
+
+    [Fact]
     public async Task Titelbilder_zweite_Videospur_und_Schriftart_bleiben()
     {
         var lib = NewDir("cover");
