@@ -16,7 +16,6 @@ public sealed class LibraryPaths
     public string Source { get; }
     public string Name { get; }
     public string RelativeDir { get; }
-    public string RelativeFile { get; }
     public string TargetDir { get; }
     public string Output { get; }
     public string Temp { get; }
@@ -40,8 +39,6 @@ public sealed class LibraryPaths
         Output = Path.Combine(TargetDir, Name + ".mkv");
         Temp = Path.Combine(TargetDir, Name + ".part.mkv");
         Lock = Path.Combine(TargetDir, Name + ".lock");
-        var relSource = Path.GetRelativePath(inputRoot, source);
-        RelativeFile = relSource;
         Problem = Check(inputRoot);
     }
 

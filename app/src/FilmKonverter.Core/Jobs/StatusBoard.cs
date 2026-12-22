@@ -101,11 +101,11 @@ public static class StatusBoard
     {
         try
         {
-            var s = JsonSerializer.Deserialize<PeerStatus>(File.ReadAllText(file), Json);
-            if (s is null) return false;
             // Nur veraltete: ein geklonter PC (gleiche Kennung) oder ein gleichnamiger mit älterer Version (ohne Kennung) schreibt
             // laufend, ein umbenannter oder aktualisierter nicht mehr.
             if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) <= FreshFor) return false;
+            var s = JsonSerializer.Deserialize<PeerStatus>(File.ReadAllText(file), Json);
+            if (s is null) return false;
             return string.IsNullOrEmpty(s.Id) ? s.Machine.Equals(machine, StringComparison.OrdinalIgnoreCase) : s.Id == FileLock.MachineId;
         }
         catch
