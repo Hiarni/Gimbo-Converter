@@ -102,6 +102,20 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Liegt_das_Ziel_im_Quellordner_erscheint_jede_Folge_nur_einmal()
+    {
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(source, "Komprimiert");
+        var file = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, file).Output);
+        var opt = new RenameOptions { UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Libraries = [new RenameLibrary(source, target)] };
+        Assert.Equal(file, Assert.Single(RenamePlanner.Analyze([source], opt)).Source);
+        // Im Ziel selbst gewählt: dort umbenennen bleibt möglich.
+        Assert.Single(RenamePlanner.Analyze([target], opt));
+    }
+
+    [Fact]
     public void Belegter_Name_im_Zielordner_zeigt_schon_die_Vorschau()
     {
         var root = NewRoot();

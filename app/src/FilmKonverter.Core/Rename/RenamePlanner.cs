@@ -188,7 +188,13 @@ public static partial class RenamePlanner
 
     public static List<RenameItem> Analyze(IEnumerable<string> sources, RenameOptions opt, CancellationToken ct = default)
     {
-        var files = CollectFiles(sources, opt.Extensions);
+        var chosen = sources.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
+        // Umgewandelte Dateien im Zielordner (liegt oft im Quellordner) zieht ihre Quelle mit: nicht noch einmal als eigene Quelle.
+        // Nur wenn der gewählte Ordner selbst im Ziel liegt (Quelle gleich Ziel, oder bewusst dort umbenennen), bleiben sie.
+        var outputs = opt.Libraries.Where(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && !Scanner.IsInside(l.InputRoot, l.OutputRoot)
+                                               && !chosen.Any(s => Scanner.IsInside(s, l.OutputRoot)))
+            .Select(l => l.OutputRoot).ToList();
+        var files = CollectFiles(chosen, opt.Extensions).Where(f => !outputs.Any(o => Scanner.IsInside(f, o))).ToList();
         if (opt.Kind == RenameKind.Movies) return AnalyzeMovies(files, opt, ct);
         var shows = new Dictionary<string, (string Title, string Year, bool FromFolder)>(StringComparer.OrdinalIgnoreCase);
         var items = new List<RenameItem>();
