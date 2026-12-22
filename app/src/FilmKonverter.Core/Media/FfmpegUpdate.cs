@@ -245,19 +245,25 @@ public static class FfmpegUpdate
     }
 
     /// <summary>Entfernt Reste abgebrochener Updates („download-*.zip“, „*.tmp-*“, „*.alt-*“) älter als <paramref name="olderThan"/>; gerade geschriebene Dateien sind gesperrt und bleiben.</summary>
-    public static void CleanupDownloads(string root, TimeSpan olderThan)
+    // asideOlderThan: „*.alt-*“ ist nach einem Abbruch mitten im Tausch womöglich die einzige Kopie der bisherigen Version.
+    public static void CleanupDownloads(string root, TimeSpan olderThan, TimeSpan? asideOlderThan = null)
     {
         try
         {
             if (!Directory.Exists(root)) return;
             var cut = DateTime.UtcNow - olderThan;
+            var asideCut = DateTime.UtcNow - (asideOlderThan ?? olderThan);
             foreach (var f in Directory.GetFiles(root, "download-*.zip"))
             {
                 try { if (File.GetLastWriteTimeUtc(f) <= cut) File.Delete(f); } catch { }
             }
-            foreach (var d in Directory.GetDirectories(root, "*.tmp-*").Concat(Directory.GetDirectories(root, "*.alt-*")))
+            foreach (var d in Directory.GetDirectories(root, "*.tmp-*"))
             {
                 try { if (Directory.GetLastWriteTimeUtc(d) <= cut) Directory.Delete(d, recursive: true); } catch { }
+            }
+            foreach (var d in Directory.GetDirectories(root, "*.alt-*"))
+            {
+                try { if (Directory.GetLastWriteTimeUtc(d) <= asideCut) Directory.Delete(d, recursive: true); } catch { }
             }
         }
         catch { }

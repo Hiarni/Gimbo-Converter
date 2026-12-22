@@ -398,6 +398,15 @@ public class EinstellungenUpdateFixTests
         Assert.Equal(["nicht-meins.txt"], Directory.GetFiles(root).Select(Path.GetFileName).ToArray());
         Assert.Equal(["9.1-full_build-shared"], Directory.GetDirectories(root).Select(Path.GetFileName).ToArray());
 
+        // Beim Start: junge Reste gleich weg, der beiseitegelegte bisherige Ordner bleibt noch.
+        File.WriteAllText(Path.Combine(root, "download-ghi789.zip"), "x");
+        Directory.CreateDirectory(Path.Combine(root, "9.3-full_build-shared.tmp-ghi789"));
+        Directory.CreateDirectory(Path.Combine(root, "9.1-full_build-shared.alt-ghi789"));
+        FfmpegUpdate.CleanupDownloads(root, TimeSpan.Zero, TimeSpan.FromHours(1));
+        Assert.Equal(["nicht-meins.txt"], Directory.GetFiles(root).Select(f => Path.GetFileName(f)!).ToArray());
+        Assert.Equal(["9.1-full_build-shared", "9.1-full_build-shared.alt-ghi789"], Directory.GetDirectories(root).Select(d => Path.GetFileName(d)!).Order(StringComparer.Ordinal).ToArray());
+        Directory.Delete(Path.Combine(root, "9.1-full_build-shared.alt-ghi789"));
+
         File.WriteAllText(Path.Combine(root, "download-def456.zip"), "x");
         FfmpegUpdate.Prune(root, Path.Combine(root, "9.1-full_build-shared"));
         Assert.Equal(["nicht-meins.txt"], Directory.GetFiles(root).Select(Path.GetFileName).ToArray());

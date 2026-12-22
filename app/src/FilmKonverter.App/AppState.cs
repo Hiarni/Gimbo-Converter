@@ -184,8 +184,9 @@ public sealed class AppState
         if (BundledFolder is not null) return BundledFolder;
         if (EmbeddedFolder is null)
         {
-            // Reste abgebrochener ffmpeg-Updates (Download-ZIP, halb entpackte Ordner) vom letzten Mal wegräumen.
-            if (App.ScreenshotFolder is null) _ = Task.Run(() => FfmpegUpdate.CleanupDownloads(FfmpegUpdateRoot, TimeSpan.FromHours(1)));
+            // Reste abgebrochener ffmpeg-Updates (Download-ZIP, halb entpackte Ordner) vom letzten Mal wegräumen. Gleich, auch wenn
+            // jung (Abmelden oder Setup mitten im Update): beim Start lädt kein anderer, die Einzelinstanz-Sperre verhindert das.
+            if (App.ScreenshotFolder is null) _ = Task.Run(() => FfmpegUpdate.CleanupDownloads(FfmpegUpdateRoot, TimeSpan.Zero, TimeSpan.FromHours(1)));
             var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboKonverter", "ffmpeg");
             try
             {
