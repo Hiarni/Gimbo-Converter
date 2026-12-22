@@ -763,6 +763,12 @@ public sealed partial class RenameViewModel : ObservableObject
     private bool CanExecute() => !Working && SelectedCount > 0;
 
     [ObservableProperty] private bool _isExecuting;
+    private Task? _work;
+
+    public void WaitForWork(TimeSpan wait)
+    {
+        try { _work?.Wait(wait); } catch { }
+    }
 
     [RelayCommand(CanExecute = nameof(CanExecute))]
     private async Task ExecuteAsync()
@@ -792,7 +798,9 @@ public sealed partial class RenameViewModel : ObservableObject
         {
             var opt = Options();
             var prog = new Progress<(int Done, int Total)>(x => Progress = x.Total > 0 ? x.Done * 100d / x.Total : 0);
-            var res = await Task.Run(() => RenamePlanner.Execute(run, opt, prog));
+            var work = Task.Run(() => RenamePlanner.Execute(run, opt, prog));
+            _work = work;
+            var res = await work;
             FollowSources(res.Moved);
             _app.WriteLog($"Umbenennen: {res.Renamed} Folgen, {res.Files} Dateien, {res.Failed} Fehler, {skipped} seit der Bestaetigung geaendert, Protokoll {res.Journal}");
             foreach (var e in res.Errors) _app.WriteLog("Umbenennen FEHLER " + e);
@@ -927,7 +935,9 @@ public sealed partial class RenameViewModel : ObservableObject
         string msg;
         try
         {
-            var res = await Task.Run(() => RenamePlanner.Undo(j.File));
+            var work = Task.Run(() => RenamePlanner.Undo(j.File));
+            _work = work;
+            var res = await work;
             FollowSources(res.Moved);
             _app.WriteLog($"Umbenennen rueckgaengig: {res.Renamed} Dateien, {res.Failed} uebersprungen ({j.File})");
             foreach (var e in res.Errors) _app.WriteLog("Umbenennen rueckgaengig FEHLER " + e);

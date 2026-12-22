@@ -72,6 +72,9 @@ public partial class App : Application
             if (AppState.Instance.Run.IsBusy) AppState.Instance.Run.CancelAndWait(TimeSpan.FromSeconds(6));
             if (AppState.Instance.Convert.IsRunning) AppState.Instance.Convert.CancelAndWait(TimeSpan.FromSeconds(4));
             if (AppState.Instance.Repair.IsRunning) AppState.Instance.Repair.CancelAndWait(TimeSpan.FromSeconds(4));
+            // Abmelden oder Setup: Umbenennen und „Doppelte löschen“ nicht mitten in der Liste abbrechen (Protokoll, Warteschlange).
+            if (AppState.Instance.Rename.IsExecuting) AppState.Instance.Rename.WaitForWork(TimeSpan.FromSeconds(20));
+            if (AppState.Instance.Library.IsDeletingDuplicates) AppState.Instance.Library.WaitForDelete(TimeSpan.FromSeconds(20));
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
