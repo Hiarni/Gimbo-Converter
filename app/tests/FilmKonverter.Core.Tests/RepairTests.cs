@@ -138,6 +138,18 @@ public sealed class RepairRunTests(TestMedia m)
     }
 
     [Fact]
+    public async Task Alte_part_Datei_haelt_die_Reparatur_nicht_auf()
+    {
+        var file = await BrokenMkvAsync(NewDir());
+        var part = Path.Combine(Path.GetDirectoryName(file)!, "Film (2001).part.mkv");
+        File.WriteAllText(part, "x");
+        var run = new RepairRun(m.Tools, new Sink());
+        Assert.Equal(RepairOutcome.Skipped, (await run.RepairFileAsync(file, Options(dry: true), CancellationToken.None)).Outcome);
+        File.SetLastWriteTimeUtc(part, DateTime.UtcNow.AddHours(-3));
+        Assert.Equal(RepairOutcome.WouldChange, (await run.RepairFileAsync(file, Options(dry: true), CancellationToken.None)).Outcome);
+    }
+
+    [Fact]
     public async Task Probelauf_fasst_nichts_an()
     {
         var file = await BrokenMkvAsync(NewDir());

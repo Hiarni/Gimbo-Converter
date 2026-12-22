@@ -220,7 +220,9 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             var seen = new FileInfo(file);
             if (!seen.Exists) return new RepairResult(RepairOutcome.Skipped, L.T("Datei ist nicht mehr vorhanden.", "File no longer exists."));
             var window = TimeSpan.FromMinutes(Math.Max(0, opt.SkipNewerThanMinutes));
-            if (Scanner.IsFresh(seen, window) || File.Exists(Path.Combine(dir, name + ".part.mkv")))
+            // Eine alte .part.mkv (Absturz, Quelle inzwischen gelöscht) heißt nicht „in Arbeit“: sonst bliebe die Datei für immer übrig.
+            var part = Path.Combine(dir, name + ".part.mkv");
+            if (Scanner.IsFresh(seen, window) || File.Exists(part) && CleanupRun.FreshTemp(part))
                 return new RepairResult(RepairOutcome.Skipped, L.T("Gerade erst geschrieben oder in Arbeit, beim nächsten Mal.", "Just written or in progress, next time."));
 
             var media = await tools.ProbeAsync(file, ct);
