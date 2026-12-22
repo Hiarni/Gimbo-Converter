@@ -270,13 +270,17 @@ public static partial class EpisodeParser
 
     // spacedSep: steht ein Leerzeichen vor dem Titel, bleibt der Punkt auch in einem einzelnen Titelwort („eps1.0_hellofriend“, „A.I“),
     // außer ein Teil ist eine Release-Angabe („Pilot.FRENCH“).
+    private static readonly HashSet<string> DottedAbbreviations = new(["mrs", "prof", "sgt", "capt", "rev"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> DottedDomains = new(["com", "net", "org"], StringComparer.OrdinalIgnoreCase);
+
     private static string CleanTitle(string rest, bool spacedSep)
     {
         var s = rest.Trim(TitleTrim);
         if (spacedSep && rest.Trim(' ', '-', '_', '–', '—').StartsWith("...", StringComparison.Ordinal)) s = "..." + s;
         // Mit Leerzeichen ist der Punkt Teil des Titels ("Mr. Smith"); nur an Release-Angaben trennen ("Titel.1080p").
-        // „Der.Anfang“ (nur Wörter ab drei Buchstaben) ist trotzdem mit Punkten geschrieben, „A.I“ und „Mr.Robot“ nicht.
-        var dottedWords = s.Split('.') is { Length: > 1 } parts && parts.All(c => c.Length >= 3 && c.All(char.IsLetter));
+        // „Der.Anfang“ (nur Wörter ab drei Buchstaben) ist trotzdem mit Punkten geschrieben, „A.I“, „Mrs.Doubtfire“ und „Amazon.com“ nicht.
+        var dottedWords = s.Split('.') is { Length: > 1 } parts && parts.All(c => c.Length >= 3 && c.All(char.IsLetter))
+                          && !DottedAbbreviations.Contains(parts[0]) && !DottedDomains.Contains(parts[^1]);
         var spaced = s.Contains(' ') || spacedSep && !dottedWords && !s.Split('.').Any(c => IsReleaseToken(c) || SceneChunk(c));
         var tokens = !spaced ? s.Split(new[] { '.', ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
             : s.Split(new[] { ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
