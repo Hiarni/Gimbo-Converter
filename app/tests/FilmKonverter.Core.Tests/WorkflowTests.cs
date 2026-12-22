@@ -18,6 +18,9 @@ public sealed class WorkflowTests(TestMedia m)
             var dst = Path.Combine(input, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
             File.Copy(src, dst);
+            // Frisch erzeugte Testclips unter der Mindestgröße gälten sonst als „wird noch geschrieben“ und der Lauf wartete.
+            File.SetCreationTimeUtc(dst, DateTime.UtcNow.AddDays(-1));
+            File.SetLastWriteTimeUtc(dst, DateTime.UtcNow.AddDays(-1));
         }
         var p = Profile.Nvidia();
         p.Name = "Test";
