@@ -196,6 +196,23 @@ public sealed class RenameTests
     }
 
     [Fact]
+    public void Nur_anders_normalisierter_Name_gilt_nicht_als_belegt()
+    {
+        var root = NewRoot();
+        var dir = Path.Combine(root, "Insel", "Staffel 1");
+        var stem = "S01E04 - Café".Normalize(System.Text.NormalizationForm.FormD);
+        Touch(Path.Combine(dir, stem + ".mkv"));
+        Touch(Path.Combine(dir, stem + ".de.srt"));
+        var items = RenamePlanner.Analyze([root], new RenameOptions { UseNfo = false });
+        var item = Assert.Single(items);
+        item.NewName = "S01E04 - Café".Normalize(System.Text.NormalizationForm.FormC);
+        item.Edited = true;
+        RenamePlanner.Render(items, RenameOptions.DefaultTemplate);
+        RenamePlanner.Validate(items);
+        Assert.Equal(RenameStatus.Ready, item.Status);
+    }
+
+    [Fact]
     public void Schema_aendern_ohne_neue_Analyse_behaelt_Handarbeit()
     {
         var root = NewRoot();

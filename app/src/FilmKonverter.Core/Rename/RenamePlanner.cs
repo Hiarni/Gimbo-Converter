@@ -1033,7 +1033,8 @@ public static partial class RenamePlanner
         {
             var dir = Path.GetDirectoryName(it.Source)!;
             var newFile = Path.Combine(dir, it.NewName + Path.GetExtension(it.Source));
-            if (folders.Named(dir, Path.GetFileName(newFile)) is not null && !string.Equals(newFile, it.Source, StringComparison.OrdinalIgnoreCase))
+            // Gefunden wird auch die Quelle selbst, wenn sich der Name nur in der Unicode-Form unterscheidet (macOS-Freigaben).
+            if (folders.Named(dir, Path.GetFileName(newFile)) is { } hit && !string.Equals(hit, it.Source, StringComparison.OrdinalIgnoreCase))
             {
                 Conflict(it, L.T("Eine Datei mit dem neuen Namen gibt es schon", "A file with the new name already exists"));
                 continue;
@@ -1046,7 +1047,8 @@ public static partial class RenamePlanner
             }
             // Ist der neue Name einer Begleitdatei schon belegt, bricht Execute dort ab: schon hier als Konflikt zeigen.
             if (Companions(it.Source, folders).Select(c => (Old: Path.GetFileName(c), New: it.NewName + SuffixAfter(Path.GetFileName(c), it.OldName)))
-                    .FirstOrDefault(c => !string.Equals(c.Old, c.New, StringComparison.OrdinalIgnoreCase) && folders.Named(dir, c.New) is not null) is { New: not null } busy)
+                    .FirstOrDefault(c => !string.Equals(c.Old, c.New, StringComparison.OrdinalIgnoreCase)
+                                         && folders.Named(dir, c.New) is { } hit && !string.Equals(Path.GetFileName(hit), c.Old, StringComparison.OrdinalIgnoreCase)) is { New: not null } busy)
             {
                 Conflict(it, L.T($"Eine Begleitdatei mit dem neuen Namen gibt es schon ({busy.New})", $"a companion file with the new name already exists ({busy.New})"));
                 continue;
@@ -1058,7 +1060,7 @@ public static partial class RenamePlanner
             }
             // Auch im Zielordner (Ausgabe und ihre Begleitdateien); Vermerke in der Ablage ersetzt Execute selbst.
             if (Moves(it, folders, marks: false).FirstOrDefault(m => !string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase)
-                    && folders.Named(Path.GetDirectoryName(m.To)!, Path.GetFileName(m.To)) is not null
+                    && folders.Named(Path.GetDirectoryName(m.To)!, Path.GetFileName(m.To)) is { } hit && !string.Equals(hit, m.From, StringComparison.OrdinalIgnoreCase)
                     && !DistinctStores(it).Any(s => DataStore.InStore(s.OutputRoot, m.To))) is { } taken)
             {
                 Conflict(it, L.T($"Im Zielordner gibt es den neuen Namen schon ({Path.GetFileName(taken.To)})", $"the new name already exists in the target folder ({Path.GetFileName(taken.To)})"));
