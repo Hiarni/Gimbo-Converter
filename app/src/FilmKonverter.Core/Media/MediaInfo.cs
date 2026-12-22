@@ -120,7 +120,7 @@ public sealed class MediaInfo
 
     public bool DurationFromTimestamps => FormatName is "mpegts" or "mpeg" or "mpegtsraw";
 
-    public double? TotalRateKbit => DurationSeconds > 0 && SizeBytes > 0 ? SizeBytes * 8d / DurationSeconds / 1000d : null;
+    public double? TotalRateKbit => PlaySeconds > 0 && SizeBytes > 0 ? SizeBytes * 8d / PlaySeconds / 1000d : null;
 
     public (double? Kbit, string Source) VideoRate
     {

@@ -202,6 +202,13 @@ public sealed class KennzeichenHdrLatmTests
         Assert.Equal(6000, mkv.PlaySeconds);
         Assert.Equal(6720, new MediaInfo { DurationSeconds = 6720, FormatName = "matroska,webm", Streams = [Video(dur: 0)] }.PlaySeconds);
         Assert.Equal(6720, new MediaInfo { DurationSeconds = 6720, FormatName = "mpegts", Streams = [Video(dur: 6000)] }.PlaySeconds);
+        // Auch Datenrate und Platzprognose: 750 MB in 100 min sind 1000 kbit/s, nicht 893.
+        var sized = new MediaInfo { DurationSeconds = 6720, SizeBytes = 750_000_000, FormatName = "matroska,webm", Streams = [Video(dur: 6000), Audio(1, dur: 6000), Sub(2)] };
+        Assert.Equal(1000, sized.TotalRateKbit!.Value, 3);
+        var p = Profile.Nvidia();
+        var plan = Planner.Decide(sized, p).Plan!;
+        var plain = new MediaInfo { DurationSeconds = 6000, SizeBytes = 750_000_000, FormatName = "matroska,webm", Streams = [Video(dur: 6000), Audio(1, dur: 6000), Sub(2)] };
+        Assert.Equal(FilmKonverter.Core.Library.LibraryAnalyzer.Estimate(plain, Planner.Decide(plain, p).Plan!, p), FilmKonverter.Core.Library.LibraryAnalyzer.Estimate(sized, plan, p));
     }
 
     [Fact]

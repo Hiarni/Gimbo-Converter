@@ -179,7 +179,7 @@ public static class LibraryAnalyzer
             var known = s?.KnownRateKbit;
             audioKbit += known ?? (t.Lossless || t.Codec == "flac" ? 1500 : (s?.Channels ?? 2) > 2 ? 640 : 192);
         }
-        return (long)((videoKbit + audioKbit) * 1000 / 8 * Math.Max(0, m.DurationSeconds));
+        return (long)((videoKbit + audioKbit) * 1000 / 8 * Math.Max(0, m.PlaySeconds));
     }
 
     /// <param name="scanRoot">Nur diesen Ordner lesen (muss im Quellordner des Profils liegen; Abgleich mit dem Ziel bleibt).
