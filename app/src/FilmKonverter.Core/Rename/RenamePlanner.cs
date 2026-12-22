@@ -1496,25 +1496,28 @@ public static partial class RenamePlanner
             }
             read.Add(m);
         }
-        var moves = WithLateOutputs(WithoutRolledBack(read), HeaderLibraries(header));
-        foreach (var m in moves)
+        var libs = HeaderLibraries(header);
+        return UndoMoves(journalFile, lines, WithLateOutputs(WithoutRolledBack(read), libs), libs, kept, ct);
+    }
+
+    // Je Folge prüfen und sperren: eine belegte Folge bleibt offen, statt das ganze Rückgängig aufzuhalten. Eine verwaiste Sperre
+    // (abgestürzte Reparatur) wird übernommen.
+    private static string? GroupBusy(List<FileMove> group, List<RenameLibrary> libs, List<FileLock> locks)
+    {
+        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in group)
         {
             var dir = Path.GetDirectoryName(m.To) ?? "";
             var stem = Path.GetFileNameWithoutExtension(m.To);
-            if (Directory.Exists(Path.Combine(dir, stem + ".lock")) || File.Exists(Path.Combine(dir, stem + ".part.mkv")))
-                return new RenameResult(0, 0, moves.Count, [Busy(m.To)], journalFile);
+            if (File.Exists(Path.Combine(dir, stem + ".part.mkv"))) return Busy(m.To);
+            var lockDir = Path.Combine(dir, stem + ".lock");
+            if (!Directory.Exists(lockDir) || !held.Add(lockDir)) continue;
+            if (FileLock.TryAcquire(lockDir, 24, out _, "Umbenennen") is not { } lk) return Busy(m.To);
+            locks.Add(lk);
         }
-        var locks = new List<FileLock>();
-        try
-        {
-            var libs = HeaderLibraries(header);
-            if (LockTargets(libs, moves, locks) is { } busy) return new RenameResult(0, 0, moves.Count, [busy], journalFile);
-            return UndoMoves(journalFile, lines, moves, libs, kept, ct);
-        }
-        finally
-        {
-            foreach (var l in locks) l.Dispose();
-        }
+        foreach (var h in libs)
+            if (LockTargets(h, libs, group, locks, held) is { } busy) return busy;
+        return null;
     }
 
     // Nach dem Umbenennen kodiert (anderer PC, späterer Lauf): Ausgabe und Vermerke stehen nicht im Protokoll, gehören aber zur Folge.
@@ -1553,14 +1556,6 @@ public static partial class RenamePlanner
 
     // Fuer jede zurueckzubenennende Quelle die Sperren im Zielordner nehmen (aktueller und kuenftiger Name), damit dort niemand
     // zu kodieren beginnt. Der Zielordner ergibt sich aus dem Protokollkopf, nicht aus dem Ordner der Datei.
-    private static string? LockTargets(List<RenameLibrary> libs, List<FileMove> moves, List<FileLock> locks)
-    {
-        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var h in libs)
-            if (LockTargets(h, libs, moves, locks, held) is { } busy) return busy;
-        return null;
-    }
-
     private static string? LockTargets(RenameLibrary h, List<RenameLibrary> libs, List<FileMove> moves, List<FileLock> locks, HashSet<string> held)
     {
         bool sameRoots;
@@ -1681,34 +1676,48 @@ public static partial class RenamePlanner
             // Abbrechen nur zwischen zwei Folgen: mittendrin bliebe eine halb zurückgenommene Folge.
             if (ct.IsCancellationRequested) FollowQueue();
             ct.ThrowIfCancellationRequested();
-            for (var i = g.Count - 1; i >= 0; i--)
+            var groupLocks = new List<FileLock>();
+            try
             {
-                var step = UndoOne(g[i]);
-                if (step == UndoStep.Done) done.Add(g[i]);
-                else if (step == UndoStep.Open) open.Add(g[i]);
-                else if (step == UndoStep.Failed)
+                if (GroupBusy(g, libs, groupLocks) is { } why)
                 {
-                    // Der Rest der Folge (davor im Protokoll, also Quelle und ihre Begleitdateien) bleibt beim neuen Namen und offen.
-                    open.AddRange(g.Take(i + 1));
-                    foreach (var d in done)
-                    {
-                        try
-                        {
-                            File.Move(d.From, d.To);
-                            ok--;
-                            foreach (var lib in libs) StoreMoved(lib.OutputRoot, [d]);
-                            back.Remove((d.To, d.From));
-                            moved.Remove((d.To, d.From));
-                            open.Add(d);
-                        }
-                        catch (Exception ex)
-                        {
-                            errors.Add(L.T($"{Path.GetFileName(d.From)}: nicht wieder auf den neuen Namen gebracht ({ex.Message})",
-                                           $"{Path.GetFileName(d.From)}: not moved back to the new name ({ex.Message})"));
-                        }
-                    }
-                    break;
+                    errors.Add(why);
+                    open.AddRange(g);
+                    continue;
                 }
+                for (var i = g.Count - 1; i >= 0; i--)
+                {
+                    var step = UndoOne(g[i]);
+                    if (step == UndoStep.Done) done.Add(g[i]);
+                    else if (step == UndoStep.Open) open.Add(g[i]);
+                    else if (step == UndoStep.Failed)
+                    {
+                        // Der Rest der Folge (davor im Protokoll, also Quelle und ihre Begleitdateien) bleibt beim neuen Namen und offen.
+                        open.AddRange(g.Take(i + 1));
+                        foreach (var d in done)
+                        {
+                            try
+                            {
+                                File.Move(d.From, d.To);
+                                ok--;
+                                foreach (var lib in libs) StoreMoved(lib.OutputRoot, [d]);
+                                back.Remove((d.To, d.From));
+                                moved.Remove((d.To, d.From));
+                                open.Add(d);
+                            }
+                            catch (Exception ex)
+                            {
+                                errors.Add(L.T($"{Path.GetFileName(d.From)}: nicht wieder auf den neuen Namen gebracht ({ex.Message})",
+                                               $"{Path.GetFileName(d.From)}: not moved back to the new name ({ex.Message})"));
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+            finally
+            {
+                foreach (var l in groupLocks) l.Dispose();
             }
         }
         // Begleitdateien eines offen gebliebenen Videos mit offen lassen: sonst nähme das spätere Rückgängig nur das Video zurück.

@@ -332,6 +332,40 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Rueckgaengig_laesst_nur_die_belegte_Folge_offen()
+    {
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(root, "Ziel");
+        var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        var b = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E02.Zwei.German.1080p.mkv"));
+        // Eine alte, verwaiste Sperre neben einer dritten Folge hält das Rückgängig nicht auf.
+        var c = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E03.Drei.German.1080p.mkv"));
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(source, target)],
+        };
+        var r = RenamePlanner.Execute(RenamePlanner.Analyze([source], opt), opt);
+        Assert.Equal(3, r.Renamed);
+        var dir = Path.GetDirectoryName(a)!;
+        // Folge 2 kodiert gerade ein anderer PC.
+        var newB = Path.Combine(dir, "Show - S01E02 - Zwei.mkv");
+        var part = Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, newB).Temp);
+        var stale = Directory.CreateDirectory(Path.Combine(dir, "Show - S01E03 - Drei.lock"));
+        File.WriteAllText(Path.Combine(stale.FullName, "info.txt"), "pc=ALT");
+        Directory.SetCreationTimeUtc(stale.FullName, DateTime.UtcNow.AddDays(-3));
+        File.SetLastWriteTimeUtc(Path.Combine(stale.FullName, "info.txt"), DateTime.UtcNow.AddDays(-3));
+        var u = RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(a));
+        Assert.True(File.Exists(c));
+        Assert.True(File.Exists(newB));
+        File.Delete(part);
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(b));
+    }
+
+    [Fact]
     public void Verwaiste_Begleitdatei_bleibt_beim_Rueckgaengig_bei_ihrer_Folge()
     {
         var root = NewRoot();
