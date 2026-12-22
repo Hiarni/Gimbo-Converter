@@ -104,11 +104,19 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
                 observer.ScanStarted(root);
                 // Die Tagesgrenze fragt je Datei das NAS ab: mit im Hintergrund und abbrechbar, sonst stünde der Start bei tausenden Folgen.
                 var cut = opt.Days > 0 ? DateTime.Now.AddDays(-opt.Days) : (DateTime?)null;
+                // Nachbessern und Reparieren behalten die alten Zeitstempel: geprüft, aber in anderer Größe, zählt wie neu.
                 var (scan, recent) = await Task.Run(() =>
                 {
                     var s = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = Window(opt), Cancel = ct });
+                    var sizes = cut is null ? null : MarkList.VerifiedSizes(root);
                     var r = cut is not { } c ? s.Files
-                        : s.Files.Where(f => { ct.ThrowIfCancellationRequested(); var fi = new FileInfo(f); return fi.LastWriteTime >= c || fi.CreationTime >= c; }).ToList();
+                        : s.Files.Where(f =>
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            var fi = new FileInfo(f);
+                            return fi.LastWriteTime >= c || fi.CreationTime >= c
+                                   || sizes!.TryGetValue(Path.GetRelativePath(root, f), out var known) && !known.Contains(fi.Length);
+                        }).ToList();
                     return (s, r);
                 }, ct);
                 files = recent;
@@ -283,9 +291,10 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         if (changed) return TooNewChanged();
         // Sonst verschöbe jeder Prüflauf die Datei und der nächste Lauf baute sie aus demselben Original wieder auf.
         // Mehr Fehler als beim Übernehmen sind neuer Schaden und zählen wie bei jeder anderen Datei.
-        if (marked is not null && MarkList.SourceErrors(root, marked, size) is { } known && (known < 0 || errors.Count <= known))
+        var errorCount = Math.Max(errors.Count, res.DecodeErrorCount);
+        if (marked is not null && MarkList.SourceErrors(root, marked, size) is { } known && (known < 0 || errorCount <= known))
         {
-            if (known < 0) MarkList.MarkSourceDamaged(root, marked, size, errors.Count);
+            if (known < 0) MarkList.MarkSourceDamaged(root, marked, size, errorCount);
             MarkList.MarkVerified(root, marked, size, "im Prueflauf, Fehler wie im Original");
             return new FileEnd(Outcome.Skipped, L.T("Fehler wie im Original (Video unverändert übernommen). Nichts verschoben.",
                                                     "Same errors as the original (video copied unchanged). Nothing moved."));

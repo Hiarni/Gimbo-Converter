@@ -95,6 +95,28 @@ public static class MarkList
 
     public static bool IsVerified(string outputRoot, string outputFile, long size) => File.Exists(VerifyFile(outputRoot, outputFile, size));
 
+    // Geprüfte Größen je Datei (Pfad relativ zum Ziel), mit einer einzigen Ordnersuche statt einer Abfrage je Datei.
+    public static Dictionary<string, HashSet<long>> VerifiedSizes(string outputRoot)
+    {
+        var map = new Dictionary<string, HashSet<long>>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var dir = DataStore.VerifyMarks(outputRoot);
+            if (!Directory.Exists(dir)) return map;
+            foreach (var f in Directory.EnumerateFiles(dir, "*.ok", SearchOption.AllDirectories))
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(Path.GetRelativePath(dir, f), @"^(?<f>.+)\.(?<n>[0-9]+)\.ok$");
+                if (!m.Success || !long.TryParse(m.Groups["n"].Value, out var n)) continue;
+                if (!map.TryGetValue(m.Groups["f"].Value, out var set)) map[m.Groups["f"].Value] = set = [];
+                set.Add(n);
+            }
+        }
+        catch
+        {
+        }
+        return map;
+    }
+
     // Video unverändert aus einem schon beschädigten Original übernommen: Zahl der Dekodierfehler der ganzen Datei, leer solange
     // unbekannt. Eigener Name, damit die Datei nicht als geprüft gilt; „.ok“ am Ende, damit Umbenennen den Vermerk mitnimmt.
     public static string SourceDamagedFile(string outputRoot, string outputFile, long size) =>

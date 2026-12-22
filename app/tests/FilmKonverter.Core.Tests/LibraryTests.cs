@@ -392,6 +392,54 @@ public sealed class LibraryTests(TestMedia m)
     }
 
     [Fact]
+    public async Task Prueflauf_zaehlt_auch_die_ausgelassenen_Fehlerzeilen()
+    {
+        var root = Path.Combine(m.Dir, "vfy-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(Path.Combine(root, "S"));
+        var file = Path.Combine(root, "S", "viele.mkv");
+        File.Copy(m.Long720, file);
+        var size = new FileInfo(file).Length;
+        // Beim Übernehmen 900 Fehler gezählt, jetzt sind es 2000: neuer Schaden, auch wenn ffmpeg nur gekürzt gelesen wird.
+        Assert.True(MarkList.MarkSourceDamaged(root, file, size, 900));
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(root, "wrap"), m.Tools, """
+            for a in "$@"; do if [ "$a" = "null" ]; then
+              i=0; while [ $i -lt 2000 ]; do echo "[h264 @ 0x1] error while decoding MB $i 1" >&2; i=$((i+1)); done; exit 0
+            fi; done
+            exec "$REAL" "$@"
+            """);
+        var p = Profile.Nvidia();
+        p.OutputDir = root;
+        var rec = new Recorder();
+        await new VerifyRun(p, tools, rec).RunAsync(new VerifyOptions { Files = [file], DeleteBroken = false, SkipNewerThanMinutes = 0 }, CancellationToken.None);
+        Assert.Equal(Outcome.Error, rec.EndOf("viele").Outcome);
+    }
+
+    [SkippableFact]
+    public async Task Prueflauf_mit_Tagesgrenze_prueft_nachgebesserte_Dateien()
+    {
+        var root = Path.Combine(m.Dir, "vfy-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(Path.Combine(root, "S"));
+        var neu = Path.Combine(root, "S", "nachgebessert.mkv");
+        var alt = Path.Combine(root, "S", "unveraendert.mkv");
+        File.Copy(m.Long720, neu);
+        File.Copy(m.Long720, alt);
+        foreach (var f in new[] { neu, alt })
+        {
+            File.SetCreationTime(f, DateTime.Now.AddDays(-5));
+            File.SetLastWriteTime(f, DateTime.Now.AddDays(-5));
+        }
+        var size = new FileInfo(neu).Length;
+        Assert.True(MarkList.MarkVerified(root, neu, size + 100, "vor dem Nachbessern"));
+        Assert.True(MarkList.MarkVerified(root, alt, size, "geprueft"));
+        var p = Profile.Nvidia();
+        p.OutputDir = root;
+        var rec = new Recorder();
+        await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions { Days = 1, SkipNewerThanMinutes = 0 }, CancellationToken.None);
+        Assert.Equal(Outcome.Encoded, rec.EndOf("nachgebessert").Outcome);
+        Assert.Equal(1, rec.Scanned);
+    }
+
+    [SkippableFact]
     public async Task Prueflauf_verschiebt_keine_Kopie_eines_schon_beschaedigten_Originals()
     {
         var root = Path.Combine(m.Dir, "vfy-" + Guid.NewGuid().ToString("N")[..6]);

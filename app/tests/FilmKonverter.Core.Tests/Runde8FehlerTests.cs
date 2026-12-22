@@ -142,6 +142,24 @@ public sealed class Runde8FehlerTests(TestMedia m)
     }
 
     [Fact]
+    public async Task Fertige_Datei_mit_Vermerk_raeumt_eine_liegen_gebliebene_Temp_Datei_weg()
+    {
+        var (p, input, output) = NewLibrary();
+        var file = Path.Combine(input, "Serie", "Folge.mkv");
+        File.Copy(m.Sdr8, file);
+        var paths = new LibraryPaths(input, output, file);
+        Directory.CreateDirectory(Path.GetDirectoryName(paths.Output)!);
+        File.Copy(m.Sdr8, paths.Output);
+        MarkList.MarkOk(paths, p.MarkTag, new FileInfo(file).Length, new FileInfo(paths.Output).Length);
+        File.WriteAllBytes(paths.Temp, new byte[1000]);
+
+        var rec = new Recorder();
+        await new LibraryRun(p, m.Tools, rec) { Cache = null }.RunAsync(CancellationToken.None);
+        Assert.Equal(Outcome.AlreadyOk, rec.EndOf("Folge").Outcome);
+        Assert.False(File.Exists(paths.Temp));
+    }
+
+    [Fact]
     public async Task Gesperrte_Datei_raeumt_eine_liegen_gebliebene_Temp_Datei_weg()
     {
         var (p, input, output) = NewLibrary();

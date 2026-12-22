@@ -1269,7 +1269,7 @@ public sealed class LibraryRun : IFileSkip
                 if (!_p.CheckExisting && !File.Exists(paths.Temp))
                     return (new FileEnd(Outcome.AlreadyOk, L.T("Zieldatei existiert bereits.", "Target file already exists.")), null);
                 var outBytesFast = new FileInfo(paths.Output).Length;
-                if (MarkList.IsOk(paths, tag, srcBytes, outBytesFast))
+                if (MarkList.IsOk(paths, tag, srcBytes, outBytesFast) && !File.Exists(paths.Temp))
                 {
                     CopySidecars(source, paths);
                     return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhandene Datei erfüllt die Vorgaben, bereits geprüft.", "Existing file meets the requirements, already checked.")), null);
@@ -1648,7 +1648,7 @@ public sealed class LibraryRun : IFileSkip
                     return (new FileEnd(Outcome.Error, L.T("Prüfung: Datei ist beschädigt (Fehler beim Dekodieren).", "Check: file is damaged (decoding errors).")), null);
                 }
                 Info(L.T("Hinweis", "Note"), L.T("Das Video ist unverändert übernommen und war im Original schon so beschädigt, das Ergebnis ist nicht schlechter.", "The video is copied unchanged and was already damaged like this in the original, the result is not worse."), LineKind.Warn);
-                sourceDamaged = decodeErrors.Count;
+                sourceDamaged = Math.Max(decodeErrors.Count, dres.DecodeErrorCount);
             }
             else Info("Test", _p.FullDecodeTest ? L.T("vollständig dekodiert, keine Fehler", "fully decoded, no errors") : L.T("Anfang dekodiert, keine Fehler", "beginning decoded, no errors"), LineKind.Ok);
 

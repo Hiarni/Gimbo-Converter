@@ -54,6 +54,9 @@ public sealed record RunResult(int ExitCode, bool Aborted, string AbortMessage, 
 
     // Vom Stall-Wächter beendet; der Grund steht zusätzlich als letzte Zeile in ErrorLines.
     public bool Stalled { get; init; }
+
+    // Alle Fehlerzeilen außer „[null @“, auch die beim Lesen ausgelassenen (ErrorLines ist gekürzt).
+    public int DecodeErrorCount { get; init; }
 }
 
 public sealed class FfmpegRun
@@ -125,7 +128,7 @@ public sealed class FfmpegRun
             return new RunResult(-1, false, "", false, [L.T("ffmpeg konnte nicht gestartet werden: ", "ffmpeg could not be started: ") + ex.Message]) { Started = false };
         }
 
-        var errTask = Task.Run(() => ReadErrorLines(proc.StandardError));
+        var errTask = Task.Run(() => (Lines: ReadErrorLines(proc.StandardError, out var count), Count: count));
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         _sw.Restart();
         lock (_pauseLock)
@@ -208,23 +211,26 @@ public sealed class FfmpegRun
             _sw.Stop();
         }
 
-        var errors = await errTask.ConfigureAwait(false);
+        var (errors, errorCount) = await errTask.ConfigureAwait(false);
         if (stalled && !cancelled && !aborted)
         {
             var minutes = _opt.StallTimeout!.Value.TotalMinutes;
             var span = minutes >= 1 ? minutes.ToString("0", Fmt.De) + " min" : _opt.StallTimeout.Value.TotalSeconds.ToString("0", Fmt.De) + " s";
             errors.Add(L.T($"ffmpeg zeigte {span} lang keinen Fortschritt und wurde beendet.", $"ffmpeg showed no progress for {span} and was stopped."));
-            return new RunResult(proc.ExitCode == 0 ? -1 : proc.ExitCode, false, "", false, errors) { Stalled = true };
+            return new RunResult(proc.ExitCode == 0 ? -1 : proc.ExitCode, false, "", false, errors) { Stalled = true, DecodeErrorCount = errorCount };
         }
-        return new RunResult(proc.ExitCode, aborted, abortMsg, cancelled, errors);
+        return new RunResult(proc.ExitCode, aborted, abortMsg, cancelled, errors) { DecodeErrorCount = errorCount };
     }
 
     public const int ErrorHead = 400, ErrorTail = 400, ErrorKeep = 200;
 
     /// <summary>Fehlerausgabe zeilenweise lesen: eine beschädigte Datei kann zig MB Fehlerzeilen liefern. Behalten werden die ersten und
     /// letzten Zeilen und dazwischen Lese- und Platzfehler (die entscheiden über das Ergebnis).</summary>
-    public static List<string> ReadErrorLines(TextReader reader)
+    public static List<string> ReadErrorLines(TextReader reader) => ReadErrorLines(reader, out _);
+
+    public static List<string> ReadErrorLines(TextReader reader, out int decodeErrors)
     {
+        decodeErrors = 0;
         var head = new List<string>();
         var tail = new Queue<string>();
         var keep = new List<string>();
@@ -233,6 +239,7 @@ public sealed class FfmpegRun
         {
             line = line.TrimEnd('\r');
             if (line.Trim().Length == 0) continue;
+            if (!line.TrimStart().StartsWith("[null @", StringComparison.Ordinal)) decodeErrors++;
             if (head.Count < ErrorHead) { head.Add(line); continue; }
             tail.Enqueue(line);
             if (tail.Count <= ErrorTail) continue;
