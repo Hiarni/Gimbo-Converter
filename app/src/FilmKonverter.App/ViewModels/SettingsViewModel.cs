@@ -299,8 +299,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         }
     }
 
-    private static string PushHint => L.T("ntfy-Adresse (z. B. https://ntfy.sh/ein-langes-geheimes-thema, App „ntfy“ aufs Handy) oder Discord-Webhook. Gesendet wird, was auch als Windows-Hinweis kommt.",
-        "ntfy address (e.g. https://ntfy.sh/a-long-secret-topic, app “ntfy” on the phone) or a Discord webhook. Sent is what also appears as a Windows notification.");
+    private static string PushHint => L.T("ntfy-Adresse (z. B. https://ntfy.sh/ein-langes-geheimes-thema, App „ntfy“ aufs Handy) oder Discord-Webhook. Gesendet wird, was auch als Windows-Hinweis kommt, außer Hinweisen auf neue Versionen.",
+        "ntfy address (e.g. https://ntfy.sh/a-long-secret-topic, app “ntfy” on the phone) or a Discord webhook. Sent is what also appears as a Windows notification, except notices about new versions.");
 
     [ObservableProperty]
     private string _pushText = PushHint;

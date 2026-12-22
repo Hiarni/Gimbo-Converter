@@ -371,7 +371,7 @@
                             <c:SettingCard Header="{l:T 'Vorhandene Zieldateien prüfen', 'Check existing target files'}" Description="{l:T 'Bei Bedarf aus der Quelle neu kodieren', 'Re-encode from the source if needed'}" Icon="DocumentCopy24">
                                 <ui:ToggleSwitch IsChecked="{Binding Selected.CheckExisting}" />
                             </c:SettingCard>
-                            <c:SettingCard Header="{l:T 'Gemeinsame Ausnahmeliste', 'Shared skip list'}" Description="{l:T 'Was nicht klein genug wurde, wird nicht erneut versucht (Ordner _Merkliste)', 'What did not get small enough is not tried again (folder _Merkliste)'}" Icon="Filter24">
+                            <c:SettingCard Header="{l:T 'Gemeinsame Ausnahmeliste', 'Shared skip list'}" Description="{l:T 'Was nicht klein genug wurde, wird nicht erneut versucht', 'What did not get small enough is not tried again'}" Icon="Filter24">
                                 <ui:ToggleSwitch IsChecked="{Binding Selected.UseMarkList}" />
                             </c:SettingCard>
                             <c:SettingCard Header="{l:T 'Ganze Ausgabedatei streng dekodieren', 'Strictly decode the whole output'}" Description="{l:T 'An: jede neue Datei wird von Anfang bis Ende geprüft, bevor sie zählt. Aus: nur die ersten Bilder werden geprüft, ein Schaden weiter hinten bleibt unbemerkt (schneller)', 'On: every new file is checked from start to end before it counts. Off: only the first frames are checked, damage further in goes unnoticed (faster)'}" Icon="ShieldCheckmark24">
