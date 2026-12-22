@@ -683,6 +683,15 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
     {
         try
         {
+            // Der Vermerk „Quelle beschädigt“ hängt an der Größe: mitnehmen, die Fehlerzahl zählt der nächste Prüflauf neu.
+            var output = Path.Combine(profile.OutputDir, relTarget);
+            if (oldBytes != newBytes && MarkList.SourceErrors(profile.OutputDir, output, oldBytes) is not null
+                && MarkList.MarkSourceDamaged(profile.OutputDir, output, newBytes, null))
+            {
+                var old = MarkList.SourceDamagedFile(profile.OutputDir, output, oldBytes);
+                try { File.Delete(old); } catch { }
+                DataStore.BackupDelete(profile.OutputDir, old);
+            }
             var relDir = Path.GetDirectoryName(relTarget) ?? "";
             var name = Path.GetFileNameWithoutExtension(relTarget);
             var srcDir = relDir.Length == 0 ? profile.InputDir : Path.Combine(profile.InputDir, relDir);

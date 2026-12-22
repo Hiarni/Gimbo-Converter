@@ -60,6 +60,23 @@ public sealed class FuenfzehnteFixTests
     }
 
     [Fact]
+    public void Nachbessern_nimmt_den_Vermerk_Quelle_beschaedigt_mit()
+    {
+        var root = Path.Combine(TestTemp.Root, "gimbo-v15-" + Guid.NewGuid().ToString("N")[..8]);
+        var p = Profile.Nvidia();
+        p.InputDir = Path.Combine(root, "Filme");
+        p.OutputDir = Path.Combine(root, "Komprimiert");
+        Directory.CreateDirectory(p.InputDir);
+        Directory.CreateDirectory(p.OutputDir);
+        var output = Path.Combine(p.OutputDir, "Film.mkv");
+        Assert.True(MarkList.MarkSourceDamaged(p.OutputDir, output, 1000, 12));
+
+        CleanupRun.UpdateMarks(p, "Film.mkv", 1000, 900);
+        Assert.Equal(-1, MarkList.SourceErrors(p.OutputDir, output, 900));
+        Assert.Null(MarkList.SourceErrors(p.OutputDir, output, 1000));
+    }
+
+    [Fact]
     public async Task Discord_pingt_niemanden_aus_Dateinamen()
     {
         var handler = new Capture();
