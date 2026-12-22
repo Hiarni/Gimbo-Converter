@@ -89,7 +89,8 @@ public static partial class EpisodeParser
         return start >= 0 && start + len <= m.Value.Length && m.Value.AsSpan(start, len).ContainsAny(' ', '\t');
     }
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])(?!(?![vV][0-9])[A-Za-z][0-9A-Za-z])", RegexOptions.IgnoreCase)]
+    // Kein Hash wie „[E3A1B2C4]“; „Ep03v2“ und „Folge 5a“ bleiben Folgen.
     private static partial Regex EpOnly();
 
     // Ausgeschrieben: "Staffel 1 Folge 3", "Show.Season.2.Episode.5". Abkürzungen ("St.1 Fo.3") bleiben unerkannt.
@@ -261,6 +262,8 @@ public static partial class EpisodeParser
             var dottedTitle = !spaced && next is not null && PlainWord(next) && !LanguageTags.Contains(bare);
             if ((spaced || dottedTitle) && t == bare && (PlainWord(bare) || SpokenTag.Contains(bare) || TagCompound(bare)) && !(next is not null && IsReleaseToken(next)) && !releaseYear) { kept.Add(t); continue; }
             if (ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare)) break;
+            // Szene-Kürzel in Großbuchstaben („WS.PDTV“, „UNRATED“); als normales Wort („The.Limited“) bleiben sie Titel.
+            if (bare.Any(char.IsLetter) && !bare.Any(char.IsLower) && (SceneNoise.Contains(bare) || EditionWords.Contains(bare))) break;
             // Ein Jahr direkt vor Release-Angaben gehört zum Release, nicht zum Titel ("S01E01.2019.1080p.WEB").
             // Allein oder vor weiteren Wörtern bleibt es Titel ("1984", "2012 Revisited").
             if (YearToken().IsMatch(bare) && i + 1 < tokens.Length && IsReleaseToken(tokens[i + 1])) break;
@@ -344,7 +347,8 @@ public static partial class EpisodeParser
         if (dash <= 0) return false;
         var head = t[..dash];
         // „x265-Sparks“, „HEVC-Kira“: Codec mit Gruppe. „MP3-Player“ oder „4K-Fernseher“ bleiben Titelwörter.
-        if (CodecTags.Contains(head)) return false;
+        var plain = head.Replace(".", "");
+        if (CodecTags.Contains(plain) || IsYearOrResolution(plain) || plain.StartsWith("hdr10", StringComparison.OrdinalIgnoreCase)) return false;
         var tail = t[(dash + 1)..];
         return tail.Length >= 3 && char.IsUpper(tail[0]) && tail.Skip(1).All(char.IsLower) && !ReleaseTags.Contains(tail)
             && !ReleaseTags.Contains(t) && !ReleaseTags.Contains(t.Replace("-", ""));
@@ -403,6 +407,7 @@ public static partial class EpisodeParser
         "limited", "docu", "ws", "fs", "festival", "retail", "readnfo", "read", "nfo", "custom", "ac3d", "dts-hd", "ma", "dtsma", "dtsx",
         "french", "fre", "fra", "vff", "truefrench", "italian", "ita", "spanish", "spa", "esp", "japanese", "jap", "jpn", "korean", "kor",
         "russian", "rus", "polish", "pol", "nordic", "swedish", "danish", "dutch", "englisch", "deu", "multisubs", "multisub", "synced",
+        "pdtv", "dsr", "dsrip", "real", "dirfix", "nfofix",
         "yify", "yts", "rarbg", "ettv", "eztv",
     };
 
