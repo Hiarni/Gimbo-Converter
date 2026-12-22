@@ -439,6 +439,24 @@ public sealed class LibraryTests(TestMedia m)
         Assert.Equal(1, rec.Scanned);
     }
 
+    [Fact]
+    public async Task Prueflauf_ueber_einen_ganzen_Ordner_laesst_schon_Geprueftes_aus()
+    {
+        var root = Path.Combine(m.Dir, "vfy-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(Path.Combine(root, "S"));
+        var ok = Path.Combine(root, "S", "geprueft.mkv");
+        File.Copy(m.Long720, ok);
+        Assert.True(MarkList.MarkVerified(root, ok, new FileInfo(ok).Length, "geprueft"));
+        var p = Profile.Nvidia();
+        p.OutputDir = root;
+        var rec = new Recorder();
+        await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions { Files = [ok], FromFolder = true, SkipNewerThanMinutes = 0 }, CancellationToken.None);
+        Assert.Equal(Outcome.AlreadyOk, rec.EndOf("geprueft").Outcome);
+        rec = new Recorder();
+        await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions { Files = [ok], SkipNewerThanMinutes = 0 }, CancellationToken.None);
+        Assert.Equal(Outcome.Encoded, rec.EndOf("geprueft").Outcome);
+    }
+
     [SkippableFact]
     public async Task Prueflauf_verschiebt_keine_Kopie_eines_schon_beschaedigten_Originals()
     {

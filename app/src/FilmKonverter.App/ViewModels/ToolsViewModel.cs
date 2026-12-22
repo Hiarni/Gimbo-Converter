@@ -35,6 +35,9 @@ public sealed class FileSelection
         Folder = folder;
     }
 
+    // Nur ganze Ordner gewählt: der Prüflauf überspringt dann schon Geprüftes, einzeln gewählte Dateien prüft er immer.
+    public bool FromFolders { get; init; }
+
     /// <summary>Gesetzt, wenn die Dateien aus einem ganzen Ordner stammen (für die Anzeige).</summary>
     public string? Folder { get; }
 
@@ -121,7 +124,7 @@ public sealed partial class ToolsViewModel : ObservableObject
         if (RefuseWhileBusy()) return;
         var files = VerifyFiles.Files;
         NavigateToDashboard?.Invoke();
-        await app.Run.StartVerifyAsync(new VerifyOptions { Days = VerifyDays, DeleteBroken = VerifyDelete, Files = files.Count > 0 ? files : null });
+        await app.Run.StartVerifyAsync(new VerifyOptions { Days = VerifyDays, DeleteBroken = VerifyDelete, Files = files.Count > 0 ? files : null, FromFolder = VerifyFiles.FromFolders });
     }
 
     // Prüflauf für gezielt ausgewählte Dateien (statt aller Dateien im Ziel der letzten Tage).
@@ -162,7 +165,7 @@ public sealed partial class ToolsViewModel : ObservableObject
         try { files = await Task.Run(() => AllVideos(folder, exts)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Message = ex.Message; return; }
         if (files.Count == 0) { Message = L.T($"In {folder} liegen keine Videodateien.", $"There are no video files in {folder}."); return; }
-        VerifyFiles = new FileSelection(files, folder);
+        VerifyFiles = new FileSelection(files, folder) { FromFolders = true };
     }
 
     [RelayCommand]
@@ -176,9 +179,9 @@ public sealed partial class ToolsViewModel : ObservableObject
         var exts = VideoTypes();
         try
         {
-            var (files, folder) = await Task.Run(() => (paths.SelectMany(p => Directory.Exists(p) ? AllVideos(p, exts) : [p])
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToList(), paths.Count == 1 && Directory.Exists(paths[0]) ? paths[0] : null));
-            return new FileSelection(files, folder);
+            var (files, folder, onlyFolders) = await Task.Run(() => (paths.SelectMany(p => Directory.Exists(p) ? AllVideos(p, exts) : [p])
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList(), paths.Count == 1 && Directory.Exists(paths[0]) ? paths[0] : null, paths.All(Directory.Exists)));
+            return new FileSelection(files, folder) { FromFolders = onlyFolders };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -16,6 +16,9 @@ public sealed class VerifyOptions
     // nur, was im Zielordner des Profils liegt; Dateien von anderswo werden nur gemeldet.
     public IReadOnlyList<string>? Files { get; init; }
 
+    // Files stammt aus ganzen Ordnern: schon Geprüftes und seither Unverändertes wird wie im normalen Prüflauf übersprungen.
+    public bool FromFolder { get; init; }
+
     // Was in den letzten Minuten geändert wurde, wird vielleicht noch geschrieben und kommt später dran.
     // Gezielt gewählte Dateien warten nur, solange sie noch geschrieben werden.
     public int SkipNewerThanMinutes { get; init; } = 10;
@@ -228,7 +231,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         // Vermerke gelten für den Zielordner: unter dem Pfad im Ziel (gleich, wie die Datei gewählt wurde).
         var marked = rel is null ? null : Path.Combine(root, rel);
         // Ausdrücklich gewählt heißt: jetzt prüfen, auch wenn ein Prüfvermerk da ist (der Vermerk wird danach neu geschrieben).
-        if (marked is not null && opt.Files is not { Count: > 0 } && MarkList.IsVerified(root, marked, size))
+        if (marked is not null && (opt.Files is not { Count: > 0 } || opt.FromFolder) && MarkList.IsVerified(root, marked, size))
             return new FileEnd(Outcome.AlreadyOk, L.T("Bereits geprüft und seitdem unverändert.", "Already checked and unchanged since.")) { Label = Verified };
 
         // Gesperrt wird nur im Zielordner (dort arbeiten auch Läufe anderer PCs); außerhalb wird nur gelesen, ohne Sperrdatei.
