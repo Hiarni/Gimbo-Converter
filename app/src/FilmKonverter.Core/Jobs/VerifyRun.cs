@@ -72,6 +72,8 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
     public async Task RunAsync(VerifyOptions opt, CancellationToken ct)
     {
         var cancelled = false;
+        // Wie die anderen Läufe: eine Profiländerung während des Laufs schreibt die Vermerke nicht in eine andere Ablage.
+        using var linked = DataStore.KeepLinked(profile.OutputDir, profile.InputDir);
         try
         {
             var root = profile.OutputDir;
