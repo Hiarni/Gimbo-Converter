@@ -37,7 +37,7 @@ public static partial class EpisodeParser
     // Teil-Buchstaben a–i (wie "Teil 1" bis "Teil 9", siehe PartAfter) direkt an der ersten oder letzten Folge (S01E01-E02a).
     // Als Verbinder vor dem E zählen auch "&", "+", "und" und "and" ("S01E02 & E03", "S01E01+E02"), "&" und "+" auch ohne E
     // ("S01E01+02", nur die direkt folgende Folge), dazu die Staffel noch einmal (Sonarr: "S01E01-S01E02").
-    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>(?:19|20)[0-9]{2}|[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,4})(?<p>[a-i](?![A-Za-z]))?(?:(?:(?:[ ._-]?[-&+]?[ ._-]?|[ ._](?:und|and)[ ._])(?:S0*\k<s>)?E(?<e2>[0-9]{1,4})(?<p2>[a-i](?![A-Za-z]))?|(?:-|[ ._]?[&+][ ._]?(?=[0-9]{2}))(?<d2>[0-9]{1,4})(?=$|[\s._\-\[\](),]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>(?:19|20)[0-9]{2}|[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,4})(?<p>[a-i](?![A-Za-z]))?(?:(?:(?:[ ._-]?[-&+]?[ ._-]?|[ ._](?:und|and)[ ._])(?:S0*\k<s>)?E(?<e2>[0-9]{1,4})(?<p2>[a-i](?![A-Za-z]))?|(?:-|[ ._]?[&+][ ._]?(?=[0-9]{2}))(?<d2>[0-9]{1,4})(?=$|[\s._\-\[\](),+&]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SxE();
 
     // 1x01, 1x01-02, 1x01x02, 1x01-1x02; danach darf alles folgen ("1x01Pilot", "1x01–Titel", "1x01+…"), nur keine weitere
