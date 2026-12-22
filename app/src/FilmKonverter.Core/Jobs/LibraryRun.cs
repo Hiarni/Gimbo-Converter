@@ -216,8 +216,9 @@ public sealed class LibraryRun : IFileSkip
                     if (!WindowOpen()) continue;
                     if (!EnoughSpace(out var spaceText) && !(CleanLeftTemps() && EnoughSpace(out spaceText)))
                     {
-                        // Schreiben andere Plätze noch, deren Ende abwarten: ein Frühabbruch oder eine ersetzte Zieldatei gibt Platz frei.
-                        if (!_writing.IsEmpty && !_halt)
+                        // Arbeiten andere Plätze noch (schreiben, prüfen, ersetzen), deren Ende abwarten: ein Frühabbruch oder eine
+                        // ersetzte Zieldatei gibt Platz frei.
+                        if (OthersBusy(slot) && !_halt)
                         {
                             try { await Task.Delay(SpaceWaitInterval, ct).ConfigureAwait(false); }
                             catch (OperationCanceledException) { return; }
@@ -1068,6 +1069,20 @@ public sealed class LibraryRun : IFileSkip
     // Platz alle und liefen gemeinsam voll. Dieser Platz wartet dann, bis sie fertig sind.
     private async Task<bool> ReserveSpaceAsync(int slot, long srcBytes, int abortPercent, string temp, CancellationToken ct)
     {
+        _spaceWait[slot] = 0;
+        try { return await ReserveSpaceLoopAsync(slot, srcBytes, abortPercent, temp, ct).ConfigureAwait(false); }
+        finally { _spaceWait.TryRemove(slot, out _); }
+    }
+
+    // Plätze, die selbst auf Platz warten, geben keinen frei: sonst warteten zwei aufeinander.
+    private readonly ConcurrentDictionary<int, byte> _spaceWait = new();
+
+    // Ein anderer Platz schreibt noch oder hat seine Datei noch offen (Prüfung, Ersetzen) und gibt danach vielleicht Platz frei.
+    private bool OthersBusy(int slot) =>
+        !_writing.IsEmpty || _fileCts.Keys.Any(k => k != slot && !_spaceWait.ContainsKey(k));
+
+    private async Task<bool> ReserveSpaceLoopAsync(int slot, long srcBytes, int abortPercent, string temp, CancellationToken ct)
+    {
         var expected = abortPercent is > 0 and < 100 ? srcBytes * abortPercent / 100 : srcBytes;
         var noted = false;
         while (true)
@@ -1083,8 +1098,8 @@ public sealed class LibraryRun : IFileSkip
                     return true;
                 }
             }
-            // Schreibt kein anderer Platz mehr, hilft Warten nicht: anhalten wie beim Start einer Datei.
-            if (need == 0)
+            // Arbeitet kein anderer Platz mehr, hilft Warten nicht: anhalten wie beim Start einer Datei.
+            if (need == 0 && !OthersBusy(slot))
             {
                 if (EnoughSpace(out var low) || CleanLeftTemps() && EnoughSpace(out low)) continue;
                 if (!_halt)

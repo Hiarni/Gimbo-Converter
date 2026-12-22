@@ -255,6 +255,73 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
     }
 
     [Fact]
+    public async Task Knapper_Platz_waehrend_ein_anderer_Platz_noch_prueft_haelt_den_Lauf_nicht_an()
+    {
+        var (p, _, _) = Library("A.mkv", "B.mkv", "C.mkv");
+        p.MinFreeSpaceGb = 1;
+        p.FullDecodeTest = true;
+        var obs = new Obs();
+        var decoding = 0;
+        var sleeping = 0;
+        // Die erste Prüfung nach dem Kodieren dauert: in der Zeit ist der Platz knapp, danach (ersetzt) wieder frei.
+        obs.OnProgress = s =>
+        {
+            if (s != "Decode" || Interlocked.Increment(ref decoding) != 1) return;
+            Volatile.Write(ref sleeping, 1);
+            Thread.Sleep(4000);
+            Volatile.Write(ref sleeping, 0);
+        };
+        const long reserve = 1024L * 1024 * 1024;
+        await new LibraryRun(p, m.Tools, obs)
+        {
+            Cache = null, WriteStatsLog = false, Parallel = 2, SpaceWaitInterval = TimeSpan.FromMilliseconds(200),
+            FreeSpace = _ => Volatile.Read(ref sleeping) == 1 ? reserve - 1 : reserve * 10,
+        }.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
+        Assert.Equal(3, obs.Files.Count(f => f.End.Outcome == Outcome.Encoded));
+        Assert.False(obs.Counters!.DiskFull);
+    }
+
+    [SkippableFact]
+    public async Task Ffmpeg_vor_4_4_wird_nicht_genommen()
+    {
+        var dir = NewTempDir("r8-alt-");
+        await ScriptFfmpeg.CreateAsync(dir, m.Tools);
+        var sh = Path.Combine(dir, OperatingSystem.IsWindows() ? "ffmpeg.sh" : "ffmpeg");
+        File.WriteAllText(sh, File.ReadAllText(sh).Replace("exec \"$REAL\" \"$@\"",
+            "if [ \"$2\" = \"-version\" ]; then echo 'ffmpeg version 4.3.2 Copyright (c) 2000-2021'; exit 0; fi\nexec \"$REAL\" \"$@\""));
+        Assert.Null(await FfmpegTools.TryLoadAsync(dir));
+        File.WriteAllText(sh, File.ReadAllText(sh).Replace("4.3.2", "n4.4.1"));
+        Assert.NotNull(await FfmpegTools.TryLoadAsync(dir));
+    }
+
+    [Fact]
+    public async Task Pruefung_behaelt_ihre_Ablage_wenn_sich_das_Profil_aendert()
+    {
+        var root = NewTempDir("r8-vlink-");
+        var output = Path.Combine(root, "Ziel");
+        var serien = Path.Combine(root, "Serien");
+        var alle = Path.Combine(root, "Alle Serien");
+        Directory.CreateDirectory(output);
+        Directory.CreateDirectory(serien);
+        File.Copy(m.Long720, Path.Combine(output, "A.mkv"));
+        DataStore.Link(output, serien);
+        var p = Profile.Nvidia();
+        p.InputDir = serien;
+        p.OutputDir = output;
+        string? during = null;
+        var obs = new Obs();
+        // Mitten in der Prüfung verknüpft eine Analyse das Ziel mit einer anderen Quelle („Alle Serien“ käme zuerst).
+        obs.OnProgress = s =>
+        {
+            if (s != "Decode" || during is not null) return;
+            DataStore.Link(output, alle);
+            during = DataStore.SourceOf(output);
+        };
+        await new VerifyRun(p, m.Tools, obs).RunAsync(new VerifyOptions { SkipNewerThanMinutes = 0 }, CancellationToken.None);
+        Assert.Equal(serien, during);
+    }
+
+    [Fact]
     public void Eine_junge_kleine_Datei_ist_auch_ohne_Sperre_zu_neu()
     {
         var root = NewDir();
