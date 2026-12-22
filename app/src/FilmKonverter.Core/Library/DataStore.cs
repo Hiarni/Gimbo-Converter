@@ -1028,6 +1028,8 @@ public static class DataStore
                 var fi = new FileInfo(target);
                 // Lange nach dem Löschen neu geschrieben (ein anderer PC, Uhren dürfen etwas abweichen): stehen lassen.
                 if (fi.Exists && fi.LastWriteTimeUtc - skew <= when + TimeSpan.FromMinutes(2)) fi.Delete();
+                // „Gibt es nicht“ sagt auch ein weggefallenes NAS: dann bleibt die Löschung vorgemerkt.
+                else if (!fi.Exists && !Directory.Exists(shared)) failed.Add(rel);
             }
             catch (Exception ex)
             {

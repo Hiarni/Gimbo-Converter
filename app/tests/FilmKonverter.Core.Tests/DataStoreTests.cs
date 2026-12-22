@@ -531,6 +531,76 @@ public class DataStoreLocalTests
     }
 
     [Fact]
+    public void Abgebrochenes_Nachreichen_laesst_die_gemeinsame_Datei_unversehrt()
+    {
+        // Nur unter Windows verweigert eine Bereichssperre auch das Kopieren.
+        if (!OperatingSystem.IsWindows()) return;
+        var lib = NewLib();
+        MarkList.Mark(Paths(lib, "Serie", "Folge.mkv"), "G95", "alt", "CQ 27", 95);
+        DataStore.Sync(lib.Target);
+        var shared = Path.Combine(DataStore.Marks(lib.Target), "Serie", "Folge.G95.txt");
+        File.SetLastWriteTimeUtc(shared, DateTime.UtcNow.AddDays(-1));
+        var before = File.ReadAllText(shared);
+        var local = Path.Combine(DataStore.LocalRoot(lib.Target), "Merkliste", "Serie", "Folge.G95.txt");
+        Thread.Sleep(400);
+        Outage(lib, () =>
+        {
+            MarkList.Mark(Paths(lib, "Serie", "Folge.mkv"), "G95", "neu", "CQ 27", 95);
+            File.AppendAllText(local, new string(' ', 8 << 20));
+        });
+        // Das Kopieren bricht mittendrin ab, wie bei einem weggefallenen NAS.
+        using (var fs = new FileStream(local, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        {
+            fs.Lock(6 << 20, 1 << 20);
+            DataStore.Sync(lib.Target, force: true);
+            Assert.Equal(before, File.ReadAllText(shared));
+        }
+        DataStore.Sync(lib.Target, force: true);
+        Assert.Contains("neu", File.ReadAllText(shared));
+    }
+
+    [Fact]
+    public void Offline_geloeschter_Vermerk_bleibt_geloescht_auch_wenn_das_NAS_beim_Nachholen_wegfaellt()
+    {
+        var dropped = 0;
+        for (var n = 1; n <= 5; n++)
+        {
+            var lib = NewLib();
+            var file = Path.Combine("Serie", "Folge.G95.txt");
+            MarkList.Mark(Paths(lib, "Serie", "Folge.mkv"), "G95", "x", "CQ 27", 95);
+            DataStore.Sync(lib.Target);
+            var shared = Path.Combine(DataStore.Marks(lib.Target), file);
+            Outage(lib, () =>
+            {
+                var local = Path.Combine(DataStore.LocalRoot(lib.Target), "Merkliste", file);
+                File.Delete(local);
+                DataStore.BackupDelete(lib.Target, local);
+            });
+            // Die Uhr der Ablage wird an festen Stellen des Abgleichs gefragt: bei der n-ten Frage fällt das NAS weg.
+            var calls = 0;
+            Scanner.SkewForTests = d =>
+            {
+                if (d.StartsWith(lib.Source, StringComparison.OrdinalIgnoreCase) && ++calls == n) { Directory.Move(lib.Source, lib.Source + "-weg"); dropped++; }
+                return TimeSpan.Zero;
+            };
+            try { DataStore.Sync(lib.Target, force: true); }
+            finally
+            {
+                Scanner.SkewForTests = null;
+                if (Directory.Exists(lib.Source + "-weg"))
+                {
+                    if (Directory.Exists(lib.Source)) Directory.Delete(lib.Source, true);
+                    Directory.Move(lib.Source + "-weg", lib.Source);
+                }
+                DataStore.ResetUsable();
+            }
+            DataStore.Sync(lib.Target, force: true);
+            Assert.False(File.Exists(shared), $"n={n}");
+        }
+        Assert.True(dropped > 0);
+    }
+
+    [Fact]
     public void Neuere_gemeinsame_Datei_wird_vom_Aussetzer_nicht_ueberschrieben()
     {
         var lib = NewLib();
