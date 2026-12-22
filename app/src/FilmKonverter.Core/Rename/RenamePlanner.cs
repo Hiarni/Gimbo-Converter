@@ -1561,6 +1561,13 @@ public static partial class RenamePlanner
             if (!File.Exists(m.To))
             {
                 if (File.Exists(m.From)) return UndoStep.Skipped;
+                // Ziel (zweites NAS, USB-Platte) nicht da: die Folge nicht halb zurücknehmen, sonst hätte die Quelle den alten Namen.
+                if (IsVideo(m) && libs.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && Scanner.IsInside(m.To, l.OutputRoot)) is { } lib
+                    && !Directory.Exists(lib.OutputRoot))
+                {
+                    errors.Add(L.T($"Ziel nicht erreichbar, nicht zurückbenannt: {Path.GetFileName(m.To)}", $"target not reachable, not renamed back: {Path.GetFileName(m.To)}"));
+                    return UndoStep.Failed;
+                }
                 // Beide fehlen, der Ordner ist aber erreichbar: die Datei ist legitim verschwunden, als erledigt verwerfen, sonst liesse
                 // sich der Lauf nie abschliessen. Nur bei nicht erreichbarem Ordner (NAS weg) bleibt der Schritt offen.
                 if (FolderReachable(Path.GetDirectoryName(m.To)))
@@ -1604,10 +1611,11 @@ public static partial class RenamePlanner
         {
             var g = groups[gi];
             var done = new List<FileMove>();
+            // Abbrechen nur zwischen zwei Folgen: mittendrin bliebe eine halb zurückgenommene Folge.
+            if (ct.IsCancellationRequested) FollowQueue();
+            ct.ThrowIfCancellationRequested();
             for (var i = g.Count - 1; i >= 0; i--)
             {
-                if (ct.IsCancellationRequested) FollowQueue();
-                ct.ThrowIfCancellationRequested();
                 var step = UndoOne(g[i]);
                 if (step == UndoStep.Done) done.Add(g[i]);
                 else if (step == UndoStep.Open) open.Add(g[i]);
@@ -1640,7 +1648,8 @@ public static partial class RenamePlanner
         var keepWith = gone.Where(c => open.Any(v => DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(v.From))
             && string.Equals(Path.GetDirectoryName(v.From), Path.GetDirectoryName(c.From), StringComparison.OrdinalIgnoreCase)
             && StartsWithName(Path.GetFileName(c.From), Path.GetFileNameWithoutExtension(v.From)))).ToList();
-        open = [.. moves.Where(m => open.Contains(m) || keepWith.Contains(m))];
+        var openSet = open.Concat(keepWith).ToHashSet();
+        open = [.. moves.Where(openSet.Contains)];
         FollowQueue();
         if (open.Count == 0 && kept.Count == 0)
         {

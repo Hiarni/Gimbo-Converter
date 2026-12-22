@@ -204,6 +204,33 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Rueckgaengig_bei_nicht_erreichbarem_Ziel_laesst_die_Folge_beim_neuen_Namen()
+    {
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(root, "Ziel");
+        var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output);
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(source, target)],
+        };
+        var r = RenamePlanner.Execute(RenamePlanner.Analyze([source], opt), opt);
+        Assert.Equal(1, r.Renamed);
+        var newA = Path.Combine(Path.GetDirectoryName(a)!, "Show - S01E01 - Pilot.mkv");
+        // Die USB-Platte mit dem Ziel ist abgezogen.
+        Directory.Move(target, target + "-weg");
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(newA));
+        Assert.False(File.Exists(a));
+        Directory.Move(target + "-weg", target);
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(a));
+        Assert.True(File.Exists(new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output));
+    }
+
+    [Fact]
     public void Abgebrochene_Analyse_sucht_nicht_weiter()
     {
         var root = NewRoot();
