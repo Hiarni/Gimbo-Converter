@@ -1252,7 +1252,9 @@ public static class DataStore
             // behalten, der Abgleich unten bringt es in die Ablage.
             var newer = LinesSince(localStats, resetShared - Jobs.StatsLog.ResetSlack);
             ArchiveLogs(localStats, resetShared.ToLocalTime().ToString("yyyy-MM-dd_HH-mm-ss"));
-            foreach (var (name, lines) in newer) WriteText(Path.Combine(localStats, name), string.Concat(lines.Select(l => l + "\n")));
+            // Liess sich eine Datei nicht archivieren, liegt sie noch ganz da: nicht auf die neuen Zeilen kürzen.
+            foreach (var (name, lines) in newer)
+                if (!File.Exists(Path.Combine(localStats, name))) WriteText(Path.Combine(localStats, name), string.Concat(lines.Select(l => l + "\n")));
             WriteReset(localStats, resetShared);
         }
         else if (resetLocal > resetShared)
