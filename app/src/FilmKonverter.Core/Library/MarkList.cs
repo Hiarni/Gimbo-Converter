@@ -69,7 +69,17 @@ public static class MarkList
         try
         {
             var text = $"erfuellt die Vorgaben - {DateTime.Now:yyyy-MM-dd HH:mm} - {FileLock.ComputerName}";
-            return DataStore.WriteFile(p.OutputRoot, OkFile(p.MarkDir, p, tag, sourceBytes, outputBytes), f => File.WriteAllText(f, text));
+            var file = OkFile(p.MarkDir, p, tag, sourceBytes, outputBytes);
+            if (!DataStore.WriteFile(p.OutputRoot, file, f => File.WriteAllText(f, text))) return false;
+            // Vermerke früherer Größen (ersetzte Quelle oder Ausgabe) gelten nie mehr: entfernen, sonst wachsen sie nur.
+            var rx = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(p.Name) + @"\.ok_" + System.Text.RegularExpressions.Regex.Escape(tag) + @"_\d+_\d+\.txt$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            foreach (var old in Directory.EnumerateFiles(Path.GetDirectoryName(file)!, p.Name + ".ok_*.txt"))
+            {
+                if (!rx.IsMatch(Path.GetFileName(old)) || string.Equals(old, file, StringComparison.OrdinalIgnoreCase)) continue;
+                try { File.Delete(old); DataStore.BackupDelete(p.OutputRoot, old); } catch { }
+            }
+            return true;
         }
         catch
         {

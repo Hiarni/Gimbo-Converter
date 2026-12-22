@@ -68,6 +68,19 @@ public sealed class AblageJeZielTests
     }
 
     [Fact]
+    public void Ein_neuer_Ok_Vermerk_ersetzt_den_fuer_fruehere_Groessen()
+    {
+        var lib = NewLib();
+        var p = Paths(lib.Source, lib.First);
+        Assert.True(MarkList.MarkOk(p, "G95", 100, 50));
+        Assert.True(MarkList.MarkOk(p, "G90", 100, 60));
+        Assert.True(MarkList.MarkOk(p, "G95", 200, 80));
+        Assert.False(MarkList.IsOk(p, "G95", 100, 50));
+        Assert.True(MarkList.IsOk(p, "G95", 200, 80));
+        Assert.True(MarkList.IsOk(p, "G90", 100, 60));
+    }
+
+    [Fact]
     public void Das_weitere_Ziel_uebernimmt_einmal_die_Vermerke_der_bisherigen_Ablage_ohne_Fehlversuche()
     {
         var lib = NewLib();
