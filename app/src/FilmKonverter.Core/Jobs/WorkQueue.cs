@@ -189,6 +189,9 @@ public static class WorkQueue
                     JsonSerializer.Serialize(fs, list, Json);
                     fs.Flush(true);
                 }
+                // Hing dieser PC so lange, dass ein anderer die Sperre aufgebrochen hat, überschriebe die alte Liste dessen Änderungen.
+                var holder = LockContent(lockDir);
+                if (!Directory.Exists(lockDir) || holder.Length > 0 && holder != me) return false;
                 File.Move(tmp, file, overwrite: true);
             }
             finally
@@ -203,7 +206,15 @@ public static class WorkQueue
         }
         finally
         {
-            try { if (LockContent(lockDir) == me) Directory.Delete(lockDir, true); } catch { }
+            // Ein kurzer Lesefehler (NAS, Virenscanner) darf die Sperre nicht liegen lassen: sonst scheitern alle PCs minutenlang.
+            for (var i = 0; i < 5; i++)
+            {
+                var holder = LockContent(lockDir);
+                if (holder.Length > 0 && holder != me) break;
+                if (holder == me) try { Directory.Delete(lockDir, true); } catch { }
+                if (!Directory.Exists(lockDir)) break;
+                Thread.Sleep(200);
+            }
         }
     }
 

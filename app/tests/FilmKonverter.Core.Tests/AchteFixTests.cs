@@ -37,6 +37,40 @@ public sealed class AchteFixTests
     }
 
     [Fact]
+    public void Sperre_der_Warteschlange_wird_trotz_kurzem_Lesefehler_freigegeben()
+    {
+        var output = TestTemp.Dir("queue-rel-");
+        FileStream? held = null;
+        Assert.True(WorkQueue.Modify(output, l =>
+        {
+            var owner = Path.Combine(WorkQueue.Folder(output), "queue.lock", "owner.txt");
+            held = new FileStream(owner, FileMode.Open, FileAccess.Read, FileShare.None);
+            var h = held;
+            _ = Task.Delay(300).ContinueWith(_ => h.Dispose());
+            l.Add(new QueueEntry { Relative = "a.mkv", IsFile = true });
+        }));
+        Assert.False(Directory.Exists(Path.Combine(WorkQueue.Folder(output), "queue.lock")));
+        Assert.True(WorkQueue.Modify(output, l => l.Add(new QueueEntry { Relative = "b.mkv", IsFile = true })));
+        Assert.Equal(2, WorkQueue.Read(output).Count);
+    }
+
+    [Fact]
+    public void Aufgebrochene_Sperre_ueberschreibt_die_Liste_des_anderen_nicht()
+    {
+        var output = TestTemp.Dir("queue-broken-");
+        Assert.True(WorkQueue.Modify(output, l => l.Add(new QueueEntry { Relative = "a.mkv", IsFile = true })));
+        Assert.False(WorkQueue.Modify(output, l =>
+        {
+            // Ein anderer PC hat die Sperre inzwischen aufgebrochen und hält sie.
+            var lockDir = Path.Combine(WorkQueue.Folder(output), "queue.lock");
+            Assert.True(Directory.Exists(lockDir));
+            File.WriteAllText(Path.Combine(lockDir, "owner.txt"), "ANDERER-PC 0123");
+            l.Clear();
+        }));
+        Assert.Single(WorkQueue.Read(output));
+    }
+
+    [Fact]
     public void Alte_Zwischendatei_einer_Reparatur_gilt_nicht_mehr_als_in_Arbeit()
     {
         var dir = TestTemp.Dir("reparatur-rest-");
