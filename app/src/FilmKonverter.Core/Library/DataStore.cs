@@ -1530,7 +1530,7 @@ public static class DataStore
                 var t = Path.Combine(to, rel);
                 if (File.Exists(t)) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(t)!);
-                File.Copy(f, t);
+                CopyWhole(f, t, overwrite: false);
                 n++;
             }
             catch (Exception ex)
@@ -1584,7 +1584,7 @@ public static class DataStore
                 // t trägt die NAS-Zeit, w die des PCs.
                 if (t.Exists && t.LastWriteTimeUtc - skew >= w) continue;
                 Directory.CreateDirectory(t.DirectoryName!);
-                File.Copy(fi.FullName, t.FullName, overwrite: true);
+                CopyWhole(fi.FullName, t.FullName, overwrite: true);
             }
             catch (Exception ex)
             {
@@ -1689,17 +1689,26 @@ public static class DataStore
 
     internal static bool Replace(string from, string to)
     {
-        var tmp = to + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-            File.Copy(from, tmp, overwrite: true);
-            File.Move(tmp, to, overwrite: true);
+            CopyWhole(from, to, overwrite: true);
             return true;
         }
         catch
         {
             return false;
+        }
+    }
+
+    // Erst daneben, dann umbenennen: bricht das Netz mittendrin ab, liegt unter dem Zielnamen nie eine halbe Datei.
+    private static void CopyWhole(string from, string to, bool overwrite)
+    {
+        var tmp = to + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(from, tmp, overwrite: true);
+            File.Move(tmp, to, overwrite);
         }
         finally
         {
