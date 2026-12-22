@@ -128,11 +128,12 @@ public sealed partial class FfmpegViewModel : ObservableObject
     private async Task LoadAsync()
     {
         Folder = FolderOf(Folder);
-        if (await FfmpegTools.TryLoadAsync(Folder) is null)
+        var folder = Folder;
+        // Abseits der Oberfläche: ein schlafendes NAS ließe das Fenster sonst minutenlang hängen.
+        if (await Task.Run(() => FfmpegTools.TryLoadAsync(folder)) is null)
         {
-            var hasFfmpeg = File.Exists(Path.Combine(Folder, "ffmpeg.exe"));
-            var hasProbe = File.Exists(Path.Combine(Folder, "ffprobe.exe"));
-            var old = hasFfmpeg && hasProbe && await FfmpegTools.VersionOfAsync(Folder) is { } v && FfmpegTools.TooOld(v) ? v : null;
+            var (hasFfmpeg, hasProbe) = await Task.Run(() => (File.Exists(Path.Combine(folder, "ffmpeg.exe")), File.Exists(Path.Combine(folder, "ffprobe.exe"))));
+            var old = hasFfmpeg && hasProbe && await Task.Run(() => FfmpegTools.VersionOfAsync(folder)) is { } v && FfmpegTools.TooOld(v) ? v : null;
             Message = old is not null
                 ? L.T($"Dieses ffmpeg ist zu alt (Version {old}). Gebraucht wird mindestens 4.4.", $"This ffmpeg is too old (version {old}). At least 4.4 is needed.")
                 : hasFfmpeg && !hasProbe
