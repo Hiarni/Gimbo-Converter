@@ -147,4 +147,33 @@ public sealed class NasAussetzerFixTests(TestMedia m) : TempDirs
         var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(root, "wrap"), m.Tools, null, $"mv '{unix}' '{unix}-weg'; exit 1");
         await Assert.ThrowsAnyAsync<IOException>(() => LibraryAnalyzer.AnalyzeAsync(p, tools, new ProbeCache(), null, CancellationToken.None));
     }
+
+    [Fact]
+    public void Hilfsdateien_einer_Begleitdatei_bleiben_nicht_im_Ziel_liegen()
+    {
+        var src = NewTempDir("src");
+        var dst = NewTempDir("dst");
+        var video = Path.Combine(src, "Film.mkv");
+        File.WriteAllText(video, "v");
+        var srt = Path.Combine(src, "Film.de.srt");
+        File.WriteAllText(srt, "neu");
+        File.SetAttributes(srt, FileAttributes.ReadOnly);
+        var target = Path.Combine(dst, "Film.de.srt");
+        File.WriteAllText(target, "alt");
+        File.SetLastWriteTimeUtc(target, DateTime.UtcNow.AddDays(-1));
+        File.SetAttributes(target, FileAttributes.ReadOnly);
+        // Rest einer Kopie, bei der das NAS wegfiel.
+        var rest = target + ".1a2b3c4d.tmp";
+        File.WriteAllText(rest, "ha");
+        File.SetLastWriteTimeUtc(rest, DateTime.UtcNow.AddHours(-3));
+        try
+        {
+            Sidecars.Copy(video, dst);
+            Assert.Equal([target], Directory.GetFiles(dst));
+        }
+        finally
+        {
+            foreach (var f in Directory.GetFiles(dst).Append(srt)) File.SetAttributes(f, FileAttributes.Normal);
+        }
+    }
 }

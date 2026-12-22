@@ -587,6 +587,9 @@ public static class Sidecars
             {
                 if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(f).AddSeconds(-2)) continue;
                 // Über eine Hilfsdatei: eine abgebrochene Kopie trüge sonst eine neue Zeit und würde nie mehr ersetzt.
+                // Fiel dabei das NAS weg, blieb die Hilfsdatei liegen: eine alte jetzt entfernen.
+                foreach (var stale in Directory.EnumerateFiles(targetDir, fn + ".????????.tmp").ToList())
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(stale) > TimeSpan.FromHours(1)) DataStore.DeleteTemp(stale);
                 if (DataStore.Replace(f, target)) n++;
             }
             catch { }

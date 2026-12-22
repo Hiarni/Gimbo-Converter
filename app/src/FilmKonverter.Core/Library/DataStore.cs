@@ -1703,8 +1703,20 @@ public static class DataStore
         }
         finally
         {
-            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            DeleteTemp(tmp);
         }
+    }
+
+    // Die Kopie erbt den Schreibschutz der Vorlage, und eine schreibgeschützte Datei lässt sich nicht löschen.
+    internal static void DeleteTemp(string tmp)
+    {
+        try
+        {
+            if (!File.Exists(tmp)) return;
+            File.SetAttributes(tmp, FileAttributes.Normal);
+            File.Delete(tmp);
+        }
+        catch { }
     }
 
     // 0: existiert nicht (Ordner ist da). -1: nicht lesbar oder Ordner nicht erreichbar.
