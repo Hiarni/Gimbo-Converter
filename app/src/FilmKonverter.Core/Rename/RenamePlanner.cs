@@ -227,6 +227,9 @@ public static partial class RenamePlanner
                 var fromFolder = title.Length == 0;
                 // Kennungen am Ende gehören nicht zum Namen: "Doctor Who (2005) [tvdbid-78804]".
                 if (fromFolder) title = FolderIds.Replace(seriesFolder, "") is { Length: > 0 } plain ? plain : seriesFolder;
+                // Staffelpaket als Serienordner („Breaking.Bad.S01.1080p.BluRay-GRP“): nur der Teil vor der Staffel ist der Name.
+                if (fromFolder && SeasonPack().Match(title) is { Success: true } pack && EpisodeParser.CleanTitle(pack.Groups["t"].Value) is { Length: > 0 } packTitle)
+                    title = packTitle;
                 if (year.Length == 0 && Regex.Match(seriesFolder, @"\((?<y>[0-9]{4})\)") is { Success: true } fy) year = fy.Groups["y"].Value;
                 shows[seriesDir] = show = (title, year, fromFolder);
             }
@@ -751,7 +754,15 @@ public static partial class RenamePlanner
     private static readonly string[] ArtworkMarks = ["thumb", "poster", "fanart", "chapters", "banner", "clearlogo", "clearart", "discart", "landscape", "keyart", "logo", "characterart"];
 
     private static readonly string[] SuffixMarks = ["_chapters", ".chapters", .. ArtworkMarks.Select(a => "-" + a)];
+    private static readonly HashSet<string> SubtitleExtensions = new(StringComparer.OrdinalIgnoreCase) { ".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt", ".sup" };
     private static readonly HashSet<string> SubtitleFlags = new(StringComparer.OrdinalIgnoreCase) { "forced", "sdh", "hi", "cc", "default", "full" };
+
+    [GeneratedRegex(@"^(?<t>.+?)[ ._-]+S(?:eason|taffel)?[ ._-]*[0-9]{1,2}(?:[ ._-]|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex SeasonPack();
+
+    // Regionale Kennung wie „pt-BR“ oder „es-419“.
+    [GeneratedRegex(@"^(?<l>[A-Za-z]{2,3})-[A-Za-z0-9]{2,3}$")]
+    private static partial Regex RegionalCode();
 
     public static string OrphanSuffix(string file)
     {
@@ -764,7 +775,16 @@ public static partial class RenamePlanner
         for (var i = tokens.Length - 1; i > 0; i--)
         {
             var t = tokens[i];
-            if (SubtitleFlags.Contains(t) || t.Length is 2 or 3 && (Languages.IsKnown(t) || t.All(char.IsLower) && Languages.IsCode(t))) tail.Insert(0, t);
+            if (SubtitleFlags.Contains(t) || t.Length is 2 or 3 && (Languages.IsKnown(t) || t.All(char.IsLower) && Languages.IsCode(t))
+                || RegionalCode().Match(t) is { Success: true } rc && Languages.IsCode(rc.Groups["l"].Value))
+                tail.Insert(0, t);
+            // Ausgeschriebene Sprache („German“) nur bei Untertiteln und nur ganz am Ende oder vor einem Zusatz wie „forced“; sonst ist
+            // es eher ein Titelwort oder die Tonspur des Releases („….GERMAN.xml“).
+            else if (t.Length > 3 && SubtitleExtensions.Contains(ext) && Languages.IsCode(t) && (i == tokens.Length - 1 || tail.Count > 0 && SubtitleFlags.Contains(tail[0])))
+            {
+                tail.Insert(0, t);
+                break;
+            }
             else break;
         }
         return (tail.Count > 0 ? "." + string.Join(".", tail) : "") + ext;
@@ -799,7 +819,8 @@ public static partial class RenamePlanner
                 // Nennt die Begleitdatei eine andere Serie als das Video (Sammelordner wie „Downloads“), gehört sie nicht dazu,
                 // auch wenn Staffel und Folge passen. Ohne Seriennamen auf einer Seite zählt nur die Kennung.
                 var orphanKey = DuplicateNames.Episode(Path.GetFileNameWithoutExtension(f)).SeriesKey;
-                var match = group.Where(i => i.Info.Season == info.Season && i.Info.Episode == info.Episode && SameSeries(orphanKey, i)).ToList();
+                // Distinct: bei Quelle = Ziel steht jede Folge zweimal in derselben Gruppe.
+                var match = group.Distinct().Where(i => i.Info.Season == info.Season && i.Info.Episode == info.Episode && SameSeries(orphanKey, i)).ToList();
                 if (match.Count != 1) continue;
                 match[0].Orphans.Add(new OrphanFile(f, OrphanSuffix(f)));
             }
@@ -943,6 +964,7 @@ public static partial class RenamePlanner
                 Conflict(it, L.T($"{list.Count} Folgen ergeben denselben Namen", $"{list.Count} episodes end up with the same name"));
 
         var reachable = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        var moveFolders = new FolderFiles();
         var filesIn = new Dictionary<string, (List<string> Files, HashSet<string> Names)>(StringComparer.OrdinalIgnoreCase);
         (List<string> Files, HashSet<string> Names) FilesIn(string dir)
         {
@@ -1010,6 +1032,14 @@ public static partial class RenamePlanner
             if (DistinctStores(it).FirstOrDefault(target => !(reachable.TryGetValue(target.OutputRoot, out var up) ? up : reachable[target.OutputRoot] = TargetReachable(target))) is { } down)
             {
                 Conflict(it, TargetUnreachableText(down));
+                continue;
+            }
+            // Auch im Zielordner (Ausgabe und ihre Begleitdateien); Vermerke in der Ablage ersetzt Execute selbst.
+            if (Moves(it, moveFolders).FirstOrDefault(m => !string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase)
+                    && FilesIn(Path.GetDirectoryName(m.To)!).Names.Contains(Path.GetFileName(m.To))
+                    && !DistinctStores(it).Any(s => DataStore.InStore(s.OutputRoot, m.To))) is { } taken)
+            {
+                Conflict(it, L.T($"Im Zielordner gibt es den neuen Namen schon ({Path.GetFileName(taken.To)})", $"the new name already exists in the target folder ({Path.GetFileName(taken.To)})"));
                 continue;
             }
             if (BusyInFolder(it.Source))
@@ -1156,10 +1186,11 @@ public static partial class RenamePlanner
                 {
                     foreach (var m in moves)
                     {
+                        // Erst ins Protokoll: endet die App zwischen beidem, überspringt Rückgängig den Eintrag (neuer Name fehlt).
+                        w.WriteLine(JsonSerializer.Serialize(m));
                         File.Move(m.From, m.To);
                         folders.Moved(m.From, m.To);
                         doneMoves.Add(m);
-                        w.WriteLine(JsonSerializer.Serialize(m));
                     }
                 }
                 catch (Exception moveError)

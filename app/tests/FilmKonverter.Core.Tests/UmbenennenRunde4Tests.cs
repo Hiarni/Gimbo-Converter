@@ -146,6 +146,17 @@ public sealed class UmbenennenRunde4Tests
     }
 
     [Fact]
+    public void Staffelordner_mit_Zusatz_und_Staffelpaket_ergeben_den_Seriennamen()
+    {
+        var root = NewDir();
+        Touch(Path.Combine(root, "Breaking Bad", "Season 1 [Bluray]", "S01E01 - Pilot.mkv"));
+        Touch(Path.Combine(root, "Dark.S01.1080p.BluRay-GRP", "Dark.S01E01.Geheimnisse.1080p.BluRay-GRP.mkv"));
+        var items = RenamePlanner.Analyze([root], Opt(RenameKind.Series, root, "{Serie} - S{S}E{E} - {Titel}"));
+        Assert.Contains(items, i => i.NewName == "Breaking Bad - S01E01 - Pilot");
+        Assert.Contains(items, i => i.NewName == "Dark - S01E01 - Geheimnisse");
+    }
+
+    [Fact]
     public void Mehrere_Serien_flach_im_Ordner()
     {
         var root = NewDir();

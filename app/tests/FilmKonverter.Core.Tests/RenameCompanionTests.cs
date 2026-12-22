@@ -84,7 +84,39 @@ public sealed class RenameCompanionTests
     [InlineData("Alt.S01E01.dan.forced.srt", ".dan.forced.srt")]
     [InlineData("Alt.S01E01.fi.srt", ".fi.srt")]
     [InlineData("Show.S03E05.Let.It.Be.srt", ".srt")]
+    [InlineData("Show.S01E01.Pilot.pt-BR.srt", ".pt-BR.srt")]
+    [InlineData("Show.S01E01.German.forced.srt", ".German.forced.srt")]
+    [InlineData("Show.S01E01.German.srt", ".German.srt")]
     public void Kennungen_alter_Dateien_bleiben(string file, string suffix) => Assert.Equal(suffix, RenamePlanner.OrphanSuffix(file));
+
+    [Fact]
+    public void Bei_Quelle_gleich_Ziel_werden_verwaiste_Begleitdateien_gefunden()
+    {
+        var root = NewRoot();
+        var dir = Path.Combine(root, "Show", "Staffel 1");
+        Touch(Path.Combine(dir, "Show.S01E01.Pilot.German.1080p.mkv"));
+        Touch(Path.Combine(dir, "Show.S01E01.Alt.de.srt"));
+        var opt = new RenameOptions { UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Libraries = [new RenameLibrary(root, root)] };
+        var item = Assert.Single(RenamePlanner.Analyze([root], opt));
+        Assert.Single(item.Orphans);
+    }
+
+    [Fact]
+    public void Belegter_Name_im_Zielordner_zeigt_schon_die_Vorschau()
+    {
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(root, "Komprimiert");
+        var file = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        var opt = new RenameOptions { UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Libraries = [new RenameLibrary(source, target)] };
+        var output = new FilmKonverter.Core.Library.LibraryPaths(source, target, file).Output;
+        Touch(output);
+        var item = Assert.Single(RenamePlanner.Analyze([source], opt));
+        Assert.NotEqual(RenameStatus.Conflict, item.Status);
+        Touch(Path.Combine(Path.GetDirectoryName(output)!, item.NewName + Path.GetExtension(output)));
+        RenamePlanner.Validate([item]);
+        Assert.Equal(RenameStatus.Conflict, item.Status);
+    }
 
     [Fact]
     public void Liegengebliebene_Dateien_mit_altem_Namen_werden_nachgezogen()
