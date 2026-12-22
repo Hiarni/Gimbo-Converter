@@ -1679,7 +1679,14 @@ public sealed class LibraryRun : IFileSkip
                         state.Transient = state.Hung = true;
                         return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Prüfen der Quelle (Netzwerk oder Datenträger?). Verworfen.", "ffmpeg hung while checking the source (network or disk?). Discarded.")), null);
                     }
-                    notWorse = same;
+                    if (same is null)
+                    {
+                        // Lesefehler oder Zählung ohne Ergebnis: liegt am Netz, nicht an der Datei.
+                        DeleteTempIfOwned(fileLock, paths);
+                        state.NotTheFile = state.ReadError = state.Transient = true;
+                        return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Prüfen (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "Read error while checking (network or disk?). Discarded, tried again next run.")), null);
+                    }
+                    notWorse = same.Value;
                 }
                 if (!notWorse)
                 {
@@ -2217,7 +2224,11 @@ public sealed class LibraryRun : IFileSkip
     // Nur-Ton-Umbau: das Video ist unverändert kopiert. Meldet die Prüfung Fehler, die schon in der Quelle stecken (z. B.
     // DVB-Aufnahme mit offenem GOP am Anfang), wäre ein Verwerfen falsch: Quelle genauso prüfen und, wenn auch sie Fehler hat,
     // die Videobilder zählen. Hung: ffmpeg hing, sagt nichts über die Datei.
-    private async Task<(bool NotWorse, bool Hung)> CopiedVideoNotWorseAsync(int slot, string source, string temp, RunOptions options, bool copyAborted, CancellationToken ct)
+    // null: nicht zu entscheiden, weil eine Zählung nichts lieferte (ffprobe brach ab, NAS weg).
+    public static bool? CopyNotWorse(long sourcePackets, long outputPackets) =>
+        sourcePackets <= 0 || outputPackets < 0 ? null : FfmpegTools.NotWorse(sourcePackets, outputPackets);
+
+    private async Task<(bool? NotWorse, bool Hung)> CopiedVideoNotWorseAsync(int slot, string source, string temp, RunOptions options, bool copyAborted, CancellationToken ct)
     {
         var sres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(source, true, FfmpegTools.NullTarget), options),
             "Decode", true, ct).ConfigureAwait(false);
@@ -2227,12 +2238,13 @@ public sealed class LibraryRun : IFileSkip
         if (sres.ExitCode == 0 && ArgsBuilder.DecodeErrors(sres.ErrorLines).Count == 0) return (false, false);
         // Kopie bricht über der Fehlerquote ab, die Quelle nicht: die Pakete zählen gleich, lesbar sind sie trotzdem nicht.
         if (copyAborted && sres.ExitCode == 0) return (false, false);
+        if (IsIoReadError(FfmpegErrors.ReadErrors(sres.ErrorLines))) return (null, false);
         if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) return (false, false);
         var src = await _tools.CountVideoPacketsAsync(source, Priority, ct).ConfigureAwait(false);
         // Jede Zählung liest die ganze Datei: zwischendurch auf „Anhalten“ und das Ende des Zeitfensters hören.
         if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) return (false, false);
         var outp = await _tools.CountVideoPacketsAsync(temp, Priority, ct).ConfigureAwait(false);
-        return (FfmpegTools.NotWorse(src, outp), false);
+        return (CopyNotWorse(src, outp), false);
     }
 
     // Temp-Datei gerade nicht erreichbar (NAS weg): liegt nicht an der Datei. Kein Fehlversuch, nichts gelöscht.

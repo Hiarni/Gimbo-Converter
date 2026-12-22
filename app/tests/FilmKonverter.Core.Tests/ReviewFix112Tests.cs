@@ -146,6 +146,14 @@ public sealed class ReviewFix112Tests
     public void Kopie_eines_beschaedigten_Originals_darf_wenige_Bilder_verlieren(long src, long outp, bool ok) =>
         Assert.Equal(ok, FilmKonverter.Core.Media.FfmpegTools.NotWorse(src, outp));
 
+    [Theory]
+    [InlineData(1000, 990, true)]
+    [InlineData(1000, 0, false)]
+    [InlineData(-1, 990, null)]
+    [InlineData(1000, -1, null)]
+    public void Kopievergleich_ohne_Zaehlung_ist_kein_Schaden(long src, long outp, bool? expected) =>
+        Assert.Equal(expected, FilmKonverter.Core.Jobs.LibraryRun.CopyNotWorse(src, outp));
+
     [Fact]
     public void Temp_Namen()
     {
