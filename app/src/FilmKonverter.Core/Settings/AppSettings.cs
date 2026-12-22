@@ -559,12 +559,17 @@ public sealed class SettingsStore
     {
         var opt = new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
         if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(PendingRestoreFile), documentOptions: opt) is not System.Text.Json.Nodes.JsonObject restored) return;
+        // Ist settings.json kaputt, gelten die Werte aus der Sicherungskopie daneben.
         System.Text.Json.Nodes.JsonObject? current = null;
-        try
+        foreach (var f in new[] { SettingsFile, SettingsFile + ".bak" })
         {
-            if (File.Exists(SettingsFile)) current = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(SettingsFile), documentOptions: opt) as System.Text.Json.Nodes.JsonObject;
+            try
+            {
+                if (File.Exists(f)) current = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f), documentOptions: opt) as System.Text.Json.Nodes.JsonObject;
+            }
+            catch (JsonException) { }
+            if (current is not null) break;
         }
-        catch (JsonException) { }
         foreach (var key in LocalOnly)
         {
             restored.Remove(key);

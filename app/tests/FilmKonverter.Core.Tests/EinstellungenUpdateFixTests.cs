@@ -192,6 +192,12 @@ public class EinstellungenUpdateFixTests
         Assert.False(loaded.AutoInstallUpdates);
         Assert.Equal("", loaded.FfmpegDir);
         Assert.Equal("https://eigen.example/x", loaded.PushUrl);
+
+        // Ist settings.json beim nächsten Wiederherstellen kaputt, kommen die Werte dieses PCs aus der Sicherungskopie.
+        store.SaveSettings(loaded);
+        File.WriteAllText(store.SettingsFile, "{ kaputt");
+        store.StageRestore(SettingsStore.ReadBackup(file));
+        Assert.Equal("https://eigen.example/x", new SettingsStore(store.Folder).LoadSettings().PushUrl);
     }
 
     [Fact]
