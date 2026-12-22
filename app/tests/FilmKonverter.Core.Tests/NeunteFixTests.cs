@@ -29,6 +29,49 @@ public sealed class NeunteFixTests
     public void Hash_ist_keine_Folgennummer(string name, int? episode) =>
         Assert.Equal(episode, EpisodeParser.Parse(name, null).Episode);
 
+    private static string NewDir(string tag)
+    {
+        var d = Path.Combine(TestTemp.Root, "n9-" + tag + "-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(d);
+        return d;
+    }
+
+    [Fact]
+    public void Neuere_Begleitdatei_der_Quelle_ersetzt_die_im_Ziel()
+    {
+        var src = NewDir("src");
+        var dst = NewDir("dst");
+        var video = Path.Combine(src, "Film.mkv");
+        File.WriteAllText(video, "v");
+        var srt = Path.Combine(src, "Film.de.srt");
+        File.WriteAllText(srt, "neu");
+        File.SetLastWriteTimeUtc(srt, DateTime.UtcNow.AddHours(-1));
+        var old = Path.Combine(dst, "Film.de.srt");
+        File.WriteAllText(old, "alt");
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-1));
+        // Im Ziel von Hand oder vom Medienserver geändert: bleibt.
+        File.WriteAllText(Path.Combine(src, "Film.nfo"), "quelle");
+        File.SetLastWriteTimeUtc(Path.Combine(src, "Film.nfo"), DateTime.UtcNow.AddDays(-2));
+        File.WriteAllText(Path.Combine(dst, "Film.nfo"), "ziel");
+
+        Assert.Equal(1, Sidecars.Copy(video, dst));
+        Assert.Equal("neu", File.ReadAllText(old));
+        Assert.Equal("ziel", File.ReadAllText(Path.Combine(dst, "Film.nfo")));
+        Assert.Equal(0, Sidecars.Copy(video, dst));
+    }
+
+    [Fact]
+    public void Begleitdateien_wie_beim_Umbenennen_werden_mitkopiert()
+    {
+        var src = NewDir("src");
+        var dst = NewDir("dst");
+        var video = Path.Combine(src, "Film.mkv");
+        File.WriteAllText(video, "v");
+        foreach (var n in new[] { "Film.de.ttml", "Film.smi", "Film.tbn", "Film-chapters.xml" })
+            File.WriteAllText(Path.Combine(src, n), "x");
+        Assert.Equal(4, Sidecars.Copy(video, dst));
+    }
+
     [Fact]
     public void Zwei_Quellen_ein_Ziel_Lauf_und_Anzeige_nutzen_dieselbe_Ablage()
     {

@@ -544,13 +544,11 @@ public static class Scanner
 
 public static class Sidecars
 {
-    // Wie beim Umbenennen (RenamePlanner): auch Tonspuren (.mka), Untertitel-Container (.mks) und Schnittlisten (.edl).
-    public static readonly string[] Extensions = [".srt", ".ass", ".ssa", ".sub", ".idx", ".sup", ".vtt", ".nfo", ".jpg", ".jpeg", ".png", ".webp", ".mka", ".mks", ".edl"];
+    // Gilt auch beim Umbenennen: auch Tonspuren (.mka), Untertitel-Container (.mks) und Schnittlisten (.edl).
+    public static readonly string[] Extensions = [".nfo", ".srt", ".ass", ".ssa", ".sub", ".idx", ".sup", ".vtt", ".smi", ".ttml", ".jpg", ".jpeg", ".png", ".webp", ".tbn", ".xml", ".mka", ".mks", ".edl"];
 
-    // Kodi-Bilder hinter "-": "Film-poster.jpg", "Film-fanart.jpg", "Film-clearlogo.png".
-    public static readonly string[] ArtworkMarks = ["thumb", "poster", "fanart", "banner", "clearlogo", "clearart", "discart", "landscape", "keyart", "logo", "characterart"];
-
-    private static readonly string[] ImageExtensions = [".jpg", ".jpeg", ".png", ".webp"];
+    // Kodi-Bilder und Kapitel hinter "-": "Film-poster.jpg", "Film-clearlogo.png", "Film-chapters.xml".
+    public static readonly string[] ArtworkMarks = ["thumb", "poster", "fanart", "chapters", "banner", "clearlogo", "clearart", "discart", "landscape", "keyart", "logo", "characterart"];
 
     public static int Copy(string source, string targetDir)
     {
@@ -565,12 +563,17 @@ public static class Sidecars
             var ext = Path.GetExtension(f);
             if (!Extensions.Contains(ext, StringComparer.OrdinalIgnoreCase)) continue;
             var rest = fn[name.Length..];
-            var artwork = rest.StartsWith('-') && ImageExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase)
-                          && ArtworkMarks.Contains(rest[1..^ext.Length], StringComparer.OrdinalIgnoreCase);
-            if (!(rest.StartsWith('.') || rest.Length == 0 || artwork)) continue;
+            var artwork = rest.StartsWith('-') && ArtworkMarks.Contains(rest[1..^ext.Length], StringComparer.OrdinalIgnoreCase);
+            if (!(rest.StartsWith('.') || rest.Length == 0 || artwork || rest.StartsWith("_chapters", StringComparison.OrdinalIgnoreCase))) continue;
             var target = Path.Combine(targetDir, fn);
-            if (File.Exists(target)) continue;
-            try { File.Copy(f, target); n++; } catch { }
+            // Ein neuerer Untertitel der Quelle (Bazarr) ersetzt den alten; eine im Ziel später geänderte Datei bleibt.
+            try
+            {
+                if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(f)) continue;
+                File.Copy(f, target, overwrite: true);
+                n++;
+            }
+            catch { }
         }
         return n;
     }

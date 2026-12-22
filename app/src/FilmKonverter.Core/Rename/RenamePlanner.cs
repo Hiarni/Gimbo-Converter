@@ -146,8 +146,6 @@ public static partial class RenamePlanner
 {
     public const string JournalFolder = "_Umbenennung";
 
-    private static readonly string[] CompanionExtensions = [".nfo", ".srt", ".ass", ".ssa", ".sub", ".idx", ".sup", ".vtt", ".smi", ".ttml", ".jpg", ".jpeg", ".png", ".webp", ".tbn", ".xml", ".mka", ".mks", ".edl"];
-
     public static List<string> CollectFiles(IEnumerable<string> sources, IEnumerable<string> extensions)
     {
         var exts = new HashSet<string>(extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
@@ -699,9 +697,9 @@ public static partial class RenamePlanner
             if (own.Length <= name.Length) continue;
             var next = own[name.Length];
             if (next != '.' && next != '-' && next != '_') continue;
-            if (!CompanionExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) continue;
+            if (!Sidecars.Extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) continue;
             var rest = own[(name.Length + 1)..];
-            if (next == '-' && !ArtworkMarks.Any(a => rest.StartsWith(a, StringComparison.OrdinalIgnoreCase))) continue;
+            if (next == '-' && !Sidecars.ArtworkMarks.Any(a => rest.StartsWith(a, StringComparison.OrdinalIgnoreCase))) continue;
             if (next == '_' && !rest.StartsWith("chapters", StringComparison.OrdinalIgnoreCase)) continue;
             result.Add(f);
         }
@@ -750,10 +748,7 @@ public static partial class RenamePlanner
         }
     }
 
-    // Kodi-Bilder und Kapitel hinter "-": "Film-poster.jpg", "Film-clearlogo.png", "Film-chapters.xml".
-    private static readonly string[] ArtworkMarks = ["thumb", "poster", "fanart", "chapters", "banner", "clearlogo", "clearart", "discart", "landscape", "keyart", "logo", "characterart"];
-
-    private static readonly string[] SuffixMarks = ["_chapters", ".chapters", .. ArtworkMarks.Select(a => "-" + a)];
+    private static readonly string[] SuffixMarks = ["_chapters", ".chapters", .. Sidecars.ArtworkMarks.Select(a => "-" + a)];
     private static readonly HashSet<string> SubtitleExtensions = new(StringComparer.OrdinalIgnoreCase) { ".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt", ".sup" };
     private static readonly HashSet<string> SubtitleFlags = new(StringComparer.OrdinalIgnoreCase) { "forced", "sdh", "hi", "cc", "default", "full" };
 
@@ -811,7 +806,7 @@ public static partial class RenamePlanner
                 .Select(f => Nfc(Path.GetFileNameWithoutExtension(f))).ToList();
             foreach (var f in files)
             {
-                if (!CompanionExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) continue;
+                if (!Sidecars.Extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) continue;
                 var own = Nfc(Path.GetFileName(f));
                 if (videos.Any(v => StartsWithName(own, v))) continue;
                 var info = EpisodeParser.Parse(Path.GetFileNameWithoutExtension(f), null);
