@@ -95,6 +95,15 @@ public static class MarkList
 
     public static bool IsVerified(string outputRoot, string outputFile, long size) => File.Exists(VerifyFile(outputRoot, outputFile, size));
 
+    // Video unverändert aus einem schon beschädigten Original übernommen: dieselben Fehler sind kein Grund, die Datei auszusortieren.
+    public const string SourceDamaged = "Quelle schon beschaedigt";
+
+    public static bool IsSourceDamaged(string outputRoot, string outputFile, long size)
+    {
+        try { return File.ReadAllText(VerifyFile(outputRoot, outputFile, size)).Contains(SourceDamaged, StringComparison.Ordinal); }
+        catch { return false; }
+    }
+
     public static bool MarkVerified(string outputRoot, string outputFile, long size, string how)
     {
         try

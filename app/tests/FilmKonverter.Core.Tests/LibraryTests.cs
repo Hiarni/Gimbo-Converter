@@ -360,6 +360,28 @@ public sealed class LibraryTests(TestMedia m)
         Assert.True(File.Exists(Path.Combine(root, "_Defekt", "S", "kaputt.mkv")));
         Assert.False(File.Exists(Path.Combine(DataStore.Marks(root), "S", "kaputt.G95.txt")));
     }
+
+    [Fact]
+    public async Task Prueflauf_verschiebt_keine_Kopie_eines_schon_beschaedigten_Originals()
+    {
+        var root = Path.Combine(m.Dir, "vfy-" + Guid.NewGuid().ToString("N")[..6]);
+        Directory.CreateDirectory(Path.Combine(root, "S"));
+        var bad = Path.Combine(root, "S", "kaputt.mkv");
+        File.Copy(m.Long720, bad);
+        using (var fs = new FileStream(bad, FileMode.Open))
+        {
+            var rnd = new Random(7);
+            for (var i = 1; i < 40; i++) { fs.Position = fs.Length * i / 41; var junk = new byte[600]; rnd.NextBytes(junk); fs.Write(junk); }
+        }
+        Assert.True(MarkList.MarkVerified(root, bad, new FileInfo(bad).Length, "beim Kodieren - " + MarkList.SourceDamaged));
+        var p = Profile.Nvidia();
+        p.OutputDir = root;
+        var rec = new Recorder();
+        // Ausdrücklich gewählt: der Vermerk überspringt die Prüfung nicht, darf aber auch nicht zum Verschieben führen.
+        await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions { Files = [bad], DeleteBroken = true, SkipNewerThanMinutes = 0 }, CancellationToken.None);
+        Assert.Equal(Outcome.Skipped, rec.EndOf("kaputt").Outcome);
+        Assert.True(File.Exists(bad));
+    }
 }
 
 
