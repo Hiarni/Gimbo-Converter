@@ -39,6 +39,10 @@ public sealed class ZehnteFixTests
     [InlineData("Der Herr der Ringe Extended Edition (2001)", "Der Herr der Ringe")]
     [InlineData("Film Uncut 2010", "Film")]
     [InlineData("The Extended Family (2015)", "The Extended Family")]
+    [InlineData("Hybrid.2007.1080p.BluRay.x264-GRP", "Hybrid")]
+    [InlineData("Hybrid (2007)", "Hybrid")]
+    [InlineData("Cam.2018.1080p.WEB-GRP", "Cam")]
+    [InlineData("TS.2019.1080p.WEB-GRP", "TS")]
     public void Editionen_bleiben_ausserhalb_des_Filmtitels(string name, string title)
     {
         Assert.Equal(title, EpisodeParser.ParseMovie(name).Title);
