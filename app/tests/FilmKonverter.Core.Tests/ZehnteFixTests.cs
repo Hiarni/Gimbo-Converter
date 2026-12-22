@@ -85,6 +85,9 @@ public sealed class ZehnteFixTests
     [InlineData("Show - S01E01 - Der.Anfang", "Der Anfang")]
     [InlineData("Show - S01E01 - Mr.Robot", "Mr.Robot")]
     [InlineData("Show - S02E05 - Amazon.com", "Amazon.com")]
+    [InlineData("Show - S01E01 - Die.Reise.zu.den.Sternen", "Die Reise zu den Sternen")]
+    [InlineData("Show - S02E03 - The.End.of.It", "The End of It")]
+    [InlineData("Show - S01E01 - S.H.I.E.L.D", "S.H.I.E.L.D")]
     [InlineData("Show - S02E05 - Mrs.Doubtfire", "Mrs.Doubtfire")]
     public void Folgentitel_ohne_Szene_Kennungen_und_mit_ihren_Punkten(string name, string title) =>
         Assert.Equal(title, EpisodeParser.Parse(name, null).Title);

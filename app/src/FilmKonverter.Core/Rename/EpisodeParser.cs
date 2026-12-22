@@ -278,8 +278,9 @@ public static partial class EpisodeParser
         var s = rest.Trim(TitleTrim);
         if (spacedSep && rest.Trim(' ', '-', '_', '–', '—').StartsWith("...", StringComparison.Ordinal)) s = "..." + s;
         // Mit Leerzeichen ist der Punkt Teil des Titels ("Mr. Smith"); nur an Release-Angaben trennen ("Titel.1080p").
-        // „Der.Anfang“ (nur Wörter ab drei Buchstaben) ist trotzdem mit Punkten geschrieben, „A.I“, „Mrs.Doubtfire“ und „Amazon.com“ nicht.
-        var dottedWords = s.Split('.') is { Length: > 1 } parts && parts.All(c => c.Length >= 3 && c.All(char.IsLetter))
+        // „Der.Anfang“, „Die.Reise.zu.den.Sternen“ (nur Wörter, mindestens zwei ab drei Buchstaben) sind trotzdem mit Punkten
+        // geschrieben, „A.I“, „Mr.Robot“, „Mrs.Doubtfire“ und „Amazon.com“ nicht.
+        var dottedWords = s.Split('.') is { Length: > 1 } parts && parts.All(c => c.Length > 0 && c.All(char.IsLetter)) && parts.Count(c => c.Length >= 3) >= 2
                           && !DottedAbbreviations.Contains(parts[0]) && !DottedDomains.Contains(parts[^1]);
         var spaced = s.Contains(' ') || spacedSep && !dottedWords && !s.Split('.').Any(c => IsReleaseToken(c) || SceneChunk(c));
         var tokens = !spaced ? s.Split(new[] { '.', ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
