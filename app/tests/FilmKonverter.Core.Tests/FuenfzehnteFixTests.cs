@@ -72,7 +72,7 @@ public sealed class FuenfzehnteFixTests
         Assert.True(MarkList.MarkSourceDamaged(p.OutputDir, output, 1000, 12));
 
         CleanupRun.UpdateMarks(p, "Film.mkv", 1000, 900);
-        Assert.Equal(-1, MarkList.SourceErrors(p.OutputDir, output, 900));
+        Assert.Equal(12, MarkList.SourceErrors(p.OutputDir, output, 900));
         Assert.Null(MarkList.SourceErrors(p.OutputDir, output, 1000));
     }
 
