@@ -110,6 +110,20 @@ public sealed class Runde7Tests
     }
 
     [Fact]
+    public void Platzprognose_zaehlt_eine_ins_Archiv_und_zurueck_kopierte_Zeile_nur_einmal()
+    {
+        var target = Path.Combine(TestTemp.Root, "r7-sf2-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(target);
+        var snap = DateTime.UtcNow.AddHours(-1);
+        Assert.True(StatsLog.Append(target, new StatsRecord { TimeUtc = DateTime.UtcNow, Outcome = "Encoded", File = "a.mkv", OutputBytes = 1 }));
+        var live = Directory.GetFiles(StatsLog.Folder(target), "*.jsonl").Single();
+        var archived = Path.Combine(StatsLog.Folder(target), "Archiv", "x", "anderer.jsonl");
+        Directory.CreateDirectory(Path.GetDirectoryName(archived)!);
+        File.WriteAllText(archived, File.ReadAllText(live) + "\n");
+        Assert.Single(StatsLog.ReadAll([target], after: snap));
+    }
+
+    [Fact]
     public void Nicht_archivierbares_Protokoll_meldet_das_Zuruecksetzen_als_fehlgeschlagen()
     {
         var target = Path.Combine(TestTemp.Root, "r7-arch-" + Guid.NewGuid().ToString("N")[..8]);

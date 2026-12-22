@@ -131,6 +131,8 @@ public static class StatsLog
     {
         var list = new List<StatsRecord>();
         var seenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Mit Archiv kann dieselbe Zeile in zwei Dateien stehen (beim Abgleich zurückgeschrieben): nur einmal zählen.
+        var seenLines = after is null ? null : new HashSet<string>(StringComparer.Ordinal);
         foreach (var root in outputRoots.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             var dir = Folder(root);
@@ -152,7 +154,7 @@ public static class StatsLog
                     using var sr = new StreamReader(fs);
                     while (sr.ReadLine() is { } line)
                     {
-                        if (line.Length < 2) continue;
+                        if (line.Length < 2 || seenLines is not null && !seenLines.Add(line)) continue;
                         try
                         {
                             // 10 min Spielraum: die Zeit des Zurücksetzens stammt von einem PC, ein nachgehender schriebe sonst unsichtbar.
