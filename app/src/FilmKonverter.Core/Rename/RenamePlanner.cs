@@ -309,6 +309,10 @@ public static partial class RenamePlanner
 
     // Serien: "sample" irgendwo im Namen, "trailer" nur am Ende ("…-trailer") oder ein Ordner "Sample"/"Samples"/"Trailer".
     // Ein Folgentitel wie "Trailer Park" bleibt eine Folge.
+    // Filme: wie bei Serien, „trailer“ aber überall außer am Anfang („Film (2010) - Trailer 2“); „Trailer Park Boys“ bleibt ein Film.
+    private static bool IsMovieSample(string file) =>
+        IsSeriesSample(file) || Regex.IsMatch(Path.GetFileNameWithoutExtension(file), @"(?<=.)(?<![a-z])trailer(?![a-z])", RegexOptions.IgnoreCase);
+
     private static bool IsSeriesSample(string file)
     {
         var stem = Path.GetFileNameWithoutExtension(file);
@@ -398,7 +402,7 @@ public static partial class RenamePlanner
             {
                 n = Directory.EnumerateFiles(dir).Count(f => exts.Contains(Path.GetExtension(f))
                     && !f.EndsWith(".part.mkv", StringComparison.OrdinalIgnoreCase)
-                    && !IsSeriesSample(f));
+                    && !IsMovieSample(f));
             }
             catch
             {
@@ -462,7 +466,7 @@ public static partial class RenamePlanner
             }
 
             // Wie bei Serien: „Trailer“ nur am Ende („Film-trailer“), „Trailer Park Boys“ ist ein Film.
-            var sample = IsSeriesSample(f);
+            var sample = IsMovieSample(f);
             if (sample)
             {
                 info = info with { Title = "" };

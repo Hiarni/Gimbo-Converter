@@ -115,9 +115,13 @@ public sealed class MovieRenameTests
         var root = NewDir();
         Touch(Path.Combine(root, "Filme", "Trailer.Park.Boys.The.Movie.2006.German.DL.mkv"));
         Touch(Path.Combine(root, "Filme", "Glut.1995.German-trailer.mkv"));
+        Touch(Path.Combine(root, "Filme", "Inception (2010)", "inception-gr.mkv"));
+        Touch(Path.Combine(root, "Filme", "Inception (2010)", "Inception (2010) - Trailer 2.mkv"));
         var items = RenamePlanner.Analyze([root], new RenameOptions { Kind = RenameKind.Movies, Template = RenameOptions.DefaultMovieTemplate }).ToDictionary(i => i.OldName);
         Assert.Equal("Trailer Park Boys The Movie (2006)", items["Trailer.Park.Boys.The.Movie.2006.German.DL"].NewName);
         Assert.Equal(RenameStatus.Unknown, items["Glut.1995.German-trailer"].Status);
+        Assert.Equal(RenameStatus.Unknown, items["Inception (2010) - Trailer 2"].Status);
+        Assert.Equal("Inception (2010)", items["inception-gr"].NewName);
     }
 
     [Fact]
