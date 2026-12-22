@@ -43,8 +43,8 @@ public static partial class EpisodeParser
     // 1x01, 1x01-02, 1x01x02, 1x01-1x02; danach darf alles folgen ("1x01Pilot", "1x01–Titel", "1x01+…"), nur keine weitere
     // Ziffer und kein "m"/"min" als Einheit ("4x100m", "2x45min" sind keine Folgen). "-02" ohne x zählt nur mit Trenner danach (siehe MultiEnd).
     // "-E02" wie in eigenen Namen der Vorlage "{Staffel}x{E}" (1x01-E02). Die Staffel noch einmal wie bei SxE auch mit
-    // Leerzeichen, "&" oder "+" davor ("1x16 - 1x17", "1x16 & 1x17", "1x01.1x02").
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<s>[0-9]{1,2})x(?<e>[0-9]{2,3})(?<p>[a-i](?![A-Za-z]))?(?:(?:x|-E|[ ._-]?[-&+]?[ ._-]?0*\k<s>x)(?<e2>[0-9]{2,3})(?<p2>[a-i](?![A-Za-z]))?|-(?<d2>[0-9]{2,3})(?=$|[\s._\-\[\](),–—'+&!]))*(?![0-9])(?!m(?:in)?\b)", RegexOptions.IgnoreCase)]
+    // Leerzeichen, "&", "+", "und" oder "and" davor ("1x16 - 1x17", "1x16 & 1x17", "1x01.1x02"), "&" und "+" auch ohne sie ("1x01+02").
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<s>[0-9]{1,2})x(?<e>[0-9]{2,3})(?<p>[a-i](?![A-Za-z]))?(?:(?:x|-E|(?:[ ._-]?[-&+]?[ ._-]?|[ ._](?:und|and)[ ._])0*\k<s>x)(?<e2>[0-9]{2,3})(?<p2>[a-i](?![A-Za-z]))?|(?:-|[ ._]?[&+][ ._]?)(?<d2>[0-9]{2,3})(?=$|[\s._\-\[\](),–—'+&!]))*(?![0-9])(?!m(?:in)?\b)", RegexOptions.IgnoreCase)]
     private static partial Regex NxN();
 
     // "-NN" ohne E zählt nur mit Trenner danach (das prüft das Muster) und bei kleinem Abstand: Sammeldateien wie
@@ -92,8 +92,8 @@ public static partial class EpisodeParser
         return start >= 0 && start + len <= m.Value.Length && m.Value.AsSpan(start, len).ContainsAny(' ', '\t');
     }
 
-    // Kein Hash wie „[E3A1B2C4]“; „Ep03v2“ und „Folge 5a“ bleiben Folgen.
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])(?!(?![vV][0-9])[A-Za-z][0-9A-Za-z])(?<p>[a-i](?![A-Za-z0-9]))?", RegexOptions.IgnoreCase)]
+    // Kein Hash wie „[E3A1B2C4]“; „Ep03v2“ und „Folge 5a“ bleiben Folgen. Doppelfolgen wie bei SxE („Folge 01-02“, „Ep01-Ep02“, „Folge 01 & 02“).
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])(?!(?![vV][0-9])[A-Za-z][0-9A-Za-z])(?<p>[a-i](?![A-Za-z0-9]))?(?:(?:[ ._-]?[-&+][ ._-]?|[ ._](?:und|and)[ ._])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e2>[0-9]{1,3})(?![0-9])|(?:-|[ ._]?[&+][ ._]?(?=[0-9]{2}))(?<d2>[0-9]{1,3})(?=$|[\s._\-\[\](),+&]))*", RegexOptions.IgnoreCase)]
     private static partial Regex EpOnly();
 
     // Versionskennung direkt nach der Folge („S01E03v2“, „S01E03.v2“): kein Titel.
@@ -137,8 +137,12 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"^[ ._-]*(?:teil|part|pt|cd)[ ._-]?(?<n>[1-9])(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex PartAfter();
 
-    [GeneratedRegex(@"^(?<e>[0-9]{1,3})(?:$|\s*[-.)_]\s*|\s+)(?<t>.*)$")]
+    [GeneratedRegex(@"^(?<e>[0-9]{1,3})(?:$|\s*[-.)_]\s*|\s+|(?=[&+][0-9]{2,3}(?:$|\s+[-–—]\s)))(?<t>.*)$")]
     private static partial Regex LeadingNumber();
+
+    // „01 & 02 - Titel“, „01-02 - Titel“: zwei Folgen, wenn danach der Titel abgesetzt ist (siehe MultiEnd).
+    [GeneratedRegex(@"^(?<e>[0-9]{1,3})(?:-|\s?[&+]\s?)(?<d2>[0-9]{2,3})(?=$|\s+[-–—]\s)")]
+    private static partial Regex LeadingRange();
 
     [GeneratedRegex(@"^\s*(?:[-–—._]|$)")]
     private static partial Regex EpisodeEnds();
@@ -232,6 +236,8 @@ public static partial class EpisodeParser
             season = folderSeason;
             fromFolder = true;
             titleStart = m.Groups["t"].Index;
+            if (LeadingRange().Match(name) is { Success: true } range && MultiEnd(range, ep.Value, part) is { Last: not null } multi)
+                (titleStart, ep2, part) = multi;
         }
         else if ((m = EpOnly().Match(name)).Success)
         {
@@ -239,7 +245,7 @@ public static partial class EpisodeParser
             if (m.Groups["p"].Success) part = m.Groups["p"].Value.ToLowerInvariant();
             season = folderSeason;
             fromFolder = folderSeason is not null;
-            titleStart = m.Index + m.Length;
+            (titleStart, ep2, part) = MultiEnd(m, ep.Value, part);
             if (VersionAfter().Match(name[titleStart..]) is { Success: true } vm) titleStart += vm.Length;
         }
 
