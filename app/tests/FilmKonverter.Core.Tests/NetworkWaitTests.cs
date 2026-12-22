@@ -87,6 +87,57 @@ public sealed class NetworkWaitTests(TestMedia m)
         Assert.Null(ErrorMarks.Get(paths, new FileInfo(m.Sdr8).Length));
     }
 
+    // Liegt nach dem Aussetzer die eigene Zwischendatei noch da, belegt sie Platz: der neue Versuch räumt sie weg, statt anzuhalten.
+    private sealed class LeftOver(string dir, string temp) : IRunObserver
+    {
+        public readonly Recorder Rec = new();
+        public Task? Restore;
+        private int _done;
+
+        public void FileStarted(FileStart start)
+        {
+            Rec.FileStarted(start);
+            if (Interlocked.Exchange(ref _done, 1) == 1) return;
+            var away = dir + "_weg";
+            Directory.Move(dir, away);
+            Restore = Task.Run(async () =>
+            {
+                await Task.Delay(1500);
+                Directory.CreateDirectory(Path.GetDirectoryName(temp)!);
+                File.WriteAllText(temp, "rest");
+                Directory.Move(away, dir);
+            });
+        }
+        public void ScanStarted(string folder) => Rec.ScanStarted(folder);
+        public void ScanDone(int total) => Rec.ScanDone(total);
+        public void Line(InfoLine line) => Rec.Line(line);
+        public void Line(int slot, InfoLine line) => Rec.Line(line);
+        public void Progress(string stage, ProgressInfo info) { }
+        public void FileFinished(FileStart start, FileEnd end) => Rec.FileFinished(start, end);
+        public void RunFinished(RunCounters counters, bool cancelled) => Rec.RunFinished(counters, cancelled);
+        public void Status(string text) => Rec.Status(text);
+    }
+
+    [Fact]
+    public async Task Liegengebliebene_Zwischendatei_haelt_den_neuen_Versuch_nicht_an()
+    {
+        var (p, input, output) = NewLibrary("A.S01E01.mkv");
+        p.MinFreeSpaceGb = 1;
+        var temp = new LibraryPaths(input, output, Path.Combine(input, "A", "A.S01E01.mkv")).Temp;
+        var obs = new LeftOver(input, temp);
+        var run = new LibraryRun(p, m.Tools, obs)
+        {
+            Cache = null, RootRetryInterval = TimeSpan.FromMilliseconds(300), RootTimeout = TimeSpan.FromSeconds(5),
+            FreeSpace = _ => File.Exists(temp) && new FileInfo(temp).Length == 4 ? 1L << 20 : 100L << 30,
+        };
+        await run.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
+        await obs.Restore!;
+
+        var (_, end) = Assert.Single(obs.Rec.Files);
+        Assert.True(end.Outcome == Outcome.Encoded, end.Message);
+        Assert.False(run.Counters.DiskFull);
+    }
+
     [Fact]
     public async Task Quelle_weg_zwischen_zwei_Dateien_wartet_vor_der_naechsten()
     {

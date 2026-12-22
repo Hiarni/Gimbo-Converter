@@ -214,7 +214,7 @@ public sealed class LibraryRun : IFileSkip
                     }
                     // Das Warten auf Quelle und Ziel kann Stunden dauern: danach das Zeitfenster erneut prüfen (Platz folgt direkt).
                     if (!WindowOpen()) continue;
-                    if (!EnoughSpace(out var spaceText))
+                    if (!EnoughSpace(out var spaceText) && !(CleanLeftTemps() && EnoughSpace(out spaceText)))
                     {
                         // Schreiben andere Plätze noch, deren Ende abwarten: ein Frühabbruch oder eine ersetzte Zieldatei gibt Platz frei.
                         if (!_writing.IsEmpty && !_halt)
@@ -351,16 +351,9 @@ public sealed class LibraryRun : IFileSkip
                         // Das Warten kann Stunden dauern: Zeitfenster und freien Platz vor dem neuen Versuch erneut prüfen.
                         else if (!WindowOpen() && !await WaitForWindowAsync(slot, fct).ConfigureAwait(false))
                             stop = L.T("Angehalten, während auf das Zeitfenster gewartet wurde.", "Stopped while waiting for the time window.");
-                        else if (!EnoughSpace(out var lowSpace))
-                        {
-                            if (!_halt)
-                            {
-                                _halt = true;
-                                Counters.DiskFull = true;
-                                _obs.Status(lowSpace);
-                            }
-                            stop = L.T("Angehalten: im Ziel ist zu wenig Platz frei.", "Stopped: not enough free space in the target.");
-                        }
+                        // Den Platz prüft der neue Versuch erst beim Reservieren, nachdem er seine eigene liegengebliebene Zwischendatei
+                        // weggeräumt hat: sonst hielte der Lauf wegen genau dieser Reste an.
+                        else CleanLeftTemps();
                         if (stop is null && fct.IsCancellationRequested) stop = L.T("Abgebrochen.", "Cancelled.");
                         if (stop is not null)
                         {
@@ -1090,7 +1083,7 @@ public sealed class LibraryRun : IFileSkip
             // Schreibt kein anderer Platz mehr, hilft Warten nicht: anhalten wie beim Start einer Datei.
             if (need == 0)
             {
-                if (EnoughSpace(out var low)) continue;
+                if (EnoughSpace(out var low) || CleanLeftTemps() && EnoughSpace(out low)) continue;
                 if (!_halt)
                 {
                     _halt = true;
@@ -2073,7 +2066,37 @@ public sealed class LibraryRun : IFileSkip
     // Der Temp-Name ist für alle PCs gleich: nach einer Sperrübernahme gehört die Datei dem neuen Besitzer.
     private static void DeleteTempIfOwned(FileLock? fileLock, LibraryPaths paths)
     {
-        if (fileLock is not null && fileLock.StillOwned()) FileReplace.TryDelete(paths.Temp);
+        if (fileLock is null) return;
+        var state = fileLock.Check();
+        if (state == LockState.Owned) FileReplace.TryDelete(paths.Temp);
+        else if (state == LockState.Unknown) LeftTemps[paths.Temp] = paths.Lock;
+    }
+
+    // Zwischendateien, die ein Aussetzer liegen ließ (Sperre nicht prüfbar): sie belegen Platz, bis sie weg sind.
+    // Statisch, damit auch ein neuer Lauf im selben Programmstart sie wegräumt, bevor er wegen Platzmangels anhält.
+    private static readonly ConcurrentDictionary<string, string> LeftTemps = new(StringComparer.OrdinalIgnoreCase);
+
+    // Nur mit eigener Sperre löschen: inzwischen kann ein anderer PC die Datei übernommen haben und unter demselben Namen schreiben.
+    private bool CleanLeftTemps()
+    {
+        var freed = false;
+        foreach (var (temp, lockPath) in LeftTemps)
+        {
+            try
+            {
+                if (!File.Exists(temp))
+                {
+                    if (Directory.Exists(Path.GetDirectoryName(temp))) LeftTemps.TryRemove(temp, out _);
+                    continue;
+                }
+                using var lk = FileLock.TryAcquire(lockPath, _p.LockStaleHours, out _);
+                if (lk is null || !lk.StillOwned()) continue;
+                FileReplace.TryDelete(temp);
+                if (!File.Exists(temp)) { LeftTemps.TryRemove(temp, out _); freed = true; }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        return freed;
     }
 
     // Ließ sich die Temp-Datei vor dem Kodieren nicht löschen, hält sie noch jemand offen: nach einer Sperrübernahme womöglich das
