@@ -296,9 +296,9 @@ public static partial class RenamePlanner
             }
         }
         PreferNameTitles(items);
-        FindOrphans(items);
+        FindOrphans(items, ct);
         Render(items, opt.Template, initial: true);
-        Validate(items);
+        Validate(items, null, ct);
         return items;
     }
 
@@ -483,7 +483,7 @@ public static partial class RenamePlanner
             items.Add(item);
         }
         Render(items, opt.Template, initial: true);
-        Validate(items);
+        Validate(items, null, ct);
         return items;
     }
 
@@ -826,7 +826,7 @@ public static partial class RenamePlanner
         return (tail.Count > 0 ? "." + string.Join(".", tail) : "") + ext;
     }
 
-    private static void FindOrphans(List<RenameItem> items)
+    private static void FindOrphans(List<RenameItem> items, CancellationToken ct = default)
     {
         var places = new List<(string Dir, RenameItem Item)>();
         var exists = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -842,6 +842,7 @@ public static partial class RenamePlanner
         }
         foreach (var group in places.GroupBy(p => p.Dir, p => p.Item, StringComparer.OrdinalIgnoreCase))
         {
+            ct.ThrowIfCancellationRequested();
             List<string> files;
             try { files = Directory.EnumerateFiles(group.Key).ToList(); }
             catch { continue; }
@@ -998,8 +999,9 @@ public static partial class RenamePlanner
 
     public static void Validate(List<RenameItem> items) => Validate(items, null);
 
-    public static void Validate(List<RenameItem> items, IReadOnlyCollection<RenameItem>? only)
+    public static void Validate(List<RenameItem> items, IReadOnlyCollection<RenameItem>? only, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         void Conflict(RenameItem it, string note)
         {
             it.Status = RenameStatus.Conflict;
@@ -1048,6 +1050,7 @@ public static partial class RenamePlanner
 
         foreach (var it in items.Where(i => i.CanRename && (only is null || only.Contains(i))))
         {
+            ct.ThrowIfCancellationRequested();
             var dir = Path.GetDirectoryName(it.Source)!;
             var newFile = Path.Combine(dir, it.NewName + Path.GetExtension(it.Source));
             // Gefunden wird auch die Quelle selbst, wenn sich der Name nur in der Unicode-Form unterscheidet (macOS-Freigaben).

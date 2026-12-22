@@ -211,6 +211,7 @@ public sealed class RenameCompanionTests
         cts.Cancel();
         Assert.ThrowsAny<OperationCanceledException>(() => RenamePlanner.Analyze([root], new RenameOptions { UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal") }, cts.Token));
         Assert.ThrowsAny<OperationCanceledException>(() => RenamePlanner.CollectFiles([root], [".mkv"], cts.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => RenamePlanner.Validate([new RenameItem { Source = Path.Combine(root, "a.mkv"), RelativeSource = "a.mkv", Info = new EpisodeInfo() }], null, cts.Token));
     }
 
     [Fact]

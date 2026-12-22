@@ -392,6 +392,7 @@ public sealed partial class RenameViewModel : ObservableObject
     [RelayCommand]
     private void ClearSources()
     {
+        _analyzeCts?.Cancel();
         Sources.Clear();
         ClearPreview();
         SourcesChanged();
