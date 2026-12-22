@@ -276,15 +276,17 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
     [Fact]
     public async Task Gezielt_gewaehlte_Datei_wartet_auf_einen_noch_zu_neuen_Zwilling()
     {
-        var (p, input, _) = Library("Film.mp4");
+        var (p, input, output) = Library("Film.mp4");
         var mp4 = Path.Combine(input, "Film.mp4");
         Make(input, "Film.mkv", 10_000, DateTime.UtcNow);
+        Assert.Equal(1, WorkQueue.Add(output, input, [mp4], "PC1"));
         var obs = new Obs();
-        await new LibraryRun(p, m.Tools, obs) { Cache = null, Sources = [mp4], WriteStatsLog = false }
-            .RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(1));
-        Assert.Empty(obs.Files);
-        Assert.Equal(1, obs.Counters!.TooNew);
-        Assert.True(obs.Said("Film.mp4 wartet"), string.Join(" | ", obs.Statuses));
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        await new LibraryRun(p, m.Tools, obs) { Cache = null, QueueOnly = true, WriteStatsLog = false }
+            .RunAsync(cts.Token).WaitAsync(TimeSpan.FromMinutes(1));
+        Assert.Empty(obs.Starts);
+        Assert.True(obs.Said("Film.mp4 ist noch zu neu"), string.Join(" | ", obs.Statuses));
+        Assert.Single(WorkQueue.Read(output));
     }
 
     [Fact]

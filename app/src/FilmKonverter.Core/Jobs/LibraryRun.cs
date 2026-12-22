@@ -36,8 +36,6 @@ public sealed class LibraryRun : IFileSkip
 
     public int Parallel { get; init; } = 1;
 
-    public IReadOnlyList<string>? Sources { get; init; }
-
     public ProbeCache? Cache { get; init; } = ProbeCache.Shared;
 
     public LibraryRun(Profile profile, FfmpegTools tools, IRunObserver observer)
@@ -145,7 +143,7 @@ public sealed class LibraryRun : IFileSkip
             linked = DataStore.KeepLinked(_p.OutputDir, _p.InputDir);
             await Task.Run(() => DataStore.Sync(_p.OutputDir), ct).ConfigureAwait(false);
 
-            _obs.ScanStarted(QueueOnly ? L.T("Warteschlange", "queue") : Sources is null ? _p.InputDir : string.Join(", ", Sources.Select(s => Path.GetFileName(PathText.TrimEnd(s)) is { Length: > 0 } leaf ? leaf : s)));
+            _obs.ScanStarted(QueueOnly ? L.T("Warteschlange", "queue") : _p.InputDir);
             _queueFilter = ScanFilter.FromProfile(_p);
             var scan = QueueOnly ? new ScanResult([], 0, 0, 0) : await Task.Run(() => BuildList(ct), ct).ConfigureAwait(false);
             var files = scan.Files;
@@ -824,65 +822,7 @@ public sealed class LibraryRun : IFileSkip
         Func<string, long, DateTime, double?>? rate = cache is null ? null : (path, size, mtime) =>
             cache.Get(path, size, mtime) is { DurationSeconds: > 0 } m ? size / m.DurationSeconds : null;
         var filter = ScanFilter.FromProfile(_p, rate, ct);
-        if (Sources is null) return Scanner.Find(_p.InputDir, filter);
-
-        var exts = VideoExtensions();
-        var list = new List<string>();
-        var seen = new HashSet<string>(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
-        static string TargetKey(string f) => Path.Combine(Path.GetDirectoryName(f) ?? "", Path.GetFileNameWithoutExtension(f));
-        int excluded = 0, small = 0, fresh = 0, dupes = 0, odd = 0;
-        var outside = new List<string>();
-        foreach (var raw in Sources)
-        {
-            // Nicht TrimEnd('\\'): aus "M:\" würde "M:", und das ist der aktuelle Ordner auf M:, nicht die Wurzel.
-            var src = PathText.TrimEnd(raw);
-            if (!Scanner.IsInside(src, _p.InputDir) || (filter.ExcludeDir is { } ex && Scanner.IsInside(src, ex)))
-            {
-                outside.Add(src);
-                continue;
-            }
-            if (Directory.Exists(src))
-            {
-                var r = Scanner.Find(src, filter);
-                excluded += r.Excluded; small += r.TooSmall; fresh += r.TooNew; dupes += r.Duplicates; odd += r.OddNames;
-                foreach (var f in r.Files) if (seen.Add(TargetKey(f))) list.Add(f);
-            }
-            else if (File.Exists(src))
-            {
-                if (!exts.Contains(Path.GetExtension(src)) || Scanner.IsTemp(src)) { excluded++; continue; }
-                // Gezielt gewählt: nur, was gerade noch geschrieben wird, wartet; das Zeitfenster gilt für die Suche.
-                if (Scanner.StillBeingWritten(src)) { fresh++; continue; }
-                var full = Path.GetFullPath(src);
-                var (twin, twinHeld) = LargerTwin(full, exts, filter);
-                if (twinHeld)
-                {
-                    fresh++;
-                    _obs.Status(TwinFreshText(full));
-                    continue;
-                }
-                if (twin is not null)
-                {
-                    dupes++;
-                    _obs.Status(TwinText(full, twin));
-                    continue;
-                }
-                lock (_qLock) _chosen.Add(full);
-                if (seen.Add(TargetKey(full))) list.Add(full); else dupes++;
-            }
-            else
-            {
-                outside.Add(src);
-            }
-        }
-        if (outside.Count > 0)
-        {
-            var names = string.Join(", ", outside.Take(3).Select(Path.GetFileName)) + (outside.Count > 3 ? " ..." : "");
-            if (list.Count == 0)
-                throw new InvalidOperationException(L.T($"Die Auswahl liegt nicht im Quellordner des Profils ({_p.InputDir}) oder fehlt: {names}",
-                                                        $"The selection is not inside the profile's source folder ({_p.InputDir}) or is missing: {names}"));
-            _obs.Status(L.T($"{outside.Count} ausgelassen (nicht im Quellordner): {names}", $"{outside.Count} left out (not in the source folder): {names}"));
-        }
-        return new ScanResult(list, excluded, small, fresh, dupes) { OddNames = odd };
+        return Scanner.Find(_p.InputDir, filter);
     }
 
     private HashSet<string> VideoExtensions() =>
@@ -935,10 +875,6 @@ public sealed class LibraryRun : IFileSkip
             return (null, false);
         }
     }
-
-    private static string TwinFreshText(string file) =>
-        L.T($"{Path.GetFileName(file)} wartet: eine gleichnamige Quelle daneben ist noch zu neu (wird vielleicht noch geschrieben).",
-            $"{Path.GetFileName(file)} waits: a source with the same name next to it is still too new (may still be being written).");
 
     private static string TwinText(string file, string twin) =>
         L.T($"{Path.GetFileName(file)} ausgelassen: {Path.GetFileName(twin)} heißt gleich und ist größer (nur die größte Quelle zählt).",

@@ -54,31 +54,17 @@ public sealed class WorkflowTests(TestMedia m)
     [Fact]
     public async Task Auswahl_bearbeitet_nur_gewaehlte_Ordner_und_Dateien()
     {
-        var (p, input, _) = NewLibrary(
+        var (p, input, output) = NewLibrary(
             ("A/Staffel 1/A.S01E01.mkv", m.Sdr8), ("A/Staffel 1/A.S01E02.mkv", m.Sdr8),
             ("B/Staffel 1/B.S01E01.mkv", m.Sdr8), ("C/C.S01E01.mkv", m.Sdr8));
         p.MinSizeMb = 500;
         var rec = new Recorder();
-        await new LibraryRun(p, m.Tools, rec)
-        {
-            Cache = null,
-            Sources = [Path.Combine(input, "A"), Path.Combine(input, "C", "C.S01E01.mkv")],
-        }.RunAsync(CancellationToken.None);
+        Assert.Equal(2, WorkQueue.Add(output, input, [Path.Combine(input, "A"), Path.Combine(input, "C", "C.S01E01.mkv")], "PC1"));
+        await new LibraryRun(p, m.Tools, rec) { Cache = null, QueueOnly = true }.RunAsync(CancellationToken.None);
 
         Assert.Single(rec.Files);
         Assert.Contains("C.S01E01", rec.Files[0].Start.RelativePath);
         Assert.Equal(Outcome.Encoded, rec.Files[0].End.Outcome);
-    }
-
-    [Fact]
-    public async Task Auswahl_ausserhalb_des_Quellordners_wird_abgelehnt()
-    {
-        var (p, _, _) = NewLibrary(("A/A.S01E01.mkv", m.Sdr8));
-        var rec = new Recorder();
-        var run = new LibraryRun(p, m.Tools, rec) { Cache = null, Sources = [m.Sdr8] };
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => run.RunAsync(CancellationToken.None));
-        Assert.Contains("Quellordner", ex.Message);
-        Assert.True(rec.Finished);
     }
 
     [Fact]
@@ -100,14 +86,14 @@ public sealed class WorkflowTests(TestMedia m)
     [Fact]
     public async Task Analyse_schaetzt_offene_Dateien_erkennt_fertige_und_uebersprungene()
     {
-        var (p, input, _) = NewLibrary(
+        var (p, input, output) = NewLibrary(
             ("A/Staffel 1/A.S01E01.mkv", m.Sdr8), ("A/Staffel 1/A.S01E02.mkv", m.Sdr8),
             ("B/B.S01E01.mkv", m.Hevc8), ("Film.mkv", m.Sdr8));
         p.SkipHevc = true;
         var cache = new ProbeCache(Path.Combine(input, "..", "cache.json.gz"));
 
-        await new LibraryRun(p, m.Tools, new Recorder()) { Cache = null, Sources = [Path.Combine(input, "A", "Staffel 1", "A.S01E01.mkv")] }
-            .RunAsync(CancellationToken.None);
+        Assert.Equal(1, WorkQueue.Add(output, input, [Path.Combine(input, "A", "Staffel 1", "A.S01E01.mkv")], "PC1"));
+        await new LibraryRun(p, m.Tools, new Recorder()) { Cache = null, QueueOnly = true }.RunAsync(CancellationToken.None);
 
         var a = await LibraryAnalyzer.AnalyzeAsync(p, m.Tools, cache, null, CancellationToken.None);
         Assert.Equal(4, a.Files.Count);

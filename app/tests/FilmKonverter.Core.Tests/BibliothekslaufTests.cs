@@ -31,7 +31,9 @@ public sealed class BibliothekslaufTests(TestMedia m)
     private async Task<Recorder> Run(Profile p, FfmpegTools? tools = null, IReadOnlyList<string>? sources = null)
     {
         var rec = new Recorder();
-        await new LibraryRun(p, tools ?? m.Tools, rec) { Cache = null, Sources = sources }.RunAsync(CancellationToken.None);
+        // Gezielt gewählt heißt in der App: über die Warteschlange.
+        if (sources is not null) Assert.True(WorkQueue.Add(p.OutputDir, p.InputDir, sources, "PC1") >= 0);
+        await new LibraryRun(p, tools ?? m.Tools, rec) { Cache = null, QueueOnly = sources is not null }.RunAsync(CancellationToken.None);
         return rec;
     }
 
@@ -349,12 +351,6 @@ public sealed class BibliothekslaufTests(TestMedia m)
         var rec = await Run(p, sources: [small]);
         Assert.Empty(rec.Files);
         Assert.Contains(rec.Statuses, s => s.Contains("Film.mkv ausgelassen") && s.Contains("Film.mp4"));
-
-        Assert.Equal(1, WorkQueue.Add(output, input, [small], "PC1"));
-        var q = new Recorder();
-        await new LibraryRun(p, m.Tools, q) { QueueOnly = true, Cache = null }.RunAsync(CancellationToken.None);
-        Assert.Empty(q.Files);
-        Assert.Contains(q.Statuses, s => s.Contains("Film.mkv ausgelassen"));
         Assert.False(File.Exists(new LibraryPaths(input, output, small).Output));
     }
 
