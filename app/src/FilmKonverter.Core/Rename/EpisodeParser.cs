@@ -121,6 +121,9 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"^[0-9]{1,2}$")]
     private static partial Regex CopyNumber();
 
+    [GeneratedRegex(@"[0-9]\.[0-9]")]
+    private static partial Regex DecimalDot();
+
     // Zusätze in Klammern dahinter sind erlaubt: „Season 1 [Bluray]“, „Staffel 2 (2009)“.
     [GeneratedRegex(@"^(?:Staffel|Season|Series|Serie|S)[ ._-]?(?<s>(?:19|20)[0-9]{2}|[0-9]{1,2})(?:[ ._-]*[\[(].*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex SeasonFolder();
@@ -288,9 +291,10 @@ public static partial class EpisodeParser
         var s = rest.Trim(TitleTrim);
         if (spacedSep && rest.Trim(' ', '-', '_', '–', '—').StartsWith("...", StringComparison.Ordinal)) s = "..." + s;
         // Mit Leerzeichen ist der Punkt Teil des Titels ("Mr. Smith"); nur an Release-Angaben trennen ("Titel.1080p").
-        // „Der.Anfang“, „Die.Reise.zu.den.Sternen“ (nur Wörter, mindestens zwei ab drei Buchstaben) sind trotzdem mit Punkten
-        // geschrieben, „A.I“, „Mr.Robot“, „Mrs.Doubtfire“ und „Amazon.com“ nicht.
-        var dottedWords = s.Split('.') is { Length: > 1 } parts && parts.All(c => c.Length > 0 && c.All(char.IsLetter)) && parts.Count(c => c.Length >= 3) >= 2
+        // „Der.Anfang“, „Die.Reise.zu.den.Sternen“, „Die.2.Chance“ (mindestens zwei reine Wörter ab drei Buchstaben) sind trotzdem
+        // mit Punkten geschrieben, „A.I“, „Mr.Robot“, „Mrs.Doubtfire“, „Amazon.com“ und „Netz.2.0.Spiel“ nicht.
+        var dottedWords = s.Split('.') is { Length: > 1 } parts && parts.All(c => c.Length > 0 && c.All(x => char.IsLetterOrDigit(x) || x is '-' or '\'' or '’'))
+                          && parts.Count(c => c.Length >= 3 && c.All(char.IsLetter)) >= 2 && !DecimalDot().IsMatch(s)
                           && !DottedAbbreviations.Contains(parts[0]) && !DottedDomains.Contains(parts[^1]);
         var spaced = s.Contains(' ') || spacedSep && !dottedWords && !s.Split('.').Any(c => IsReleaseToken(c) || SceneChunk(c));
         var tokens = !spaced ? s.Split(new[] { '.', ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)

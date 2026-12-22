@@ -39,4 +39,13 @@ public sealed class NamenErkennungFixTests
         Assert.Equal((1, end, title), (i.Episode, i.EpisodeEnd, i.Title));
         if (end is not null) Assert.Equal("pilot", DuplicateNames.Episode(name).TitleKey);
     }
+
+    [Theory]
+    [InlineData("Show - S01E02 - Die.2.Chance", "Die 2 Chance")]
+    [InlineData("Show - S01E02 - Der.Anna-Fall.Teil", "Der Anna-Fall Teil")]
+    [InlineData("Show - S01E02 - Don't.Look.Back", "Don't Look Back")]
+    [InlineData("Show - S01E02 - Das.Netz.2.0.Spiel", "Das.Netz.2.0.Spiel")]
+    [InlineData("Show - S01E02 - Agent.47", "Agent.47")]
+    public void Punkte_zwischen_Woertern_mit_Zahl_oder_Bindestrich(string name, string title) =>
+        Assert.Equal(title, EpisodeParser.Parse(name, null).Title);
 }
