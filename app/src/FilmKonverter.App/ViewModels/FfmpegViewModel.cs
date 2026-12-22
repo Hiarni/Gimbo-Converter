@@ -145,8 +145,8 @@ public sealed partial class FfmpegViewModel : ObservableObject
                     : L.T("In diesem Ordner wurden ffmpeg und ffprobe nicht gefunden.", "ffmpeg and ffprobe were not found in this folder.");
             return;
         }
-        // Während der Prüfung geändert: der neue Text ist nicht geprüft, also nichts übernehmen.
-        if (!string.Equals(FolderOf(Folder), folder, StringComparison.OrdinalIgnoreCase)) return;
+        // Übernommen wird der geprüfte Ordner, auch wenn das Feld inzwischen etwas anderes zeigt (getippt oder von Refresh gesetzt).
+        Folder = folder;
         _app.Settings.FfmpegDir = folder;
         _app.Settings.FfmpegMode = FfmpegMode.Custom;
         _app.Save();
