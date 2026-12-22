@@ -1630,7 +1630,8 @@ public sealed class LibraryRun : IFileSkip
             if (!plan.VideoCopy && media.Hdr != HdrKind.None) await CheckHdrMetadataAsync(source, paths.Temp, ct).ConfigureAwait(false);
 
             // Mit Hänger-Schutz wie das Kodieren: hängt ffmpeg beim Lesen der .part.mkv (NAS), stünde der Platz sonst für immer.
-            var decodeOptions = new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps, Priority = Priority, StallTimeout = StallTimeout };
+            // Der Dekodier-Test liest nur das Bild: dessen Laufzeit, nicht die der Untertitel dahinter.
+            var decodeOptions = new RunOptions { DurationSeconds = media.PlaySeconds, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps, Priority = Priority, StallTimeout = StallTimeout };
             if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             // Die Prüfung dekodiert bewusst mit dem Prozessor: NVDEC war zwar rund 1,6- bis 3,7-mal schneller, hat aber in Tests
             // manche Fehler mitten in den Bilddaten nicht gemeldet (z. B. 0 statt 4). Vor dem Übernehmen zählt Sicherheit.

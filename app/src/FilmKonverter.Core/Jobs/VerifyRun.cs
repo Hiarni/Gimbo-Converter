@@ -252,7 +252,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
             return new FileEnd(Outcome.Error, L.T("Prüfung nicht möglich (ffprobe liefert nichts). Nichts verändert.", "Check not possible (ffprobe returned nothing). Nothing changed."));
 
         var run = new FfmpegRun(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, true, FfmpegTools.NullTarget),
-            new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = Priority, StallTimeout = StallTimeout });
+            new RunOptions { DurationSeconds = media.PlaySeconds, SourceFps = media.Fps, Priority = Priority, StallTimeout = StallTimeout });
         try { await WaitWhilePausedAsync(ct); }
         catch (OperationCanceledException) { return new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")); }
         lock (_pauseLock)
