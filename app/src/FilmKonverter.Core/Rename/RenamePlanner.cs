@@ -1549,39 +1549,37 @@ public static partial class RenamePlanner
             }
             back.Clear();
         }
-        for (var i = moves.Count - 1; i >= 0; i--)
+        // Je Folge zusammen: scheitert ein Video (Ausgabe offen, alter Name belegt), gehen die schon zurückgenommenen Dateien dieser
+        // Folge wieder vorwärts. Sonst hätte die Quelle den alten Namen und die Ausgabe den neuen, und der nächste Lauf kodierte neu.
+        bool IsVideo(FileMove m) => DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(m.To));
+        UndoStep UndoOne(FileMove m)
         {
-            if (ct.IsCancellationRequested) FollowQueue();
-            ct.ThrowIfCancellationRequested();
-            var m = moves[i];
             var caseOnly = SameName(m.From, m.To);
             if (!File.Exists(m.To))
             {
-                if (File.Exists(m.From)) continue;
+                if (File.Exists(m.From)) return UndoStep.Skipped;
                 // Beide fehlen, der Ordner ist aber erreichbar: die Datei ist legitim verschwunden, als erledigt verwerfen, sonst liesse
                 // sich der Lauf nie abschliessen. Nur bei nicht erreichbarem Ordner (NAS weg) bleibt der Schritt offen.
                 if (FolderReachable(Path.GetDirectoryName(m.To)))
                 {
                     // Ein verschwundenes Video (z. B. von Sonarr umbenannt) nicht still übergehen: seine Begleitdateien passten nicht mehr.
                     // Der Schritt bleibt offen, damit sich der Lauf nach dem Zurücknehmen des anderen erneut rückgängig machen lässt.
-                    if (DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(m.To)))
+                    if (IsVideo(m))
                     {
-                        open.Insert(0, m);
                         errors.Add(L.T($"Video nicht mehr da (anders umbenannt oder gelöscht?), nicht zurückbenannt: {Path.GetFileName(m.To)}",
                                        $"video no longer there (renamed elsewhere or deleted?), not renamed back: {Path.GetFileName(m.To)}"));
+                        return UndoStep.Open;
                     }
-                    else gone.Add(m);
-                    continue;
+                    gone.Add(m);
+                    return UndoStep.Skipped;
                 }
-                open.Insert(0, m);
                 errors.Add(L.T($"nicht gefunden: {Path.GetFileName(m.To)}", $"not found: {Path.GetFileName(m.To)}"));
-                continue;
+                return UndoStep.Open;
             }
             if (File.Exists(m.From) && !caseOnly)
             {
-                open.Insert(0, m);
                 errors.Add(L.T($"alter Name belegt: {Path.GetFileName(m.From)}", $"old name taken: {Path.GetFileName(m.From)}"));
-                continue;
+                return IsVideo(m) ? UndoStep.Failed : UndoStep.Open;
             }
             try
             {
@@ -1590,14 +1588,56 @@ public static partial class RenamePlanner
                 foreach (var lib in libs) StoreMoved(lib.OutputRoot, [new FileMove(m.To, m.From)]);
                 back.Add((m.To, m.From));
                 moved.Add((m.To, m.From));
+                return UndoStep.Done;
             }
-            catch (Exception ex) { open.Insert(0, m); errors.Add($"{Path.GetFileName(m.To)}: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                errors.Add($"{Path.GetFileName(m.To)}: {ex.Message}");
+                return IsVideo(m) ? UndoStep.Failed : UndoStep.Open;
+            }
+        }
+        var groups = EpisodeGroups(moves, libs);
+        for (var gi = groups.Count - 1; gi >= 0; gi--)
+        {
+            var g = groups[gi];
+            var done = new List<FileMove>();
+            for (var i = g.Count - 1; i >= 0; i--)
+            {
+                if (ct.IsCancellationRequested) FollowQueue();
+                ct.ThrowIfCancellationRequested();
+                var step = UndoOne(g[i]);
+                if (step == UndoStep.Done) done.Add(g[i]);
+                else if (step == UndoStep.Open) open.Add(g[i]);
+                else if (step == UndoStep.Failed)
+                {
+                    // Der Rest der Folge (davor im Protokoll, also Quelle und ihre Begleitdateien) bleibt beim neuen Namen und offen.
+                    open.AddRange(g.Take(i + 1));
+                    foreach (var d in done)
+                    {
+                        try
+                        {
+                            File.Move(d.From, d.To);
+                            ok--;
+                            foreach (var lib in libs) StoreMoved(lib.OutputRoot, [d]);
+                            back.Remove((d.To, d.From));
+                            moved.Remove((d.To, d.From));
+                            open.Add(d);
+                        }
+                        catch (Exception ex)
+                        {
+                            errors.Add(L.T($"{Path.GetFileName(d.From)}: nicht wieder auf den neuen Namen gebracht ({ex.Message})",
+                                           $"{Path.GetFileName(d.From)}: not moved back to the new name ({ex.Message})"));
+                        }
+                    }
+                    break;
+                }
+            }
         }
         // Begleitdateien eines offen gebliebenen Videos mit offen lassen: sonst nähme das spätere Rückgängig nur das Video zurück.
         var keepWith = gone.Where(c => open.Any(v => DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(v.From))
             && string.Equals(Path.GetDirectoryName(v.From), Path.GetDirectoryName(c.From), StringComparison.OrdinalIgnoreCase)
             && StartsWithName(Path.GetFileName(c.From), Path.GetFileNameWithoutExtension(v.From)))).ToList();
-        if (keepWith.Count > 0) open = [.. moves.Where(m => open.Contains(m) || keepWith.Contains(m))];
+        open = [.. moves.Where(m => open.Contains(m) || keepWith.Contains(m))];
         FollowQueue();
         if (open.Count == 0 && kept.Count == 0)
         {
@@ -1634,6 +1674,30 @@ public static partial class RenamePlanner
         {
             return false;
         }
+    }
+
+    private enum UndoStep { Done, Skipped, Open, Failed }
+
+    // Protokollzeilen je Folge: Execute schreibt zuerst die Quelle, dann Begleitdateien, Ausgaben und Vermerke unter demselben alten
+    // und neuen Namen. Eine neue Folge beginnt bei einem Video außerhalb der Ziele oder wenn die Namen nicht mehr passen.
+    private static List<List<FileMove>> EpisodeGroups(List<FileMove> moves, List<RenameLibrary> libs)
+    {
+        var groups = new List<List<FileMove>>();
+        string oldStem = "", newStem = "";
+        foreach (var m in moves)
+        {
+            var video = DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(m.From));
+            var source = video && !libs.Any(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && Scanner.IsInside(m.From, l.OutputRoot));
+            var fits = groups.Count > 0 && StartsWithName(Path.GetFileName(m.From), oldStem) && StartsWithName(Path.GetFileName(m.To), newStem);
+            if (source || !fits)
+            {
+                groups.Add([]);
+                oldStem = Path.GetFileNameWithoutExtension(m.From);
+                newStem = Path.GetFileNameWithoutExtension(m.To);
+            }
+            groups[^1].Add(m);
+        }
+        return groups;
     }
 
     /// <summary>Hin- und Rückeintrag (a→b, später b→a, vom Zurückrollen in Execute) heben sich auf.</summary>

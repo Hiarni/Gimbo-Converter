@@ -166,6 +166,43 @@ public sealed class RenameCompanionTests
         Assert.True(File.Exists(file));
     }
 
+    [SkippableFact]
+    public void Rueckgaengig_trennt_Quelle_und_Ausgabe_nicht_wenn_die_Ausgabe_offen_ist()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Offene Dateien sperren das Umbenennen nur unter Windows.");
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(root, "Ziel");
+        var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        var b = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E02.Zwei.German.1080p.mkv"));
+        Touch(Path.ChangeExtension(a, ".de.srt"));
+        Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output);
+        Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, b).Output);
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(source, target)],
+        };
+        var r = RenamePlanner.Execute(RenamePlanner.Analyze([source], opt), opt);
+        Assert.Equal(2, r.Renamed);
+        var newA = Path.Combine(Path.GetDirectoryName(a)!, "Show - S01E01 - Pilot.mkv");
+        var newOutA = new FilmKonverter.Core.Library.LibraryPaths(source, target, newA).Output;
+        Assert.True(File.Exists(newOutA));
+        // Plex spielt die Ausgabe der ersten Folge gerade ab.
+        using (new FileStream(newOutA, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            RenamePlanner.Undo(r.Journal!);
+            Assert.True(File.Exists(newA));
+            Assert.True(File.Exists(Path.ChangeExtension(newA, ".de.srt")));
+            Assert.False(File.Exists(a));
+            Assert.True(File.Exists(b));
+        }
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(a));
+        Assert.True(File.Exists(Path.ChangeExtension(a, ".de.srt")));
+        Assert.True(File.Exists(new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output));
+    }
+
     [Fact]
     public void Abgebrochene_Analyse_sucht_nicht_weiter()
     {
