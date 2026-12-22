@@ -116,6 +116,27 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Verschachtelte_Profile_ziehen_beide_Ausgaben_mit()
+    {
+        var root = NewRoot();
+        var outer = Path.Combine(root, "Serien");
+        var inner = Path.Combine(outer, "Kinder");
+        var file = Touch(Path.Combine(inner, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        var outOuter = Touch(new FilmKonverter.Core.Library.LibraryPaths(outer, Path.Combine(root, "Ziel-alle"), file).Output);
+        var outInner = Touch(new FilmKonverter.Core.Library.LibraryPaths(inner, Path.Combine(root, "Ziel-kinder"), file).Output);
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(outer, Path.Combine(root, "Ziel-alle")), new RenameLibrary(inner, Path.Combine(root, "Ziel-kinder"))],
+        };
+        var items = RenamePlanner.Analyze([inner], opt);
+        Assert.Equal(0, RenamePlanner.Execute(items, opt).Failed);
+        Assert.False(File.Exists(outOuter) || File.Exists(outInner));
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(outOuter)!, "Show - S01E01 - Pilot.mkv")));
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(outInner)!, "Show - S01E01 - Pilot.mkv")));
+    }
+
+    [Fact]
     public void Ausgabe_ohne_Quelle_oder_ohne_Mitziehen_bleibt_in_der_Liste()
     {
         var root = NewRoot();

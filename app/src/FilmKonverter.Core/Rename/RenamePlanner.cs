@@ -945,7 +945,8 @@ public static partial class RenamePlanner
     public static RenameLibrary? LibraryFor(string file, IEnumerable<RenameLibrary> libraries) =>
         libraries.Where(l => Scanner.IsInside(file, l.InputRoot)).OrderByDescending(l => l.InputRoot.TrimEnd('\\', '/').Length).FirstOrDefault();
 
-    // Die übrigen Bibliotheken mit derselben Quelle wie lib (andere Ziele, also andere Ablagen der Vermerke).
+    // Die übrigen Bibliotheken, die die Dateien von lib auch bearbeiten: dieselbe Quelle mit anderem Ziel oder eine Quelle,
+    // die lib enthält („Serien“ um „Serien\Kinder“). Jede hat eigene Ausgaben und Ablagen der Vermerke.
     public static IReadOnlyList<RenameLibrary> SameSourceAs(RenameLibrary? lib, IEnumerable<RenameLibrary> libraries)
     {
         if (lib is null) return [];
@@ -954,9 +955,8 @@ public static partial class RenamePlanner
             try { return Path.GetFullPath(p).TrimEnd('\\', '/'); }
             catch { return p.TrimEnd('\\', '/'); }
         }
-        var src = Full(lib.InputRoot);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Full(lib.OutputRoot) };
-        return libraries.Where(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && string.Equals(Full(l.InputRoot), src, StringComparison.OrdinalIgnoreCase)
+        return libraries.Where(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && Scanner.IsInside(lib.InputRoot, l.InputRoot)
                                     && seen.Add(Full(l.OutputRoot))).ToList();
     }
 
