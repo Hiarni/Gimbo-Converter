@@ -35,6 +35,19 @@ public class DataStoreTests
         Directory.GetFileSystemEntries(dir).Select(e => Path.GetFileName(e)!).OrderBy(x => x, StringComparer.Ordinal).ToArray();
 
     [Fact]
+    public void Leere_gemeinsame_Kennung_wird_nach_einer_Weile_neu_angelegt()
+    {
+        var lib = NewLib();
+        DataStore.Sync(lib.Target, force: true);
+        var idFile = Path.Combine(lib.Source, ".gimbo", "metadata", "kennung.txt");
+        Assert.True(File.Exists(idFile));
+        File.WriteAllText(idFile, "");
+        File.SetLastWriteTimeUtc(idFile, DateTime.UtcNow.AddMinutes(-10));
+        DataStore.Sync(lib.Target, force: true);
+        Assert.Equal(32, File.ReadAllText(idFile).Trim().Length);
+    }
+
+    [Fact]
     public void Im_Zielordner_liegt_nur_die_versteckte_Kennung_alles_andere_versteckt_im_Quellordner()
     {
         var lib = NewLib();

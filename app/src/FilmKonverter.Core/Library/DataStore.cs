@@ -1058,11 +1058,7 @@ public static class DataStore
         // und alle PCs ihre lokalen Spiegel zurueckspielen lassen (geloeschte Vermerke kaemen zurueck).
         var sharedIdFile = Path.Combine(shared, IdFile);
         var sharedState = ReadId(sharedIdFile, folderMustExist: true, out var sharedId);
-        if (sharedState == IdState.Empty && EmptyFor(sharedIdFile) >= EmptyIdHeal)
-        {
-            WriteText(sharedIdFile, Guid.NewGuid().ToString("N"));
-            sharedState = ReadId(sharedIdFile, folderMustExist: true, out sharedId);
-        }
+        if (sharedState == IdState.Empty && HealEmpty(sharedIdFile)) sharedState = IdState.Missing;
         if (sharedState == IdState.Missing) sharedId = CreateId(sharedIdFile);
         else if (sharedState != IdState.Ok) return SyncResult.Nothing;
         if (sharedId is null) return SyncResult.Nothing;
