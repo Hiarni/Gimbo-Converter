@@ -1562,11 +1562,9 @@ public static partial class RenamePlanner
             {
                 if (File.Exists(m.From)) return UndoStep.Skipped;
                 // Ziel (zweites NAS, USB-Platte) nicht da: die Folge nicht halb zurücknehmen, sonst hätte die Quelle den alten Namen.
-                // Begleitdateien dort bleiben offen, sie sind nicht verschwunden.
-                if (libs.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && Scanner.IsInside(m.To, l.OutputRoot)) is { } lib
+                if (IsVideo(m) && libs.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && Scanner.IsInside(m.To, l.OutputRoot)) is { } lib
                     && !Directory.Exists(lib.OutputRoot))
                 {
-                    if (!IsVideo(m)) return UndoStep.Open;
                     errors.Add(L.T($"Ziel nicht erreichbar, nicht zurückbenannt: {Path.GetFileName(m.To)}", $"target not reachable, not renamed back: {Path.GetFileName(m.To)}"));
                     return UndoStep.Failed;
                 }
