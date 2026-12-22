@@ -29,6 +29,29 @@ public sealed class NeunteFixTests
     public void Hash_ist_keine_Folgennummer(string name, int? episode) =>
         Assert.Equal(episode, EpisodeParser.Parse(name, null).Episode);
 
+    [Theory]
+    [InlineData("Show - S01E05 - Caught in the Web WEBDL-1080p", null, "Caught in the Web", "")]
+    [InlineData("Show - S02E10 - Mission Complete HDTV-720p", null, "Mission Complete", "")]
+    [InlineData("Show - S02E10 - Mission Complete Bluray-1080p Proper", null, "Mission Complete", "")]
+    [InlineData("Show - S01E03v2 [1080p]", null, "", "")]
+    [InlineData("Show.S01E03.v2.720p", null, "", "")]
+    [InlineData("Show - S01E03v2 - Pilot", null, "Pilot", "")]
+    [InlineData("Show Ep03v2", "Staffel 1", "", "")]
+    [InlineData("Show Folge 5a", "Staffel 1", "", "a")]
+    [InlineData("Show Folge 5b - Zweiter Teil", "Staffel 1", "Zweiter Teil", "b")]
+    public void Titel_ohne_Qualitaet_Version_und_Teil(string name, string? folder, string title, string part)
+    {
+        var i = EpisodeParser.Parse(name, folder);
+        Assert.Equal((title, part), (i.Title, i.PartLetter));
+    }
+
+    [Theory]
+    [InlineData("Film (2010) Dual Audio Hindi 720p", "")]
+    [InlineData("Film (2010) German Line Dubbed 720p", "")]
+    [InlineData("Film (2010) Directors Cut German 720p", "Director's Cut")]
+    public void Fassung_endet_an_Sprachangaben(string name, string edition) =>
+        Assert.Equal(edition, EpisodeParser.ParseMovie(name).Edition);
+
     private static string NewDir(string tag)
     {
         var d = Path.Combine(TestTemp.Root, "n9-" + tag + "-" + Guid.NewGuid().ToString("N")[..6]);

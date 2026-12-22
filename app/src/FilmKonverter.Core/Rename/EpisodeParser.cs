@@ -90,8 +90,16 @@ public static partial class EpisodeParser
     }
 
     // Kein Hash wie „[E3A1B2C4]“; „Ep03v2“ und „Folge 5a“ bleiben Folgen.
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])(?!(?![vV][0-9])[A-Za-z][0-9A-Za-z])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])(?!(?![vV][0-9])[A-Za-z][0-9A-Za-z])(?<p>[a-i](?![A-Za-z0-9]))?", RegexOptions.IgnoreCase)]
     private static partial Regex EpOnly();
+
+    // Versionskennung direkt nach der Folge („S01E03v2“, „S01E03.v2“): kein Titel.
+    [GeneratedRegex(@"^[ ._-]?[vV][1-9][0-9]?(?![0-9A-Za-z])")]
+    private static partial Regex VersionAfter();
+
+    // Sonarr hängt die Qualität ohne Trenner an den Titel („Caught in the Web WEBDL-1080p“).
+    [GeneratedRegex(@"^[A-Za-z]+-[0-9]{3,4}[pPiI]$")]
+    private static partial Regex SonarrQuality();
 
     // Ausgeschrieben: "Staffel 1 Folge 3", "Show.Season.2.Episode.5". Abkürzungen ("St.1 Fo.3") bleiben unerkannt.
     [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Staffel|Season)[ ._-]?(?<s>[0-9]{1,2})[ ._-]*(?:Folge|Episode)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])", RegexOptions.IgnoreCase)]
@@ -176,6 +184,7 @@ public static partial class EpisodeParser
         // „S02E02 Teil 1“ wie „1x02 Teil 1“: zwei Teile derselben Folge bekommen a/b statt derselben Nummer.
         if (marker && titleStart >= 0)
         {
+            if (VersionAfter().Match(name[titleStart..]) is { Success: true } vm) titleStart += vm.Length;
             if (part.Length == 0 && PartAfter().Match(name[titleStart..]) is { Success: true } pm2)
             {
                 part = ((char)('a' + int.Parse(pm2.Groups["n"].Value) - 1)).ToString();
@@ -201,9 +210,11 @@ public static partial class EpisodeParser
         else if ((m = EpOnly().Match(name)).Success)
         {
             ep = int.Parse(m.Groups["e"].Value);
+            if (m.Groups["p"].Success) part = m.Groups["p"].Value.ToLowerInvariant();
             season = folderSeason;
             fromFolder = folderSeason is not null;
             titleStart = m.Index + m.Length;
+            if (VersionAfter().Match(name[titleStart..]) is { Success: true } vm) titleStart += vm.Length;
         }
 
         string TitleFrom(int start)
@@ -260,7 +271,8 @@ public static partial class EpisodeParser
             var releaseYear = next is not null && YearToken().IsMatch(next) && i + 2 < tokens.Length && IsReleaseToken(tokens[i + 2]);
             // Mit Punkten nur vor einem weiteren Titelwort („The.Complete.Story“) und nie bei Sprachangaben: „German.DD51.DL“ ist Release.
             var dottedTitle = !spaced && next is not null && PlainWord(next) && !LanguageTags.Contains(bare);
-            if ((spaced || dottedTitle) && t == bare && (PlainWord(bare) || SpokenTag.Contains(bare) || TagCompound(bare)) && !(next is not null && IsReleaseToken(next)) && !releaseYear) { kept.Add(t); continue; }
+            var sonarrEnd = spaced && next is not null && SonarrQuality().IsMatch(next) && !LanguageTags.Contains(bare) && tokens.Skip(i + 2).All(IsReleaseToken);
+            if ((spaced || dottedTitle) && t == bare && (PlainWord(bare) || SpokenTag.Contains(bare) || TagCompound(bare)) && !(next is not null && IsReleaseToken(next) && !sonarrEnd) && !releaseYear) { kept.Add(t); continue; }
             if (ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare)) break;
             // Szene-Kürzel in Großbuchstaben („WS.PDTV“, „UNRATED“); als normales Wort („The.Limited“) bleiben sie Titel.
             if (bare.Any(char.IsLetter) && !bare.Any(char.IsLower) && (SceneNoise.Contains(bare) || EditionWords.Contains(bare))) break;
@@ -494,7 +506,7 @@ public static partial class EpisodeParser
         {
             // Unbekannte Wörter nur vor den Qualitätsangaben (wie bei Namen mit Punkten): dahinter stehen Ton, Gruppe und
             // Kennungen („[5.1] [YTS.MX]“), keine Fassung. Erkannte Fassungen gelten überall.
-            var strong = Array.FindIndex(kinds, k => k == TailKind.Strong);
+            var strong = Array.FindIndex(kinds, k => k is TailKind.Strong or TailKind.Weak);
             var stop = strong < 0 ? kinds.Length : strong;
             bool Keep(int i) => kinds[i] == TailKind.Edition || i < stop && kinds[i] == TailKind.Word;
             var first = Enumerable.Range(0, kinds.Length).FirstOrDefault(Keep, -1);
