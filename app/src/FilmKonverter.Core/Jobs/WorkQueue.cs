@@ -292,7 +292,7 @@ public static class WorkQueue
         return ok ? n : -1;
     }
 
-    public static bool Remove(string outputRoot, string id) => Modify(outputRoot, l => l.RemoveAll(e => e.Id == id));
+    public static bool Remove(string outputRoot, params IReadOnlyCollection<string> ids) => Modify(outputRoot, l => l.RemoveAll(e => ids.Contains(e.Id)));
 
     public static bool Clear(string outputRoot) => Modify(outputRoot, l => l.Clear());
 

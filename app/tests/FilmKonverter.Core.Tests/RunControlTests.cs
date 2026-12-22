@@ -601,6 +601,53 @@ public sealed class RunControlMediaTests(TestMedia m)
     }
 
     [Fact]
+    public async Task Endet_der_Lauf_im_Ablage_Aussetzer_wird_der_Eintrag_trotzdem_ausgetragen()
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipNewerThanMinutes = 0;
+        p.SkipHevc = true;
+        foreach (var s in new[] { "Serie A" })
+        {
+            Directory.CreateDirectory(Path.Combine(input, s));
+            File.Copy(m.Hevc8, Path.Combine(input, s, "S01E01.mkv"));
+        }
+        Assert.Equal(1, WorkQueue.Add(output, input, [Path.Combine(input, "Serie A")], "PC1"));
+        var w = new Watch { OnStarted = _ => DataStore.OutageForTests(output) };
+        try { await new LibraryRun(p, m.Tools, w) { QueueOnly = true, Cache = null, WriteStatsLog = false }.RunAsync(CancellationToken.None); }
+        finally { DataStore.ResetUsable(); }
+        Assert.Equal(1, w.Tally.Done);
+        Assert.Empty(WorkQueue.Read(output));
+    }
+
+    [Fact]
+    public async Task Scheitert_das_Austragen_einmal_wird_es_am_Ende_nachgeholt()
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipNewerThanMinutes = 0;
+        p.SkipHevc = true;
+        foreach (var s in new[] { "Serie A", "Serie B" })
+        {
+            Directory.CreateDirectory(Path.Combine(input, s));
+            File.Copy(m.Hevc8, Path.Combine(input, s, "S01E01.mkv"));
+        }
+        Assert.Equal(2, WorkQueue.Add(output, input, [Path.Combine(input, "Serie A"), Path.Combine(input, "Serie B")], "PC1"));
+        // Ein abgestürzter PC hat die Sperre der Warteschlange liegen lassen, erst mit der zweiten Datei ist sie weg.
+        var lockDir = Path.Combine(WorkQueue.Folder(output), "queue.lock");
+        var started = 0;
+        var w = new Watch
+        {
+            OnStarted = _ =>
+            {
+                if (Interlocked.Increment(ref started) == 1) Directory.CreateDirectory(lockDir);
+                else if (Directory.Exists(lockDir)) Directory.Delete(lockDir, true);
+            },
+        };
+        await new LibraryRun(p, m.Tools, w) { QueueOnly = true, Cache = null, WriteStatsLog = false }.RunAsync(CancellationToken.None);
+        Assert.Equal(2, w.Tally.Done);
+        Assert.Empty(WorkQueue.Read(output));
+    }
+
+    [Fact]
     public async Task Warteschlangen_Dateien_zaehlen_in_der_Gesamtzahl_mit()
     {
         var p = NewProfile(out var input, out var output);

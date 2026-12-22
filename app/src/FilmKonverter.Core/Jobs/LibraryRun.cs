@@ -432,6 +432,12 @@ public sealed class LibraryRun : IFileSkip
                 DataStore.Recheck(_p.OutputDir);
                 DataStore.Sync(_p.OutputDir);
             }
+            if (_qRemoveLater.Count > 0)
+            {
+                DataStore.Recheck(_p.OutputDir);
+                _qRemoveRetryAt = DateTime.MinValue;
+                RemoveQueueEntries([]);
+            }
             linked?.Dispose();
             // Sperren, deren Freigabe wegen eines Aussetzers liegen blieb: jetzt noch einmal versuchen.
             FileLock.RetryPendingReleases();
@@ -485,8 +491,10 @@ public sealed class LibraryRun : IFileSkip
     // Einträge, der Lauf hielte sie für erledigt und endete. Im Aussetzer die zuletzt gelesene Liste behalten und nichts austragen.
     private bool? _qShared;
     private readonly HashSet<string> _qRemoveLater = [];
+    private DateTime _qRemoveRetryAt = DateTime.MinValue;
 
-    // Im Aussetzer nicht austragen (das träfe die lokale Kopie), sondern sobald die Ablage wieder da ist.
+    // Im Aussetzer nicht austragen (das träfe die lokale Kopie), sondern sobald die Ablage wieder da ist. Scheitert es (Sperre eines
+    // abgestürzten PCs), nach einer Minute erneut: jeder Versuch wartet bis zu 8 s auf die Sperre. Spätestens am Ende des Laufs.
     private void RemoveQueueEntries(IEnumerable<string> ids)
     {
         var outage = QueueOutage();
@@ -494,11 +502,15 @@ public sealed class LibraryRun : IFileSkip
         lock (_qLock)
         {
             _qRemoveLater.UnionWith(ids);
-            if (outage || _qRemoveLater.Count == 0) return;
+            if (outage || _qRemoveLater.Count == 0 || DateTime.UtcNow < _qRemoveRetryAt) return;
             all = [.. _qRemoveLater];
-            _qRemoveLater.Clear();
         }
-        foreach (var id in all) WorkQueue.Remove(_p.OutputDir, id);
+        var ok = WorkQueue.Remove(_p.OutputDir, all);
+        lock (_qLock)
+        {
+            if (ok) _qRemoveLater.ExceptWith(all);
+            else _qRemoveRetryAt = DateTime.UtcNow.AddMinutes(1);
+        }
     }
 
     private bool QueueOutage()
