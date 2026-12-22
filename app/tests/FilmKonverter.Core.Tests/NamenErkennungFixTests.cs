@@ -57,4 +57,15 @@ public sealed class NamenErkennungFixTests
     [InlineData("Show.German.Dubbed.S01E01", "Show")]
     public void Sprachwort_im_Seriennamen(string name, string series) =>
         Assert.Equal(series, EpisodeParser.SeriesFromName(name).Series);
+
+    [Fact]
+    public void Jahresstaffel_und_vierstellige_Folge_auch_bei_Doppelten()
+    {
+        var a = DuplicateNames.Episode("Tatort.S2023E05.1080p");
+        Assert.True(a.Found);
+        Assert.Equal("tatort", a.SeriesKey);
+        Assert.Equal(a, DuplicateNames.Episode("Tatort.S2023E05.720p"));
+        Assert.Equal(("show", ""), (DuplicateNames.Episode("Show.S01E1000").SeriesKey, DuplicateNames.Episode("Show.S01E1000").TitleKey));
+        Assert.Equal("", DuplicateNames.Episode("Show.S01E1000-E1001.1080p").TitleKey);
+    }
 }
