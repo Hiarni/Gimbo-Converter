@@ -116,6 +116,9 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"^\(?(?:19|20)[0-9]{2}\)?$")]
     private static partial Regex OnlyYear();
 
+    [GeneratedRegex(@"^[0-9]{1,2}$")]
+    private static partial Regex CopyNumber();
+
     // Zusätze in Klammern dahinter sind erlaubt: „Season 1 [Bluray]“, „Staffel 2 (2009)“.
     [GeneratedRegex(@"^(?:Staffel|Season|Series|Serie|S)[ ._-]?(?<s>(?:19|20)[0-9]{2}|[0-9]{1,2})(?:[ ._-]*[\[(].*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex SeasonFolder();
@@ -240,9 +243,14 @@ public static partial class EpisodeParser
             // Mit Leerzeichen hinter der Kennung („S01E01 - A.I“) gehören Punkte eher zum Titel als bei „S01E01.Titel.Name“.
             var spacedSep = start > 0 && name[start - 1] == ' ' || rest.Length > 0 && rest[0] == ' ';
             if (!pm.Success || rest[..pm.Index].Trim(TitleTrim).Length > 0) return CleanTitle(rest, spacedSep).Trim();
-            // Eine reine Jahreszahl in Klammern ("10x10 (2018)") ist kein Folgentitel.
+            // Eine reine Jahreszahl ("10x10 (2018)") oder Kopiennummer ("S01E05 (1)") in Klammern ist kein Folgentitel.
             var inner = pm.Groups["t"].Value.Trim();
-            return OnlyYear().IsMatch(inner) ? "" : CleanTitle(inner, spacedSep).Trim();
+            var after = rest[(pm.Index + pm.Length)..];
+            // Folgt noch ein Titel („(Teil 1) - Der Fluch“), bleibt beides; eine Gruppe ohne Leerzeichen („(Pilot)-GRP“) ist keiner.
+            var behind = after.Length > 0 && after[0] is ' ' or '.' or '_' ? CleanTitle(after, spacedSep).Trim() : "";
+            if (OnlyYear().IsMatch(behind)) behind = "";
+            if (OnlyYear().IsMatch(inner) || CopyNumber().IsMatch(inner)) return behind;
+            return CleanTitle(behind.Length > 0 ? rest : inner, spacedSep).Trim();
         }
         var title = TitleFrom(titleStart);
         return new EpisodeInfo
@@ -509,6 +517,7 @@ public static partial class EpisodeParser
             var b = Bare(t);
             if (t.StartsWith('{') || Regex.IsMatch(b, @"^(?:imdb|tmdb|tvdb)", RegexOptions.IgnoreCase)) return false;
             if (PartToken().IsMatch(b)) return false;
+            if (t.StartsWith('(') && CopyNumber().IsMatch(b)) return false;
             return !(year.Length > 0 && YearToken().Match(b) is { Success: true } ym && ym.Groups["y"].Value == year);
         }).ToList();
         if (toks.Count == 0) return "";
