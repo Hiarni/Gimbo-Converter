@@ -757,9 +757,22 @@ public static partial class RenamePlanner
         {
             if (_dirs.TryGetValue(dir, out var files)) return files;
             // Nicht lesbar (NAS-Aussetzer) wird nicht gemerkt: sonst gälte der Ordner für den ganzen Lauf als leer.
-            try { return Directory.Exists(dir) ? _dirs[dir] = Directory.EnumerateFiles(dir).ToList() : []; }
-            catch { return []; }
+            try
+            {
+                _failed.Remove(dir);
+                return Directory.Exists(dir) ? _dirs[dir] = Directory.EnumerateFiles(dir).ToList() : [];
+            }
+            catch
+            {
+                _failed.Add(dir);
+                return [];
+            }
         }
+
+        private readonly HashSet<string> _failed = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Letztes Lesen scheiterte (nicht: Ordner fehlt): „keine Ausgabe da“ wäre dann nur geraten.</summary>
+        public bool Unreadable(string dir) => _failed.Contains(dir);
 
         private (Dictionary<string, string> NameOf, Dictionary<string, string> ByName) Index(string dir)
         {
@@ -1251,6 +1264,8 @@ public static partial class RenamePlanner
                 if (OtherVideoNamed(item, folders) is { } taken)
                     throw new IOException(L.T($"ein anderes Video heißt schon so: {Path.GetFileName(taken)}", $"another video already has this name: {Path.GetFileName(taken)}"));
                 var moves = Moves(item, folders);
+                if (DistinctStores(item).Select(s => new LibraryPaths(s.InputRoot, s.OutputRoot, item.Source).TargetDir).FirstOrDefault(folders.Unreadable) is { } unreadable)
+                    throw new IOException(L.T($"Zielordner gerade nicht lesbar: {unreadable}", $"target folder not readable right now: {unreadable}"));
                 foreach (var m in moves)
                     if (File.Exists(m.To) && !SameName(m.From, m.To))
                     {

@@ -388,6 +388,50 @@ public sealed class RenameCompanionTests
         Assert.False(File.Exists(r.Journal!));
     }
 
+    [SkippableFact]
+    public void Nicht_lesbarer_Zielordner_laesst_die_Folge_aus()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "icacls nur unter Windows.");
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(root, "Ziel");
+        var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        var outA = Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output);
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(source, target)],
+        };
+        var items = RenamePlanner.Analyze([source], opt);
+        // NAS-Aussetzer beim Auflisten des Zielordners: hier per verweigertem Lesen nachgestellt.
+        var outDir = Path.GetDirectoryName(outA)!;
+        Icacls($"\"{outDir}\" /deny \"{Environment.UserName}\":(RD)");
+        try
+        {
+            Skip.If(CanList(outDir), "Lesen ließ sich nicht verweigern.");
+            var r = RenamePlanner.Execute(items, opt);
+            Assert.Equal(0, r.Renamed);
+            Assert.True(File.Exists(a));
+        }
+        finally
+        {
+            Icacls($"\"{outDir}\" /remove:d \"{Environment.UserName}\"");
+        }
+        Assert.True(File.Exists(outA));
+    }
+
+    private static bool CanList(string dir)
+    {
+        try { Directory.EnumerateFiles(dir).ToList(); return true; }
+        catch { return false; }
+    }
+
+    private static void Icacls(string args)
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("icacls", args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+        p.WaitForExit();
+    }
+
     [Fact]
     public void Verwaiste_Begleitdatei_bleibt_beim_Rueckgaengig_bei_ihrer_Folge()
     {
