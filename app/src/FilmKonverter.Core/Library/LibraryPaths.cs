@@ -108,7 +108,8 @@ public sealed class ScanFilter
         if (Scanner.IsInside(outputDir, inputDir)) return outputDir;
         var key = inputDir + "|" + outputDir;
         if (InsideCache.TryGetValue(key, out var c) && DateTime.UtcNow - c.CheckedUtc < TimeSpan.FromMinutes(10)) return c.Dir;
-        var rel = Scanner.RelativeInside(outputDir, inputDir);
+        // Gerade nicht prüfbar (NAS weg): das letzte bekannte Ergebnis, nicht zehn Minuten lang „liegt nicht darin“.
+        if (!Scanner.TryRelativeInside(outputDir, inputDir, out var rel)) return c.Dir;
         var dir = rel is null ? null : rel.Length == 0 ? inputDir : Path.Combine(inputDir, rel);
         InsideCache[key] = (dir, DateTime.UtcNow);
         return dir;
@@ -473,18 +474,23 @@ public static class Scanner
 
     // Pfad von path relativ zu folder ("" = derselbe Ordner), auch wenn beide verschieden geschrieben sind (Laufwerksbuchstabe
     // gegen UNC, verschiedene Freigaben auf denselben Ordner): eine Markierungsdatei in folder wird von path aus aufwaerts
-    // gesucht. null: liegt nicht darin oder nicht pruefbar (folder fehlt oder ist nicht beschreibbar).
-    public static string? RelativeInside(string path, string folder)
+    // gesucht. null: liegt nicht darin oder nicht pruefbar.
+    public static string? RelativeInside(string path, string folder) => TryRelativeInside(path, folder, out var rel) ? rel : null;
+
+    // false: nicht pruefbar (folder oder das Laufwerk von path fehlt, folder ist nicht beschreibbar).
+    public static bool TryRelativeInside(string path, string folder, out string? relative)
     {
-        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(folder)) return null;
+        relative = null;
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(folder)) return true;
         try
         {
             if (IsInside(path, folder))
             {
                 var rel = Path.GetRelativePath(folder, path);
-                return rel == "." ? "" : rel;
+                relative = rel == "." ? "" : rel;
+                return true;
             }
-            if (!Directory.Exists(folder)) return null;
+            if (!Directory.Exists(folder)) return false;
             var marker = ".gimbo-ort-" + Guid.NewGuid().ToString("N") + ".tmp";
             var markerFile = Path.Combine(folder, marker);
             try
@@ -497,7 +503,8 @@ public static class Scanner
                     if (File.Exists(Path.Combine(dir, marker)))
                     {
                         below.Reverse();
-                        return below.Count == 0 ? "" : Path.Combine([.. below]);
+                        relative = below.Count == 0 ? "" : Path.Combine([.. below]);
+                        return true;
                     }
                     var trimmed = dir.TrimEnd('\\', '/');
                     var parent = Path.GetDirectoryName(trimmed.Length == 0 ? dir : trimmed);
@@ -505,6 +512,7 @@ public static class Scanner
                     below.Add(Path.GetFileName(trimmed));
                     dir = parent;
                 }
+                return File.Exists(markerFile) && Directory.Exists(Path.GetPathRoot(Path.GetFullPath(path)));
             }
             finally
             {
@@ -513,8 +521,8 @@ public static class Scanner
         }
         catch
         {
+            return false;
         }
-        return null;
     }
 
     // Ein Ordner-Link, der nicht in den Suchordner zurückführt (z. B. zweite Platte als Unterordner): mit durchsuchen.

@@ -45,4 +45,28 @@ public sealed class NasAussetzerFixTests(TestMedia m) : TempDirs
         Assert.True(end.Message.Contains("Lesefehler") || end.Message.Contains("read error"), end.Message);
         Assert.DoesNotContain("beschädigt", end.Message);
     }
+
+    [SkippableFact]
+    public void Ziel_im_Quellordner_wird_nach_einem_Aussetzer_sofort_wieder_erkannt()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "mklink nur unter Windows.");
+        var root = NewTempDir("innen");
+        var source = Path.Combine(root, "Serien");
+        var alias = Path.Combine(root, "Netz");
+        Directory.CreateDirectory(Path.Combine(source, "Komprimiert"));
+        using (var p = Process.Start(new ProcessStartInfo("cmd", $"/c mklink /J \"{alias}\" \"{source}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!)
+            p.WaitForExit();
+        Skip.IfNot(Directory.Exists(alias), "Verknüpfung ließ sich nicht anlegen.");
+        try
+        {
+            Directory.Move(source, source + "-weg");
+            Assert.Null(ScanFilter.OutputInside(source, Path.Combine(alias, "Komprimiert")));
+            Directory.Move(source + "-weg", source);
+            Assert.Equal(Path.Combine(source, "Komprimiert"), ScanFilter.OutputInside(source, Path.Combine(alias, "Komprimiert")));
+        }
+        finally
+        {
+            Directory.Delete(alias);
+        }
+    }
 }
