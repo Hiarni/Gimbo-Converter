@@ -243,6 +243,8 @@ public sealed partial class FfmpegViewModel : ObservableObject
             _offer = offer;
             UpdateAvailable = true;
             UpdateText = OfferText(offer, current?.Version);
+            // Von dieser Version bist du zurückgegangen: sie wird nicht automatisch installiert, also auch nicht so angekündigt.
+            if (_app.Settings.FfmpegRolledBack is { Length: > 0 } left && !FfmpegUpdate.IsNewer(offer, left)) return null;
             return offer.Version;
         }
         catch (Exception ex)
