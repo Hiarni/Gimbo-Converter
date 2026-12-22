@@ -445,10 +445,10 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
     }
 
     [RelayCommand]
-    private void OpenRow(ConvertRow? row)
+    private async Task OpenRow(ConvertRow? row)
     {
         if (row is null) return;
-        var path = row.State is ConvertRowState.Done or ConvertRowState.Exists && File.Exists(row.OutputPath) ? row.OutputPath : row.Source;
+        var path = row.State is ConvertRowState.Done or ConvertRowState.Exists && await Io.ExistsAsync(row.OutputPath) ? row.OutputPath : row.Source;
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
         catch { }
     }
