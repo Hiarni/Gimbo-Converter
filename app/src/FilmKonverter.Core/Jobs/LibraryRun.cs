@@ -383,8 +383,12 @@ public sealed class LibraryRun : IFileSkip
                         end = new FileEnd(Outcome.Skipped, L.T("Von Hand übersprungen, kommt im nächsten Lauf wieder dran.", "Skipped by hand, comes up again in the next run."));
                         reason = ManualSkipReason;
                     }
-                    // Ohne den versprochenen Neuversuch (Lauf angehalten, NAS-Wartezeit erschöpft) ist ein Lesefehler noch kein Fehlversuch.
-                    if (attempt.State.ReadError && costlyRetries == 0) attempt.State.ReadError = false;
+                    // Ohne den versprochenen Neuversuch (Lauf angehalten, NAS-Wartezeit erschöpft) ist ein Lesefehler oder Hänger noch kein Fehlversuch.
+                    if (costlyRetries == 0 && (attempt.State.ReadError || attempt.State.Hung))
+                    {
+                        attempt.State.ReadError = false;
+                        attempt.State.NotTheFile = true;
+                    }
                     try
                     {
                         end = Remember(file, attempt.Paths, attempt.State, end, slot);
