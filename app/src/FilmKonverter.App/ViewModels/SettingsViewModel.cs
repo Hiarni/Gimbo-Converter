@@ -439,7 +439,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     // stündliche Takt schon vor dem Fehlschlag lief und sonst knapp unter 20 h träfe (dann erst nach zwei Stunden).
     private void RetrySoonIfOffline()
     {
-        if (!_gitHubFailed) return;
+        if (!_gitHubFailed && !app.Ffmpeg.QuietCheckFailed) return;
         S.LastAppUpdateCheckUtc = DateTime.UtcNow - TimeSpan.FromHours(19) - TimeSpan.FromMinutes(5);
         app.Save();
     }
@@ -459,29 +459,25 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             if (atStart) await Task.Delay(TimeSpan.FromSeconds(20));
             S.LastAppUpdateCheckUtc = DateTime.UtcNow;
             app.Save();
-            var notes = new List<string>();
-
             try
             {
                 await RefreshOfferAsync();
-                if (_appOffer is { } o)
-                    notes.Add(L.T($"Gimbo {o.VersionText} (Einstellungen → Daten und Info → Jetzt aktualisieren)", $"Gimbo {o.VersionText} (Settings → Data and info → Update now)"));
             }
             catch (Exception ex)
             {
                 app.WriteLog("Programm-Update: Suche fehlgeschlagen: " + ex.Message);
                 _gitHubFailed = true;
             }
+            await app.Ffmpeg.CheckQuietAsync();
             RetrySoonIfOffline();
 
-            if (await app.Ffmpeg.CheckQuietAsync() is { } ff)
-                notes.Add(L.T($"ffmpeg {ff} (Seite ffmpeg → Aktualisieren)", $"ffmpeg {ff} (page ffmpeg → Update)"));
-
-            if (notes.Count == 0) return;
-            app.Run.UpdateNotice = L.T("Neue Version verfügbar: ", "New version available: ") + string.Join(L.T(" · ", " · "), notes)
-                                   + (S.AutoInstallUpdates && !(_appOffer is { } failed && FailedRecently(failed.VersionText))
-                                       ? L.T(". Wird automatisch installiert, sobald gerade nichts bearbeitet wird.", ". Installed automatically as soon as nothing is being processed.")
-                                       : L.T(". Installiert wird erst auf Knopfdruck.", ". Nothing is installed until you press the button."));
+            var notes = OfferNotes();
+            if (notes.Count == 0)
+            {
+                RefreshOfferNotice();
+                return;
+            }
+            ShowOfferNotice(notes);
             var key = string.Join("|", notes);
             if (_notified.Add(key))
                 (System.Windows.Application.Current as App)?.Tray?.Notify(App.Title, L.T("Neue Version verfügbar: ", "New version available: ") + string.Join(", ", notes.Select(n => n.Split(" (")[0])));
@@ -491,6 +487,30 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             _dailyBusy = false;
         }
         await AutoInstallAsync();
+    }
+
+    private List<string> OfferNotes()
+    {
+        var notes = new List<string>();
+        if (_appOffer is { } o)
+            notes.Add(L.T($"Gimbo {o.VersionText} (Einstellungen → Daten und Info → Jetzt aktualisieren)", $"Gimbo {o.VersionText} (Settings → Data and info → Update now)"));
+        if (app.Ffmpeg.NoticeVersion is { } ff)
+            notes.Add(L.T($"ffmpeg {ff} (Seite ffmpeg → Aktualisieren)", $"ffmpeg {ff} (page ffmpeg → Update)"));
+        return notes;
+    }
+
+    private string _offerNotice = "";
+
+    private void ShowOfferNotice(List<string> notes) =>
+        app.Run.UpdateNotice = _offerNotice = notes.Count == 0 ? "" : L.T("Neue Version verfügbar: ", "New version available: ") + string.Join(" · ", notes)
+            + (S.AutoInstallUpdates && !(_appOffer is { } failed && FailedRecently(failed.VersionText))
+                ? L.T(". Wird automatisch installiert, sobald gerade nichts bearbeitet wird.", ". Installed automatically as soon as nothing is being processed.")
+                : L.T(". Installiert wird erst auf Knopfdruck.", ". Nothing is installed until you press the button."));
+
+    /// <summary>Steht auf der Startseite noch ein Update-Angebot, auf den jetzigen Stand bringen; andere Hinweise dort bleiben.</summary>
+    public void RefreshOfferNotice()
+    {
+        if (_offerNotice.Length > 0 && app.Run.UpdateNotice == _offerNotice) ShowOfferNotice(OfferNotes());
     }
 
     private bool _autoBusy;

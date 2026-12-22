@@ -245,26 +245,30 @@ public sealed partial class FfmpegViewModel : ObservableObject
             : L.T($"Neue Version {offer.Version} verfügbar. Vor dem Umstellen wird geprüft, ob sie alles kann, was Gimbo braucht.",
                   $"New version {offer.Version} available. Before switching, it is checked that it can do everything Gimbo needs.");
 
-    public async Task<string?> CheckQuietAsync()
+    /// <summary>Gefundenes Update, das gemeldet werden soll (nicht die Version, von der bewusst zurückgegangen wurde).</summary>
+    public string? NoticeVersion => AutoInstallWanted ? _offer!.Version : null;
+
+    /// <summary>Die letzte stille Suche kam nicht durch.</summary>
+    public bool QuietCheckFailed { get; private set; }
+
+    public async Task CheckQuietAsync()
     {
-        if (Updating) return null;
+        if (Updating) return;
+        QuietCheckFailed = false;
         try
         {
             var current = await BundledToolsAsync();
             using var http = FfmpegUpdate.CreateClient();
             var offer = await FfmpegUpdate.CheckAsync(http);
-            if (offer is null || !FfmpegUpdate.IsNewer(offer, current?.Version)) return null;
+            if (offer is null || !FfmpegUpdate.IsNewer(offer, current?.Version)) return;
             _offer = offer;
             UpdateAvailable = true;
-            UpdateText = OfferText(offer, current?.Version);
-            // Von dieser Version bist du zurückgegangen: sie wird nicht automatisch installiert, also auch nicht so angekündigt.
-            if (_app.Settings.FfmpegRolledBack is { Length: > 0 } left && !FfmpegUpdate.IsNewer(offer, left)) return null;
-            return offer.Version;
+            UpdateText = _offerText = OfferText(offer, current?.Version);
         }
         catch (Exception ex)
         {
+            QuietCheckFailed = true;
             _app.WriteLog("ffmpeg-Update: taegliche Suche fehlgeschlagen: " + ex.Message);
-            return null;
         }
     }
 
@@ -272,6 +276,9 @@ public sealed partial class FfmpegViewModel : ObservableObject
     private async Task CheckUpdateAsync()
     {
         if (Updating) return;
+        // Ohne Netz sagt die Suche nichts über die schon gefundene Version: das Angebot bleibt.
+        var known = UpdateAvailable ? _offer : null;
+        var knownText = known is null ? "" : " " + _offerText;
         UpdateAvailable = false;
         UpdateText = L.T("Suche …", "Checking …");
         try
@@ -282,25 +289,28 @@ public sealed partial class FfmpegViewModel : ObservableObject
             if (_offer is null) { UpdateText = L.T("Die Update-Quelle bietet gerade kein passendes ffmpeg-Paket an.", "The update source currently offers no suitable ffmpeg package."); return; }
             UpdateAvailable = FfmpegUpdate.IsNewer(_offer, current?.Version);
             UpdateText = UpdateAvailable
-                ? OfferText(_offer, current?.Version)
+                ? _offerText = OfferText(_offer, current?.Version)
                 : L.T($"Aktuell (neueste stabile Version: {_offer.Version}).", $"Up to date (newest stable version: {_offer.Version}).");
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
-            UpdateText = L.T("Update-Quelle nicht erreichbar (keine Internetverbindung?).", "Update source not reachable (no internet connection?).");
+            UpdateText = L.T("Update-Quelle nicht erreichbar (keine Internetverbindung?).", "Update source not reachable (no internet connection?).") + knownText;
+            UpdateAvailable = known is not null;
             _app.WriteLog("ffmpeg-Update: Suche fehlgeschlagen: " + ex.Message);
         }
         catch (Exception ex)
         {
             // Breit fangen (z. B. JsonException bei kaputter Antwort, IO-Fehler), sonst bliebe "Suche …" stehen und die globale Fehlerbox erschiene.
-            UpdateAvailable = false;
-            UpdateText = L.T("Update-Suche fehlgeschlagen: ", "Update check failed: ") + ex.Message;
+            UpdateAvailable = known is not null;
+            UpdateText = L.T("Update-Suche fehlgeschlagen: ", "Update check failed: ") + ex.Message + knownText;
             _app.WriteLog("ffmpeg-Update: Suche fehlgeschlagen: " + ex.Message);
         }
     }
 
     [RelayCommand]
     private Task InstallUpdateAsync() => InstallCoreAsync(auto: false);
+
+    private string _offerText = "";
 
     /// <summary>Ein gefundenes Update ohne Knopfdruck einspielen; im Dauerbetrieb zwischen zwei Durchläufen erlaubt, der Lauf arbeitet mit dem bisherigen ffmpeg weiter.</summary>
     public async Task<bool> InstallAutomaticallyAsync()
@@ -378,6 +388,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
             await BundledToolsAsync();
             UpdateText = L.T($"Aktualisiert auf {_offer.Version}. Die bisherige Version bleibt für „Zurück zur vorherigen“.",
                              $"Updated to {_offer.Version}. The previous version is kept for “Back to previous”.");
+            _app.SettingsPage.RefreshOfferNotice();
             Refresh();
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
