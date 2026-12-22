@@ -428,6 +428,14 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Rueckgaengig_sperrt_dieselbe_Folge_in_zwei_Unicode_Formen_nur_einmal()
+    {
+        const string composed = "Caf\u00e9", split = "Cafe\u0301";
+        Assert.Equal([Path.Combine("Z", composed + ".lock")], RenamePlanner.LockFolders("Z", composed, split));
+        Assert.Equal(2, RenamePlanner.LockFolders("Z", composed, "Anders").Length);
+    }
+
+    [Fact]
     public void Rueckgaengig_wird_fertig_wenn_die_Ausgabe_danach_entfernt_wurde()
     {
         var root = NewRoot();

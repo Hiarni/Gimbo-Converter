@@ -1604,7 +1604,7 @@ public static partial class RenamePlanner
             var backStem = Path.GetFileNameWithoutExtension(m.From);
             foreach (var temp in new[] { paths.Temp, Path.Combine(paths.TargetDir, backStem + ".part.mkv") })
                 if (File.Exists(temp)) return Busy(m.To);
-            foreach (var lockDir in new[] { paths.Lock, Path.Combine(paths.TargetDir, backStem + ".lock") })
+            foreach (var lockDir in LockFolders(paths.TargetDir, Path.GetFileNameWithoutExtension(m.To), backStem))
             {
                 if (!held.Add(lockDir)) continue;
                 var lk = FileLock.TryAcquire(lockDir, 24, out var owner, "Umbenennen");
@@ -1615,6 +1615,13 @@ public static partial class RenamePlanner
             }
         }
         return null;
+    }
+
+    // Unterscheiden sich die Namen nur in der Unicode-Form, ist es auf manchen Servern derselbe Ordner: ein zweites Sperren träfe die eigene Sperre.
+    public static string[] LockFolders(string targetDir, string name, string backName)
+    {
+        var first = Path.Combine(targetDir, name + ".lock");
+        return SameName(name, backName) ? [first] : [first, Path.Combine(targetDir, backName + ".lock")];
     }
 
     private static RenameResult UndoMoves(string journalFile, string[] lines, List<FileMove> moves, List<RenameLibrary> libs,
