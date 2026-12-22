@@ -21,6 +21,12 @@ public static class FileReplace
         try { if (File.Exists(file)) File.Delete(file); } catch { }
     }
 
+    // Der Temp-Name ist für alle PCs gleich: nach einer Sperrübernahme gehört die Datei dem anderen PC.
+    public static void TryDeleteOwned(Library.FileLock? lk, string temp)
+    {
+        if (lk is null || lk.StillOwned()) TryDelete(temp);
+    }
+
     public static readonly TimeSpan DefaultDelay = TimeSpan.FromSeconds(2);
 
     // keepReadOnly: Schreibschutz kurz entfernen und an der neuen Datei wieder setzen; sonst sofort ReadOnlyFileException statt fünfmal warten.

@@ -492,23 +492,23 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             var run = new FfmpegRun(tools.FfmpegPath, args,
                 new RunOptions { DurationSeconds = media.DurationSeconds, SourceFps = media.Fps, Priority = Priority, StallTimeout = StallTimeout, StallWatchFile = temp });
             var res = await RunTrackedAsync(run, new SyncProgress<ProgressInfo>(pi => observer.Progress(L.T("Bereinigen", "Cleaning"), pi)), ct);
-            if (res.Cancelled) { FileReplace.TryDelete(temp); return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled."))); }
+            if (res.Cancelled) { FileReplace.TryDeleteOwned(lk, temp); return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled."))); }
             if (res.Stalled)
             {
-                FileReplace.TryDelete(temp);
+                FileReplace.TryDeleteOwned(lk, temp);
                 foreach (var l in res.ErrorLines.TakeLast(3)) Info("ffmpeg", l, LineKind.Warn);
                 return Plain(Stuck());
             }
             if (res.ExitCode != 0 || !File.Exists(temp))
             {
-                FileReplace.TryDelete(temp);
+                FileReplace.TryDeleteOwned(lk, temp);
                 foreach (var l in res.ErrorLines.TakeLast(8)) Info("ffmpeg", l, LineKind.Error);
                 return Plain(new FileEnd(Outcome.Error, L.T($"Umschreiben fehlgeschlagen (Exit-Code {res.ExitCode}). Original bleibt.", $"Rewriting failed (exit code {res.ExitCode}). The original stays.")));
             }
             var readErrors = FfmpegErrors.ReadErrors(res.ErrorLines);
             if (readErrors.Count > 0)
             {
-                FileReplace.TryDelete(temp);
+                FileReplace.TryDeleteOwned(lk, temp);
                 foreach (var l in readErrors.TakeLast(8)) Info("ffmpeg", l, LineKind.Error);
                 return Plain(new FileEnd(Outcome.Error, L.T("Verworfen: Lesefehler beim Umschreiben (Netzwerk oder Datenträger?), das Ergebnis wäre unvollständig. Original bleibt.",
                                                             "Discarded: read error while rewriting (network or disk?), the result would be incomplete. The original stays.")));
@@ -544,7 +544,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                     else problem = L.T($"Original zu stark beschädigt (Ergebnis hätte {outp} statt {src} Videobilder)", $"original too damaged (result would have {outp} instead of {src} video frames)");
                 }
             }
-            if (problem is not null) { FileReplace.TryDelete(temp); return Plain(new FileEnd(Outcome.Error, L.T($"Verworfen: {problem}. Original bleibt.", $"Discarded: {problem}. The original stays."))); }
+            if (problem is not null) { FileReplace.TryDeleteOwned(lk, temp); return Plain(new FileEnd(Outcome.Error, L.T($"Verworfen: {problem}. Original bleibt.", $"Discarded: {problem}. The original stays."))); }
 
             var newBytes = new FileInfo(temp).Length;
             if (lk.Check() is var lockState && lockState != LockState.Owned)

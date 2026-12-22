@@ -274,16 +274,16 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             }
             var res = await run.RunAsync(new SyncProgress<ProgressInfo>(pi => observer.Progress(file, pi)), ct);
             lock (_pauseLock) _current = null;
-            if (res.Cancelled) { FileReplace.TryDelete(temp); return new RepairResult(RepairOutcome.Cancelled, L.T("Abgebrochen, Original bleibt.", "Cancelled, the original stays.")); }
+            if (res.Cancelled) { FileReplace.TryDeleteOwned(lk, temp); return new RepairResult(RepairOutcome.Cancelled, L.T("Abgebrochen, Original bleibt.", "Cancelled, the original stays.")); }
             if (res.ExitCode != 0 || !File.Exists(temp))
             {
-                FileReplace.TryDelete(temp);
+                FileReplace.TryDeleteOwned(lk, temp);
                 var last = res.ErrorLines.LastOrDefault() is { } l ? $" ({l})" : "";
                 return new RepairResult(RepairOutcome.Failed, L.T($"ffmpeg Exit-Code {res.ExitCode}{last}. Original bleibt.", $"ffmpeg exit code {res.ExitCode}{last}. The original stays."));
             }
             if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } readErrors)
             {
-                FileReplace.TryDelete(temp);
+                FileReplace.TryDeleteOwned(lk, temp);
                 return new RepairResult(RepairOutcome.Failed, L.T($"Verworfen: Lesefehler, die Datei wurde nicht vollständig gelesen ({readErrors[0]}). Original bleibt.",
                                                                    $"Discarded: read error, the file was not read completely ({readErrors[0]}). The original stays."));
             }

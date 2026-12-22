@@ -235,4 +235,24 @@ public sealed class RepairRunTests(TestMedia m)
         Assert.Empty(rec.Results);
         Assert.Equal(186, (await m.Tools.ProbeAsync(file))!.Video!.Level);
     }
+
+    [SkippableFact]
+    public async Task Scheitert_ffmpeg_nach_einer_Sperruebernahme_bleibt_die_Zwischendatei_des_anderen_PCs()
+    {
+        var file = await BrokenMkvAsync(NewDir());
+        var temp = CleanupRun.TempFor(file);
+        var info = Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file) + ".lock", "info.txt");
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(m.Dir, "wrapr-" + Guid.NewGuid().ToString("N")[..6]), m.Tools, $$"""
+            for a in "$@"; do last="$a"; done
+            case "$last" in *.gimbo-tmp)
+              printf 'ANDERER-PC\n' > '{{info.Replace('\\', '/')}}'
+              printf fremd > '{{temp.Replace('\\', '/')}}'
+              exit 1;;
+            esac
+            exec "$REAL" "$@"
+            """);
+        var res = await new RepairRun(tools, new Sink()).RepairFileAsync(file, Options(), CancellationToken.None);
+        Assert.Equal(RepairOutcome.Failed, res.Outcome);
+        Assert.Equal("fremd", File.ReadAllText(temp));
+    }
 }
