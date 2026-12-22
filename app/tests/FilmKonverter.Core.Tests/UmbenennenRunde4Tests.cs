@@ -157,6 +157,15 @@ public sealed class UmbenennenRunde4Tests
     }
 
     [Fact]
+    public void Staffelpaket_mit_Series_ergibt_den_Seriennamen()
+    {
+        var root = NewDir();
+        Touch(Path.Combine(root, "Sherlock.Series.1.1080p.BluRay.x264-GRP", "Sherlock.S01E01.A.Study.in.Pink.1080p.BluRay.x264-GRP.mkv"));
+        var items = RenamePlanner.Analyze([root], Opt(RenameKind.Series, root, "{Serie} - S{S}E{E} - {Titel}"));
+        Assert.Equal("Sherlock - S01E01 - A Study in Pink", Assert.Single(items).NewName);
+    }
+
+    [Fact]
     public void Mehrere_Serien_flach_im_Ordner()
     {
         var root = NewDir();

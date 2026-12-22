@@ -43,6 +43,8 @@ public sealed class ZehnteFixTests
     [InlineData("Hybrid (2007)", "Hybrid")]
     [InlineData("Cam.2018.1080p.WEB-GRP", "Cam")]
     [InlineData("TS.2019.1080p.WEB-GRP", "TS")]
+    [InlineData("The Hybrid (2014)", "The Hybrid")]
+    [InlineData("The.Hybrid.2014.1080p.WEB-GRP", "The Hybrid")]
     public void Editionen_bleiben_ausserhalb_des_Filmtitels(string name, string title)
     {
         Assert.Equal(title, EpisodeParser.ParseMovie(name).Title);

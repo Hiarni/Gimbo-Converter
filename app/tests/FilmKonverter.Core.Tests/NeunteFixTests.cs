@@ -45,8 +45,19 @@ public sealed class NeunteFixTests
     [InlineData("Show.S01E04.HDTVRip.x264-GRP", null, "", "")]
     [InlineData("Show.S01E05.WEBHD.x264-GRP", null, "", "")]
     [InlineData("Show.S01E06.HYBRID.1080p.WEB-GRP", null, "", "")]
+    [InlineData("Show.S03E07.The.Hybrid.1080p.WEB-DL.x264-GRP", null, "The Hybrid", "")]
     public void Titel_ohne_Qualitaet_Version_und_Teil(string name, string? folder, string title, string part)
         => TitelUndTeil(name, folder, title, part);
+
+    [Theory]
+    [InlineData("One.Piece.S01E1000-E1001.1080p.WEB", 1000, 1001)]
+    [InlineData("One.Piece.S01E999-E1000.1080p.WEB", 999, 1000)]
+    [InlineData("One.Piece.S01E999-1000.1080p.WEB", 999, 1000)]
+    public void Doppelfolgen_ab_1000(string name, int first, int last)
+    {
+        var i = EpisodeParser.Parse(name, null);
+        Assert.Equal((first, last), (i.Episode ?? -1, i.EpisodeEnd ?? -1));
+    }
 
     [Fact]
     public void Nur_anders_normalisierter_Name_ist_derselbe_Name()
@@ -61,6 +72,8 @@ public sealed class NeunteFixTests
     [InlineData("24 - Folge 5 - Titel", "Staffel 2", 2, 5)]
     [InlineData("01 - Rose", "Series 1", 1, 1)]
     [InlineData("One.Piece.S01E1000.1080p.WEB", null, 1, 1000)]
+    [InlineData("07 - Mercedes E 300 im Test", "Staffel 1", 1, 7)]
+    [InlineData("05 - E3 Spezial", "Staffel 3", 3, 5)]
     public void Staffel_und_Folge_bei_Sonderfaellen(string name, string? folder, int season, int episode)
     {
         var i = EpisodeParser.Parse(name, folder);
