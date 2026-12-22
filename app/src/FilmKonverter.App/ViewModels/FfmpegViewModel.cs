@@ -132,7 +132,10 @@ public sealed partial class FfmpegViewModel : ObservableObject
         {
             var hasFfmpeg = File.Exists(Path.Combine(Folder, "ffmpeg.exe"));
             var hasProbe = File.Exists(Path.Combine(Folder, "ffprobe.exe"));
-            Message = hasFfmpeg && !hasProbe
+            var old = hasFfmpeg && hasProbe && await FfmpegTools.VersionOfAsync(Folder) is { } v && FfmpegTools.TooOld(v) ? v : null;
+            Message = old is not null
+                ? L.T($"Dieses ffmpeg ist zu alt (Version {old}). Gebraucht wird mindestens 4.4.", $"This ffmpeg is too old (version {old}). At least 4.4 is needed.")
+                : hasFfmpeg && !hasProbe
                 ? L.T($"Neben ffmpeg.exe fehlt ffprobe.exe (im Ordner {Folder}). Beide gehören zusammen, z.B. aus demselben ZIP-Paket.",
                       $"ffprobe.exe is missing next to ffmpeg.exe (in the folder {Folder}). Both belong together, e.g. from the same ZIP package.")
                 : hasFfmpeg && hasProbe

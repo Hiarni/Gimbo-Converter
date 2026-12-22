@@ -51,8 +51,7 @@ public sealed partial class FfmpegTools
             // Startet ffmpeg gar nicht (z. B. shared-Build ohne seine DLLs daneben), ist der Ordner nicht nutzbar.
             if (!m.Success && ver.ExitCode != 0) return null;
             // Vor 4.4 fehlt „-stats_period“: jede Kodierung bräche ab und zählte als Fehler der Datei.
-            if (m.Success && OldVersion().Match(m.Groups[1].Value) is { Success: true } old
-                && (int.Parse(old.Groups[1].Value), int.Parse(old.Groups[2].Value)).CompareTo((4, 4)) < 0) return null;
+            if (m.Success && TooOld(m.Groups[1].Value)) return null;
             t.Version = m.Success ? m.Groups[1].Value : L.T("unbekannt", "unknown");
             var enc = await ProcessRunner.RunAsync(t.FfmpegPath, ["-hide_banner", "-encoders"], TimeSpan.FromSeconds(20), ct);
             foreach (var line in enc.StdOut.Split('\n'))
@@ -70,6 +69,24 @@ public sealed partial class FfmpegTools
             return t;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            return null;
+        }
+    }
+
+    public static bool TooOld(string version) =>
+        OldVersion().Match(version) is { Success: true } old && int.TryParse(old.Groups[1].Value, out var major) && int.TryParse(old.Groups[2].Value, out var minor)
+        && (major, minor).CompareTo((4, 4)) < 0;
+
+    // Fassung aus „-version“, null wenn ffmpeg nicht startet.
+    public static async Task<string?> VersionOfAsync(string folder)
+    {
+        try
+        {
+            var ver = await ProcessRunner.RunAsync(new FfmpegTools(folder).FfmpegPath, ["-hide_banner", "-version"], TimeSpan.FromSeconds(20), CancellationToken.None);
+            return VersionRegex().Match(ver.StdOut) is { Success: true } m ? m.Groups[1].Value : null;
+        }
+        catch
         {
             return null;
         }

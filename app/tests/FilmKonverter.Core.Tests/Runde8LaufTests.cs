@@ -292,6 +292,10 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         Assert.Null(await FfmpegTools.TryLoadAsync(dir));
         File.WriteAllText(sh, File.ReadAllText(sh).Replace("4.3.2", "n4.4.1"));
         Assert.NotNull(await FfmpegTools.TryLoadAsync(dir));
+        Assert.True(FfmpegTools.TooOld("4.3.2"));
+        Assert.False(FfmpegTools.TooOld("N-112345-g1234abcd"));
+        Assert.False(FfmpegTools.TooOld("7.1-full_build-www.gyan.dev"));
+        Assert.False(FfmpegTools.TooOld("2024-03-01-git-abc"));
     }
 
     [Fact]
