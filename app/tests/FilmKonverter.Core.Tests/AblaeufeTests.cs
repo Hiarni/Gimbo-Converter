@@ -352,6 +352,30 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.True(new FileInfo(paths.Output).Length > 100);
     }
 
+    [SkippableFact]
+    public async Task Wird_die_Quelle_ersetzt_waehrend_die_Zieldatei_offen_ist_wird_das_Ergebnis_verworfen()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
+        var (p, file, paths) = BrokenTarget();
+        var waiting = new TaskCompletionSource();
+        var w = new Watch { OnLine = l => { if (l.Label is "Warten" or "Waiting") waiting.TrySetResult(); } };
+        var run = new LibraryRun(p, m.Tools, w) { Cache = null, WriteStatsLog = false, MoveRetryDelay = TimeSpan.FromMilliseconds(20),
+            HeldOpenWait = TimeSpan.FromMinutes(2), HeldOpenRetry = TimeSpan.FromMilliseconds(200) };
+        var before = File.ReadAllBytes(paths.Output);
+        using (new FileStream(paths.Output, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var task = run.ProcessFileAsync(file, CancellationToken.None);
+            await Task.WhenAny(waiting.Task, task, Task.Delay(TimeSpan.FromMinutes(2)));
+            Assert.True(waiting.Task.IsCompleted);
+            // Radarr/Sonarr ersetzt die Quelle, während ein Player die Zieldatei offen hält.
+            using (var s = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) s.Write(new byte[4096]);
+            var (end, _) = await task.WaitAsync(TimeSpan.FromMinutes(1));
+            Assert.Equal(Outcome.Skipped, end.Outcome);
+        }
+        Assert.Equal(before, File.ReadAllBytes(paths.Output));
+        Assert.False(File.Exists(paths.Temp));
+    }
+
     [Fact]
     public async Task Testlauf_ohne_gelungenen_Ausschnitt_meldet_einen_Fehler()
     {

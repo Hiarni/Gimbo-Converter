@@ -383,6 +383,8 @@ public sealed class LibraryRun : IFileSkip
                         end = new FileEnd(Outcome.Skipped, L.T("Von Hand übersprungen, kommt im nächsten Lauf wieder dran.", "Skipped by hand, comes up again in the next run."));
                         reason = ManualSkipReason;
                     }
+                    // Ohne den versprochenen Neuversuch (Lauf angehalten, NAS-Wartezeit erschöpft) ist ein Lesefehler noch kein Fehlversuch.
+                    if (attempt.State.ReadError && costlyRetries == 0) attempt.State.ReadError = false;
                     try
                     {
                         end = Remember(file, attempt.Paths, attempt.State, end, slot);
@@ -398,7 +400,7 @@ public sealed class LibraryRun : IFileSkip
                     // Fehler, der nicht an der Datei lag (NAS hängt, Ziel nicht beschreibbar): der Eintrag bleibt für den nächsten Lauf.
                     // Ungültige Pfade (Ziel außerhalb, Ausgabe gleich Quelle) bessern sich nicht von selbst: austragen, sonst kämen sie ewig wieder.
                     var final = !tooNew && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc) && reason != ManualSkipReason
-                                && !(end.Outcome == Outcome.Error && attempt.State.NotTheFile && !attempt.State.ReadError && attempt.Paths.Problem is null);
+                                && !(end.Outcome == Outcome.Error && attempt.State.NotTheFile && !attempt.State.Marked && attempt.Paths.Problem is null);
                     // Nur Erledigtes deckt einen später eingereihten Eintrag ab; sonst bliebe die Datei trotz Eintrag liegen.
                     lock (_qLock) { if (final) _finishedAt[file] = DateTime.UtcNow; else _finishedAt.Remove(file); }
                     // Beim Bearbeiten doch noch zu neu (wird geschrieben) oder die Quelle hat sich beim Kodieren geändert (wächst noch):
@@ -1140,6 +1142,8 @@ public sealed class LibraryRun : IFileSkip
         // Lesefehler: erst ein Neuversuch; sind Quelle und Ziel danach erreichbar, zählt er doch als Fehlversuch,
         // sonst käme eine dauerhaft unlesbare Datei in jedem Durchgang wieder.
         public bool ReadError;
+        // Fehlversuch vermerkt: auch ein Lesefehler gilt dann als erledigt für die Warteschlange.
+        public bool Marked;
     }
 
     public async Task<(FileEnd End, string? SkipReason)> ProcessFileAsync(string source, CancellationToken ct, int slot = 0, FileFacts? facts = null, bool chosen = false)
@@ -1202,6 +1206,7 @@ public sealed class LibraryRun : IFileSkip
         // Ein anderer PC hat die Sperre übernommen und die Temp-Datei weggeräumt: das lag nicht an der Datei.
         if (state.Lock?.Check() == LockState.Lost) return end;
         if (ErrorMarks.Add(paths, state.SourceBytes, end.Message) <= 0) return end;
+        state.Marked = true;
         var n = ErrorMarks.Get(paths, state.SourceBytes)?.OwnCount ?? 1;
         if (n < ErrorMarks.MaxFailures)
         {
@@ -1744,14 +1749,16 @@ public sealed class LibraryRun : IFileSkip
                     "The existing target file is read-only: it is replaced, the new file stays read-only."), LineKind.Dim);
             // Nach Dekodier-Test und SSIM (oft viele Minuten) noch einmal: hat Radarr/Sonarr die Quelle inzwischen ersetzt, gehört das
             // Ergebnis zu einer Fassung, die es nicht mehr gibt, und die neue würde später als „schon erledigt“ übergangen.
-            long? bytesNow = null;
-            try { bytesNow = new FileInfo(source).Length; } catch { }
-            if (SourceGone(source) || bytesNow is long nb && nb != srcBytes)
+            (FileEnd, string?)? SourceChanged()
             {
+                long? bytesNow = null;
+                try { bytesNow = new FileInfo(source).Length; } catch { }
+                if (!SourceGone(source) && !(bytesNow is long nb && nb != srcBytes)) return null;
                 DeleteTempIfOwned(fileLock, paths);
                 return (new FileEnd(Outcome.Skipped, L.T("Quelle wurde während der Umwandlung gelöscht oder ersetzt. Ergebnis verworfen, beim nächsten Lauf.",
                     "Source was deleted or replaced during conversion. Result discarded, next run.")), SourceChangedReason);
             }
+            if (SourceChanged() is { } changed) return changed;
             // Die Zieldatei ist eine Ausgabe dieses Programms; ein Schreibschutz-Attribut daran wird beim Ersetzen beibehalten.
             var openSince = DateTime.UtcNow;
             var waitedOpen = false;
@@ -1768,6 +1775,8 @@ public sealed class LibraryRun : IFileSkip
                         waitedOpen = true;
                         await Task.Delay(HeldOpenRetry, ct).ConfigureAwait(false);
                         if (await LockGoneAsync(fileLock, state, true, ct).ConfigureAwait(false) is { } gone) return gone;
+                        // Bis zu 15 min: Radarr/Sonarr kann die Quelle inzwischen ersetzt haben.
+                        if (SourceChanged() is { } changedMeanwhile) return changedMeanwhile;
                         continue;
                     }
                     // Die Temp-Datei taugt beim nächsten Versuch nicht als Ergebnis (keine Gewähr, dass Quelle und Profil noch passen), also weg damit.
