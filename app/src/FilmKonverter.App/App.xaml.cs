@@ -492,7 +492,8 @@ public partial class App : Application
     private bool StartOldVersion(bool late = false)
     {
         if (ScreenshotFolder is not null || _instance is null || Environment.ProcessPath is not { } failed || !File.Exists(failed + ".old")) return false;
-        if (late && (!_args.Contains("--nach-update") || DateTime.UtcNow > _rollbackUntil)) return false;
+        // Nur gleich nach einem Update: ein liegengebliebenes .old darf eine laufende Version nicht später still zurücknehmen.
+        if (!_args.Contains("--nach-update") || late && DateTime.UtcNow > _rollbackUntil) return false;
         if (Interlocked.Exchange(ref _rolledBack, 1) == 1) return true;
         try
         {
