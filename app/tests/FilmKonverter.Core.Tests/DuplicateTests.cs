@@ -89,6 +89,8 @@ public sealed class DuplicateTests(DuplicateMedia m)
             var dst = lib.Source(rel);
             Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
             File.Copy(src, dst);
+            // File.Copy behält die Änderungszeit der Vorlage: sonst hinge „eben erst kopiert“ davon ab, wie lange die Testreihe schon läuft.
+            File.SetLastWriteTimeUtc(dst, DateTime.UtcNow);
             WaitUntilFree(dst);
         }
         Directory.CreateDirectory(lib.Out);
