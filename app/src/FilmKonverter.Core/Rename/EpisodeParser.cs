@@ -160,7 +160,7 @@ public static partial class EpisodeParser
             (titleStart, ep2, part) = MultiEnd(m, ep.Value, part);
             marker = true;
         }
-        else if ((m = NxN().Match(name)).Success && !LooksLikeResolution(name, m))
+        else if ((m = NxN().Match(name)).Success)
         {
             season = int.Parse(m.Groups["s"].Value);
             ep = int.Parse(m.Groups["e"].Value);
@@ -233,12 +233,6 @@ public static partial class EpisodeParser
     private static bool LeadingIsNotEpisode(string rest) =>
         Regex.IsMatch(rest, @"^[pPiIkK](?![A-Za-zÄÖÜäöüß])") || Regex.IsMatch(rest, @"^[dD](?![A-Za-zÄÖÜäöüß])");
 
-    private static bool LooksLikeResolution(string name, Match m)
-    {
-        var after = m.Index + m.Length;
-        return after < name.Length && char.IsAsciiDigit(name[after]) || m.Groups["s"].Value.Length > 2;
-    }
-
     // Trenner vor und nach einem Titel, auch Gedankenstriche ("S01E04 – Titel").
     private static readonly char[] TitleTrim = [' ', '-', '.', '_', '–', '—'];
 
@@ -284,7 +278,7 @@ public static partial class EpisodeParser
     public static string EpisodeMarker(string name)
     {
         if (SxE().Match(name) is { Success: true } m) return m.Value.Trim(' ', '.', '_', '-');
-        if (NxN().Match(name) is { Success: true } n && !LooksLikeResolution(name, n) && !NxNLooksLikeTitle(name, n)) return n.Value.Trim(' ', '.', '_', '-');
+        if (NxN().Match(name) is { Success: true } n && !NxNLooksLikeTitle(name, n)) return n.Value.Trim(' ', '.', '_', '-');
         if (SeasonEpisodeWords().Match(name) is { Success: true } w) return w.Value.Trim(' ', '.', '_', '-');
         if (DateEpisode().Match(name) is { Success: true } d) return d.Value;
         return "";
@@ -301,7 +295,7 @@ public static partial class EpisodeParser
     public static (string Series, string Year) SeriesFromName(string name)
     {
         var m = SxE().Match(name);
-        if (!m.Success && (!(m = NxN().Match(name)).Success || LooksLikeResolution(name, m))) return ("", "");
+        if (!m.Success && !(m = NxN().Match(name)).Success) return ("", "");
         var before = Regex.Replace(name[..m.Index], @"^\s*\[[^\]]*\]\s*", "");
         var s = CleanTitle(before);
         var y = "";

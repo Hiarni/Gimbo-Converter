@@ -81,7 +81,6 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
 
     [ObservableProperty, NotifyCanExecuteChangedFor(nameof(RefreshCommand), nameof(ResetCommand))] private bool _isBusy;
     [ObservableProperty] private bool _hasData;
-    [ObservableProperty] private bool _isEmpty = true;
     [ObservableProperty] private string _message = "";
     [ObservableProperty] private string _infoText = "";
 
@@ -170,7 +169,6 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         }
         var s = StatsSummary.Build(_records, DateTime.Now, PeriodValue);
         HasData = _records.Count > 0;
-        IsEmpty = !HasData;
         var legacy = app.Stats;
 
         GainText = Fmt.Size(s.GainBytes);

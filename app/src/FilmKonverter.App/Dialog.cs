@@ -20,10 +20,6 @@ internal static class Dialog
     public static bool Ask(string text, DialogKind kind = DialogKind.Question, bool defaultNo = false) =>
         Show(text, kind, L.T("Ja", "Yes"), L.T("Nein", "No"), defaultNo);
 
-    /// <summary>OK/Abbrechen, Enter wählt OK.</summary>
-    public static bool OkCancel(string text, DialogKind kind = DialogKind.Info) =>
-        Show(text, kind, "OK", L.T("Abbrechen", "Cancel"), false);
-
     public static void Info(string text, DialogKind kind = DialogKind.Info) => Show(text, kind, "OK", null, false);
 
     private static bool Show(string text, DialogKind kind, string yes, string? no, bool defaultNo)

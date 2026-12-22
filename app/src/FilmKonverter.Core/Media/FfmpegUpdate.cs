@@ -222,26 +222,10 @@ public static class FfmpegUpdate
         missing.AddRange(WantedEncoders.Where(e => refEnc.Contains(e) && !candidate.Encoders.Contains(e)));
         var refBsf = reference?.Bsfs ?? new HashSet<string>(["hevc_metadata"], StringComparer.OrdinalIgnoreCase);
         missing.AddRange(WantedBsfs.Where(b => refBsf.Contains(b) && !candidate.Bsfs.Contains(b)));
-        var candFilters = await FiltersAsync(candidate, ct).ConfigureAwait(false);
-        var refFilters = reference is null ? new HashSet<string>(["scale"], StringComparer.OrdinalIgnoreCase) : await FiltersAsync(reference, ct).ConfigureAwait(false);
+        var candFilters = await candidate.FiltersAsync(ct).ConfigureAwait(false);
+        var refFilters = reference is null ? new HashSet<string>(["scale"], StringComparer.OrdinalIgnoreCase) : await reference.FiltersAsync(ct).ConfigureAwait(false);
         missing.AddRange(WantedFilters.Where(f => refFilters.Contains(f) && !candFilters.Contains(f)));
         return missing;
-    }
-
-    private static async Task<HashSet<string>> FiltersAsync(FfmpegTools t, CancellationToken ct)
-    {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            var r = await ProcessRunner.RunAsync(t.FfmpegPath, ["-hide_banner", "-filters"], TimeSpan.FromSeconds(20), ct).ConfigureAwait(false);
-            foreach (var line in r.StdOut.Split('\n'))
-            {
-                var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length >= 3 && parts[0].Length is >= 2 and <= 4) set.Add(parts[1]);
-            }
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) { }
-        return set;
     }
 
     public static void Prune(string root, params string?[] keep)

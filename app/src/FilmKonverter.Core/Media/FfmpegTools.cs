@@ -133,8 +133,9 @@ public sealed partial class FfmpegTools
             var r = await ProcessRunner.RunAsync(FfmpegPath, ["-hide_banner", "-filters"], TimeSpan.FromSeconds(20)).ConfigureAwait(false);
             foreach (var line in r.StdOut.Split('\n'))
             {
+                // Kopfzeilen wie „T.. = Timeline support“ sind keine Filter: Merkmale (2–4 Zeichen), Name, Ein-/Ausgänge.
                 var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length >= 2) set.Add(parts[1]);
+                if (parts.Length >= 3 && parts[0].Length is >= 2 and <= 4 && parts[1] != "=") set.Add(parts[1]);
             }
         }
         catch (Exception) { }
