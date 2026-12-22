@@ -108,7 +108,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
                 {
                     var s = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = Window(opt), Cancel = ct });
                     var r = cut is not { } c ? s.Files
-                        : s.Files.Where(f => { ct.ThrowIfCancellationRequested(); return File.GetLastWriteTime(f) >= c || File.GetCreationTime(f) >= c; }).ToList();
+                        : s.Files.Where(f => { ct.ThrowIfCancellationRequested(); var fi = new FileInfo(f); return fi.LastWriteTime >= c || fi.CreationTime >= c; }).ToList();
                     return (s, r);
                 }, ct);
                 files = recent;

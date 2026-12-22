@@ -228,5 +228,4 @@ internal static class ToastImages
     /// <summary>0: Höhe nach Inhalt.</summary>
     public const double SummaryHeight = 0;
 
-    internal static string N(int n) => n.ToString("N0", CultureInfo.CurrentCulture);
 }
