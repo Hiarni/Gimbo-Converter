@@ -279,21 +279,31 @@ public static class Scanner
         if (key.Length == 0) return TimeSpan.Zero;
         if (SkewCache.TryGetValue(key, out var c) && DateTime.UtcNow - c.CheckedUtc < SkewRecheck) return c.Skew;
         var skew = TimeSpan.Zero;
+        var measured = true;
         try
         {
             if (IsNetworkRoot(key))
             {
+                measured = false;
                 var probe = Path.Combine(dir, ".gimbo-uhr-" + Guid.NewGuid().ToString("N")[..8] + ".tmp");
                 var before = DateTime.UtcNow;
                 using var fs = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose);
                 var server = File.GetCreationTimeUtc(fs.SafeFileHandle);
                 var local = before + (DateTime.UtcNow - before) / 2;
                 if (server.Year >= 2000 && (server - local).Duration() >= SkewIgnore) skew = server - local;
+                measured = true;
             }
         }
         catch
         {
             // Nicht beschreibbar oder nicht erreichbar: PC-Uhr, die Toleranz für Zeiten in der Zukunft fängt den Rest ab.
+        }
+        if (!measured)
+        {
+            // Nicht gemessen (NAS gerade weg): den letzten Messwert behalten und nach einer Minute neu messen, nicht zehn Minuten 0.
+            skew = SkewCache.TryGetValue(key, out var old) ? old.Skew : TimeSpan.Zero;
+            SkewCache[key] = (skew, DateTime.UtcNow - SkewRecheck + TimeSpan.FromMinutes(1));
+            return skew;
         }
         SkewCache[key] = (skew, DateTime.UtcNow);
         return skew;
