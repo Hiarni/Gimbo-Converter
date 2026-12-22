@@ -549,6 +549,23 @@ public class DataStoreLocalTests
     }
 
     [Fact]
+    public void Kurzer_Netz_Aussetzer_beim_Schreiben_verliert_den_Vermerk_nicht()
+    {
+        var lib = NewLib();
+        MarkList.Mark(Paths(lib, "Serie", "Alt.mkv"), "G95", "x", "CQ 27", 95);
+        DataStore.Sync(lib.Target);
+        var file = Path.Combine(DataStore.Marks(lib.Target), "Serie", "Blip.G95.txt");
+        var calls = 0;
+        // Erster Versuch: „Netzwerkname nicht mehr verfügbar“ (64), Sekunden später ist das NAS wieder da.
+        Assert.True(DataStore.WriteFile(lib.Target, file, path =>
+        {
+            if (path == file && calls++ == 0) throw new IOException("Der angegebene Netzwerkname ist nicht mehr verfügbar.", unchecked((int)0x80070040));
+            File.WriteAllText(path, "x");
+        }));
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
     public void Eine_nicht_uebertragbare_Datei_haelt_den_Abgleich_nicht_dauerhaft_an()
     {
         var lib = NewLib();

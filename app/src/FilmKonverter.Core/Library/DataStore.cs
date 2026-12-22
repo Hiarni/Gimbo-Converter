@@ -795,6 +795,14 @@ public static class DataStore
             UsableCache[shared] = (false, storeWide ? DateTime.UtcNow : DateTime.MinValue);
             if (!storeWide && Usable(shared))
             {
+                // Kurzer Netz-Aussetzer, das NAS ist schon wieder da: einmal erneut schreiben. Scheitert es wieder, liegt es an dieser Datei.
+                try
+                {
+                    write(file);
+                    Backup(outputRoot, file);
+                    return true;
+                }
+                catch (Exception again) when (again is IOException or UnauthorizedAccessException) { }
                 LogSyncError(LocalRoot(outputRoot), $"{file}: {ex.Message}");
                 return false;
             }
