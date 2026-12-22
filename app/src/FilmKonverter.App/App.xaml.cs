@@ -68,13 +68,20 @@ public partial class App : Application
         {
             if (!_ranAsMain) return;
             SessionIsEnding = true;
-            try { AppState.Instance.Save(); } catch { }
-            if (AppState.Instance.Run.IsBusy) AppState.Instance.Run.CancelAndWait(TimeSpan.FromSeconds(6));
-            if (AppState.Instance.Convert.IsRunning) AppState.Instance.Convert.CancelAndWait(TimeSpan.FromSeconds(4));
-            if (AppState.Instance.Repair.IsRunning) AppState.Instance.Repair.CancelAndWait(TimeSpan.FromSeconds(4));
-            // Abmelden oder Setup: Umbenennen und „Doppelte löschen“ nicht mitten in der Liste abbrechen (Protokoll, Warteschlange).
-            if (AppState.Instance.Rename.IsExecuting) AppState.Instance.Rename.WaitForWork(TimeSpan.FromSeconds(20));
-            if (AppState.Instance.Library.IsDeletingDuplicates) AppState.Instance.Library.WaitForDelete(TimeSpan.FromSeconds(20));
+            var s = AppState.Instance;
+            try { s.Save(); } catch { }
+            // Eine lange Analyse soll beim nächsten Start nicht alle Dateien neu prüfen.
+            try { Core.Media.ProbeCache.Shared?.Save(); } catch { }
+            // Erst alles abbrechen, dann warten: Windows beendet das Programm beim Abmelden nach wenigen Sekunden.
+            // Umbenennen und „Doppelte löschen“ nicht mitten in der Liste abbrechen (Protokoll, Warteschlange) und zuerst abwarten.
+            if (s.Run.IsBusy) s.Run.CancelNow();
+            if (s.Convert.IsRunning) s.Convert.CancelAndWait(TimeSpan.Zero);
+            if (s.Repair.IsRunning) s.Repair.CancelAndWait(TimeSpan.Zero);
+            if (s.Rename.IsExecuting) s.Rename.WaitForWork(TimeSpan.FromSeconds(20));
+            if (s.Library.IsDeletingDuplicates) s.Library.WaitForDelete(TimeSpan.FromSeconds(20));
+            if (s.Run.IsBusy) s.Run.CancelAndWait(TimeSpan.FromSeconds(6));
+            if (s.Convert.IsRunning) s.Convert.CancelAndWait(TimeSpan.FromSeconds(4));
+            if (s.Repair.IsRunning) s.Repair.CancelAndWait(TimeSpan.FromSeconds(4));
         };
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {

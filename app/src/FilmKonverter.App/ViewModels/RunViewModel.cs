@@ -1043,12 +1043,17 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     private Task? _work;
 
-    public void CancelAndWait(TimeSpan wait)
+    public void CancelNow()
     {
         if (IsPaused) Pause();
         // Wie Cancel(): sonst gälte ein zwischen zwei Durchläufen abgebrochener Dauerbetrieb als normal fertig („fertig“-Hinweis, Aktion danach), sobald der Abschluss nachläuft.
         if (_cts is not null) _lastCancelled = true;
         try { _cts?.Cancel(); } catch { }
+    }
+
+    public void CancelAndWait(TimeSpan wait)
+    {
+        CancelNow();
         try { _work?.Wait(wait); } catch { }
         // Die Ablage des Laufs zählt, nicht ein während des Laufs geänderter Schalter.
         if (!FilmKonverter.Core.Library.DataStore.Share || !_app.Settings.ShareStatus || App.ScreenshotFolder is not null || StatusTarget is not { } target) return;

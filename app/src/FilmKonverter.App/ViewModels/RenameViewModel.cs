@@ -415,26 +415,52 @@ public sealed partial class RenameViewModel : ObservableObject
             Sources.Clear();
             ClearPreview();
         }
+        // Ordner mit Punkt im Namen („Serie.S01.German.1080p-GRP“) erst im Hintergrund prüfen: auf einem langsamen NAS fröre sonst die Oberfläche.
+        var maybe = new List<string>();
         foreach (var p in list)
         {
             if (Sources.Contains(p, StringComparer.OrdinalIgnoreCase)) continue;
             Sources.Add(p);
-            var known = ConvertViewModel.Extensions.Contains(Path.GetExtension(p), StringComparer.OrdinalIgnoreCase);
-            if (!known && (!Path.HasExtension(p) || Io.DirExistsQuick(p, 800)))
-            {
-                var r = _app.Settings.RenameRecent;
-                r.RemoveAll(x => x.Equals(p, StringComparison.OrdinalIgnoreCase));
-                r.Insert(0, p);
-                if (r.Count > 10) r.RemoveRange(10, r.Count - 10);
-            }
+            if (ConvertViewModel.Extensions.Contains(Path.GetExtension(p), StringComparer.OrdinalIgnoreCase)) continue;
+            if (Path.HasExtension(p)) maybe.Add(p);
+            else RememberFolder(p);
         }
         _app.Save();
-        Recent.Clear();
-        foreach (var r in _app.Settings.RenameRecent) Recent.Add(r);
-        OnPropertyChanged(nameof(HasRecent));
+        ShowRecent();
+        if (maybe.Count > 0) _ = RememberFoldersAsync(maybe);
         SourcesChanged();
         if (AnalyzeCommand.CanExecute(null)) AnalyzeCommand.Execute(null);
         else if (Working) _reanalyze = true;
+    }
+
+    private void RememberFolder(string p)
+    {
+        var r = _app.Settings.RenameRecent;
+        r.RemoveAll(x => x.Equals(p, StringComparison.OrdinalIgnoreCase));
+        r.Insert(0, p);
+        if (r.Count > 10) r.RemoveRange(10, r.Count - 10);
+    }
+
+    private void ShowRecent()
+    {
+        Recent.Clear();
+        foreach (var r in _app.Settings.RenameRecent) Recent.Add(r);
+        OnPropertyChanged(nameof(HasRecent));
+    }
+
+    private async Task RememberFoldersAsync(List<string> paths)
+    {
+        try
+        {
+            var dirs = await Task.Run(() => paths.Where(p => Io.DirExistsQuick(p, 800)).ToList());
+            if (dirs.Count == 0) return;
+            foreach (var d in dirs) RememberFolder(d);
+            _app.Save();
+            ShowRecent();
+        }
+        catch
+        {
+        }
     }
 
     // Gewählte Dateien heißen nach dem Umbenennen oder Rückgängig anders: Quellen auf den neuen Namen umschreiben, sonst fände die Analyse nichts mehr und die alte Liste bliebe stehen.
