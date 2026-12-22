@@ -1041,9 +1041,9 @@ public sealed class LibraryRun : IFileSkip
 
     // Bei mehreren Dateien gleichzeitig gilt die Reserve nach dem, was die anderen noch schreiben: sonst starteten bei knappem
     // Platz alle und liefen gemeinsam voll. Dieser Platz wartet dann, bis sie fertig sind.
-    private async Task<bool> ReserveSpaceAsync(int slot, long srcBytes, string temp, CancellationToken ct)
+    private async Task<bool> ReserveSpaceAsync(int slot, long srcBytes, int abortPercent, string temp, CancellationToken ct)
     {
-        var expected = _p.EarlyAbortPercent is > 0 and < 100 ? srcBytes * _p.EarlyAbortPercent / 100 : srcBytes;
+        var expected = abortPercent is > 0 and < 100 ? srcBytes * abortPercent / 100 : srcBytes;
         var noted = false;
         while (true)
         {
@@ -1390,8 +1390,12 @@ public sealed class LibraryRun : IFileSkip
             if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } notStarted) return notStarted;
             DeleteTempIfOwned(fileLock, paths);
             if (TempStillThere(paths, state, fileLock) is { } tempBusy) return tempBusy;
-            if (!await ReserveSpaceAsync(slot, srcBytes, paths.Temp, ct).ConfigureAwait(false))
-                return (new FileEnd(Outcome.Cancelled, L.T("Angehalten: im Ziel ist zu wenig Platz frei.", "Stopped: not enough free space in the target.")), null);
+            // Eine kaputte Zieldatei wird in jedem Fall ersetzt, also kein Frühabbruch. Ebenso bei TS/MPEG: deren Laufzeit
+            // ist oft ein Vielfaches der echten (Zeitsprünge), die Größenprognose dann viel zu hoch, und der Abbruch käme
+            // dauerhaft auf die Ausnahmeliste. Die Größenprüfung nach dem Kodieren gilt weiter.
+            var abortPercent = plan.VideoCopy || existingBroken || media.DurationFromTimestamps ? 0 : _p.EarlyAbortPercent;
+            if (!await ReserveSpaceAsync(slot, srcBytes, abortPercent, paths.Temp, ct).ConfigureAwait(false))
+                return (new FileEnd(Outcome.Cancelled, ct.IsCancellationRequested ? L.T("Abgebrochen.", "Cancelled.") : L.T("Lauf angehalten, bevor die Datei beginnen konnte.", "Run stopped before the file could start.")), null);
             RunResult res;
             facts.EncodeSeconds = 0;
             var hwRetried = false;
@@ -1404,10 +1408,7 @@ public sealed class LibraryRun : IFileSkip
                     SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps,
                     SourceBytes = srcBytes,
                     FixedBytes = plan.AttachmentBytes,
-                    // Eine kaputte Zieldatei wird in jedem Fall ersetzt, also kein Frühabbruch. Ebenso bei TS/MPEG: deren Laufzeit
-                    // ist oft ein Vielfaches der echten (Zeitsprünge), die Größenprognose dann viel zu hoch, und der Abbruch käme
-                    // dauerhaft auf die Ausnahmeliste. Die Größenprüfung nach dem Kodieren gilt weiter.
-                    EarlyAbortPercent = plan.VideoCopy || existingBroken || media.DurationFromTimestamps ? 0 : _p.EarlyAbortPercent,
+                    EarlyAbortPercent = abortPercent,
                     EarlyAbortFromPercent = _p.EarlyAbortFromPercent,
                     Priority = Priority,
                     StallTimeout = StallTimeout,
@@ -1449,10 +1450,11 @@ public sealed class LibraryRun : IFileSkip
             if (!res.Started) return FfmpegNotStarted(res, state);
             if (res.Stalled)
             {
-                // Zählt als Fehlversuch nur, wenn Quelle und Ziel danach erreichbar sind (Remember): sonst käme eine Datei, an der
-                // ffmpeg jedes Mal hängt, in jedem Lauf wieder.
+                // Erst gleich noch einmal (Transient): ein NAS, das kurz hing, sperrt die Datei so nicht. Hängt sie wieder, zählt es als
+                // Fehlversuch, wenn Quelle und Ziel danach erreichbar sind (Remember); sonst käme sie in jedem Lauf wieder.
                 ShowErrors(res.ErrorLines, true);
                 DeleteTempIfOwned(fileLock, paths);
+                state.Transient = true;
                 return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Kodieren (Netzwerk oder Datenträger?). Verworfen.", "ffmpeg hung while encoding (network or disk?). Discarded.")), null);
             }
             long nowBytes;
@@ -1558,9 +1560,10 @@ public sealed class LibraryRun : IFileSkip
             if (!dres.Started) { DeleteTempIfOwned(fileLock, paths); return FfmpegNotStarted(dres, state); }
             if (dres.Stalled)
             {
-                // Wie beim Kodieren: Fehlversuch nur, wenn Quelle und Ziel danach erreichbar sind.
+                // Wie beim Kodieren: erst erneut, dann Fehlversuch nur, wenn Quelle und Ziel danach erreichbar sind.
                 ShowErrors(dres.ErrorLines, true);
                 DeleteTempIfOwned(fileLock, paths);
+                state.Transient = true;
                 return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Prüfen (Netzwerk oder Datenträger?). Verworfen.", "ffmpeg hung while checking (network or disk?). Discarded.")), null);
             }
             if (FfmpegErrors.ReadErrors(dres.ErrorLines) is { Count: > 0 } readErrors)
@@ -1586,6 +1589,7 @@ public sealed class LibraryRun : IFileSkip
                     if (hung)
                     {
                         DeleteTempIfOwned(fileLock, paths);
+                        state.Transient = true;
                         return (new FileEnd(Outcome.Error, L.T("ffmpeg hing beim Prüfen der Quelle (Netzwerk oder Datenträger?). Verworfen.", "ffmpeg hung while checking the source (network or disk?). Discarded.")), null);
                     }
                     notWorse = same;
