@@ -576,7 +576,8 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         p.InputDir = Path.Combine(root, "keine-quelle");
         p.OutputDir = Path.Combine(root, "kein-ziel");
         var obs = new Obs();
-        await new CleanupRun(p, tools, obs) { Cache = null, WriteStatsLog = false, StallTimeout = TimeSpan.FromSeconds(2) }
+        // Das echte Umschreiben muss durchlaufen: unter Last (volle Testreihe) brauchte es schon über 2 s ohne Fortschritt.
+        await new CleanupRun(p, tools, obs) { Cache = null, WriteStatsLog = false, StallTimeout = TimeSpan.FromSeconds(10) }
             .RunAsync(new CleanupOptions { Files = [file], ApplyProfileRules = false }, CancellationToken.None);
         Assert.Contains("hängt", obs.Files.Single().End.Message);
         Assert.True(File.Exists(temp));
