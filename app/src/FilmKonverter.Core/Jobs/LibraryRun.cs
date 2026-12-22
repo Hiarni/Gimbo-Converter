@@ -1456,7 +1456,7 @@ public sealed class LibraryRun : IFileSkip
                 ep = await ChooseTargetQualityAsync(source, media, plan, ep, caps, slot, ct).ConfigureAwait(false);
 
             // Die Zielqualitätssuche kann Minuten dauern, und "-y" überschreibt die für alle PCs gleiche Temp-Datei.
-            if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } notStarted) return notStarted;
+            if (await LockGoneAsync(fileLock, paths, state, false, ct).ConfigureAwait(false) is { } notStarted) return notStarted;
             DeleteTempIfOwned(fileLock, paths);
             if (TempStillThere(paths, state, fileLock) is { } tempBusy) return tempBusy;
             // Eine kaputte Zieldatei wird in jedem Fall ersetzt, also kein Frühabbruch. Ebenso bei TS/MPEG: deren Laufzeit
@@ -1492,7 +1492,7 @@ public sealed class LibraryRun : IFileSkip
                     && res.ErrorLines.Any(l => l.Contains("hardware accelerator failed", StringComparison.OrdinalIgnoreCase)))
                 {
                     hwRetried = true;
-                    if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } hwGone) return hwGone;
+                    if (await LockGoneAsync(fileLock, paths, state, false, ct).ConfigureAwait(false) is { } hwGone) return hwGone;
                     DeleteTempIfOwned(fileLock, paths);
                     if (TempStillThere(paths, state, fileLock) is { } hwBusy) return hwBusy;
                     ShowErrors(res.ErrorLines, false);
@@ -1506,7 +1506,7 @@ public sealed class LibraryRun : IFileSkip
                 // GPU-Kette gescheitert (nicht an Platz, Lesefehler oder geänderter Quelle): einmal mit der normalen Kette.
                 if (plan.HwFrames is null || !GpuChainFailed(res, source, srcBytes)) break;
                 if (Planner.DecideWithoutGpu(media, _p, caps).Plan is not { } cpuPlan) break;
-                if (await LockGoneAsync(fileLock, state, false, ct).ConfigureAwait(false) is { } gone) return gone;
+                if (await LockGoneAsync(fileLock, paths, state, false, ct).ConfigureAwait(false) is { } gone) return gone;
                 DeleteTempIfOwned(fileLock, paths);
                 if (TempStillThere(paths, state, fileLock) is { } gpuBusy) return gpuBusy;
                 ShowErrors(res.ErrorLines, false);
@@ -1771,7 +1771,7 @@ public sealed class LibraryRun : IFileSkip
             }
 
             // Fertiges Ergebnis: ist die Sperre gerade nicht prüfbar (Ziel kurz weg), erst auf das Ziel warten, statt es zu verwerfen.
-            if (await LockGoneAsync(fileLock, state, true, ct).ConfigureAwait(false) is { } lost) return lost;
+            if (await LockGoneAsync(fileLock, paths, state, true, ct).ConfigureAwait(false) is { } lost) return lost;
             if (FileReplace.IsReadOnly(paths.Output))
                 Info(L.T("Hinweis", "Note"), L.T("Die vorhandene Zieldatei ist schreibgeschützt: sie wird ersetzt, die neue Datei bleibt schreibgeschützt.",
                     "The existing target file is read-only: it is replaced, the new file stays read-only."), LineKind.Dim);
@@ -1802,7 +1802,7 @@ public sealed class LibraryRun : IFileSkip
                             Info(L.T("Warten", "Waiting"), L.T($"Zieldatei ist gerade geöffnet: warte bis zu {HeldOpenWait.TotalMinutes:0} min.", $"Target file is open right now: waiting up to {HeldOpenWait.TotalMinutes:0} min."), LineKind.Dim, slot);
                         waitedOpen = true;
                         await Task.Delay(HeldOpenRetry, ct).ConfigureAwait(false);
-                        if (await LockGoneAsync(fileLock, state, true, ct).ConfigureAwait(false) is { } gone) return gone;
+                        if (await LockGoneAsync(fileLock, paths, state, true, ct).ConfigureAwait(false) is { } gone) return gone;
                         // Bis zu 15 min: Radarr/Sonarr kann die Quelle inzwischen ersetzt haben.
                         if (SourceChanged() is { } changedMeanwhile) return changedMeanwhile;
                         continue;
@@ -1871,7 +1871,7 @@ public sealed class LibraryRun : IFileSkip
     // null: die Sperre gehört noch diesem Lauf. Sonst das Ende der Datei: nachweislich verloren (anderer PC) oder nicht
     // prüfbar (Ziel gerade nicht erreichbar). Nicht prüfbar ist kein anderer PC: kein Fehlversuch, Warten und erneuter Versuch.
     // resultReady: ein fertiges Ergebnis wartet aufs Verschieben, dann vorher einige Male auf das Ziel warten.
-    private async Task<(FileEnd, string?)?> LockGoneAsync(FileLock? fileLock, FileState state, bool resultReady, CancellationToken ct)
+    private async Task<(FileEnd, string?)?> LockGoneAsync(FileLock? fileLock, LibraryPaths paths, FileState state, bool resultReady, CancellationToken ct)
     {
         if (fileLock is null) return null;
         var s = fileLock.Check();
@@ -1887,6 +1887,7 @@ public sealed class LibraryRun : IFileSkip
                 : L.T("Sperre wurde inzwischen von einem anderen PC übernommen. Nicht gestartet.", "The lock was taken over by another PC meanwhile. Not started.")), null);
         state.NotTheFile = true;
         state.Transient = true;
+        LeftTemps[paths.Temp] = paths.Lock;
         return (new FileEnd(Outcome.Error, resultReady
             ? L.T("Sperre nicht prüfbar: das Ziel ist gerade nicht erreichbar (Netzwerk?). Ergebnis verworfen, kein Fehlversuch, die Datei wird erneut versucht.",
                   "Lock cannot be checked: the target is not reachable right now (network?). Result discarded, no failed attempt, the file is tried again.")
@@ -2222,6 +2223,8 @@ public sealed class LibraryRun : IFileSkip
     private (FileEnd, string?)? TempUnreachable(FileState state, LibraryPaths paths)
     {
         if (NetPath.FileReachable(paths.Temp, RootTimeout)) return null;
+        // Bleibt die fertige Zwischendatei liegen, räumt sie die Platzprüfung des nächsten Versuchs weg.
+        LeftTemps[paths.Temp] = paths.Lock;
         state.NotTheFile = true;
         state.Transient = true;
         return (new FileEnd(Outcome.Error, L.T("Neue Datei beim Prüfen nicht erreichbar (Netzwerk?). Kein Fehlversuch, die Datei wird erneut versucht.",
