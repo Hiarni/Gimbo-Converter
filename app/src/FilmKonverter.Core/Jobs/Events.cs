@@ -68,7 +68,6 @@ public sealed class RunCounters
     public int Replaced { get; set; }
     public int AlreadyOk { get; set; }
     public int Skipped { get; set; }
-    public int OtherPc { get; set; }
     public int Errors { get; set; }
     public int Filtered { get; set; }
     public string FilterText { get; set; } = "";
@@ -80,7 +79,6 @@ public sealed class RunCounters
     public long GainBytes { get; set; }
     public double EncodeSeconds { get; set; }
     public DateTime Started { get; } = DateTime.Now;
-    public Dictionary<string, int> SkipReasons { get; } = new();
 
     private readonly object _lock = new();
 
@@ -89,12 +87,12 @@ public sealed class RunCounters
         lock (_lock) EncodeSeconds += s;
     }
 
-    public void Count(FileEnd e, string? skipReason = null)
+    public void Count(FileEnd e)
     {
-        lock (_lock) CountCore(e, skipReason);
+        lock (_lock) CountCore(e);
     }
 
-    private void CountCore(FileEnd e, string? skipReason)
+    private void CountCore(FileEnd e)
     {
         Processed++;
         switch (e.Outcome)
@@ -102,11 +100,7 @@ public sealed class RunCounters
             case Outcome.Encoded: Encoded++; GainBytes += e.GainBytes; break;
             case Outcome.Replaced: Replaced++; GainBytes += e.GainBytes; break;
             case Outcome.AlreadyOk: AlreadyOk++; break;
-            case Outcome.Skipped:
-                Skipped++;
-                if (skipReason is not null) SkipReasons[skipReason] = SkipReasons.GetValueOrDefault(skipReason) + 1;
-                break;
-            case Outcome.OtherPc: OtherPc++; break;
+            case Outcome.Skipped: Skipped++; break;
             case Outcome.Error: Errors++; break;
         }
     }

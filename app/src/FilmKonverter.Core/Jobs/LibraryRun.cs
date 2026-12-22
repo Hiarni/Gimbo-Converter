@@ -397,7 +397,7 @@ public sealed class LibraryRun : IFileSkip
                     {
                         attempt.Release();
                     }
-                    Counters.Count(end, reason);
+                    Counters.Count(end);
                     WriteStats(start, end, reason, facts);
                     var tooNew = end.Outcome == Outcome.Skipped && reason is TooNewReason or SourceChangedReason;
                     // Von Hand übersprungen: der Eintrag bleibt (samt Vorrang), die Datei „kommt im nächsten Lauf wieder dran“.
