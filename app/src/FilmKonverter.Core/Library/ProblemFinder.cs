@@ -140,12 +140,13 @@ public static partial class ProblemFinder
         }
     }
 
+    // Versteckte Ordner gehören dazu, wie in Scanner.Find: Samba meldet „.hack“ als versteckt.
     private static IEnumerable<string> SafeFiles(string dir, string pattern)
     {
         try
         {
             return Directory.Exists(dir)
-                ? Directory.EnumerateFiles(dir, pattern, new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).ToList()
+                ? Directory.EnumerateFiles(dir, pattern, new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System }).ToList()
                 : [];
         }
         catch

@@ -1654,12 +1654,14 @@ public static class DataStore
         bool Fresh(DateTime written) => written >= since && written <= until;
         if (!Directory.Exists(from)) return;
         var cmp = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        // Versteckte Ordner mit: Samba meldet „.hack“ als versteckt.
+        var all = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.System };
         var source = new Dictionary<string, (long Length, DateTime Written)>(cmp);
-        foreach (var fi in new DirectoryInfo(from).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
+        foreach (var fi in new DirectoryInfo(from).EnumerateFiles("*", all))
             source[Path.GetRelativePath(from, fi.FullName)] = (fi.Length, fi.LastWriteTimeUtc);
         var have = new Dictionary<string, (long Length, DateTime Written)>(cmp);
         if (Directory.Exists(to))
-            foreach (var fi in new DirectoryInfo(to).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
+            foreach (var fi in new DirectoryInfo(to).EnumerateFiles("*", all))
                 have[Path.GetRelativePath(to, fi.FullName)] = (fi.Length, fi.LastWriteTimeUtc);
         until = DateTime.UtcNow;
 
