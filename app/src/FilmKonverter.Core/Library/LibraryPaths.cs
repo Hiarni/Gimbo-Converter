@@ -441,7 +441,10 @@ public static class Scanner
             FileOrder.HighestRateFirst => ByRate(list, filter.RateOf),
             _ => list.OrderBy(x => x.FullName, StringComparer.OrdinalIgnoreCase),
         };
-        return new ScanResult(sorted.Select(x => x.FullName).ToList(), excluded, small, fresh, dupes)
+        var files = sorted.Select(x => x.FullName).ToList();
+        // Fällt das NAS mittendrin weg, endet die Aufzählung ohne Fehler: „nichts zu tun“ wäre falsch.
+        if (!Directory.Exists(root)) throw new DirectoryNotFoundException(L.T($"Ordner nicht erreichbar: {root}", $"Folder not reachable: {root}"));
+        return new ScanResult(files, excluded, small, fresh, dupes)
         {
             DroppedDuplicates = dropped, ExcludedFiles = excludedFiles, OddNames = odd, FreshFirstReadyUtc = firstReady, FreshLastReadyUtc = lastReady,
         };

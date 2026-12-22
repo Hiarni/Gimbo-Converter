@@ -10,6 +10,25 @@ namespace FilmKonverter.Core.Tests;
 [Collection("media")]
 public sealed class NasAussetzerFixTests(TestMedia m) : TempDirs
 {
+    [Fact]
+    public void Faellt_der_Ordner_waehrend_der_Suche_weg_gilt_er_nicht_als_leer()
+    {
+        var root = Path.Combine(NewTempDir("suche"), "Serien");
+        Directory.CreateDirectory(root);
+        File.WriteAllText(Path.Combine(root, "a.mkv"), "x");
+        File.WriteAllText(Path.Combine(root, "b.mkv"), "xy");
+        var gone = false;
+        double? Rate(string f, long size, DateTime time)
+        {
+            if (!gone) Directory.Move(root, root + "-weg");
+            gone = true;
+            return 1;
+        }
+        Assert.Throws<DirectoryNotFoundException>(() => Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], Order = FileOrder.HighestRateFirst, RateOf = Rate }));
+        Directory.Move(root + "-weg", root);
+        Assert.Equal(2, Scanner.Find(root, [".mkv"]).Count);
+    }
+
     [SkippableFact]
     public async Task Zaehlen_mit_Lesefehler_liefert_keine_Zahl()
     {
