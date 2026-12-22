@@ -50,6 +50,17 @@ public sealed class ZehnteFixTests
         Assert.Equal(title, EpisodeParser.ParseMovie(name).Title);
     }
 
+    [Theory]
+    [InlineData("Film.2019.Hindi.1080p.WEB-DL.x264-GRP")]
+    [InlineData("Film.2019.KORSUB.HDRip")]
+    [InlineData("Film.2010.PAL.DVDR-GRP")]
+    [InlineData("Film.2012.TURKISH.1080p.WEB")]
+    public void Sprach_und_Szenewoerter_sind_keine_Fassung(string name)
+    {
+        var i = EpisodeParser.ParseMovie(name);
+        Assert.Equal(("Film", ""), (i.Title, i.Edition));
+    }
+
     [SkippableFact]
     public void Suche_betritt_keine_Junctions_und_ueberspringt_macOS_Begleitdateien()
     {

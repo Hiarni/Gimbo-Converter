@@ -36,13 +36,14 @@ public static partial class EpisodeParser
     // e2: weitere Folge mit E davor (E02, -E02). d2: nur "-02" ohne E, zählt nur bei Trenner danach und kleinem Abstand (siehe MultiEnd).
     // Teil-Buchstaben a–i (wie "Teil 1" bis "Teil 9", siehe PartAfter) direkt an der ersten oder letzten Folge (S01E01-E02a).
     // Als Verbinder vor dem E zählen auch "&" und "+" ("S01E02 & E03", "S01E01+E02"), dazu die Staffel noch einmal (Sonarr: "S01E01-S01E02").
-    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,4})(?<p>[a-i](?![A-Za-z]))?(?:(?:[ ._-]?[-&+]?[ ._-]?(?:S0*\k<s>)?E(?<e2>[0-9]{1,4})(?<p2>[a-i](?![A-Za-z]))?|-(?<d2>[0-9]{1,4})(?=$|[\s._\-\[\](),]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>(?:19|20)[0-9]{2}|[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,4})(?<p>[a-i](?![A-Za-z]))?(?:(?:[ ._-]?[-&+]?[ ._-]?(?:S0*\k<s>)?E(?<e2>[0-9]{1,4})(?<p2>[a-i](?![A-Za-z]))?|-(?<d2>[0-9]{1,4})(?=$|[\s._\-\[\](),]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SxE();
 
     // 1x01, 1x01-02, 1x01x02, 1x01-1x02; danach darf alles folgen ("1x01Pilot", "1x01–Titel", "1x01+…"), nur keine weitere
     // Ziffer und kein "m"/"min" als Einheit ("4x100m", "2x45min" sind keine Folgen). "-02" ohne x zählt nur mit Trenner danach (siehe MultiEnd).
-    // "-E02" wie in eigenen Namen der Vorlage "{Staffel}x{E}" (1x01-E02).
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<s>[0-9]{1,2})x(?<e>[0-9]{2,3})(?<p>[a-i](?![A-Za-z]))?(?:(?:x|-[0-9]{1,2}x|-E)(?<e2>[0-9]{2,3})(?<p2>[a-i](?![A-Za-z]))?|-(?<d2>[0-9]{2,3})(?=$|[\s._\-\[\](),–—'+&!]))*(?![0-9])(?!m(?:in)?\b)", RegexOptions.IgnoreCase)]
+    // "-E02" wie in eigenen Namen der Vorlage "{Staffel}x{E}" (1x01-E02). Die Staffel noch einmal wie bei SxE auch mit
+    // Leerzeichen, "&" oder "+" davor ("1x16 - 1x17", "1x16 & 1x17", "1x01.1x02").
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?<s>[0-9]{1,2})x(?<e>[0-9]{2,3})(?<p>[a-i](?![A-Za-z]))?(?:(?:x|-E|[ ._-]?[-&+]?[ ._-]?0*\k<s>x)(?<e2>[0-9]{2,3})(?<p2>[a-i](?![A-Za-z]))?|-(?<d2>[0-9]{2,3})(?=$|[\s._\-\[\](),–—'+&!]))*(?![0-9])(?!m(?:in)?\b)", RegexOptions.IgnoreCase)]
     private static partial Regex NxN();
 
     // "-NN" ohne E zählt nur mit Trenner danach (das prüft das Muster) und bei kleinem Abstand: Sammeldateien wie
@@ -116,7 +117,7 @@ public static partial class EpisodeParser
     private static partial Regex OnlyYear();
 
     // Zusätze in Klammern dahinter sind erlaubt: „Season 1 [Bluray]“, „Staffel 2 (2009)“.
-    [GeneratedRegex(@"^(?:Staffel|Season|Series|Serie|S)[ ._-]?(?<s>[0-9]{1,2})(?:[ ._-]*[\[(].*)?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:Staffel|Season|Series|Serie|S)[ ._-]?(?<s>(?:19|20)[0-9]{2}|[0-9]{1,2})(?:[ ._-]*[\[(].*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex SeasonFolder();
 
     [GeneratedRegex(@"\((?<t>[^()]+)\)")]
@@ -130,6 +131,13 @@ public static partial class EpisodeParser
 
     [GeneratedRegex(@"^\s*(?:[-–—._]|$)")]
     private static partial Regex EpisodeEnds();
+
+    [GeneratedRegex(@"(?:^|[-–—._]\s*)$")]
+    private static partial Regex EpisodeStarts();
+
+    private static bool OwnEpisodeSegment(string rest) =>
+        EpOnly().Match(rest) is { Success: true } ex && EpisodeStarts().IsMatch(rest[..ex.Index].TrimEnd())
+        && EpisodeEnds().IsMatch(rest[(ex.Index + ex.Length)..]);
 
     private static readonly HashSet<string> ReleaseTags = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -204,9 +212,10 @@ public static partial class EpisodeParser
             titleStart = m.Index + m.Length;
             notes.Add(L.T("Staffel und Folge ausgeschrieben erkannt", "Season and episode recognised from words"));
         }
-        // „13 Reasons Why - E01 - Tape 1“: eine eigenständige Folgenangabe dahinter schlägt die Zahl am Anfang, „Mercedes E 300 im Test“ nicht.
+        // „13 Reasons Why - E01 - Tape 1“: eine eigenständige Folgenangabe dahinter schlägt die Zahl am Anfang,
+        // „Mercedes E 300 im Test“ oder „Rückblick auf Folge 1“ nicht.
         else if (folderSeason is not null && (m = LeadingNumber().Match(name)).Success && !LeadingIsNotEpisode(m.Groups["t"].Value)
-                 && !(EpOnly().Match(m.Groups["t"].Value) is { Success: true } ex && EpisodeEnds().IsMatch(m.Groups["t"].Value[(ex.Index + ex.Length)..])))
+                 && !OwnEpisodeSegment(m.Groups["t"].Value))
         {
             ep = int.Parse(m.Groups["e"].Value);
             season = folderSeason;
@@ -268,6 +277,12 @@ public static partial class EpisodeParser
         {
             var t = tokens[i];
             var bare = t.Trim('-', '[', ']', '(', ')');
+            // Ganz in eckigen Klammern steht kein Titelwort, sondern Prüfsumme, Version oder Gruppe („[ABCD1234]“, „[v2]“).
+            if (t.Length > 2 && t[0] == '[' && t[^1] == ']')
+            {
+                if (IsYearOrResolution(bare) || ReleaseTags.Contains(bare)) break;
+                continue;
+            }
             var core = bare.Contains('-') ? bare[..bare.IndexOf('-')] : bare;
             // Ein normales Wort, das auch Release-Angabe sein kann ("Caught in the Web", "The Complete Story"), schneidet bei
             // Titeln mit Leerzeichen nur ab, wenn eine weitere Angabe folgt ("Titel Web 1080p").
@@ -426,6 +441,8 @@ public static partial class EpisodeParser
         "french", "fre", "fra", "vff", "truefrench", "italian", "ita", "spanish", "spa", "esp", "japanese", "jap", "jpn", "korean", "kor",
         "russian", "rus", "polish", "pol", "nordic", "swedish", "danish", "dutch", "englisch", "deu", "multisubs", "multisub", "synced",
         "pdtv", "dsr", "dsrip", "real", "dirfix", "nfofix", "cam", "ts", "tc", "r5", "vostfr", "vost", "hybrid",
+        "turkish", "tur", "norwegian", "finnish", "portuguese", "czech", "hungarian", "chinese", "hindi", "tamil", "telugu", "arabic",
+        "greek", "hebrew", "latino", "castellano", "ukrainian", "korsub", "hc", "pal", "ntsc",
         "yify", "yts", "rarbg", "ettv", "eztv",
     };
 

@@ -46,6 +46,11 @@ public sealed class NeunteFixTests
     [InlineData("Show.S01E05.WEBHD.x264-GRP", null, "", "")]
     [InlineData("Show.S01E06.HYBRID.1080p.WEB-GRP", null, "", "")]
     [InlineData("Show.S03E07.The.Hybrid.1080p.WEB-DL.x264-GRP", null, "The Hybrid", "")]
+    [InlineData("[Group] Show - S01E05 [ABCD1234]", null, "", "")]
+    [InlineData("Show S01E05 [v2] [1080p]", null, "", "")]
+    [InlineData("Show S01E01 [Group]", null, "", "")]
+    [InlineData("Show - S01E02 - Pilot [ABCD1234]", null, "Pilot", "")]
+    [InlineData("Show.S01E01.Pilot.TURKISH.1080p", null, "Pilot", "")]
     public void Titel_ohne_Qualitaet_Version_und_Teil(string name, string? folder, string title, string part)
         => TitelUndTeil(name, folder, title, part);
 
@@ -53,6 +58,10 @@ public sealed class NeunteFixTests
     [InlineData("One.Piece.S01E1000-E1001.1080p.WEB", 1000, 1001)]
     [InlineData("One.Piece.S01E999-E1000.1080p.WEB", 999, 1000)]
     [InlineData("One.Piece.S01E999-1000.1080p.WEB", 999, 1000)]
+    [InlineData("Friends - 1x16 - 1x17 - The One With Two Parts", 16, 17)]
+    [InlineData("Friends - 1x16 & 1x17 - Title", 16, 17)]
+    [InlineData("Friends.1x16+1x17.Title", 16, 17)]
+    [InlineData("Show.1x01.1x02.Title", 1, 2)]
     public void Doppelfolgen_ab_1000(string name, int first, int last)
     {
         var i = EpisodeParser.Parse(name, null);
@@ -74,6 +83,11 @@ public sealed class NeunteFixTests
     [InlineData("One.Piece.S01E1000.1080p.WEB", null, 1, 1000)]
     [InlineData("07 - Mercedes E 300 im Test", "Staffel 1", 1, 7)]
     [InlineData("05 - E3 Spezial", "Staffel 3", 3, 5)]
+    [InlineData("07 - Mercedes E 300", "Staffel 1", 1, 7)]
+    [InlineData("05 - Der BMW E30", "Staffel 3", 3, 5)]
+    [InlineData("02 - Rückblick auf Folge 1", "Staffel 1", 1, 2)]
+    [InlineData("Tatort - S2023E05 - Der Fall", "Season 2023", 2023, 5)]
+    [InlineData("05 - Der Fall", "Season 2023", 2023, 5)]
     public void Staffel_und_Folge_bei_Sonderfaellen(string name, string? folder, int season, int episode)
     {
         var i = EpisodeParser.Parse(name, folder);
