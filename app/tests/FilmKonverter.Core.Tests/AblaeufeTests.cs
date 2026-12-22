@@ -129,6 +129,7 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         public bool? Cancelled { get; private set; }
         public Action<FileStart, FileEnd>? OnFinished { get; init; }
         public Action<FileStart>? OnStarted { get; init; }
+        public Action<InfoLine>? OnLine { get; init; }
         public void ScanStarted(string folder) { }
         public void ScanDone(int total) { }
         public void FileStarted(FileStart start)
@@ -136,7 +137,7 @@ public sealed class AblaeufeMediaTests(TestMedia m)
             lock (_lock) Starts.Add(start);
             OnStarted?.Invoke(start);
         }
-        public void Line(InfoLine line) { }
+        public void Line(InfoLine line) => OnLine?.Invoke(line);
         public void Progress(string stage, ProgressInfo info) { }
         public void FileFinished(FileStart start, FileEnd end)
         {
@@ -319,7 +320,7 @@ public sealed class AblaeufeMediaTests(TestMedia m)
     {
         Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
         var (p, file, paths) = BrokenTarget();
-        var run = new LibraryRun(p, m.Tools, new Watch()) { Cache = null, WriteStatsLog = false, MoveRetryDelay = TimeSpan.FromMilliseconds(20) };
+        var run = new LibraryRun(p, m.Tools, new Watch()) { Cache = null, WriteStatsLog = false, MoveRetryDelay = TimeSpan.FromMilliseconds(20), HeldOpenWait = TimeSpan.Zero };
         FileEnd end;
         using (new FileStream(paths.Output, FileMode.Open, FileAccess.Read, FileShare.Read))
             (end, _) = await run.ProcessFileAsync(file, CancellationToken.None);
@@ -329,6 +330,26 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.Null(ErrorMarks.Get(paths, new FileInfo(file).Length));
         Assert.Equal(100, new FileInfo(paths.Output).Length);
         Assert.False(File.Exists(paths.Temp));
+    }
+
+    [SkippableFact]
+    public async Task Wird_die_geoeffnete_Zieldatei_frei_ersetzt_das_fertige_Ergebnis_sie()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
+        var (p, file, paths) = BrokenTarget();
+        var waiting = new TaskCompletionSource();
+        var w = new Watch { OnLine = l => { if (l.Label is "Warten" or "Waiting") waiting.TrySetResult(); } };
+        var run = new LibraryRun(p, m.Tools, w) { Cache = null, WriteStatsLog = false, MoveRetryDelay = TimeSpan.FromMilliseconds(20),
+            HeldOpenWait = TimeSpan.FromMinutes(2), HeldOpenRetry = TimeSpan.FromMilliseconds(200) };
+        var open = new FileStream(paths.Output, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var task = run.ProcessFileAsync(file, CancellationToken.None);
+        // Erst freigeben, wenn das fertige Ergebnis auf die Datei wartet.
+        await Task.WhenAny(waiting.Task, task, Task.Delay(TimeSpan.FromMinutes(2)));
+        await Task.Delay(500);
+        open.Dispose();
+        var (end, _) = await task;
+        Assert.Equal(Outcome.Replaced, end.Outcome);
+        Assert.True(new FileInfo(paths.Output).Length > 100);
     }
 
     [Fact]

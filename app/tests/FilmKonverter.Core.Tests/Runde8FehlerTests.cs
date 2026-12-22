@@ -100,6 +100,30 @@ public sealed class Runde8FehlerTests(TestMedia m)
     }
 
     [Fact]
+    public async Task Dauerhafter_Lesefehler_bei_erreichbarer_Quelle_zaehlt_als_Fehlversuch()
+    {
+        var (p, input, output) = NewLibrary();
+        var file = Path.Combine(input, "Serie", "Folge.mkv");
+        File.Copy(m.Sdr8, file);
+        var count = Path.Combine(m.Dir, "lesefehler-" + Guid.NewGuid().ToString("N")[..6] + ".txt").Replace('\\', '/');
+        var tools = await WrappedFfmpeg($$"""
+            for a in "$@"; do if [ "$a" = "libx265" ]; then echo x >> '{{count}}'; echo "Error during demuxing: Input/output error" >&2; exit 1; fi; done
+            exec "$REAL" "$@"
+            """);
+        var paths = new LibraryPaths(input, output, file);
+        for (var i = 1; i <= ErrorMarks.MaxFailures; i++)
+        {
+            var rec = new Recorder();
+            await new LibraryRun(p, tools, rec) { Cache = null }.RunAsync(CancellationToken.None);
+            Assert.Equal(Outcome.Error, rec.EndOf("Folge").Outcome);
+            Assert.Equal(i, ErrorMarks.Get(paths, new FileInfo(file).Length)?.OwnCount);
+            // Je Lauf ein Versuch und ein Neuversuch.
+            Assert.Equal(2 * i, File.ReadAllLines(count).Length);
+        }
+        Assert.True(ErrorMarks.Get(paths, new FileInfo(file).Length)!.Blocks);
+    }
+
+    [Fact]
     public async Task Konvertieren_kommt_mit_ungeraden_Bildmassen_zurecht()
     {
         var dir = Path.Combine(m.Dir, "r8odd-" + Guid.NewGuid().ToString("N")[..6]);

@@ -300,6 +300,7 @@ public sealed class LibraryRun : IFileSkip
                     string? reason;
                     var netRetries = 0;
                     var transientRetries = 0;
+                    var costlyRetries = 0;
                     Attempt attempt;
                     using var fileCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                     lock (_pauseLock)
@@ -331,8 +332,8 @@ public sealed class LibraryRun : IFileSkip
                         if (missing is null && !attempt.State.Transient) break;
                         // Sind Quelle und Ziel erreichbar, ist der Aussetzer nach wenigen Versuchen kein Aussetzer mehr (z. B. eine
                         // dauerhaft unlesbare Quelle): nicht zehnmal je Lauf wiederholen, beim nächsten Lauf erneut.
-                        // Ein Hänger kostet eine ganze Kodierung: nur ein Neuversuch.
-                        if (missing is null && transientRetries++ >= (attempt.State.Hung ? 1 : MaxTransientRetries)) break;
+                        // Hänger und Lesefehler kosten eine ganze Kodierung: je Datei nur ein Neuversuch, mit eigenem Zähler.
+                        if (missing is null && (attempt.State.Hung || attempt.State.ReadError ? costlyRetries++ >= 1 : transientRetries++ >= MaxTransientRetries)) break;
                         attempt.Release();
                         if (missing is null)
                         {
@@ -397,7 +398,7 @@ public sealed class LibraryRun : IFileSkip
                     // Fehler, der nicht an der Datei lag (NAS hängt, Ziel nicht beschreibbar): der Eintrag bleibt für den nächsten Lauf.
                     // Ungültige Pfade (Ziel außerhalb, Ausgabe gleich Quelle) bessern sich nicht von selbst: austragen, sonst kämen sie ewig wieder.
                     var final = !tooNew && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc) && reason != ManualSkipReason
-                                && !(end.Outcome == Outcome.Error && attempt.State.NotTheFile && attempt.Paths.Problem is null);
+                                && !(end.Outcome == Outcome.Error && attempt.State.NotTheFile && !attempt.State.ReadError && attempt.Paths.Problem is null);
                     // Nur Erledigtes deckt einen später eingereihten Eintrag ab; sonst bliebe die Datei trotz Eintrag liegen.
                     lock (_qLock) { if (final) _finishedAt[file] = DateTime.UtcNow; else _finishedAt.Remove(file); }
                     // Beim Bearbeiten doch noch zu neu (wird geschrieben) oder die Quelle hat sich beim Kodieren geändert (wächst noch):
@@ -1127,6 +1128,9 @@ public sealed class LibraryRun : IFileSkip
         // Kurzer Aussetzer: auch dann erneut versuchen, wenn Quelle und Ziel beim Nachsehen schon wieder erreichbar sind.
         public bool Transient;
         public bool Hung;
+        // Lesefehler: erst ein Neuversuch; sind Quelle und Ziel danach erreichbar, zählt er doch als Fehlversuch,
+        // sonst käme eine dauerhaft unlesbare Datei in jedem Durchgang wieder.
+        public bool ReadError;
     }
 
     public async Task<(FileEnd End, string? SkipReason)> ProcessFileAsync(string source, CancellationToken ct, int slot = 0, FileFacts? facts = null, bool chosen = false)
@@ -1182,7 +1186,7 @@ public sealed class LibraryRun : IFileSkip
             ErrorMarks.Clear(paths);
             return end;
         }
-        if (end.Outcome != Outcome.Error || state.SourceBytes < 0 || state.NotTheFile) return end;
+        if (end.Outcome != Outcome.Error || state.SourceBytes < 0 || state.NotTheFile && !state.ReadError) return end;
         // Mit Zeitlimit: auf einer weggefallenen Freigabe hängt File.Exists sonst lange. Nicht erreichbar heißt: lag nicht an der Datei.
         var reachable = NetPath.FileReachable(source, RootTimeout) && NetPath.DirReachable(paths.TargetDir, RootTimeout);
         if (!reachable) return end;
@@ -1267,6 +1271,8 @@ public sealed class LibraryRun : IFileSkip
             {
                 // Sperrdatei nicht anlegbar (Rechte, Virenscanner): liegt nicht an der Videodatei.
                 state.NotTheFile = true;
+                // Ein anderer Platz hat den eben angelegten Zielordner wieder entfernt: gleich noch einmal.
+                if (!Directory.Exists(paths.TargetDir)) state.Transient = true;
                 throw;
             }
             if (fileLock is null)
@@ -1509,7 +1515,6 @@ public sealed class LibraryRun : IFileSkip
                     HaltDiskFull();
                     return (new FileEnd(Outcome.Error, L.T("Kodieren abgebrochen: im Ziel ist kein Platz mehr.", "Encoding stopped: no space left in the target.")), null);
                 }
-                if (IsIoReadError(FfmpegErrors.ReadErrors(res.ErrorLines))) state.NotTheFile = true;
                 // Schreiben ins Ziel gescheitert (Netzaussetzer am NAS): sagt nichts über die Quelle, kein Fehlversuch.
                 if (FfmpegErrors.IsWriteError(res.ErrorLines))
                 {
@@ -1522,6 +1527,7 @@ public sealed class LibraryRun : IFileSkip
                     Halt(L.T("Der GPU-Encoder ist gerade nicht verfügbar (belegt oder Treiberproblem). Lauf angehalten.", "The GPU encoder is not available right now (busy or driver problem). Run stopped."));
                     return (new FileEnd(Outcome.Error, L.T("Kodieren fehlgeschlagen: der GPU-Encoder ist gerade nicht verfügbar.", "Encoding failed: the GPU encoder is not available right now.")), null);
                 }
+                if (IsIoReadError(FfmpegErrors.ReadErrors(res.ErrorLines))) state.NotTheFile = state.ReadError = state.Transient = true;
                 return (new FileEnd(Outcome.Error, L.T($"Kodieren fehlgeschlagen (Exit-Code {res.ExitCode}).", $"Encoding failed (exit code {res.ExitCode}).")), null);
             }
             if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } encodeReadErrors)
@@ -1532,7 +1538,7 @@ public sealed class LibraryRun : IFileSkip
                 // Ist Quelle oder Ziel danach weg, sorgen die Erreichbarkeitsprüfungen (Wiederholung, Remember) dafür, dass nichts vermerkt wird.
                 if (IsIoReadError(encodeReadErrors))
                 {
-                    state.NotTheFile = true;
+                    state.NotTheFile = state.ReadError = state.Transient = true;
                     return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Kodieren (Netzwerk oder Datenträger?): das Ergebnis wäre unvollständig. Verworfen.", "Read error while encoding (network or disk?): the result would be incomplete. Discarded.")), null);
                 }
                 return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Kodieren: die Quelle ist wohl beschädigt oder unvollständig, das Ergebnis wäre unvollständig. Verworfen.", "Read error while encoding: the source is probably damaged or incomplete, the result would be incomplete. Discarded.")), null);
@@ -1598,7 +1604,7 @@ public sealed class LibraryRun : IFileSkip
                 DeleteTempIfOwned(fileLock, paths);
                 if (IsIoReadError(readErrors))
                 {
-                    state.NotTheFile = true;
+                    state.NotTheFile = state.ReadError = state.Transient = true;
                     return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Prüfen (Netzwerk oder Datenträger?). Verworfen, beim nächsten Lauf erneut.", "Read error while checking (network or disk?). Discarded, tried again next run.")), null);
                 }
                 return (new FileEnd(Outcome.Error, L.T("Lesefehler beim Prüfen: die neue Datei ist nicht vollständig lesbar. Verworfen.", "Read error while checking: the new file cannot be read completely. Discarded.")), null);
@@ -1738,24 +1744,39 @@ public sealed class LibraryRun : IFileSkip
                     "Source was deleted or replaced during conversion. Result discarded, next run.")), SourceChangedReason);
             }
             // Die Zieldatei ist eine Ausgabe dieses Programms; ein Schreibschutz-Attribut daran wird beim Ersetzen beibehalten.
-            try { await FileReplace.MoveAsync(paths.Temp, paths.Output, MoveRetryDelay, ct, keepReadOnly: true).ConfigureAwait(false); }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            var openSince = DateTime.UtcNow;
+            var waitedOpen = false;
+            while (true)
             {
-                // Die Temp-Datei taugt beim nächsten Versuch nicht als Ergebnis (keine Gewähr, dass Quelle und Profil noch passen), also weg damit.
-                DeleteTempIfOwned(fileLock, paths);
-                // Nur eine Sperr- oder Freigabeverletzung heißt „geöffnet“. Fehlende Rechte (Datei eines anderen NAS-Benutzers) bessern sich
-                // nicht von selbst: zählt als Fehlversuch, sonst würde jeder Lauf stundenlang kodieren und das Ergebnis verwerfen.
-                if (FileReplace.IsInUse(ex) && (FileReplace.IsLocked(ex) || FileReplace.HeldOpen(paths.Output)))
+                try { await FileReplace.MoveAsync(paths.Temp, paths.Output, MoveRetryDelay, ct, keepReadOnly: true).ConfigureAwait(false); break; }
+                catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    // Ein Player oder Medienserver hält die alte Zieldatei offen: das liegt nicht an der Datei, kein Fehlversuch.
-                    state.NotTheFile = true;
-                    return (new FileEnd(Outcome.Error, L.T($"Zieldatei ist gerade geöffnet (Player, Medienserver, Virenscanner?) und ließ sich nach {FileReplace.Attempts} Versuchen nicht ersetzen. Vorhandene Datei bleibt, kein Fehlversuch, beim nächsten Lauf erneut. ({ex.Message})",
-                        $"Target file is open right now (player, media server, virus scanner?) and could not be replaced after {FileReplace.Attempts} attempts. The existing file stays, no failed attempt, tried again next run. ({ex.Message})")), null);
+                    // Ein Medienserver hält die Datei bei einer Wiedergabe oft lange offen: mit fertigem Ergebnis warten, statt Stunden Arbeit zu verwerfen.
+                    if (FileReplace.IsInUse(ex) && FileReplace.HeldOpen(paths.Output) && DateTime.UtcNow - openSince < HeldOpenWait)
+                    {
+                        if (!waitedOpen)
+                            Info(L.T("Warten", "Waiting"), L.T($"Zieldatei ist gerade geöffnet: warte bis zu {HeldOpenWait.TotalMinutes:0} min.", $"Target file is open right now: waiting up to {HeldOpenWait.TotalMinutes:0} min."), LineKind.Dim, slot);
+                        waitedOpen = true;
+                        await Task.Delay(HeldOpenRetry, ct).ConfigureAwait(false);
+                        if (await LockGoneAsync(fileLock, state, true, ct).ConfigureAwait(false) is { } gone) return gone;
+                        continue;
+                    }
+                    // Die Temp-Datei taugt beim nächsten Versuch nicht als Ergebnis (keine Gewähr, dass Quelle und Profil noch passen), also weg damit.
+                    DeleteTempIfOwned(fileLock, paths);
+                    // Nur eine Sperr- oder Freigabeverletzung heißt „geöffnet“. Fehlende Rechte (Datei eines anderen NAS-Benutzers) bessern sich
+                    // nicht von selbst: zählt als Fehlversuch, sonst würde jeder Lauf stundenlang kodieren und das Ergebnis verwerfen.
+                    if (FileReplace.IsInUse(ex) && (FileReplace.IsLocked(ex) || FileReplace.HeldOpen(paths.Output)))
+                    {
+                        // Ein Player oder Medienserver hält die alte Zieldatei offen: das liegt nicht an der Datei, kein Fehlversuch.
+                        state.NotTheFile = true;
+                        return (new FileEnd(Outcome.Error, L.T($"Zieldatei ist gerade geöffnet (Player, Medienserver, Virenscanner?) und ließ sich nicht ersetzen. Vorhandene Datei bleibt, kein Fehlversuch, beim nächsten Lauf erneut. ({ex.Message})",
+                            $"Target file is open right now (player, media server, virus scanner?) and could not be replaced. The existing file stays, no failed attempt, tried again next run. ({ex.Message})")), null);
+                    }
+                    var full = FfmpegErrors.IsDiskFull([ex.Message]);
+                    if (full) HaltDiskFull();
+                    state.NotTheFile = full || NetPath.IsNetworkError(ex);
+                    return (new FileEnd(Outcome.Error, L.T("Verschieben fehlgeschlagen: ", "Moving failed: ") + ex.Message), null);
                 }
-                var full = FfmpegErrors.IsDiskFull([ex.Message]);
-                if (full) HaltDiskFull();
-                state.NotTheFile = full || NetPath.IsNetworkError(ex);
-                return (new FileEnd(Outcome.Error, L.T("Verschieben fehlgeschlagen: ", "Moving failed: ") + ex.Message), null);
             }
 
             if (_p.PreserveDates)
@@ -2063,6 +2084,8 @@ public sealed class LibraryRun : IFileSkip
 
     // Pause zwischen den Versuchen, eine gerade geöffnete Zieldatei zu ersetzen (Tests verkürzen sie).
     public TimeSpan MoveRetryDelay { get; init; } = FileReplace.DefaultDelay;
+    public TimeSpan HeldOpenWait { get; init; } = TimeSpan.FromMinutes(15);
+    public TimeSpan HeldOpenRetry { get; init; } = TimeSpan.FromSeconds(30);
 
     // Lesefehler-Zeilen, die auf ein weggefallenes Netz oder einen Datenträgerfehler deuten, nicht auf eine kaputte Datei.
     private static readonly string[] IoReadPatterns =
