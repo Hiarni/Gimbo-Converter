@@ -814,7 +814,7 @@ public static partial class RenamePlanner
     private static readonly HashSet<string> SubtitleExtensions = new(StringComparer.OrdinalIgnoreCase) { ".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt", ".sup" };
     private static readonly HashSet<string> SubtitleFlags = new(StringComparer.OrdinalIgnoreCase) { "forced", "sdh", "hi", "cc", "default", "full" };
 
-    [GeneratedRegex(@"^(?<t>.+?)[ ._-]+S(?:eason|eries|taffel)?[ ._-]*[0-9]{1,2}(?:[ ._-]|$)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?<t>.+?)[ ._-]+(?:S(?:eason|eries|taffel)?[ ._-]*[0-9]{1,2}|(?:S|(?:Season|Staffel)[ ._-]*)(?:19|20)[0-9]{2})(?:[ ._-]|$)", RegexOptions.IgnoreCase)]
     private static partial Regex SeasonPack();
 
     // Regionale Kennung wie „pt-BR“ oder „es-419“.

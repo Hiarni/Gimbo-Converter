@@ -127,8 +127,8 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"[0-9]\.[0-9]")]
     private static partial Regex DecimalDot();
 
-    // Zusätze in Klammern dahinter sind erlaubt: „Season 1 [Bluray]“, „Staffel 2 (2009)“.
-    [GeneratedRegex(@"^(?:Staffel|Season|Series|Serie|S)[ ._-]?(?<s>(?:19|20)[0-9]{2}|[0-9]{1,2})(?:[ ._-]*[\[(].*)?$", RegexOptions.IgnoreCase)]
+    // Zusätze dahinter sind erlaubt: in Klammern („Season 1 [Bluray]“, „Staffel 2 (2009)“) oder nur Release-Angaben („Season 1 1080p“, siehe OnlyReleaseWords).
+    [GeneratedRegex(@"^(?:(?:Staffel|Season|Series|Serie|S)[ ._-]?(?<s>(?:19|20)[0-9]{2}|[0-9]{1,2})|(?<s>[0-9]{1,2})\.[ ._]?(?:Staffel|Season))(?:$|[ ._-]*[\[(].*$|[ ._-]+(?<rest>[^ ._-].*)$)", RegexOptions.IgnoreCase)]
     private static partial Regex SeasonFolder();
 
     [GeneratedRegex(@"\((?<t>[^()]+)\)")]
@@ -173,7 +173,20 @@ public static partial class EpisodeParser
         var f = folder.Trim();
         if (f.Equals("Specials", StringComparison.OrdinalIgnoreCase)) return 0;
         var m = SeasonFolder().Match(f);
-        return m.Success ? int.Parse(m.Groups["s"].Value) : null;
+        return m.Success && OnlyReleaseWords(m.Groups["rest"].Value) ? int.Parse(m.Groups["s"].Value) : null;
+    }
+
+    // „1080p“, „Komplett“, „German.DD5.1.x264-GRP“; „3“ („Season 1-3“) und „Der Anfang“ nicht. Eine Ziffer zählt nur hinter einer Angabe („DD5.1“).
+    private static bool OnlyReleaseWords(string rest)
+    {
+        var release = false;
+        foreach (var t in rest.Split([' ', '.', '_'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (release && t.Length == 1 && char.IsAsciiDigit(t[0])) continue;
+            release = IsReleaseToken(t) || SceneNoise.Contains(t) || t.Equals("komplett", StringComparison.OrdinalIgnoreCase);
+            if (!release) return false;
+        }
+        return true;
     }
 
     public static EpisodeInfo Parse(string fileNameWithoutExt, string? seasonFolder)
