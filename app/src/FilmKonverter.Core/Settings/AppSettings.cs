@@ -534,16 +534,43 @@ public sealed class SettingsStore
         if (!File.Exists(PendingRestoreFile)) return;
         try
         {
+            KeepLocalOnRestore();
             if (File.Exists(SettingsFile)) File.Copy(SettingsFile, BeforeRestoreFile, overwrite: true);
             Jobs.FileReplace.SetReadOnly(SettingsFile, false);
             Util.AppUpdate.Retry(() => File.Move(PendingRestoreFile, SettingsFile, overwrite: true), 8);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             // Nicht liegen lassen: sonst ersetzte die alte Sicherung Tage später still alles, was seitdem geändert wurde.
             try { File.Delete(PendingRestoreFile); } catch { }
             RestoreFailed = ex.Message;
         }
+    }
+
+    // Was Programme startet oder Daten verschickt, bleibt beim Stand dieses PCs: eine fremde Sicherung könnte sonst einen
+    // Update-Ordner mit automatischem Installieren (ohne Signatur), ein eigenes ffmpeg oder eine Push-Adresse mitbringen.
+    private static readonly string[] LocalOnly =
+    [
+        nameof(AppSettings.AppUpdateFolder), nameof(AppSettings.AutoInstallUpdates), nameof(AppSettings.FfmpegMode), nameof(AppSettings.FfmpegDir),
+        nameof(AppSettings.FfmpegUpdateDir), nameof(AppSettings.FfmpegPreviousDir), nameof(AppSettings.PushUrl),
+    ];
+
+    private void KeepLocalOnRestore()
+    {
+        var opt = new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
+        if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(PendingRestoreFile), documentOptions: opt) is not System.Text.Json.Nodes.JsonObject restored) return;
+        System.Text.Json.Nodes.JsonObject? current = null;
+        try
+        {
+            if (File.Exists(SettingsFile)) current = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(SettingsFile), documentOptions: opt) as System.Text.Json.Nodes.JsonObject;
+        }
+        catch (JsonException) { }
+        foreach (var key in LocalOnly)
+        {
+            restored.Remove(key);
+            if (current?[key] is { } v) restored[key] = v.DeepClone();
+        }
+        WriteAtomic(PendingRestoreFile, restored.ToJsonString(JsonOptions.Default));
     }
 
     public static void ExportProfiles(string file, IEnumerable<Profile> profiles) =>

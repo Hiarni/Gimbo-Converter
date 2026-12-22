@@ -168,6 +168,33 @@ public class EinstellungenUpdateFixTests
     }
 
     [Fact]
+    public void Wiederherstellen_behaelt_Update_Ordner_ffmpeg_und_Push_Adresse_dieses_PCs()
+    {
+        var dir = Dir();
+        var store = new SettingsStore(Path.Combine(dir, "daten"));
+        var current = AppSettings.CreateDefault();
+        current.PushUrl = "https://eigen.example/x";
+        store.SaveSettings(current);
+
+        var backup = AppSettings.CreateDefault();
+        backup.Profiles[0].Quality = 33;
+        backup.AppUpdateFolder = @"\\fremd\updates";
+        backup.AutoInstallUpdates = true;
+        backup.FfmpegDir = @"C:\fremd\ffmpeg";
+        backup.PushUrl = "https://fremd.example/x";
+        var file = Path.Combine(dir, "sicherung.json");
+        SettingsStore.ExportSettings(file, backup);
+        store.StageRestore(SettingsStore.ReadBackup(file));
+        var loaded = new SettingsStore(store.Folder).LoadSettings();
+
+        Assert.Equal(33, loaded.Profiles[0].Quality);
+        Assert.Equal("", loaded.AppUpdateFolder);
+        Assert.False(loaded.AutoInstallUpdates);
+        Assert.Equal("", loaded.FfmpegDir);
+        Assert.Equal("https://eigen.example/x", loaded.PushUrl);
+    }
+
+    [Fact]
     public void Sicherung_wird_erst_beim_naechsten_Start_uebernommen_und_der_alte_Stand_bleibt()
     {
         var dir = Dir();
