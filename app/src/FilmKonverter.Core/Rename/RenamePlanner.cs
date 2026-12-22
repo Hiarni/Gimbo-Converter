@@ -1635,7 +1635,8 @@ public static partial class RenamePlanner
                 {
                     // Ein verschwundenes Video (z. B. von Sonarr umbenannt) nicht still übergehen: seine Begleitdateien passten nicht mehr.
                     // Der Schritt bleibt offen, damit sich der Lauf nach dem Zurücknehmen des anderen erneut rückgängig machen lässt.
-                    if (IsVideo(m))
+                    // Eine Ausgabe (nach _Defekt verschoben, gelöscht) kommt nicht wieder: erledigt, sonst würde der Lauf nie fertig.
+                    if (IsVideo(m) && !libs.Any(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && Scanner.IsInside(m.To, l.OutputRoot) && !PathText.Same(l.InputRoot, l.OutputRoot)))
                     {
                         errors.Add(L.T($"Video nicht mehr da (anders umbenannt oder gelöscht?), nicht zurückbenannt: {Path.GetFileName(m.To)}",
                                        $"video no longer there (renamed elsewhere or deleted?), not renamed back: {Path.GetFileName(m.To)}"));

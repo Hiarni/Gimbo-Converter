@@ -366,6 +366,29 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Rueckgaengig_wird_fertig_wenn_die_Ausgabe_danach_entfernt_wurde()
+    {
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(root, "Ziel");
+        var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output);
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(source, target)],
+        };
+        var r = RenamePlanner.Execute(RenamePlanner.Analyze([source], opt), opt);
+        Assert.Equal(1, r.Renamed);
+        // Ein Prüflauf hat die Ausgabe nach _Defekt verschoben.
+        var newSource = Path.Combine(Path.GetDirectoryName(a)!, "Show - S01E01 - Pilot.mkv");
+        File.Delete(new FilmKonverter.Core.Library.LibraryPaths(source, target, newSource).Output);
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(a));
+        Assert.False(File.Exists(r.Journal!));
+    }
+
+    [Fact]
     public void Verwaiste_Begleitdatei_bleibt_beim_Rueckgaengig_bei_ihrer_Folge()
     {
         var root = NewRoot();
