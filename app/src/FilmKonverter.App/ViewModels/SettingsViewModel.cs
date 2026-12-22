@@ -397,13 +397,16 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         if (folder.Length > 0) fromFolder = await Task.Run(() => AppUpdate.CheckFolder(folder));
         var offer = AppUpdate.NewerThan(CurrentVersion, fromGitHub, fromFolder);
         if (offer is not null)
-            return (offer, L.T($"Neue Version {offer.VersionText} verfügbar ({SourceText(offer)}).", $"New version {offer.VersionText} available ({SourceText(offer)})."));
+            return (offer, OfferText(offer));
         // Nur ohne GitHub-Fehler „aktuell“: eine ältere Fassung im Update-Ordner verdeckte sonst ein unerreichbares oder unsigniertes Release.
         if (githubError is null)
             return (null, L.T($"Aktuell (Version {CurrentVersion.ToString(3)}).", $"Up to date (version {CurrentVersion.ToString(3)})."));
         app.WriteLog("Update-Suche: " + githubError);
         return (null, folder.Length > 0 ? L.T($"{githubError} Im Update-Ordner liegt keine neuere Version.", $"{githubError} The update folder holds no newer version.") : githubError);
     }
+
+    private static string OfferText(AppRelease r) =>
+        L.T($"Neue Version {r.VersionText} verfügbar ({SourceText(r)}).", $"New version {r.VersionText} available ({SourceText(r)}).");
 
     private static string SourceText(AppRelease r) => r.LocalFile is null ? "GitHub" : L.T("Update-Ordner", "update folder");
 
@@ -419,9 +422,14 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     private async Task RefreshOfferAsync()
     {
-        (var offer, AppUpdateText) = await FindOwnUpdateAsync();
-        // Ohne Netz sagt die Suche nichts über die schon gefundene Version: das Angebot bleibt.
-        if (offer is null && _gitHubFailed) return;
+        var (offer, text) = await FindOwnUpdateAsync();
+        // Ohne Netz sagt die Suche nichts über die schon gefundene Version: das Angebot bleibt, auch vor einer älteren im Update-Ordner.
+        if (_gitHubFailed && _appOffer is { } known && (offer is null || known.Version > offer.Version))
+        {
+            if (offer is not null) text = OfferText(known);
+            offer = known;
+        }
+        AppUpdateText = text;
         _appOffer = offer;
         AppUpdateAvailable = _appOffer is not null;
         ShowUpdateNotes();
