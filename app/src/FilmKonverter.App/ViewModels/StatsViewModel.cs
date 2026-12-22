@@ -64,8 +64,8 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
             var (n, failed) = await Task.Run(() => StatsLog.Archive(roots));
             if (failed.Count > 0)
             {
-                InfoText = L.T($"Nicht zurückgesetzt: die Protokolle von {string.Join(", ", failed)} ließen sich nicht archivieren.",
-                    $"Not reset: the logs of {string.Join(", ", failed)} could not be archived.");
+                InfoText = L.T($"Nicht ganz zurückgesetzt: die Protokolle von {string.Join(", ", failed)} sind gerade in Benutzung. Bitte gleich noch einmal versuchen.",
+                    $"Not fully reset: the logs of {string.Join(", ", failed)} are in use right now. Please try again in a moment.");
                 return;
             }
             app.Stats.BytesSaved = 0;

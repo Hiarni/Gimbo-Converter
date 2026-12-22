@@ -105,6 +105,12 @@ public static class StatsLog
                     if (Directory.Exists(dir))
                     {
                         n += DataStore.ArchiveLogs(dir, stamp, out var stuck);
+                        // Liest gerade ein anderer PC (Statistik-Seite, Platzprognose), ist die Datei nur kurz gesperrt.
+                        for (var i = 0; stuck > 0 && i < 3; i++)
+                        {
+                            Thread.Sleep(500);
+                            n += DataStore.ArchiveLogs(dir, stamp, out stuck);
+                        }
                         if (!DataStore.WriteReset(dir, now) || stuck > 0) failed.Add(root);
                     }
                 }
@@ -113,8 +119,10 @@ public static class StatsLog
                 {
                     if (backup is not null && Directory.Exists(backup))
                     {
-                        DataStore.ArchiveLogs(backup, stamp);
-                        DataStore.WriteReset(backup, now);
+                        // Blieb ein Spiegel liegen, ohne Vermerk: dann archiviert der nächste Abgleich ihn, statt dass die alte,
+                        // längere Kopie die neue gemeinsame Datei eines anderen PCs überschreibt.
+                        DataStore.ArchiveLogs(backup, stamp, out var stuckLocal);
+                        if (stuckLocal == 0) DataStore.WriteReset(backup, now);
                     }
                 }
                 catch { }

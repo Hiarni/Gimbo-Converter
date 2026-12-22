@@ -417,6 +417,41 @@ public sealed class Runde7AblageTests
     }
 
     [Fact]
+    public void Kurz_gesperrtes_Protokoll_wird_beim_Zuruecksetzen_doch_archiviert()
+    {
+        var target = Path.Combine(TestTemp.Root, "r7-arch2-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(target);
+        Assert.True(StatsLog.Append(target, new StatsRecord { TimeUtc = DateTime.UtcNow, Outcome = "Encoded", File = "a.mkv" }));
+        var log = Directory.GetFiles(StatsLog.Folder(target), "*.jsonl").Single();
+        var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.None);
+        _ = Task.Delay(600).ContinueWith(_ => fs.Dispose());
+        Assert.Empty(StatsLog.Archive([target]).Failed);
+        Assert.Empty(StatsLog.ReadAll([target]));
+    }
+
+    [Fact]
+    public void Nicht_archivierter_Spiegel_ueberschreibt_beim_Abgleich_nicht_die_neue_Datei_eines_anderen_PCs()
+    {
+        var lib = NewLib();
+        DataStore.Sync(lib.Target, force: true);
+        var (shared, local) = DataStore.StatsDirs(lib.Target);
+        string Line(string file, DateTime t) => System.Text.Json.JsonSerializer.Serialize(new StatsRecord { TimeUtc = t, Machine = "PC-X", File = file, Outcome = "Encoded" }) + "\n";
+        Assert.NotNull(local);
+        Directory.CreateDirectory(local);
+        var old = Line("alt1.mkv", DateTime.UtcNow.AddDays(-2)) + Line("alt2.mkv", DateTime.UtcNow.AddDays(-1));
+        File.WriteAllText(Path.Combine(shared, "PC-X.jsonl"), old);
+        File.WriteAllText(Path.Combine(local, "PC-X.jsonl"), old);
+        // Der Spiegel ist beim Zurücksetzen gerade offen und bleibt liegen.
+        using (new FileStream(Path.Combine(local, "PC-X.jsonl"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Empty(StatsLog.Archive([lib.Target]).Failed);
+        // Danach schreibt PC-X seine neue, kürzere Datei in die Ablage.
+        File.WriteAllText(Path.Combine(shared, "PC-X.jsonl"), Line("neu.mkv", DateTime.UtcNow));
+        DataStore.Sync(lib.Target, force: true);
+        Assert.Contains("neu.mkv", File.ReadAllText(Path.Combine(shared, "PC-X.jsonl")));
+        Assert.DoesNotContain("alt1.mkv", File.ReadAllText(Path.Combine(shared, "PC-X.jsonl")));
+    }
+
+    [Fact]
     public void Laesst_sich_die_Kopie_eines_anderen_PCs_nicht_archivieren_bleibt_dessen_neue_Datei()
     {
         var lib = NewLib();
