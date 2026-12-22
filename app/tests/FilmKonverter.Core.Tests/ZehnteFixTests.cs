@@ -139,6 +139,18 @@ public sealed class ZehnteFixTests
         }
     }
 
+    [Fact]
+    public void Film_nimmt_keinen_Titel_aus_einem_allgemeinen_Ordner()
+    {
+        var root = TestTemp.Dir("film-ordner-");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Neu 2024")).FullName, "Oppenheimer.mkv"), "x");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Nordwind 1988")).FullName, "Nordwind.mkv"), "x");
+        var opt = new RenameOptions { UseNfo = false, Kind = RenameKind.Movies, LocalJournalDir = Path.Combine(root, "_lokal") };
+        var items = RenamePlanner.Analyze([root], opt);
+        Assert.Equal(("Oppenheimer", ""), items.Single(i => i.Source.EndsWith("Oppenheimer.mkv")).Info is var a ? (a.Title, a.Year) : default);
+        Assert.Equal(("Nordwind", "1988"), items.Single(i => i.Source.EndsWith("Nordwind.mkv")).Info is var b ? (b.Title, b.Year) : default);
+    }
+
     private static void Junction(string link, string target)
     {
         using var p = Process.Start(new ProcessStartInfo("cmd", $"/c mklink /J \"{link}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;

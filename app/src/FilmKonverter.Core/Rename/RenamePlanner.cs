@@ -443,7 +443,8 @@ public static partial class RenamePlanner
                 info = info with { Title = fromFolder.Title, Year = fromFolder.Year, TitleSource = "folder",
                                    Edition = info.Edition.Length > 0 ? info.Edition : fromFolder.Edition };
             }
-            else if (info.Year.Length == 0 && ownFolder && fromFolder.Year.Length > 0)
+            // „Neu 2024\Oppenheimer.mkv“: ein Ordner mit Jahr am Ende kann auch eine Ablage sein; nur bei gemeinsamem Wort übernehmen.
+            else if (info.Year.Length == 0 && ownFolder && fromFolder.Year.Length > 0 && (!fromFolder.YearUncertain || SharesWord(info.Title, fromFolder.Title)))
             {
                 info = info with { Title = fromFolder.Title, Year = fromFolder.Year, TitleSource = "folder" };
             }
@@ -946,6 +947,12 @@ public static partial class RenamePlanner
                 pulled.Add(new LibraryPaths(store.InputRoot, store.OutputRoot, f).Output);
         }
         return pulled.Count == 0 ? files : files.Where(f => !pulled.Contains(f)).ToList();
+    }
+
+    private static bool SharesWord(string a, string b)
+    {
+        static IEnumerable<string> Words(string s) => Regex.Split(s.ToLowerInvariant(), @"[^\p{L}\p{N}]+").Where(w => w.Length >= 3);
+        return a.Length == 0 || Words(a).Intersect(Words(b)).Any();
     }
 
     public static RenameLibrary? LibraryFor(string file, IEnumerable<RenameLibrary> libraries) =>
