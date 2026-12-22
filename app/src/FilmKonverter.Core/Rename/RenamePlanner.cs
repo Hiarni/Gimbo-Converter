@@ -1697,7 +1697,12 @@ public static partial class RenamePlanner
             var groupLocks = new List<FileLock>();
             try
             {
-                if (GroupBusy(g, libs, groupLocks) is { } why)
+                // Sperre nicht anlegbar (Ordner schreibgeschützt, NAS kurz weg): diese Folge bleibt offen. Ein Abbruch hier ließe das Protokoll
+                // und die Warteschlange für die schon zurückgenommenen Folgen auf dem alten Stand.
+                string? why;
+                try { why = GroupBusy(g, libs, groupLocks); }
+                catch (Exception ex) { why = ex.Message; }
+                if (why is not null)
                 {
                     errors.Add(why);
                     open.AddRange(g);

@@ -365,6 +365,40 @@ public sealed class RenameCompanionTests
         Assert.True(File.Exists(b));
     }
 
+    [SkippableFact]
+    public void Rueckgaengig_laeuft_weiter_wenn_sich_eine_Sperre_nicht_anlegen_laesst()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "icacls nur unter Windows.");
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(root, "Ziel");
+        var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        var b = Touch(Path.Combine(source, "Show", "Staffel 2", "Show.S02E01.Zwei.German.1080p.mkv"));
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(source, target)],
+        };
+        var r = RenamePlanner.Execute(RenamePlanner.Analyze([source], opt), opt);
+        Assert.Equal(2, r.Renamed);
+        // Staffel 2 kommt beim Rückgängig zuerst dran; in ihrem Zielordner darf dieser PC nichts anlegen.
+        var locked = Directory.CreateDirectory(Path.Combine(target, "Show", "Staffel 2")).FullName;
+        Icacls($"\"{locked}\" /deny \"{Environment.UserName}\":(WD,AD)");
+        try
+        {
+            var u = RenamePlanner.Undo(r.Journal!);
+            Assert.Single(u.Errors);
+            Assert.True(File.Exists(a));
+            Assert.False(File.Exists(b));
+        }
+        finally
+        {
+            Icacls($"\"{locked}\" /remove:d \"{Environment.UserName}\"");
+        }
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(b));
+    }
+
     [Fact]
     public void Rueckgaengig_wird_fertig_wenn_die_Ausgabe_danach_entfernt_wurde()
     {
