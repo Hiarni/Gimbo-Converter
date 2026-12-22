@@ -235,6 +235,38 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Rueckgaengig_bei_nicht_erreichbarer_Quelle_laesst_die_Folge_beim_neuen_Namen()
+    {
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(root, "Ziel");
+        var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        var outA = new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output;
+        Touch(outA);
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(source, target)],
+        };
+        var r = RenamePlanner.Execute(RenamePlanner.Analyze([source], opt), opt);
+        Assert.Equal(1, r.Renamed);
+        var newOut = Path.Combine(Path.GetDirectoryName(outA)!, "Show - S01E01 - Pilot.mkv");
+        Assert.True(File.Exists(newOut));
+        // Das Quell-NAS schläft: im Protokoll liegt die Quelle auf einem Laufwerk, das es gerade nicht gibt.
+        var drive = Enumerable.Range('M', 14).Select(c => $"{(char)c}:").First(d => !Directory.Exists(d + "\\"));
+        var asleep = drive + "\\Serien";
+        var escaped = System.Text.Json.JsonSerializer.Serialize(source)[1..^1];
+        File.WriteAllText(r.Journal!, File.ReadAllText(r.Journal!).Replace(escaped, System.Text.Json.JsonSerializer.Serialize(asleep)[1..^1]));
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(newOut));
+        Assert.False(File.Exists(outA));
+        File.WriteAllText(r.Journal!, File.ReadAllText(r.Journal!).Replace(System.Text.Json.JsonSerializer.Serialize(asleep)[1..^1], escaped));
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(a));
+        Assert.True(File.Exists(outA));
+    }
+
+    [Fact]
     public void Abgebrochene_Analyse_sucht_nicht_weiter()
     {
         var root = NewRoot();

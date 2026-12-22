@@ -1584,7 +1584,8 @@ public static partial class RenamePlanner
                     return UndoStep.Skipped;
                 }
                 errors.Add(L.T($"nicht gefunden: {Path.GetFileName(m.To)}", $"not found: {Path.GetFileName(m.To)}"));
-                return UndoStep.Open;
+                // Quell-NAS weg: die Folge nicht halb zurücknehmen, sonst hieße die Ausgabe schon wieder alt.
+                return IsVideo(m) ? UndoStep.Failed : UndoStep.Open;
             }
             if (File.Exists(m.From) && !caseOnly)
             {
