@@ -150,8 +150,7 @@ public static partial class AppUpdate
     {
         var dir = Path.GetDirectoryName(exePath)!;
         var newExe = exePath + ".new";
-        var ext = release.ZipUrl is { } z && !z.AbsolutePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? ".exe" : ".zip";
-        var download = Path.Combine(dir, $".gimbo-update-{Guid.NewGuid().ToString("N")[..6]}{ext}");
+        var download = Path.Combine(dir, $".gimbo-update-{Guid.NewGuid().ToString("N")[..6]}.zip");
         try
         {
             string source;

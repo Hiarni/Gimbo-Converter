@@ -330,7 +330,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     public string DataFolder => App.ScreenshotFolder is null ? app.Store.Folder : @"C:\Users\Gimbo\AppData\Roaming\GimboKonverter";
     public string ComputerName => App.ScreenshotFolder is null ? Environment.MachineName : "PC-1";
-    public string AppVersion => typeof(SettingsViewModel).Assembly.GetName().Version?.ToString(3) ?? "";
+    public string AppVersion => App.VersionText;
 
     public void RefreshStats() => OnPropertyChanged(nameof(ScheduleText));
 

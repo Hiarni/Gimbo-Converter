@@ -160,7 +160,7 @@ public partial class App : Application
         var app = AppState.Instance;
         var s = app.Settings;
         if (e.Args.Contains("--nach-update"))
-            app.Run.UpdateNotice = L.T($"Gimbo wurde auf Version {SettingsViewModel_Version()} aktualisiert.", $"Gimbo was updated to version {SettingsViewModel_Version()}.");
+            app.Run.UpdateNotice = L.T($"Gimbo wurde auf Version {VersionText} aktualisiert.", $"Gimbo was updated to version {VersionText}.");
         var fi = Array.IndexOf(e.Args, FailedUpdateArg);
         if (fi >= 0 && fi + 1 < e.Args.Length)
         {
@@ -177,7 +177,7 @@ public partial class App : Application
         if (trusted) Autostart.Sync(s.StartWithWindows);
         if (trusted) ExplorerMenu.Sync(s.ShellMenu, app.WriteLog);
         // Installierte Fassung: nach einem Update aus dem Programm die Version unter „Apps“ nachziehen.
-        if (ScreenshotFolder is null) _ = Task.Run(() => InstallInfo.RefreshVersion(ExePath, SettingsViewModel_Version()));
+        if (ScreenshotFolder is null) _ = Task.Run(() => InstallInfo.RefreshVersion(ExePath, VersionText));
 
         var window = new MainWindow();
         MainWindow = window;
@@ -424,19 +424,19 @@ public partial class App : Application
     public bool Restart(string? extra, bool quiet = false) =>
         ExitAndStart(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "--restart" + (extra is null ? "" : " " + extra)) { UseShellExecute = false }, quiet);
 
-    /// <summary>Schließt das Fenster, startet <paramref name="next"/> und beendet. false, wenn das Schließen abgebrochen wurde.</summary>
     private const string FailedUpdateArg = "--update-gescheitert";
 
     // Zielversion eines Updates, falls die neue EXE beim Neustart fehlt (Quarantäne) und ihre Nummer nicht lesbar ist.
     public const string TargetArg = "--ziel";
 
+    /// <summary>Schließt das Fenster, startet <paramref name="next"/> und beendet. false, wenn das Schließen abgebrochen wurde.</summary>
     public bool ExitAndStart(System.Diagnostics.ProcessStartInfo next, bool quiet = false)
     {
         if (!CloseMainWindowForExit(quiet)) return false;
         try
         {
             var started = System.Diagnostics.Process.Start(next);
-            // Nach einem Update wartet die neue Version bis zu 20 s auf diese Instanz; endet sie vorher, ist sie abgestürzt, bevor ihre Rücknahme greifen konnte.
+            // Nach einem Update wartet die neue Version bis zu 30 s auf diese Instanz; endet sie vorher, ist sie abgestürzt, bevor ihre Rücknahme greifen konnte.
             if (next.Arguments.Contains("--nach-update") && started is not null && started.WaitForExit(5000))
             {
                 // Hat sie sich doch selbst zurückgenommen (.old schon zurückgelegt), läuft die alte Version bereits wieder an.
@@ -477,7 +477,7 @@ public partial class App : Application
         return true;
     }
 
-    private static string SettingsViewModel_Version() => typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
+    public static string VersionText => typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
 
     private bool _ranAsMain;
     private string[] _args = [];
@@ -515,7 +515,7 @@ public partial class App : Application
             foreach (var a in _args.Where(a => a != "--nach-update").Append("--restart").Distinct()) psi.ArgumentList.Add(a);
             // Die alte Version merkt sich diese, sonst spielte das tägliche Auto-Update sie immer wieder ein.
             psi.ArgumentList.Add(FailedUpdateArg);
-            psi.ArgumentList.Add(SettingsViewModel_Version());
+            psi.ArgumentList.Add(VersionText);
             System.Diagnostics.Process.Start(psi);
         }
         catch { }
