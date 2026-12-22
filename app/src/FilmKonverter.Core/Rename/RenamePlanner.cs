@@ -146,18 +146,19 @@ public static partial class RenamePlanner
 {
     public const string JournalFolder = "_Umbenennung";
 
-    public static List<string> CollectFiles(IEnumerable<string> sources, IEnumerable<string> extensions)
+    public static List<string> CollectFiles(IEnumerable<string> sources, IEnumerable<string> extensions, CancellationToken ct = default)
     {
         var exts = new HashSet<string>(extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var list = new List<string>();
         foreach (var src in sources.Where(s => !string.IsNullOrWhiteSpace(s)))
         {
+            ct.ThrowIfCancellationRequested();
             IEnumerable<string> files;
             if (Directory.Exists(src))
             {
                 // Auch die vom Scanner verworfene gleichnamige Zweitdatei: sonst bliebe sie beim alten Namen und käme danach als eigene Quelle dran.
-                var r = Scanner.Find(src, new ScanFilter { Extensions = exts });
+                var r = Scanner.Find(src, new ScanFilter { Extensions = exts, Cancel = ct });
                 files = r.Files.Concat(r.DroppedDuplicates);
             }
             else files = File.Exists(src) && exts.Contains(Path.GetExtension(src)) ? [Path.GetFullPath(src)] : [];
@@ -188,7 +189,7 @@ public static partial class RenamePlanner
 
     public static List<RenameItem> Analyze(IEnumerable<string> sources, RenameOptions opt, CancellationToken ct = default)
     {
-        var files = CollectFiles(sources, opt.Extensions);
+        var files = CollectFiles(sources, opt.Extensions, ct);
         if (opt.IncludeTarget) files = WithoutPulledOutputs(files, opt.Libraries);
         if (opt.Kind == RenameKind.Movies) return AnalyzeMovies(files, opt, ct);
         var shows = new Dictionary<string, (string Title, string Year, bool FromFolder)>(StringComparer.OrdinalIgnoreCase);
@@ -1503,7 +1504,8 @@ public static partial class RenamePlanner
         {
             if (!DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(m.To))) continue;
             // Jede Quelle gehört zur Bibliothek mit dem genauesten Quellordner (wie beim Umbenennen).
-            if (LibraryFor(m.To, libs) is not { } moveLib || !PathText.Same(moveLib.InputRoot, h.InputRoot)) continue;
+            // Ein umfassendes Profil mit eigenem Ziel hat die Datei auch: dessen Ausgabe ebenso sperren.
+            if (LibraryFor(m.To, libs) is not { } moveLib || !PathText.Same(moveLib.InputRoot, h.InputRoot) && !SameSourceAs(moveLib, libs).Contains(h)) continue;
             if (!Scanner.IsInside(m.To, h.InputRoot) || !sameRoots && Scanner.IsInside(m.To, h.OutputRoot) || DataStore.InStore(h.OutputRoot, m.To)) continue;
             var paths = new LibraryPaths(h.InputRoot, h.OutputRoot, m.To);
             if (!Directory.Exists(paths.TargetDir)) continue;

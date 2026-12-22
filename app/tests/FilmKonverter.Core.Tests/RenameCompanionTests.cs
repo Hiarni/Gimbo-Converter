@@ -137,6 +137,46 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Rueckgaengig_wartet_auch_auf_die_Ausgabe_des_umfassenden_Profils()
+    {
+        var root = NewRoot();
+        var outer = Path.Combine(root, "Serien");
+        var inner = Path.Combine(outer, "Kinder");
+        var file = Touch(Path.Combine(inner, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        Touch(new FilmKonverter.Core.Library.LibraryPaths(outer, Path.Combine(root, "Ziel-alle"), file).Output);
+        Touch(new FilmKonverter.Core.Library.LibraryPaths(inner, Path.Combine(root, "Ziel-kinder"), file).Output);
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(outer, Path.Combine(root, "Ziel-alle")), new RenameLibrary(inner, Path.Combine(root, "Ziel-kinder"))],
+        };
+        var r = RenamePlanner.Execute(RenamePlanner.Analyze([inner], opt), opt);
+        Assert.Equal(1, r.Renamed);
+        var renamed = Path.Combine(Path.GetDirectoryName(file)!, "Show - S01E01 - Pilot.mkv");
+        // Das umfassende Profil kodiert die Datei auf einem anderen PC gerade noch unter dem alten Namen.
+        var busy = new FilmKonverter.Core.Library.LibraryPaths(outer, Path.Combine(root, "Ziel-alle"), file);
+        using (var lk = FilmKonverter.Core.Library.FileLock.TryAcquire(busy.Lock, 24, out _, "Test"))
+        {
+            Assert.NotNull(lk);
+            var u = RenamePlanner.Undo(r.Journal!);
+            Assert.Equal(0, u.Renamed);
+            Assert.True(File.Exists(renamed));
+        }
+        Assert.Equal(3, RenamePlanner.Undo(r.Journal!).Renamed);
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public void Abgebrochene_Analyse_sucht_nicht_weiter()
+    {
+        var root = NewRoot();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.ThrowsAny<OperationCanceledException>(() => RenamePlanner.Analyze([root], new RenameOptions { UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal") }, cts.Token));
+        Assert.ThrowsAny<OperationCanceledException>(() => RenamePlanner.CollectFiles([root], [".mkv"], cts.Token));
+    }
+
+    [Fact]
     public void Ausgabe_ohne_Quelle_oder_ohne_Mitziehen_bleibt_in_der_Liste()
     {
         var root = NewRoot();

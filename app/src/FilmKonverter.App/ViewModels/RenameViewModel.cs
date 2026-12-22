@@ -225,7 +225,7 @@ public sealed partial class RenameViewModel : ObservableObject
             Rows.Clear();
             UpdateSummary();
             if (Sources.Count == 0) return;
-            if (Working) _reanalyze = true;
+            if (Working) AnalyzeAgain();
             else _ = AnalyzeAsync();
         }
     }
@@ -345,7 +345,7 @@ public sealed partial class RenameViewModel : ObservableObject
     private void Reanalyze()
     {
         if (Sources.Count == 0) return;
-        if (Working) _reanalyze = true;
+        if (Working) AnalyzeAgain();
         else _ = AnalyzeAsync();
     }
 
@@ -430,7 +430,7 @@ public sealed partial class RenameViewModel : ObservableObject
         if (maybe.Count > 0) _ = RememberFoldersAsync(maybe);
         SourcesChanged();
         if (AnalyzeCommand.CanExecute(null)) AnalyzeCommand.Execute(null);
-        else if (Working) _reanalyze = true;
+        else if (Working) AnalyzeAgain();
     }
 
     private void RememberFolder(string p)
@@ -504,6 +504,14 @@ public sealed partial class RenameViewModel : ObservableObject
     private bool CanAnalyze() => !Working && Sources.Count > 0;
 
     private bool _reanalyze;
+    private CancellationTokenSource? _analyzeCts;
+
+    // Eine laufende Analyse gilt nicht mehr (andere Quellen oder Schalter): abbrechen, danach neu.
+    private void AnalyzeAgain()
+    {
+        _reanalyze = true;
+        _analyzeCts?.Cancel();
+    }
 
     [RelayCommand(CanExecute = nameof(CanAnalyze))]
     private async Task AnalyzeAsync()
@@ -536,7 +544,16 @@ public sealed partial class RenameViewModel : ObservableObject
     private async Task AnalyzeReachableAsync(List<string> sources, List<string> missing)
     {
         var opt = Options();
-        var items = await Task.Run(() => RenamePlanner.Analyze(sources, opt));
+        using var cts = new CancellationTokenSource();
+        _analyzeCts = cts;
+        List<RenameItem> items;
+        try { items = await Task.Run(() => RenamePlanner.Analyze(sources, opt, cts.Token)); }
+        catch (OperationCanceledException)
+        {
+            _reanalyze = true;
+            return;
+        }
+        finally { _analyzeCts = null; }
         if (!Sources.SequenceEqual(sources, StringComparer.OrdinalIgnoreCase))
         {
             _reanalyze = true;
