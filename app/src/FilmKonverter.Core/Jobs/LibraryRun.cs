@@ -198,6 +198,7 @@ public sealed class LibraryRun : IFileSkip
 
             async Task WorkerLoop(int slot)
             {
+                var spaceShown = false;
                 while (true)
                 {
                     if (ct.IsCancellationRequested || StopAfterCurrent || _halt) return;
@@ -220,6 +221,12 @@ public sealed class LibraryRun : IFileSkip
                         // ersetzte Zieldatei gibt Platz frei.
                         if (OthersBusy(slot) && !_halt)
                         {
+                            // Ist der andere Platz pausiert, dauert das Warten: einmal sagen, worauf.
+                            if (!spaceShown)
+                            {
+                                spaceShown = true;
+                                _obs.Status(L.T("Wenig Platz im Ziel: warte, bis ein anderer Platz fertig ist.", "Little space in the target: waiting for another slot to finish."));
+                            }
                             try { await Task.Delay(SpaceWaitInterval, ct).ConfigureAwait(false); }
                             catch (OperationCanceledException) { return; }
                             continue;
@@ -232,6 +239,7 @@ public sealed class LibraryRun : IFileSkip
                         }
                         return;
                     }
+                    spaceShown = false;
                     string? file = null;
                     string? queueId = null;
                     if (UseQueue || QueueOnly)

@@ -252,6 +252,7 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         }.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
         Assert.Equal(3, obs.Files.Count(f => f.End.Outcome == Outcome.Encoded));
         Assert.False(obs.Counters!.DiskFull);
+        Assert.Contains(obs.Statuses, s => s.Contains("Platz im Ziel") || s.Contains("space in the target"));
     }
 
     [Fact]
