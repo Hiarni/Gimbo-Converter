@@ -30,10 +30,16 @@ public static class DurationCheck
     public static bool TracksMatch(MediaInfo source, MediaInfo output, double tolerance)
     {
         var compared = 0;
-        foreach (var (s, o) in new[] { (source.VideoSeconds, output.VideoSeconds), (source.AudioSeconds, output.AudioSeconds) })
+        if (source.VideoSeconds > 0 && output.VideoSeconds > 0)
         {
-            if (s <= 0 || o <= 0) continue;
-            if (Math.Abs(s - o) > tolerance) return false;
+            if (Math.Abs(source.VideoSeconds - output.VideoSeconds) > tolerance) return false;
+            compared++;
+        }
+        // Der Ton der Ausgabe muss zu einer Quellspur passen, nicht zur längsten: eine weggelassene Spur kann länger laufen.
+        var sourceAudio = source.Audio.Select(a => a.DurationSeconds).Where(d => d > 0).ToList();
+        if (sourceAudio.Count > 0 && output.AudioSeconds > 0)
+        {
+            if (!sourceAudio.Any(s => Math.Abs(s - output.AudioSeconds) <= tolerance)) return false;
             compared++;
         }
         return compared > 0;

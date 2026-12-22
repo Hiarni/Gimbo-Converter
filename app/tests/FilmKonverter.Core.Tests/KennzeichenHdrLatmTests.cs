@@ -195,6 +195,19 @@ public sealed class KennzeichenHdrLatmTests
     }
 
     [Fact]
+    public void Entfernte_laengere_Tonspur_ist_kein_Abschneiden()
+    {
+        // Die englische Spur endet 2 s später und wird weggelassen: Behälter 102 s gegen 100 s, Video und behaltener Ton stimmen.
+        var source = new MediaInfo { DurationSeconds = 102, FormatName = "matroska,webm", Streams = [Video(dur: 100), Audio(1, dur: 100), Audio(2, dur: 102)] };
+        var output = new MediaInfo { DurationSeconds = 100, FormatName = "matroska,webm", Streams = [Video(dur: 100), Audio(1, dur: 100)] };
+        Assert.Null(LibraryRun.DurationMismatch(source, output, LibraryRun.AudioOnlyTolerance));
+        Assert.True(DurationCheck.Matches(source, output, DurationCheck.CopyTolerance));
+        // Abgeschnittener Ton fällt weiter auf.
+        var cut = new MediaInfo { DurationSeconds = 100, FormatName = "matroska,webm", Streams = [Video(dur: 100), Audio(1, dur: 95)] };
+        Assert.NotNull(LibraryRun.DurationMismatch(source, cut, LibraryRun.AudioOnlyTolerance));
+    }
+
+    [Fact]
     public void Spurlaufzeiten_werden_gelesen()
     {
         var m = MediaInfo.Parse("x.mkv", """{"format":{"duration":"6.0"},"streams":[{"index":0,"codec_type":"video","codec_name":"h264","tags":{"DURATION":"00:00:03.000000000"}},{"index":1,"codec_type":"audio","codec_name":"aac","duration":"3.02"},{"index":2,"codec_type":"subtitle","codec_name":"subrip","duration":"6.0"}]}""", 1000);
