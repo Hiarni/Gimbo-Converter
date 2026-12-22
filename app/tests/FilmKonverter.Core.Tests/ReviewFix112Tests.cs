@@ -135,6 +135,17 @@ public sealed class ReviewFix112Tests
         Assert.True(d.Plan!.VideoCopy);
     }
 
+    [Theory]
+    [InlineData(1000, 1000, true)]
+    [InlineData(1000, 990, true)]
+    [InlineData(1000, 989, false)]
+    [InlineData(100000, 99500, true)]
+    [InlineData(100000, 99499, false)]
+    [InlineData(0, 0, false)]
+    [InlineData(-1, 5, false)]
+    public void Kopie_eines_beschaedigten_Originals_darf_wenige_Bilder_verlieren(long src, long outp, bool ok) =>
+        Assert.Equal(ok, FilmKonverter.Core.Media.FfmpegTools.NotWorse(src, outp));
+
     [Fact]
     public void Temp_Namen()
     {

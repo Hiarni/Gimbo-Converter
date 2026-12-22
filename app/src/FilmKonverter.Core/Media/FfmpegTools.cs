@@ -356,13 +356,22 @@ public sealed partial class FfmpegTools
         }
     }
 
-    public async Task<long> CountVideoPacketsAsync(string file, CancellationToken ct = default)
+    // Liest die ganze Datei und kann lange dauern.
+    public async Task<long> CountVideoPacketsAsync(string file, System.Diagnostics.ProcessPriorityClass? priority = null,
+        CancellationToken ct = default)
     {
+        // Mindestens 30 Minuten, bei großen Dateien so lange, wie 5 MB/s brauchen: sonst endete das Zählen einer 100-GB-Datei
+        // auf dem NAS als „nicht die Datei“ und die Datei würde bei jedem Lauf von vorn umgebaut.
+        var bytes = Math.Max(0, Jobs.FileReplace.Stamp(file).Bytes);
         var r = await ProcessRunner.RunAsync(FfprobePath,
             ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file],
-            TimeSpan.FromMinutes(30), ct);
+            TimeSpan.FromSeconds(Math.Max(1800, bytes / 5_000_000)), ct, priority).ConfigureAwait(false);
         return long.TryParse(r.StdOut.Trim().TrimEnd(','), out var n) ? n : -1;
     }
+
+    // Kopie eines schon beschädigten Originals: ein paar verlorene Bilder (Schäden) sind in Ordnung, mehr nicht.
+    public static bool NotWorse(long sourcePackets, long outputPackets) =>
+        sourcePackets > 0 && outputPackets >= sourcePackets - Math.Max(10, (long)(sourcePackets * 0.005));
 
     public async Task<MediaInfo?> ProbeAsync(string file, CancellationToken ct = default)
     {

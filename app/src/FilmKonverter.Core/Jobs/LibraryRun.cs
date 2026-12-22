@@ -2150,11 +2150,11 @@ public sealed class LibraryRun : IFileSkip
         // Quelle sauber: dann hat der Umbau etwas kaputt gemacht.
         if (sres.ExitCode == 0 && ArgsBuilder.DecodeErrors(sres.ErrorLines).Count == 0) return (false, false);
         if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) return (false, false);
-        var src = await CleanupRun.CountVideoPacketsAsync(_tools, source, Priority, ct).ConfigureAwait(false);
+        var src = await _tools.CountVideoPacketsAsync(source, Priority, ct).ConfigureAwait(false);
         // Jede Zählung liest die ganze Datei: zwischendurch auf „Anhalten“ und das Ende des Zeitfensters hören.
         if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false) && ct.IsCancellationRequested) return (false, false);
-        var outp = await CleanupRun.CountVideoPacketsAsync(_tools, temp, Priority, ct).ConfigureAwait(false);
-        return (src > 0 && outp >= src - Math.Max(10, (long)(src * 0.005)), false);
+        var outp = await _tools.CountVideoPacketsAsync(temp, Priority, ct).ConfigureAwait(false);
+        return (FfmpegTools.NotWorse(src, outp), false);
     }
 
     // Temp-Datei gerade nicht erreichbar (NAS weg): liegt nicht an der Datei. Kein Fehlversuch, nichts gelöscht.

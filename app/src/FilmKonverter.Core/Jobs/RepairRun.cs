@@ -371,16 +371,16 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
 
         var cleanOut = await DecodesCleanAsync(temp, priority, ct);
         await WaitWhilePausedAsync(ct);
-        var outPackets = await CleanupRun.CountVideoPacketsAsync(tools, temp, priority, ct);
+        var outPackets = await tools.CountVideoPacketsAsync(temp, priority, ct);
         if (outPackets <= 0) return L.T("Ergebnis lässt sich nicht bis zum Ende lesen", "result cannot be read to the end");
         await WaitWhilePausedAsync(ct);
-        var srcPackets = await CleanupRun.CountVideoPacketsAsync(tools, file, priority, ct);
+        var srcPackets = await tools.CountVideoPacketsAsync(file, priority, ct);
         if (srcPackets <= 0) return L.T("Videobilder des Originals lassen sich nicht zählen (Lesefehler?)", "video frames of the original cannot be counted (read error?)");
         if (cleanOut && outPackets >= srcPackets) return null;
         if (await DecodesCleanAsync(file, priority, ct))
             return cleanOut ? L.T($"Ergebnis hat weniger Videobilder als das Original ({outPackets} statt {srcPackets})", $"result has fewer video frames than the original ({outPackets} instead of {srcPackets})")
                 : L.T("Dekodierprüfung fehlgeschlagen", "decoding check failed");
-        return outPackets >= srcPackets - Math.Max(10, (long)(srcPackets * 0.005)) ? null
+        return FfmpegTools.NotWorse(srcPackets, outPackets) ? null
             : L.T($"Original zu stark beschädigt (Ergebnis hätte {outPackets} statt {srcPackets} Videobilder)", $"original too damaged (result would have {outPackets} instead of {srcPackets} video frames)");
     }
 

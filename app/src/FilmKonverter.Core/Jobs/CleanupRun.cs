@@ -536,10 +536,10 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 else
                 {
                     await WaitWhilePausedAsync(ct);
-                    var src = await CountVideoPacketsAsync(tools, file, Priority, ct);
+                    var src = await tools.CountVideoPacketsAsync(file, Priority, ct);
                     await WaitWhilePausedAsync(ct);
-                    var outp = await CountVideoPacketsAsync(tools, temp, Priority, ct);
-                    if (src > 0 && outp >= src - Math.Max(10, (long)(src * 0.005)))
+                    var outp = await tools.CountVideoPacketsAsync(temp, Priority, ct);
+                    if (FfmpegTools.NotWorse(src, outp))
                         Info(L.T("Hinweis", "Note"), L.T("Das Original war schon beschädigt, das Ergebnis ist nicht schlechter.", "The original was already damaged, the result is not worse."), LineKind.Warn);
                     else problem = L.T($"Original zu stark beschädigt (Ergebnis hätte {outp} statt {src} Videobilder)", $"original too damaged (result would have {outp} instead of {src} video frames)");
                 }
@@ -676,18 +676,6 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         if (dec.Cancelled) throw new OperationCanceledException(ct);
         if (dec.Stalled) throw new StalledException();
         return dec.Started && dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.ErrorLines).Count == 0;
-    }
-
-    // Wie FfmpegTools.CountVideoPacketsAsync, aber mit der Priorität des Laufs: liest die ganze Datei und kann lange dauern.
-    internal static async Task<long> CountVideoPacketsAsync(FfmpegTools tools, string file, System.Diagnostics.ProcessPriorityClass priority, CancellationToken ct)
-    {
-        // Mindestens 30 Minuten, bei großen Dateien so lange, wie 5 MB/s brauchen: sonst endete das Zählen einer 100-GB-Datei
-        // auf dem NAS als „nicht die Datei“ und die Datei würde bei jedem Lauf von vorn umgebaut.
-        var bytes = Math.Max(0, FileReplace.Stamp(file).Bytes);
-        var r = await ProcessRunner.RunAsync(tools.FfprobePath,
-            ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file],
-            TimeSpan.FromSeconds(Math.Max(1800, bytes / 5_000_000)), ct, priority).ConfigureAwait(false);
-        return long.TryParse(r.StdOut.Trim().TrimEnd(','), out var n) ? n : -1;
     }
 
     // Auch für die Reparatur: deren Ergebnis hat eine neue Größe und würde sonst erneut geprüft und womöglich neu kodiert.
