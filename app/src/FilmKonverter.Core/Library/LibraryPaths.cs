@@ -586,8 +586,8 @@ public static class Sidecars
             try
             {
                 if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(f).AddSeconds(-2)) continue;
-                File.Copy(f, target, overwrite: true);
-                n++;
+                // Über eine Hilfsdatei: eine abgebrochene Kopie trüge sonst eine neue Zeit und würde nie mehr ersetzt.
+                if (DataStore.Replace(f, target)) n++;
             }
             catch { }
         }

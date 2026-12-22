@@ -69,4 +69,28 @@ public sealed class NasAussetzerFixTests(TestMedia m) : TempDirs
             Directory.Delete(alias);
         }
     }
+
+    [Fact]
+    public void Abgebrochene_Kopie_einer_Begleitdatei_laesst_die_alte_unversehrt()
+    {
+        var src = NewTempDir("src");
+        var dst = NewTempDir("dst");
+        var video = Path.Combine(src, "Film.mkv");
+        File.WriteAllText(video, "v");
+        var mka = Path.Combine(src, "Film.de.mka");
+        File.WriteAllBytes(mka, new byte[8 << 20]);
+        var old = Path.Combine(dst, "Film.de.mka");
+        File.WriteAllText(old, "alt");
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-1));
+        // Das Lesen bricht mittendrin ab, wie bei einem weggefallenen NAS.
+        using (var fs = new FileStream(mka, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+        {
+            fs.Lock(6 << 20, 1 << 20);
+            Assert.Equal(0, Sidecars.Copy(video, dst));
+        }
+        Assert.Equal("alt", File.ReadAllText(old));
+        Assert.Equal([old], Directory.GetFiles(dst));
+        Assert.Equal(1, Sidecars.Copy(video, dst));
+        Assert.Equal(8 << 20, new FileInfo(old).Length);
+    }
 }

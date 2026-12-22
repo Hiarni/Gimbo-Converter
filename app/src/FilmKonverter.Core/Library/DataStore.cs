@@ -1685,7 +1685,7 @@ public static class DataStore
         RemoveEmptyDirs(to, keepRoot: true);
     }
 
-    private static bool Replace(string from, string to)
+    internal static bool Replace(string from, string to)
     {
         var tmp = to + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
