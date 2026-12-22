@@ -962,9 +962,11 @@ public static partial class RenamePlanner
         var pulled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in files)
         {
-            if (LibraryFor(f, libraries) is not { } lib || Scanner.IsInside(f, lib.OutputRoot)) continue;
+            // Quelle = Ziel: „Ep.mp4“ zieht „Ep.mkv“ daneben mit, sonst ergäben beide denselben Namen.
+            if (LibraryFor(f, libraries) is not { } lib || Scanner.IsInside(f, lib.OutputRoot) && !PathText.Same(lib.InputRoot, lib.OutputRoot)) continue;
             foreach (var store in SameSourceAs(lib, libraries).Prepend(lib).Where(l => !string.IsNullOrWhiteSpace(l.OutputRoot)))
-                pulled.Add(new LibraryPaths(store.InputRoot, store.OutputRoot, f).Output);
+                if (new LibraryPaths(store.InputRoot, store.OutputRoot, f).Output is var output && !string.Equals(output, f, StringComparison.OrdinalIgnoreCase))
+                    pulled.Add(output);
         }
         return pulled.Count == 0 ? files : files.Where(f => !pulled.Contains(f)).ToList();
     }

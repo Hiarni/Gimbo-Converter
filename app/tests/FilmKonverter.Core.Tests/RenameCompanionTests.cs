@@ -433,6 +433,26 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Quelle_gleich_Ziel_mit_mp4_zeigt_die_Ausgabe_nicht_als_eigene_Folge()
+    {
+        var root = NewRoot();
+        var lib = Path.Combine(root, "Serien");
+        var a = Touch(Path.Combine(lib, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mp4"));
+        var outA = Touch(new FilmKonverter.Core.Library.LibraryPaths(lib, lib, a).Output);
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(lib, lib)],
+        };
+        var item = Assert.Single(RenamePlanner.Analyze([lib], opt));
+        Assert.Equal(a, item.Source);
+        var r = RenamePlanner.Execute([item], opt);
+        Assert.Equal(1, r.Renamed);
+        Assert.False(File.Exists(outA));
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(a)!, "Show - S01E01 - Pilot.mkv")));
+    }
+
+    [Fact]
     public void Verwaiste_Begleitdatei_bleibt_beim_Rueckgaengig_bei_ihrer_Folge()
     {
         var root = NewRoot();
