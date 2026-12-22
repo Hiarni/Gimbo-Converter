@@ -79,6 +79,7 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
     public event Action<string, string, bool>? Notify;
 
     public ObservableCollection<RepairRow> Rows { get; } = [];
+    public bool HasOpenRows => Rows.Any(r => r.State is RepairRowState.Reading or RepairRowState.Ready or RepairRowState.Queued or RepairRowState.Running);
     public List<AudioCodecOption> AllowedAudio { get; }
     public List<IntOption> BitrateOptions { get; } = [new(448, "448k"), new(640, "640k"), new(768, "768k"), new(1024, "1024k")];
 

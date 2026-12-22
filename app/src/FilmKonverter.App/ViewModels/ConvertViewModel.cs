@@ -106,6 +106,7 @@ public sealed partial class ConvertViewModel : ObservableObject, IConvertObserve
     public event Action<string, string, bool>? Notify;
 
     public ObservableCollection<ConvertRow> Rows { get; } = [];
+    public bool HasOpenRows => Rows.Any(r => r.State is ConvertRowState.Reading or ConvertRowState.Ready or ConvertRowState.Queued or ConvertRowState.Running);
     public List<TargetOption> RemuxTargets { get; }
     public List<TargetOption> DeviceTargets { get; }
     public List<TargetOption> AudioTargets { get; }

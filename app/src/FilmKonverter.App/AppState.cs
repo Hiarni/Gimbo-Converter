@@ -239,6 +239,9 @@ public sealed class AppState
     /// <summary>Arbeit außer dem Komprimier-Lauf (der Lauf selbst wird über <see cref="RunViewModel.BetweenPasses"/> beurteilt).</summary>
     public bool OtherWorkInProgress => Convert.IsRunning || Repair.IsRunning || Rename.IsExecuting || Library.IsBusy;
 
+    /// <summary>Listen, die ein Neustart von selbst verwerfen würde: getippte Namen beim Umbenennen, vorbereitete Dateien beim Umwandeln und Reparieren.</summary>
+    public bool RestartLosesWork => Rename.IsBusy || Rename.Rows.Any(r => r.Item.Edited) || Convert.HasOpenRows || Repair.HasOpenRows;
+
     /// <summary>Darf ein Update jetzt von selbst eingespielt werden? <paramref name="ignoreUpdateBusy"/>: das laufende Update ist das eigene.</summary>
     public bool MayAutoUpdate(bool ignoreUpdateBusy = false) =>
         Core.Util.AutoUpdatePolicy.MayInstall(Settings.AutoInstallUpdates, !ignoreUpdateBusy && UpdateInProgress, OtherWorkInProgress || Run.AfterRunPending, Run.IsBusy, Run.BetweenPasses);

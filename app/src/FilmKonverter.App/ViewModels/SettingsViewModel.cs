@@ -530,7 +530,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
                 else
                     app.WriteLog("ffmpeg-Update: automatisch nicht moeglich: " + app.Ffmpeg.UpdateText);
             }
-            if (_appOffer is { } offer && AppUpdateAvailable && app.MayAutoUpdate() && !FailedRecently(offer.VersionText) && TryAttempt("gimbo-" + offer.VersionText))
+            if (_appOffer is { } offer && AppUpdateAvailable && app.MayAutoUpdate() && !app.RestartLosesWork && !FailedRecently(offer.VersionText) && TryAttempt("gimbo-" + offer.VersionText))
             {
                 app.WriteLog($"Programm-Update: automatisch auf {offer.VersionText}");
                 await InstallAppCoreAsync(auto: true);
@@ -586,7 +586,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     }
 
     // Ein laufendes ffmpeg-Update zählt immer, der Neustart bräche es mitten im Entpacken ab (ignoreUpdateBusy gilt nur für das eigene Programm-Update).
-    private bool AppBlocked(bool auto) => (auto ? !app.MayAutoUpdate(ignoreUpdateBusy: true) : app.WorkInProgress) || app.Ffmpeg.Updating;
+    private bool AppBlocked(bool auto) => (auto ? !app.MayAutoUpdate(ignoreUpdateBusy: true) || app.RestartLosesWork : app.WorkInProgress) || app.Ffmpeg.Updating;
 
     private CancellationTokenSource? _appUpdateCts;
 
