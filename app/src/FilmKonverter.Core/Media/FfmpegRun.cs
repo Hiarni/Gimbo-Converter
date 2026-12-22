@@ -239,7 +239,9 @@ public sealed class FfmpegRun
         {
             line = line.TrimEnd('\r');
             if (line.Trim().Length == 0) continue;
-            if (!line.TrimStart().StartsWith("[null @", StringComparison.Ordinal)) decodeErrors++;
+            // „Last message repeated N times“ zählt N: wie oft ffmpeg zusammenfasst, hängt von Version und Zeitpunkt ab.
+            if (System.Text.RegularExpressions.Regex.Match(line, @"Last message repeated (\d+) times") is { Success: true } rep) decodeErrors += int.Parse(rep.Groups[1].Value);
+            else if (!line.TrimStart().StartsWith("[null @", StringComparison.Ordinal)) decodeErrors++;
             if (head.Count < ErrorHead) { head.Add(line); continue; }
             tail.Enqueue(line);
             if (tail.Count <= ErrorTail) continue;

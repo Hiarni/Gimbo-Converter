@@ -297,7 +297,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         // Sonst verschöbe jeder Prüflauf die Datei und der nächste Lauf baute sie aus demselben Original wieder auf.
         // Mehr Fehler als beim Übernehmen sind neuer Schaden und zählen wie bei jeder anderen Datei.
         var errorCount = Math.Max(errors.Count, res.DecodeErrorCount);
-        if (marked is not null && MarkList.SourceErrors(root, marked, size) is { } known && (known < 0 || errorCount <= known))
+        if (marked is not null && MarkList.SourceErrors(root, marked, size) is { } known && (known < 0 || SameDamage(known, errorCount)))
         {
             if (known < 0) MarkList.MarkSourceDamaged(root, marked, size, errorCount);
             MarkList.MarkVerified(root, marked, size, "im Prueflauf, Fehler wie im Original");
@@ -336,4 +336,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         return new FileEnd(Outcome.Error, L.T($"Beschädigt, nach {LibraryPaths.BrokenFolder} verschoben. Der nächste normale Lauf kodiert die Quelle neu.",
                                                $"Damaged, moved to {LibraryPaths.BrokenFolder}. The next normal run re-encodes the source."));
     }
+
+    // Etwas Spielraum: ein neueres ffmpeg meldet denselben Schaden oft mit ein paar Zeilen mehr. Neuer Schaden bringt viele.
+    public static bool SameDamage(int known, int errors) => errors <= known + Math.Max(2, known / 10);
 }

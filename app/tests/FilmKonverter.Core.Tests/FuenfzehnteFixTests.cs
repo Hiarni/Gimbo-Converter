@@ -60,6 +60,18 @@ public sealed class FuenfzehnteFixTests
     }
 
     [Fact]
+    public void Zusammengefasste_ffmpeg_Meldungen_zaehlen_einzeln_und_wenige_mehr_sind_kein_neuer_Schaden()
+    {
+        var text = "[hevc @ 0x1] Could not find ref with POC 3\n    Last message repeated 5 times\n[hevc @ 0x1] Error constructing the frame RPS.\n[null @ 0x2] ignored\n";
+        FilmKonverter.Core.Media.FfmpegRun.ReadErrorLines(new StringReader(text), out var count);
+        Assert.Equal(7, count);
+        Assert.True(VerifyRun.SameDamage(12, 14));
+        Assert.True(VerifyRun.SameDamage(400, 430));
+        Assert.False(VerifyRun.SameDamage(12, 40));
+        Assert.False(VerifyRun.SameDamage(0, 39));
+    }
+
+    [Fact]
     public void Nachbessern_nimmt_den_Vermerk_Quelle_beschaedigt_mit()
     {
         var root = Path.Combine(TestTemp.Root, "gimbo-v15-" + Guid.NewGuid().ToString("N")[..8]);
