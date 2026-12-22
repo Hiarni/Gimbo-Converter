@@ -416,6 +416,16 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         (_appOffer, AppUpdateText) = await FindOwnUpdateAsync();
         AppUpdateAvailable = _appOffer is not null;
         ShowUpdateNotes();
+        RetrySoonIfOffline();
+    }
+
+    // Netz beim Start oder nach dem Aufwachen noch nicht da: in einer Stunde erneut, nicht erst morgen. 5 min Luft, weil der
+    // stündliche Takt schon vor dem Fehlschlag lief und sonst knapp unter 20 h träfe (dann erst nach zwei Stunden).
+    private void RetrySoonIfOffline()
+    {
+        if (!_gitHubFailed) return;
+        S.LastAppUpdateCheckUtc = DateTime.UtcNow - TimeSpan.FromHours(19) - TimeSpan.FromMinutes(5);
+        app.Save();
     }
 
     private bool _dailyBusy;
@@ -448,13 +458,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
                 app.WriteLog("Programm-Update: Suche fehlgeschlagen: " + ex.Message);
                 _gitHubFailed = true;
             }
-            // Netz beim Start oder nach dem Aufwachen noch nicht da: in einer Stunde erneut, nicht erst morgen. 5 min Luft, weil der
-            // stündliche Takt schon vor dem Fehlschlag lief und sonst knapp unter 20 h träfe (dann erst nach zwei Stunden).
-            if (_gitHubFailed)
-            {
-                S.LastAppUpdateCheckUtc = DateTime.UtcNow - TimeSpan.FromHours(19) - TimeSpan.FromMinutes(5);
-                app.Save();
-            }
+            RetrySoonIfOffline();
 
             if (await app.Ffmpeg.CheckQuietAsync() is { } ff)
                 notes.Add(L.T($"ffmpeg {ff} (Seite ffmpeg → Aktualisieren)", $"ffmpeg {ff} (page ffmpeg → Update)"));
