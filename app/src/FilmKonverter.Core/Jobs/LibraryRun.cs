@@ -216,6 +216,13 @@ public sealed class LibraryRun : IFileSkip
                     if (!WindowOpen()) continue;
                     if (!EnoughSpace(out var spaceText))
                     {
+                        // Schreiben andere Plätze noch, deren Ende abwarten: ein Frühabbruch oder eine ersetzte Zieldatei gibt Platz frei.
+                        if (!_writing.IsEmpty && !_halt)
+                        {
+                            try { await Task.Delay(SpaceWaitInterval, ct).ConfigureAwait(false); }
+                            catch (OperationCanceledException) { return; }
+                            continue;
+                        }
                         if (!_halt)
                         {
                             _halt = true;
@@ -1053,12 +1060,24 @@ public sealed class LibraryRun : IFileSkip
             lock (_spaceLock)
             {
                 need = _writing.Values.Sum(w => Math.Max(0, w.Expected - SafeLength(w.Temp)));
-                var free = need > 0 && _p.MinFreeSpaceGb > 0 ? FreeSpace(_p.OutputDir) : -1;
+                var free = _p.MinFreeSpaceGb > 0 ? FreeSpace(_p.OutputDir) : -1;
                 if (free < 0 || free - need >= _p.MinFreeSpaceGb * 1024L * 1024L * 1024L)
                 {
                     _writing[slot] = (expected, temp);
                     return true;
                 }
+            }
+            // Schreibt kein anderer Platz mehr, hilft Warten nicht: anhalten wie beim Start einer Datei.
+            if (need == 0)
+            {
+                if (EnoughSpace(out var low)) continue;
+                if (!_halt)
+                {
+                    _halt = true;
+                    Counters.DiskFull = true;
+                    _obs.Status(low);
+                }
+                return false;
             }
             if (!noted)
             {

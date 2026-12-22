@@ -207,6 +207,54 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
     }
 
     [Fact]
+    public async Task Nach_dem_Warten_auf_Platz_gilt_die_Reserve_erneut()
+    {
+        var (p, _, _) = Library("A.mkv", "B.mkv");
+        p.MinFreeSpaceGb = 1;
+        var obs = new Obs();
+        var encoding = 0;
+        var waited = 0;
+        obs.OnLine = l => { if (l.Label is "Platz" or "Space") Interlocked.Increment(ref waited); };
+        obs.OnProgress = s => { if (s == "Encoding" && Interlocked.Increment(ref encoding) == 1) Thread.Sleep(3000); };
+        const long reserve = 1024L * 1024 * 1024;
+        var run = new LibraryRun(p, m.Tools, obs)
+        {
+            Cache = null, WriteStatsLog = false, Parallel = 2, SpaceWaitInterval = TimeSpan.FromMilliseconds(200),
+            // Erst knapp über der Reserve, sobald die zweite wartet darunter: sie darf danach nicht mehr beginnen.
+            FreeSpace = _ => Volatile.Read(ref waited) == 0 ? reserve + 1024 : reserve - 1,
+        };
+        await run.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
+        Assert.Equal(1, obs.Files.Count(f => f.End.Outcome == Outcome.Encoded));
+        Assert.True(obs.Counters!.DiskFull);
+    }
+
+    [Fact]
+    public async Task Knapper_Platz_waehrend_ein_anderer_Platz_schreibt_haelt_den_Lauf_nicht_an()
+    {
+        var (p, _, _) = Library("A.mkv", "B.mkv", "C.mkv");
+        p.MinFreeSpaceGb = 1;
+        var obs = new Obs();
+        var encoding = 0;
+        var sleeping = 0;
+        obs.OnProgress = s =>
+        {
+            if (s != "Encoding" || Interlocked.Increment(ref encoding) != 1) return;
+            Volatile.Write(ref sleeping, 1);
+            Thread.Sleep(4000);
+            Volatile.Write(ref sleeping, 0);
+        };
+        const long reserve = 1024L * 1024 * 1024;
+        await new LibraryRun(p, m.Tools, obs)
+        {
+            Cache = null, WriteStatsLog = false, Parallel = 2, SpaceWaitInterval = TimeSpan.FromMilliseconds(200),
+            // Unter der Reserve nur, solange die lange Kodierung noch schreibt: danach ist wieder Platz.
+            FreeSpace = _ => Volatile.Read(ref sleeping) == 1 && !obs.Files.IsEmpty ? reserve - 1 : reserve * 10,
+        }.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
+        Assert.Equal(3, obs.Files.Count(f => f.End.Outcome == Outcome.Encoded));
+        Assert.False(obs.Counters!.DiskFull);
+    }
+
+    [Fact]
     public void Eine_junge_kleine_Datei_ist_auch_ohne_Sperre_zu_neu()
     {
         var root = NewDir();
