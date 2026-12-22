@@ -12,6 +12,60 @@
 
 </div>
 
+## 4.2.1
+
+- 38 bugs fixed, mostly in renaming and with short NAS dropouts
+- Dolby Vision is kept when repairing and converting MP4 files
+- TV recordings (.ts) with a time jump are no longer discarded after encoding
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-38.svg" alt="38 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Links and today's log no longer cause an error when no default program is set |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | “Show in folder” when converting no longer freezes the window while the NAS is asleep |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Four hint texts corrected: ffmpeg updates, location of the statistics, skip list, phone notifications |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Year seasons such as “S2023E05” and episodes from 1000 are also recognised for duplicates, missing episodes and series names |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If the NAS drops out during the check, this is reported as a read error instead of a damaged file |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If the target is inside the source folder, finished files are not picked up again after a NAS dropout |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If copying a subtitle is interrupted, the existing one in the target is kept |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Series whose folder starts with a dot (“.hack”) also show up in the problem list on a NAS |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The analysis stops when source or target drops out instead of saving wrong numbers |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Dolby Vision is kept when repairing MP4 files and when converting to MP4 |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If the NAS drops out briefly while the original is checked, touch-up and repair no longer replace it with a faulty result |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A version without language information is no longer deleted as a duplicate when the smaller one may be in another language (“…German…”) |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If the NAS drops out for a few seconds after encoding, the finished result is no longer lost |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A brief dropout while reading a file no longer counts as a failed attempt |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Queued jobs are no longer lost when the NAS drops out briefly |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If the NAS drops out during the search, Gimbo reports it instead of showing “nothing to do” |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | TV recordings (.ts) with a time jump are no longer discarded after encoding |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Finished entries reliably leave the queue even after a NAS dropout or a leftover lock |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | If a run starts while the NAS is still waking up, a later dropout no longer upsets the queue |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | If the network fails during sync, no half-written file is left in the shared storage |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Notes deleted offline no longer come back when the NAS drops out again during sync |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | “S01E05 (Part 1) - The Curse” keeps its whole title, and the number of a Windows copy “(1)” no longer becomes a title or movie edition |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Double episodes such as “S01E01+02”, “S01E01 & 02” and “S01E01 and E02” are recognised |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Titles with a number, hyphen or apostrophe such as “The.2nd.Half” no longer keep their dots |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Series such as “English Teacher” no longer lose their name when the file is called “English.Teacher.S01E01” |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo carries on when a target folder is not writable right now, only its episodes stay open |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo waits for an unplugged target drive instead of naming source and output differently |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo no longer always reports “in progress” for accented letters stored in two forms |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Episode titles no longer lose their last word when the quality follows in brackets (“Caught in the Web [WEBDL-1080p]…”) |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Double episodes are also recognised as “1x01+02”, “1x01 and 1x02”, “Episode 01-02” and “01 & 02” |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | An .nfo with several episodes, or with just “Episode 5” as title, no longer replaces the title in the file name |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Season folders such as “1. Staffel”, “Season 1 1080p” and “Staffel 1 Komplett” are recognised |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | “CD1” and “CD2” before the group name count as parts of a movie, UNCENSORED and SUBFRENCH no longer end up in the title |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | If the target drops out briefly in the middle of renaming, the source keeps its name too and is not encoded again |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | After “Check now” without a network, the app checks again in an hour instead of the next day |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | An update that was found stays on offer when GitHub cannot be reached at the next check |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | A found ffmpeg update stays on offer after a search without internet, and settled notices disappear from the start page |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | Gimbo does not restart for an automatic update while typed names or prepared lists are open |
+
+</details>
+
 ## 4.2.0
 
 - Thorough review: 144 bugs fixed, mainly when renaming, in the library and with several PCs on a NAS

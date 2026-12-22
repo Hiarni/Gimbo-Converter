@@ -12,6 +12,60 @@
 
 </div>
 
+## 4.2.1
+
+- 38 Fehler behoben, vor allem beim Umbenennen und bei kurzen NAS-Aussetzern
+- Dolby Vision bleibt beim Reparieren und Umwandeln von MP4-Dateien erhalten
+- TV-Aufnahmen (.ts) mit Zeitsprung werden nicht mehr nach dem Kodieren verworfen
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-38.svg" alt="38 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Links und das heutige Protokoll lösen ohne passendes Standardprogramm keinen Fehler mehr aus |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | „Im Ordner zeigen“ beim Konvertieren lässt das Fenster bei schlafendem NAS nicht mehr einfrieren |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Vier Hinweistexte berichtigt: ffmpeg-Updates, Ort der Statistik, Ausnahmeliste, Handy-Hinweise |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Jahres-Staffeln wie „S2023E05“ und Folgen ab 1000 werden auch bei Doppelten, fehlenden Folgen und Seriennamen erkannt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Fällt das NAS während der Prüfung weg, wird das als Lesefehler gemeldet statt als beschädigte Datei |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Liegt das Ziel im Quellordner, werden fertige Dateien auch nach einem NAS-Aussetzer nicht noch einmal eingelesen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Bricht das Kopieren eines Untertitels ab, bleibt der vorhandene im Ziel erhalten |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Serien, deren Ordner mit einem Punkt beginnt („.hack“), stehen auf einem NAS auch in der Problemliste |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Die Analyse bricht ab, wenn Quelle oder Ziel wegfällt, statt falsche Zahlen zu speichern |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Dolby Vision bleibt beim Reparieren von MP4-Dateien und beim Umwandeln nach MP4 erhalten |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Fällt das NAS beim Prüfen des Originals kurz aus, wird es beim Nachbessern und Reparieren nicht mehr durch ein fehlerhaftes Ergebnis ersetzt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine Fassung ohne Sprachangabe wird nicht mehr als Doppel gelöscht, wenn die kleinere eine andere Sprache haben kann („…German…“) |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Fällt das NAS nach dem Kodieren ein paar Sekunden aus, geht das fertige Ergebnis nicht mehr verloren |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein kurzer Aussetzer beim Einlesen einer Datei zählt nicht mehr als Fehlversuch |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Aufträge der Warteschlange gehen bei einem kurzen NAS-Aussetzer nicht mehr verloren |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Fällt das NAS während der Suche weg, meldet Gimbo das, statt „nichts zu tun“ anzuzeigen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | TV-Aufnahmen (.ts) mit Zeitsprung werden nicht mehr nach dem Kodieren verworfen |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Erledigte Einträge verschwinden auch nach einem NAS-Aussetzer oder einer liegengebliebenen Sperre sicher aus der Warteschlange |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Startet ein Lauf, während das NAS noch aufwacht, bringt ein späterer Aussetzer die Warteschlange nicht mehr durcheinander |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Bricht das Netz beim Abgleich ab, bleibt keine halbe Datei in der gemeinsamen Ablage zurück |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ohne Verbindung gelöschte Vermerke kommen nicht mehr zurück, wenn das NAS beim Abgleich erneut ausfällt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Bei „S01E05 (Teil 1) - Der Fluch“ bleibt der ganze Titel, und die Nummer einer Windows-Kopie „(1)“ wird nicht mehr zum Titel oder zur Filmfassung |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Doppelfolgen wie „S01E01+02“, „S01E01 & 02“ und „S01E01 und E02“ werden erkannt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Titel mit Zahl, Bindestrich oder Apostroph wie „Die.2.Chance“ behalten keine Punkte mehr |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Serien wie „English Teacher“ verlieren ihren Namen nicht mehr, wenn die Datei „English.Teacher.S01E01“ heißt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig läuft weiter, wenn ein Zielordner gerade nicht beschreibbar ist, nur dessen Folgen bleiben offen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig wartet auf eine abgezogene Zielplatte, statt Quelle und Ausgabe verschieden zu benennen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig meldet bei Umlauten in zwei Schreibweisen nicht mehr dauerhaft „in Arbeit“ |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Folgentitel verlieren ihr letztes Wort nicht mehr, wenn die Qualität in Klammern folgt („Caught in the Web [WEBDL-1080p]…“) |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Doppelfolgen werden auch als „1x01+02“, „1x01 und 1x02“, „Folge 01-02“ und „01 & 02“ erkannt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Eine .nfo mit mehreren Folgen oder nur „Episode 5“ als Titel ersetzt den Titel im Dateinamen nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Staffelordner wie „1. Staffel“, „Season 1 1080p“ und „Staffel 1 Komplett“ werden erkannt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | „CD1“ und „CD2“ vor dem Gruppennamen zählen als Teile eines Films, UNCENSORED und SUBFRENCH landen nicht mehr im Titel |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Fällt das Ziel mitten im Umbenennen kurz aus, behält auch die Quelle ihren Namen und wird nicht noch einmal kodiert |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | Nach „Jetzt suchen“ ohne Netz sucht das Programm in einer Stunde wieder, nicht erst am nächsten Tag |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | Ein gefundenes Update bleibt angeboten, wenn GitHub bei der nächsten Suche nicht erreichbar ist |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | Ein gefundenes ffmpeg-Update bleibt auch nach einer Suche ohne Internet angeboten, erledigte Hinweise verschwinden von der Startseite |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | Gimbo startet für ein automatisches Update nicht neu, solange getippte Namen oder vorbereitete Listen offen sind |
+
+</details>
+
 ## 4.2.0
 
 - Gründliche Prüfung: 144 Fehler behoben, vor allem beim Umbenennen, in der Bibliothek und bei mehreren PCs am NAS
