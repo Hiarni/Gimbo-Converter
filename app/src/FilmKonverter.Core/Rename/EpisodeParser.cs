@@ -326,8 +326,10 @@ public static partial class EpisodeParser
             var releaseYear = next is not null && YearToken().IsMatch(next) && i + 2 < tokens.Length && IsReleaseToken(tokens[i + 2]);
             // Mit Punkten nur vor einem weiteren Titelwort („The.Complete.Story“) und nie bei Sprachangaben: „German.DD51.DL“ ist Release.
             var dottedTitle = !spaced && next is not null && PlainWord(next) && (!LanguageTags.Contains(bare) || series && !SceneNoise.Contains(next) && !SceneMaybe.Contains(next));
+            // „Caught in the Web [WEBDL-1080p][EAC3 5.1]“, „The Dark Web (1080p …)“: die Angaben stehen für sich in Klammern, das Wort davor ist Titel.
+            var beforeBracket = spaced && char.IsUpper(t[0]) && EndWords.Contains(bare) && i + 1 < tokens.Length && tokens[i + 1][0] is '[' or '(';
             var sonarrEnd = spaced && next is not null && SonarrQuality().IsMatch(next) && !LanguageTags.Contains(bare) && tokens.Skip(i + 2).All(IsReleaseToken);
-            if ((spaced || dottedTitle) && t == bare && (PlainWord(bare) || SpokenTag.Contains(bare) || TagCompound(bare)) && !(next is not null && IsReleaseToken(next) && !sonarrEnd) && !releaseYear) { kept.Add(t); continue; }
+            if ((spaced || dottedTitle) && t == bare && (PlainWord(bare) || SpokenTag.Contains(bare) || TagCompound(bare)) && !(next is not null && IsReleaseToken(next) && !sonarrEnd && !beforeBracket) && !releaseYear) { kept.Add(t); continue; }
             if (ReleaseTags.Contains(bare) || ReleaseTags.Contains(core) || IsYearOrResolution(bare)) break;
             // Szene-Kürzel in Großbuchstaben („WS.PDTV“, „UNRATED“); als normales Wort („The.Limited“) bleiben sie Titel.
             // Szene-Schreibweise mit kleinem i zählt mit („FiNAL“, „ANiME“), „Final“ als Wort nicht.
@@ -409,6 +411,9 @@ public static partial class EpisodeParser
 
     // Senderkürzel, die in Titeln mit Leerzeichen meist Titelwort sind („Ein Tag bei RTL“).
     private static readonly HashSet<string> SpokenTag = new(StringComparer.OrdinalIgnoreCase) { "rtl", "ard", "zdf", "joyn" };
+
+    // Release-Angaben, die auch als letztes Titelwort vorkommen.
+    private static readonly HashSet<string> EndWords = new(StringComparer.OrdinalIgnoreCase) { "web", "complete" };
 
     // „DVD-Komplott“, „SD-Karte“: Angabe mit angehängtem Wort, keine Gruppe wie „WEB-DL“ oder „x264-FLUX“.
     private static bool TagCompound(string t)
