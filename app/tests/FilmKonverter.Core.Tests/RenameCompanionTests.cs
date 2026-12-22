@@ -267,6 +267,32 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Verwaiste_Begleitdatei_bleibt_beim_Rueckgaengig_bei_ihrer_Folge()
+    {
+        var root = NewRoot();
+        var dir = Path.Combine(root, "Show", "Staffel 1");
+        var a = Touch(Path.Combine(dir, "Show.S01E01.Pilot.German.1080p.mkv"));
+        var orphan = Touch(Path.Combine(dir, "Show.S01E01.Alt.de.srt"));
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+        };
+        var r = RenamePlanner.Execute(RenamePlanner.Analyze([root], opt), opt);
+        Assert.Equal(1, r.Renamed);
+        var newA = Path.Combine(dir, "Show - S01E01 - Pilot.mkv");
+        var newSrt = Path.Combine(dir, "Show - S01E01 - Pilot.de.srt");
+        Assert.True(File.Exists(newSrt));
+        using (new FileStream(newA, FileMode.Open, FileAccess.Read, FileShare.None))
+            RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(newA));
+        Assert.True(File.Exists(newSrt));
+        Assert.False(File.Exists(orphan));
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(a));
+        Assert.True(File.Exists(orphan));
+    }
+
+    [Fact]
     public void Abgebrochene_Analyse_sucht_nicht_weiter()
     {
         var root = NewRoot();

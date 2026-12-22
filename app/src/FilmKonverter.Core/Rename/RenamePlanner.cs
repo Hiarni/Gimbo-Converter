@@ -1696,17 +1696,26 @@ public static partial class RenamePlanner
     private static List<List<FileMove>> EpisodeGroups(List<FileMove> moves, List<RenameLibrary> libs)
     {
         var groups = new List<List<FileMove>>();
+        var newNames = new List<string>();
         string oldStem = "", newStem = "";
         foreach (var m in moves)
         {
             var video = DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(m.From));
             var source = video && !libs.Any(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && Scanner.IsInside(m.From, l.OutputRoot));
             var fits = groups.Count > 0 && StartsWithName(Path.GetFileName(m.From), oldStem) && StartsWithName(Path.GetFileName(m.To), newStem);
+            // Verwaiste Begleitdateien („Show.S01E01.de.srt“) stehen am Ende des Protokolls und passen nur über den neuen Namen zur Folge.
+            if (!video && !fits && newNames.FindLastIndex(n => string.Equals(Path.GetDirectoryName(n), Path.GetDirectoryName(m.To), StringComparison.OrdinalIgnoreCase)
+                    && StartsWithName(Path.GetFileName(m.To), Path.GetFileName(n))) is var gi and >= 0)
+            {
+                groups[gi].Add(m);
+                continue;
+            }
             if (source || !fits)
             {
                 groups.Add([]);
                 oldStem = Path.GetFileNameWithoutExtension(m.From);
                 newStem = Path.GetFileNameWithoutExtension(m.To);
+                newNames.Add(Path.Combine(Path.GetDirectoryName(m.To) ?? "", newStem));
             }
             groups[^1].Add(m);
         }
