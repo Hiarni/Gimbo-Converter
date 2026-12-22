@@ -567,9 +567,10 @@ public static class Sidecars
             if (!(rest.StartsWith('.') || rest.Length == 0 || artwork || rest.StartsWith("_chapters", StringComparison.OrdinalIgnoreCase))) continue;
             var target = Path.Combine(targetDir, fn);
             // Ein neuerer Untertitel der Quelle (Bazarr) ersetzt den alten; eine im Ziel später geänderte Datei bleibt.
+            // 2 s Spielraum: manche NAS-Dateisysteme runden Zeitstempel, sonst käme dieselbe Datei in jedem Lauf neu.
             try
             {
-                if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(f)) continue;
+                if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(f).AddSeconds(-2)) continue;
                 File.Copy(f, target, overwrite: true);
                 n++;
             }

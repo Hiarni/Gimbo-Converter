@@ -89,8 +89,8 @@ public static partial class EpisodeParser
         return start >= 0 && start + len <= m.Value.Length && m.Value.AsSpan(start, len).ContainsAny(' ', '\t');
     }
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])(?!(?![vV][0-9])[A-Za-z][0-9A-Za-z])", RegexOptions.IgnoreCase)]
     // Kein Hash wie „[E3A1B2C4]“; „Ep03v2“ und „Folge 5a“ bleiben Folgen.
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])(?!(?![vV][0-9])[A-Za-z][0-9A-Za-z])", RegexOptions.IgnoreCase)]
     private static partial Regex EpOnly();
 
     // Ausgeschrieben: "Staffel 1 Folge 3", "Show.Season.2.Episode.5". Abkürzungen ("St.1 Fo.3") bleiben unerkannt.

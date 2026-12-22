@@ -58,6 +58,9 @@ public sealed class NeunteFixTests
         Assert.Equal("neu", File.ReadAllText(old));
         Assert.Equal("ziel", File.ReadAllText(Path.Combine(dst, "Film.nfo")));
         Assert.Equal(0, Sidecars.Copy(video, dst));
+        // Vom NAS auf 2 s gerundet: gilt als dieselbe Datei.
+        File.SetLastWriteTimeUtc(old, File.GetLastWriteTimeUtc(srt).AddSeconds(-1));
+        Assert.Equal(0, Sidecars.Copy(video, dst));
     }
 
     [Fact]
