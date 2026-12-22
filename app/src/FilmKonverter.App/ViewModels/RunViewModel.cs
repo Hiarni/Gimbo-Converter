@@ -189,9 +189,22 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     {
         RefreshWelcome();
         UpdateWorking();
+        if (!value && !IsBusy) ApplyShare();
     }
 
-    partial void OnStartingChanged(bool value) => RefreshWelcome();
+    // „Mit anderen PCs abstimmen“ wirkt erst, wenn kein Lauf mehr seine Ablage hält.
+    public void ApplyShare()
+    {
+        if (FilmKonverter.Core.Library.DataStore.Share == _app.Settings.ShareData) return;
+        FilmKonverter.Core.Library.DataStore.Share = _app.Settings.ShareData;
+        FilmKonverter.Core.Library.DataStore.ResetUsable();
+    }
+
+    partial void OnStartingChanged(bool value)
+    {
+        RefreshWelcome();
+        if (!value && !IsBusy) ApplyShare();
+    }
     partial void OnTotalChanged(int value) => RefreshWelcome();
 
     // Abrunden wie Karte und Menü am Infobereich: gerundet stand bei 99,5 % schon „100 %“, obwohl noch eine Datei lief.

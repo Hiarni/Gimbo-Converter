@@ -40,6 +40,10 @@ public static partial class AppUpdate
 
     public static async Task<AppRelease?> CheckGitHubAsync(HttpClient http, CancellationToken ct = default)
     {
+        // Der Client wartet bis 15 min (Downloads): ein Proxy, der nicht antwortet, hielte die Suche sonst so lange auf.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(30));
+        ct = limit.Token;
         using var resp = await http.GetAsync(LatestUrl, ct).ConfigureAwait(false);
         if (resp.StatusCode == HttpStatusCode.NotFound)
             throw new InvalidOperationException(L.T("Auf GitHub ist keine Version abrufbar (Seite nicht öffentlich oder noch kein Release).",

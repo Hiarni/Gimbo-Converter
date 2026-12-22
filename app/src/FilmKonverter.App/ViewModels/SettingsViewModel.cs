@@ -214,8 +214,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         set => Set(S.ShareData, value, v =>
         {
             S.ShareData = v;
-            FilmKonverter.Core.Library.DataStore.Share = v;
-            FilmKonverter.Core.Library.DataStore.ResetUsable();
+            // Ein laufender Lauf behält seine Ablage; RunViewModel übernimmt die Änderung, sobald er endet.
+            if (!app.Run.IsBusy) app.Run.ApplyShare();
         });
     }
 
@@ -396,9 +396,10 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         var offer = AppUpdate.NewerThan(CurrentVersion, fromGitHub, fromFolder);
         if (offer is not null)
             return (offer, L.T($"Neue Version {offer.VersionText} verfügbar ({SourceText(offer)}).", $"New version {offer.VersionText} available ({SourceText(offer)})."));
-        var newest = new[] { fromGitHub, fromFolder }.Where(r => r is not null).Select(r => r!.VersionText).FirstOrDefault();
-        if (newest is not null || githubError is null)
+        // Nur ohne GitHub-Fehler „aktuell“: eine ältere Fassung im Update-Ordner verdeckte sonst ein unerreichbares oder unsigniertes Release.
+        if (githubError is null)
             return (null, L.T($"Aktuell (Version {CurrentVersion.ToString(3)}).", $"Up to date (version {CurrentVersion.ToString(3)})."));
+        app.WriteLog("Update-Suche: " + githubError);
         return (null, folder.Length > 0 ? L.T($"{githubError} Im Update-Ordner liegt keine neuere Version.", $"{githubError} The update folder holds no newer version.") : githubError);
     }
 
