@@ -748,6 +748,28 @@ public sealed class DuplicateTests(DuplicateMedia m)
         ],
     };
 
+    // Das Original ohne Sprachangabe ist womöglich die einzige englische Fassung.
+    [Fact]
+    public async Task Fassung_mit_unbekannter_Sprache_neben_einer_deutschen_bleibt()
+    {
+        var lib = NewLibrary(("Show/Show.S01E01.German.WEB.mkv", m.ReencodedNoLang), ("Show/Show.S01E01.WEB-LOL.mkv", m.OriginalNoLang));
+        var (_, plan, result) = await Clean(lib);
+        Assert.Empty(result.Deleted);
+        Assert.True(Of(plan, lib.Source("Show/Show.S01E01.German.WEB.mkv")).IsKept, Describe(plan));
+        Assert.Contains("Sprache", Of(plan, lib.Source("Show/Show.S01E01.WEB-LOL.mkv")).Reason);
+    }
+
+    [Fact]
+    public void Sprache_nur_einer_Fassung_bekannt_zaehlt_bei_verschiedenen_Namen()
+    {
+        var german = Info(2700, audio: [""], path: "Show.S01E01.German.avi");
+        var unknown = Info(2700, audio: [""], path: "Show.S01E01.avi");
+        Assert.NotNull(DuplicateCleaner.WhyNot(german, unknown, 1_000, 3_000, sameName: false));
+        Assert.Null(DuplicateCleaner.WhyNot(german, unknown, 1_000, 3_000));
+        Assert.NotNull(DuplicateCleaner.WhyNot(Info(2700, audio: [""], path: "Show.S01E01.FRENCH.avi"), unknown, 1_000, 3_000, sameName: false));
+        Assert.Null(DuplicateCleaner.WhyNot(unknown, Info(2700, audio: [""], path: "Show.S01E01.720p.avi"), 1_000, 3_000, sameName: false));
+    }
+
     [Fact]
     public void Gleichwertig_nur_wenn_die_behaltene_nichts_weniger_hat()
     {

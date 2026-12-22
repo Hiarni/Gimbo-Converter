@@ -229,7 +229,7 @@ public static class DuplicateCleaner
                 $"incomplete copy: readable only up to {Fmt.Time(end)} of {Fmt.Time(x.Dur)}, the picture matches the original"), null);
         }
         if (!x.Whole && x.Size <= keep.Size) return (null, EndUnreadable());
-        if (WhyNot(keep.Media, x.Media, keep.Size, x.Size) is { } why) return (null, why);
+        if (WhyNot(keep.Media, x.Media, keep.Size, x.Size, sameName: sameName) is { } why) return (null, why);
         var same = await ContentCheck.SamePictureAsync(tools, keep.Path, x.Path, keepLen, keep.VideoIndex, x.VideoIndex, ct).ConfigureAwait(false);
         if (same == PictureMatch.Different)
             return (null, L.T("gleiche Laufzeit, aber anderes Bild: andere Folge oder Fassung", "same duration but a different picture: another episode or version"));
@@ -241,7 +241,7 @@ public static class DuplicateCleaner
             : L.T($"größer, sonst gleichwertig ({checkedText})", $"larger, otherwise equivalent ({checkedText})"), null);
     }
 
-    public static string? WhyNot(MediaInfo? keep, MediaInfo? other, long keepBytes, long otherBytes, bool sameLength = true)
+    public static string? WhyNot(MediaInfo? keep, MediaInfo? other, long keepBytes, long otherBytes, bool sameLength = true, bool sameName = true)
     {
         if (keep?.Video is not { } kv) return L.T("behaltene Datei nicht lesbar", "kept file not readable");
         if (other?.Video is not { } ov) return Unreadable();
@@ -263,12 +263,16 @@ public static class DuplicateCleaner
         int ks = keep.Subtitles.Count(), os = other.Subtitles.Count();
         if (ks < os) return L.T($"hat mehr Untertitel als die kleinere Fassung ({os} statt {ks})", $"has more subtitles than the smaller version ({os} instead of {ks})");
         var have = LanguagesOf(keep);
-        var missing = LanguagesOf(other).Where(l => !have.Contains(l)).ToList();
+        var others = LanguagesOf(other);
+        var missing = others.Where(l => !have.Contains(l)).ToList();
         if (missing.Count > 0)
         {
             var text = string.Join(", ", missing.Select(l => Languages.Display(l) is { Length: > 0 } n ? n : l));
             return L.T($"andere Sprache ({text} fehlt in der kleineren Fassung)", $"different language ({text} is missing in the smaller version)");
         }
+        // Die behaltene ist z. B. deutsch, die andere nennt nichts: sie kann das englische Original sein. Eine Kopie heißt gleich.
+        if (!sameName && have.Count > 0 && others.Count == 0)
+            return L.T("Sprache unbekannt, die kleinere Fassung nennt eine: bitte selbst prüfen", "language unknown, the smaller version names one: please check yourself");
         var haveSubs = SubtitleLanguagesOf(keep);
         var missingSubs = SubtitleLanguagesOf(other).Where(l => !haveSubs.Contains(l)).ToList();
         if (missingSubs.Count > 0)
@@ -288,8 +292,8 @@ public static class DuplicateCleaner
         var set = m.Audio.Where(a => !Languages.IsUnknown(a.Language)).Select(a => Languages.Normalize(a.Language)).ToHashSet();
         if (set.Count > 0) return set;
         var name = Path.GetFileName(m.Path);
-        if (System.Text.RegularExpressions.Regex.IsMatch(name, "(?<![a-z])(german|deutsch)(?![a-z])", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) set.Add("ger");
-        if (System.Text.RegularExpressions.Regex.IsMatch(name, "(?<![a-z])(english|englisch)(?![a-z])", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) set.Add("eng");
+        foreach (var (words, language) in new[] { ("german|deutsch", "ger"), ("english|englisch", "eng"), ("french|truefrench", "fre"), ("italian", "ita"), ("spanish", "spa") })
+            if (System.Text.RegularExpressions.Regex.IsMatch(name, $"(?<![a-z])({words})(?![a-z])", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) set.Add(Languages.Normalize(language));
         return set;
     }
 
