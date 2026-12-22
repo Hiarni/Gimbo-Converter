@@ -266,6 +266,47 @@ public sealed class RenameCompanionTests
         Assert.True(File.Exists(outA));
     }
 
+    [SkippableFact]
+    public void Rueckgaengig_mit_geloeschter_Ausgabe_unter_einem_Laufwerk_nimmt_die_Quelle_zurueck()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "subst nur unter Windows.");
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Directory.CreateDirectory(Path.Combine(root, "Ziel")).FullName;
+        var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        // Ziel ist ein ganzes Laufwerk (E:\, \\nas\serien): hier per subst nachgestellt.
+        var drive = Enumerable.Range('M', 14).Select(c => $"{(char)c}:").FirstOrDefault(d => !Directory.Exists(d + "\\"));
+        Skip.If(drive is null, "Kein freier Laufwerksbuchstabe.");
+        Subst($"{drive} \"{target}\"");
+        try
+        {
+            Skip.IfNot(Directory.Exists(drive + "\\"), "subst nicht verfügbar.");
+            var outRoot = drive + "\\";
+            Touch(new FilmKonverter.Core.Library.LibraryPaths(source, outRoot, a).Output);
+            var opt = new RenameOptions
+            {
+                UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+                Libraries = [new RenameLibrary(source, outRoot)],
+            };
+            var r = RenamePlanner.Execute(RenamePlanner.Analyze([source], opt), opt);
+            Assert.Equal(1, r.Renamed);
+            // Den Serienordner im Ziel hat jemand gelöscht: die Quelle muss trotzdem zurück.
+            Directory.Delete(Path.Combine(outRoot, "Show"), recursive: true);
+            RenamePlanner.Undo(r.Journal!);
+            Assert.True(File.Exists(a));
+        }
+        finally
+        {
+            Subst($"{drive} /d");
+        }
+    }
+
+    private static void Subst(string args)
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("subst", args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+        p.WaitForExit();
+    }
+
     [Fact]
     public void Verwaiste_Begleitdatei_bleibt_beim_Rueckgaengig_bei_ihrer_Folge()
     {
