@@ -1473,7 +1473,7 @@ public sealed class LibraryRun : IFileSkip
                 var args = ArgsBuilder.BuildEncode(ep, plan, source, paths.Temp);
                 var run = new FfmpegRun(_tools.FfmpegPath, args, new RunOptions
                 {
-                    DurationSeconds = media.DurationSeconds,
+                    DurationSeconds = media.PlaySeconds,
                     SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps,
                     SourceBytes = srcBytes,
                     FixedBytes = plan.AttachmentBytes,
@@ -1683,7 +1683,7 @@ public sealed class LibraryRun : IFileSkip
                 SsimResult? q = null;
                 try
                 {
-                    q = await QualityCheck.MeasureAsync(_tools, source, paths.Temp, plan, sv.Width, sv.Height, 0, outInfo.DurationSeconds > 0 ? outInfo.DurationSeconds : media.DurationSeconds, _p.SsimSamples, ct,
+                    q = await QualityCheck.MeasureAsync(_tools, source, paths.Temp, plan, sv.Width, sv.Height, 0, outInfo.DurationSeconds > 0 ? outInfo.PlaySeconds : media.PlaySeconds, _p.SsimSamples, ct,
                         run: MeasureRunner(slot), sourceSeeksByTimestamps: media.DurationFromTimestamps).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1935,7 +1935,7 @@ public sealed class LibraryRun : IFileSkip
     private async Task<Profile> ChooseTargetQualityAsync(string source, MediaInfo media, EncodePlan plan, Profile ep, EncodeCaps caps, int slot, CancellationToken ct)
     {
         var label = L.T("Zielqualität", "Target quality");
-        var clips = TargetQuality.Clips(media.DurationSeconds);
+        var clips = TargetQuality.Clips(media.PlaySeconds);
         if (clips.Count == 0)
         {
             Info(label, L.T($"Datei zu kurz für Proben, bleibt bei {ep.QualityValueText}", $"File too short for probes, stays at {ep.QualityValueText}"), LineKind.Dim, slot);

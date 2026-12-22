@@ -195,6 +195,16 @@ public sealed class KennzeichenHdrLatmTests
     }
 
     [Fact]
+    public void Fortschritt_rechnet_mit_der_Videolaufzeit()
+    {
+        // 100 min Bild, der letzte Untertitel bei 112 min: sonst läge die Größenprognose 12 % zu hoch (Frühabbruch).
+        var mkv = new MediaInfo { DurationSeconds = 6720, FormatName = "matroska,webm", Streams = [Video(dur: 6000), Audio(1, dur: 6000), Sub(2)] };
+        Assert.Equal(6000, mkv.PlaySeconds);
+        Assert.Equal(6720, new MediaInfo { DurationSeconds = 6720, FormatName = "matroska,webm", Streams = [Video(dur: 0)] }.PlaySeconds);
+        Assert.Equal(6720, new MediaInfo { DurationSeconds = 6720, FormatName = "mpegts", Streams = [Video(dur: 6000)] }.PlaySeconds);
+    }
+
+    [Fact]
     public void Entfernte_laengere_Tonspur_ist_kein_Abschneiden()
     {
         // Die englische Spur endet 2 s später und wird weggelassen: Behälter 102 s gegen 100 s, Video und behaltener Ton stimmen.

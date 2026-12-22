@@ -108,6 +108,9 @@ public sealed class MediaInfo
     /// <summary>Laufzeit der Videospur; 0 = unbekannt.</summary>
     public double VideoSeconds => Video?.DurationSeconds ?? 0;
 
+    // Für Fortschritt, Größenprognose und Stichproben: MKV zählt lange Untertitel zur Behälter-Laufzeit, dahinter ist kein Bild.
+    public double PlaySeconds => !DurationFromTimestamps && VideoSeconds > 0 && VideoSeconds < DurationSeconds ? VideoSeconds : DurationSeconds;
+
     /// <summary>Laufzeit der längsten Tonspur; 0 = unbekannt oder kein Ton.</summary>
     public double AudioSeconds => Audio.Select(a => a.DurationSeconds).DefaultIfEmpty(0).Max();
 
