@@ -105,6 +105,7 @@ public sealed class NasAussetzerFixTests(TestMedia m) : TempDirs
         File.Copy(m.Sdr8, Path.Combine(input, "A.S01E01.mkv"));
         var p = Profile.Nvidia();
         p.InputDir = input;
+        p.MinSizeMb = 0;
         var free = "ZYXWVUTSRQPONM".First(c => !Directory.Exists(c + @":\"));
         p.OutputDir = free + @":\Ziel";
         await Assert.ThrowsAnyAsync<IOException>(() => LibraryAnalyzer.AnalyzeAsync(p, m.Tools, new ProbeCache(), null, CancellationToken.None));
@@ -122,6 +123,7 @@ public sealed class NasAussetzerFixTests(TestMedia m) : TempDirs
         File.Copy(m.Sdr8, Path.Combine(input, "A.S01E01.mkv"));
         var p = Profile.Nvidia();
         p.InputDir = input;
+        p.MinSizeMb = 0;
         p.OutputDir = Path.Combine(root, "Ziel");
         var unix = input.Replace('\\', '/');
         var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(root, "wrap"), m.Tools, null, $"mv '{unix}' '{unix}-weg'; exit 1");
