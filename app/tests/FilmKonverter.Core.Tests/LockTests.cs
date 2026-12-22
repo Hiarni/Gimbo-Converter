@@ -199,4 +199,38 @@ public sealed class LockTests
         l!.Dispose();
         Assert.True(Directory.Exists(dir));
     }
+
+    [SkippableFact]
+    public void Ohne_Server_Zeit_gilt_eine_alte_Sperre_nicht_als_verwaist()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "icacls nur unter Windows.");
+        var dir = NewLockDir();
+        Foreign(dir, "ALT 2026-01-01 12:00", TimeSpan.FromDays(3));
+        // Die Uhr-Probe legt eine Datei neben der Sperre an; Dateien anlegen verweigern, Ordner verschieben bleibt erlaubt.
+        var parent = Path.GetDirectoryName(dir)!;
+        Icacls($"\"{parent}\" /deny \"{Environment.UserName}\":(WD)");
+        try
+        {
+            Skip.If(CanCreateFile(parent), "Anlegen ließ sich nicht verweigern.");
+            using var l = FileLock.TryAcquire(dir, 24, out var owner);
+            Assert.Null(l);
+            Assert.Equal("ALT", owner);
+        }
+        finally
+        {
+            Icacls($"\"{parent}\" /remove:d \"{Environment.UserName}\"");
+        }
+    }
+
+    private static bool CanCreateFile(string dir)
+    {
+        try { File.Create(Path.Combine(dir, "probe.tmp"), 1, FileOptions.DeleteOnClose).Dispose(); return true; }
+        catch { return false; }
+    }
+
+    private static void Icacls(string args)
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("icacls", args) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true })!;
+        p.WaitForExit();
+    }
 }

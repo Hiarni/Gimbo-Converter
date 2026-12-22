@@ -476,8 +476,9 @@ public sealed class FileLock : IDisposable
             var silent = LocalUtcNow() - last;
             if (silent >= TimeSpan.Zero && silent < limit.Value) return false;
             // Sieht nach verwaist aus oder liegt in der Zukunft: gegen die Uhr des Servers pruefen, damit eine falsch
-            // gehende PC-Uhr keine lebende Sperre uebernimmt.
-            if (ServerUtcNow(folder) is { } server) silent = server - last;
+            // gehende PC-Uhr keine lebende Sperre uebernimmt. Server-Zeit unbekannt: nicht verwaist, der naechste Versuch prueft neu.
+            if (ServerUtcNow(folder) is not { } server) return false;
+            silent = server - last;
             return silent >= limit.Value;
         }
         catch
