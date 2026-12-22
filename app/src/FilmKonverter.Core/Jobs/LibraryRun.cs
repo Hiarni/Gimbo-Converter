@@ -452,7 +452,7 @@ public sealed class LibraryRun : IFileSkip
     // Wie oft ein freier Platz die Warteschlange neu liest, solange ein anderer Platz noch arbeitet (Tests verkürzen das).
     public TimeSpan QueueIdlePoll { get; init; } = TimeSpan.FromSeconds(3);
     private List<QueueEntry> _qEntries = [];
-    private DateTime _qStamp = DateTime.MinValue;
+    private (DateTime, long) _qStamp;
     private DateTime _qReadAt = DateTime.MinValue;
     private readonly Dictionary<string, List<string>> _qFiles = [];
     private readonly Dictionary<string, (int Claimed, int Done)> _qProgress = [];
@@ -482,7 +482,8 @@ public sealed class LibraryRun : IFileSkip
         {
             var stamp = WorkQueue.Stamp(_p.OutputDir);
             List<QueueEntry>? fresh = null;
-            lock (_qLock) if (stamp != _qStamp) _qStamp = stamp; else stamp = default;
+            // forceRead: auch bei gleicher Kennung lesen, die Änderung kann im selben Zeitstempel liegen.
+            lock (_qLock) if (forceRead || stamp != _qStamp) _qStamp = stamp; else stamp = default;
             if (stamp != default && WorkQueue.TryRead(_p.OutputDir, out var list)) fresh = list;
             else if (stamp != default) lock (_qLock) _qStamp = default;
             if (fresh is not null)
@@ -502,6 +503,7 @@ public sealed class LibraryRun : IFileSkip
         while (true)
         {
             QueueEntry? toExpand = null;
+            var busy = false;
             var toRemove = new List<string>();
             (string, string, bool)? result = null;
             lock (_qLock)
@@ -518,16 +520,17 @@ public sealed class LibraryRun : IFileSkip
                 foreach (var e in _qEntries)
                 {
                     if (_qExhausted.Contains(e.Id)) continue;
+                    // Löst ein anderer Platz ihn gerade auf (bei einem ganzen Ordner auf dem NAS lange): erst die übrigen Einträge.
+                    if (_qExpanding.Contains(e.Id))
+                    {
+                        busy = true;
+                        continue;
+                    }
                     if (!_qFiles.TryGetValue(e.Id, out var fs))
                     {
-                        // Löst ein anderer Platz ihn gerade auf: auf dessen Ergebnis warten statt dieselbe Suche noch einmal.
-                        while (_qExpanding.Contains(e.Id)) Monitor.Wait(_qLock);
-                        if (!_qFiles.TryGetValue(e.Id, out fs))
-                        {
-                            toExpand = e;
-                            _qExpanding.Add(e.Id);
-                            break;
-                        }
+                        toExpand = e;
+                        _qExpanding.Add(e.Id);
+                        break;
                     }
                     foreach (var f in fs)
                     {
@@ -570,7 +573,13 @@ public sealed class LibraryRun : IFileSkip
             }
             foreach (var id in toRemove) WorkQueue.Remove(_p.OutputDir, id);
             if (result is not null) return result;
-            if (toExpand is null) return null;
+            if (toExpand is null)
+            {
+                if (!busy) return null;
+                // Sonst nichts zu tun: auf das Ergebnis des anderen Platzes warten, statt diesen Platz zu beenden.
+                lock (_qLock) if (_qExpanding.Count > 0) Monitor.Wait(_qLock);
+                continue;
+            }
             QueueExpansion x;
             try { x = ExpandQueueEntry(toExpand); }
             catch

@@ -99,10 +99,11 @@ public static class WorkQueue
         return LockContent(lockDir) + "|" + created;
     }
 
-    public static DateTime Stamp(string outputRoot)
+    // Mit Größe: grobe NAS-Zeitstempel (1–2 s) bleiben bei zwei Änderungen kurz hintereinander gleich.
+    public static (DateTime Written, long Bytes) Stamp(string outputRoot)
     {
-        try { return File.GetLastWriteTimeUtc(FileOf(outputRoot)); }
-        catch { return DateTime.MinValue; }
+        try { var fi = new FileInfo(FileOf(outputRoot)); return fi.Exists ? (fi.LastWriteTimeUtc, fi.Length) : default; }
+        catch { return default; }
     }
 
     public static bool Modify(string outputRoot, Action<List<QueueEntry>> change)

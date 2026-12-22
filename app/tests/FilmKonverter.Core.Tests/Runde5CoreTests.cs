@@ -234,6 +234,15 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
             l.Add(new QueueEntry { Relative = "c.mkv", IsFile = true });
         }));
         var stamp = WorkQueue.Stamp(output);
+        // Grobe NAS-Zeitstempel: gleiche Zeit, andere Größe ist trotzdem eine Änderung.
+        var file = WorkQueue.FileOf(output);
+        var text = File.ReadAllText(file);
+        File.WriteAllText(file, text + " ");
+        File.SetLastWriteTimeUtc(file, stamp.Written);
+        Assert.NotEqual(stamp, WorkQueue.Stamp(output));
+        File.WriteAllText(file, text);
+        File.SetLastWriteTimeUtc(file, stamp.Written);
+        Assert.Equal(stamp, WorkQueue.Stamp(output));
         // Nichts passt: die Warteschlange wird nicht neu geschrieben.
         Assert.Equal(0, WorkQueue.Follow(output, input, [(Path.Combine(input, "x.mkv"), Path.Combine(input, "y.mkv")), (Path.Combine(root, "a.mkv"), Path.Combine(input, "z.mkv"))]));
         Assert.Equal(stamp, WorkQueue.Stamp(output));
