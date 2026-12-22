@@ -487,9 +487,9 @@ public sealed class LibraryRun : IFileSkip
     private readonly Dictionary<string, DateTime> _qSeenAt = [];
 
     // Again: die Datei war in diesem Lauf schon fertig und kommt für einen später eingereihten Eintrag noch einmal dran.
-    // War die Warteschlange beim Start geteilt, zeigt sie im Ablage-Aussetzer auf die lokale Kopie: dort fehlen die gemeinsamen
+    // War die Warteschlange in diesem Lauf schon geteilt, zeigt sie im Ablage-Aussetzer auf die lokale Kopie: dort fehlen die gemeinsamen
     // Einträge, der Lauf hielte sie für erledigt und endete. Im Aussetzer die zuletzt gelesene Liste behalten und nichts austragen.
-    private bool? _qShared;
+    private bool _qShared;
     private readonly HashSet<string> _qRemoveLater = [];
     private DateTime _qRemoveRetryAt = DateTime.MinValue;
 
@@ -516,8 +516,8 @@ public sealed class LibraryRun : IFileSkip
     private bool QueueOutage()
     {
         var shared = DataStore.State(_p.OutputDir) == SharingState.Shared;
-        _qShared ??= shared;
-        return _qShared == true && !shared;
+        if (shared) _qShared = true;
+        return _qShared && !shared;
     }
 
     private (string File, string Id, bool Again)? NextQueueFile(bool forceRead)

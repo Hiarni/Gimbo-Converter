@@ -648,6 +648,35 @@ public sealed class RunControlMediaTests(TestMedia m)
     }
 
     [Fact]
+    public async Task Beginnt_der_Lauf_im_Ablage_Aussetzer_wird_ein_spaeterer_trotzdem_erkannt()
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipNewerThanMinutes = 0;
+        p.SkipHevc = true;
+        foreach (var s in new[] { "Serie A", "Serie B" })
+        {
+            Directory.CreateDirectory(Path.Combine(input, s));
+            File.Copy(m.Hevc8, Path.Combine(input, s, "S01E01.mkv"));
+        }
+        Assert.Equal(1, WorkQueue.Add(output, input, [Path.Combine(input, "Serie B")], "PC1"));
+        // Beim Start ist die Ablage weg, mit der ersten Datei wieder da, mit der zweiten (aus der Warteschlange) erneut weg.
+        var started = 0;
+        var w = new Watch
+        {
+            OnStarted = _ =>
+            {
+                if (Interlocked.Increment(ref started) == 1) { DataStore.ResetUsable(); Thread.Sleep(5500); }
+                else DataStore.OutageForTests(output);
+            },
+        };
+        DataStore.OutageForTests(output);
+        try { await new LibraryRun(p, m.Tools, w) { UseQueue = true, Cache = null, WriteStatsLog = false }.RunAsync(CancellationToken.None); }
+        finally { DataStore.ResetUsable(); }
+        Assert.Equal(2, w.Tally.Done);
+        Assert.Empty(WorkQueue.Read(output));
+    }
+
+    [Fact]
     public async Task Warteschlangen_Dateien_zaehlen_in_der_Gesamtzahl_mit()
     {
         var p = NewProfile(out var input, out var output);
