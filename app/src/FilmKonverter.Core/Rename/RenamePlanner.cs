@@ -1108,7 +1108,8 @@ public static partial class RenamePlanner
         // Sekundengenauer Name plus Kurzkennung und CreateNew: ein zweiter Lauf in derselben Sekunde (oder von einem
         // gleichnamigen PC) ueberschreibt nie das Protokoll eines anderen.
         var journal = Path.Combine(journalDir, $"{DateTime.Now:yyyy-MM-dd_HH-mm-ss}_{FileLock.ComputerName}_{Guid.NewGuid().ToString("N")[..6]}.jsonl");
-        using var w = new StreamWriter(new FileStream(journal, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(false)) { AutoFlush = true };
+        // WriteThrough: jede Zeile liegt auf dem NAS, bevor die Datei umbenannt wird, sonst fehlte sie Rückgängig nach einem Absturz.
+        using var w = new StreamWriter(new FileStream(journal, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 4096, FileOptions.WriteThrough), new UTF8Encoding(false)) { AutoFlush = true };
         var lib0 = list.Select(i => i.Library).FirstOrDefault(l => l is not null);
         w.WriteLine(JsonSerializer.Serialize(new JournalHeader(lib0?.InputRoot ?? ResolveFolders(list[0].Source).SeriesDir, lib0?.OutputRoot ?? "", FileLock.ComputerName, DateTime.Now, list.Count)
         {
