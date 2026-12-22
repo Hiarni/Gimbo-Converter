@@ -1564,7 +1564,12 @@ public static partial class RenamePlanner
             if (!DistinctStores(item).All(Reachable)) { Block(m); continue; }
             foreach (var late in Moves(item, folders))
                 if (known.Add(late.From)) result.Add(new FileMove(late.To, late.From));
-            if (DistinctStores(item).Any(s => folders.Unreadable(new LibraryPaths(s.InputRoot, s.OutputRoot, m.To).TargetDir))) Block(m);
+            foreach (var s in DistinctStores(item))
+            {
+                var dir = new LibraryPaths(s.InputRoot, s.OutputRoot, m.To).TargetDir;
+                // Fehlt der Ordner, kann das Ziel auch erst während dieser Schleife weggefallen sein: neu prüfen statt der gemerkten Antwort.
+                if (folders.Unreadable(dir) || !Directory.Exists(dir) && !(reachable[s.OutputRoot] = TargetReachable(s))) Block(m);
+            }
         }
         return result;
     }
