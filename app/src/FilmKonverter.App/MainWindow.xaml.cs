@@ -513,6 +513,7 @@ public partial class MainWindow
                 return;
             }
             app.SettingsPage.CancelAppUpdateLoading();
+            app.Ffmpeg.CancelUpdate();
         }
         else if ((run.IsBusy || converting || repairing) && s.ConfirmExit && !QuietExit)
         {

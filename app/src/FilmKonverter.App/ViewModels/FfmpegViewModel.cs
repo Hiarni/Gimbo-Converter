@@ -295,15 +295,22 @@ public sealed partial class FfmpegViewModel : ObservableObject
     /// <summary>Ein gefundenes Update ohne Knopfdruck einspielen; im Dauerbetrieb zwischen zwei Durchläufen erlaubt, der Lauf arbeitet mit dem bisherigen ffmpeg weiter.</summary>
     public async Task<bool> InstallAutomaticallyAsync()
     {
-        if (_offer is null || !UpdateAvailable || Updating || !_app.MayAutoUpdate()) return false;
-        // Von dieser Version bist du zurückgegangen: nicht still wieder einspielen, erst eine neuere (von Hand geht es immer).
-        if (_app.Settings.FfmpegRolledBack is { Length: > 0 } left && !FfmpegUpdate.IsNewer(_offer, left)) return false;
+        if (!AutoInstallWanted || _offer is null || Updating || !_app.MayAutoUpdate()) return false;
         _app.WriteLog($"ffmpeg-Update: automatisch auf {_offer.Version}");
         await InstallCoreAsync(auto: true);
         return !UpdateAvailable;
     }
 
+    // Von dieser Version bist du zurückgegangen: nicht still wieder einspielen, erst eine neuere (von Hand geht es immer).
+    public bool AutoInstallWanted => _offer is { } offer && UpdateAvailable
+        && !(_app.Settings.FfmpegRolledBack is { Length: > 0 } left && !FfmpegUpdate.IsNewer(offer, left));
+
     private bool Blocked(bool auto) => auto ? !_app.MayAutoUpdate(ignoreUpdateBusy: true) : _app.WorkInProgress;
+
+    private CancellationTokenSource? _updateCts;
+
+    // Beim Beenden: nur das Laden abbrechen, das Umstellen danach dauert Sekunden und bleibt ganz.
+    public void CancelUpdate() => _updateCts?.Cancel();
 
     private async Task InstallCoreAsync(bool auto)
     {
@@ -317,13 +324,16 @@ public sealed partial class FfmpegViewModel : ObservableObject
         UpdateProgress = 0;
         var loading = L.T($"Lade ffmpeg {_offer.Version} von {_offer.Source} …", $"Downloading ffmpeg {_offer.Version} from {_offer.Source} …");
         UpdateText = loading;
+        using var cts = new CancellationTokenSource();
+        _updateCts = cts;
         try
         {
             var reference = await BundledToolsAsync();
             using var http = FfmpegUpdate.CreateClient();
             var progress = new Progress<double>(p => UpdateProgress = p * 100);
             var detail = new Progress<string>(d => UpdateText = loading + " " + d);
-            var folder = await FfmpegUpdate.InstallAsync(http, _offer, AppState.FfmpegUpdateRoot, reference, progress, detail: detail);
+            var folder = await FfmpegUpdate.InstallAsync(http, _offer, AppState.FfmpegUpdateRoot, reference, progress, cts.Token, detail);
+            _updateCts = null;
             if (Blocked(auto))
             {
                 try { Directory.Delete(folder, recursive: true); } catch { }
@@ -360,6 +370,10 @@ public sealed partial class FfmpegViewModel : ObservableObject
                              $"Updated to {_offer.Version}. The previous version is kept for “Back to previous”.");
             Refresh();
         }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            UpdateText = L.T("Update abgebrochen.", "Update cancelled.");
+        }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
         {
             UpdateText = ex is InvalidOperationException ? ex.Message : L.T("Update fehlgeschlagen: ", "Update failed: ") + ex.Message;
@@ -367,6 +381,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
         }
         finally
         {
+            _updateCts = null;
             Updating = false;
             OnPropertyChanged(nameof(CanRollback));
         }

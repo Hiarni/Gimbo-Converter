@@ -474,7 +474,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         _autoBusy = true;
         try
         {
-            if (app.Ffmpeg.UpdateAvailable && TryAttempt("ffmpeg"))
+            if (app.Ffmpeg.AutoInstallWanted && TryAttempt("ffmpeg"))
             {
                 if (await app.Ffmpeg.InstallAutomaticallyAsync())
                     app.Run.UpdateNotice = L.T("ffmpeg wurde automatisch aktualisiert. ", "ffmpeg was updated automatically. ") + app.Ffmpeg.UpdateText;
