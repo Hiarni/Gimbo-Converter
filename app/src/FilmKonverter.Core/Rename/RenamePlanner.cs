@@ -764,7 +764,7 @@ public static partial class RenamePlanner
         for (var i = tokens.Length - 1; i > 0; i--)
         {
             var t = tokens[i];
-            if (SubtitleFlags.Contains(t) || t.Length is 2 or 3 && Languages.IsCode(t)) tail.Insert(0, t);
+            if (SubtitleFlags.Contains(t) || t.Length is 2 or 3 && (Languages.IsKnown(t) || t.All(char.IsLower) && Languages.IsCode(t))) tail.Insert(0, t);
             else break;
         }
         return (tail.Count > 0 ? "." + string.Join(".", tail) : "") + ext;

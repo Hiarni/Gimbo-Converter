@@ -83,6 +83,7 @@ public sealed class RenameCompanionTests
     [InlineData("Alt.S01E01.sv.srt", ".sv.srt")]
     [InlineData("Alt.S01E01.dan.forced.srt", ".dan.forced.srt")]
     [InlineData("Alt.S01E01.fi.srt", ".fi.srt")]
+    [InlineData("Show.S03E05.Let.It.Be.srt", ".srt")]
     public void Kennungen_alter_Dateien_bleiben(string file, string suffix) => Assert.Equal(suffix, RenamePlanner.OrphanSuffix(file));
 
     [Fact]

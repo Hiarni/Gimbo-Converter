@@ -337,7 +337,8 @@ public static partial class EpisodeParser
         var dash = t.IndexOf('-');
         if (dash <= 0) return false;
         var tail = t[(dash + 1)..];
-        return tail.Length >= 3 && char.IsUpper(tail[0]) && tail.Skip(1).All(char.IsLower) && !ReleaseTags.Contains(tail);
+        return tail.Length >= 3 && char.IsUpper(tail[0]) && tail.Skip(1).All(char.IsLower) && !ReleaseTags.Contains(tail)
+            && !ReleaseTags.Contains(t) && !ReleaseTags.Contains(t.Replace("-", ""));
     }
 
     // Ein gewöhnliches Wort (nur Buchstaben, nicht in Großbuchstaben wie „HEVC“ oder „WEB“).

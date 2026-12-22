@@ -140,6 +140,8 @@ public sealed class Runde7Tests
     [InlineData("Das DVD-Komplott", "Das DVD-Komplott")]
     [InlineData("Die ZDF-Hitparade", "Die ZDF-Hitparade")]
     [InlineData("Die SD-Karte", "Die SD-Karte")]
+    [InlineData("Pilot DVD-Rip", "Pilot")]
+    [InlineData("Pilot Blu-Ray", "Pilot")]
     [InlineData("Ein Tag bei RTL 1080p WEB-DL", "Ein Tag bei")]
     [InlineData("Titel.RTL.1080p", "Titel")]
     [InlineData("Titel 1080p WEB-DL x264-FLUX", "Titel")]
