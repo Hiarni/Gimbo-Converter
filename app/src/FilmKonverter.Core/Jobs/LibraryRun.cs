@@ -309,6 +309,8 @@ public sealed class LibraryRun : IFileSkip
                         _fileNo[slot] = number;
                     }
                     var fct = fileCts.Token;
+                    var ownTemp = new LibraryPaths(_p.InputDir, _p.OutputDir, file).Temp;
+                    _inWork[ownTemp] = 0;
                     while (true)
                     {
                         try
@@ -404,6 +406,7 @@ public sealed class LibraryRun : IFileSkip
                     // der Eintrag bleibt und kommt später erneut dran, statt als erledigt ausgetragen zu werden.
                     if (queueId is not null && tooNew) QueueFileTooNew(queueId, file);
                     else if (queueId is not null && final) QueueFileDone(queueId);
+                    _inWork.TryRemove(ownTemp, out _);
                     _obs.FileFinished(start, end);
                     if (end.Outcome == Outcome.Cancelled) { anyCancelled = true; return; }
                 }
@@ -2077,12 +2080,17 @@ public sealed class LibraryRun : IFileSkip
     // Statisch, damit auch ein neuer Lauf im selben Programmstart sie wegräumt, bevor er wegen Platzmangels anhält.
     private static readonly ConcurrentDictionary<string, string> LeftTemps = new(StringComparer.OrdinalIgnoreCase);
 
+    // Dateien, an denen ein Platz dieses Laufs gerade ist (auch zwischen zwei Versuchen): deren Rest räumt der Versuch selbst weg,
+    // fremdes Sperren dazwischen ließe ihn „in Arbeit auf diesem PC“ melden.
+    private readonly ConcurrentDictionary<string, byte> _inWork = new(StringComparer.OrdinalIgnoreCase);
+
     // Nur mit eigener Sperre löschen: inzwischen kann ein anderer PC die Datei übernommen haben und unter demselben Namen schreiben.
     private bool CleanLeftTemps()
     {
         var freed = false;
         foreach (var (temp, lockPath) in LeftTemps)
         {
+            if (_inWork.ContainsKey(temp)) continue;
             try
             {
                 if (!File.Exists(temp))
