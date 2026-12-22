@@ -73,6 +73,19 @@ public sealed class NeunteFixTests
     }
 
     [Fact]
+    public void Gleichnamige_Zweitdatei_wird_beim_Umbenennen_als_Konflikt_gezeigt()
+    {
+        var root = NewDir("dup");
+        var dir = Path.Combine(root, "Serie", "Staffel 1");
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "Serie.S01E01.Pilot.mkv"), new byte[2000]);
+        File.WriteAllBytes(Path.Combine(dir, "Serie.S01E01.Pilot.mp4"), new byte[1000]);
+        var items = RenamePlanner.Analyze([root], new RenameOptions { LocalJournalDir = Path.Combine(root, "_lokal") });
+        Assert.Equal(2, items.Count);
+        Assert.All(items, i => Assert.Equal(RenameStatus.Conflict, i.Status));
+    }
+
+    [Fact]
     public void Zwei_Quellen_ein_Ziel_Lauf_und_Anzeige_nutzen_dieselbe_Ablage()
     {
         var root = Path.Combine(TestTemp.Root, "n9-link-" + Guid.NewGuid().ToString("N")[..8]);

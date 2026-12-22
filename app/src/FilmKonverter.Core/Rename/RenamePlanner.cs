@@ -153,9 +153,14 @@ public static partial class RenamePlanner
         var list = new List<string>();
         foreach (var src in sources.Where(s => !string.IsNullOrWhiteSpace(s)))
         {
-            IEnumerable<string> files = Directory.Exists(src)
-                ? Scanner.Find(src, new ScanFilter { Extensions = exts }).Files
-                : File.Exists(src) && exts.Contains(Path.GetExtension(src)) ? [Path.GetFullPath(src)] : [];
+            IEnumerable<string> files;
+            if (Directory.Exists(src))
+            {
+                // Auch die vom Scanner verworfene gleichnamige Zweitdatei: sonst bliebe sie beim alten Namen und käme danach als eigene Quelle dran.
+                var r = Scanner.Find(src, new ScanFilter { Extensions = exts });
+                files = r.Files.Concat(r.DroppedDuplicates);
+            }
+            else files = File.Exists(src) && exts.Contains(Path.GetExtension(src)) ? [Path.GetFullPath(src)] : [];
             foreach (var f in files)
                 if (seen.Add(f)) list.Add(f);
         }
@@ -833,7 +838,7 @@ public static partial class RenamePlanner
     {
         try
         {
-            return Moves(item, folders).Select(m => m.From).Where(f => item.Orphans.Any(o => string.Equals(o.File, f, StringComparison.OrdinalIgnoreCase))).ToList();
+            return Moves(item, folders, marks: false).Select(m => m.From).Where(f => item.Orphans.Any(o => string.Equals(o.File, f, StringComparison.OrdinalIgnoreCase))).ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -841,7 +846,8 @@ public static partial class RenamePlanner
         }
     }
 
-    public static List<FileMove> Moves(RenameItem item, FolderFiles? folders = null)
+    // marks: false lässt Merkliste und Prüfvermerke weg (zwei Ordnersuchen je Folge auf dem NAS), wo nur Videos und Begleitdateien zählen.
+    public static List<FileMove> Moves(RenameItem item, FolderFiles? folders = null, bool marks = true)
     {
         var moves = new List<FileMove>();
         var oldName = item.OldName;
@@ -863,6 +869,7 @@ public static partial class RenamePlanner
                     moves.Add(new FileMove(p.Output, Path.Combine(p.TargetDir, newName + ".mkv")));
                     foreach (var c in Companions(p.Output, folders)) moves.Add(new FileMove(c, Swap(c)));
                 }
+                if (!marks) continue;
                 foreach (var f in MarkList.OwnMarks(p.MarkDir, oldName)) moves.Add(new FileMove(f, Swap(f)));
                 var verifyDir = p.RelativeDir.Length == 0
                     ? DataStore.VerifyMarks(p.OutputRoot)
@@ -1030,7 +1037,7 @@ public static partial class RenamePlanner
                 continue;
             }
             // Auch im Zielordner (Ausgabe und ihre Begleitdateien); Vermerke in der Ablage ersetzt Execute selbst.
-            if (Moves(it, moveFolders).FirstOrDefault(m => !string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase)
+            if (Moves(it, moveFolders, marks: false).FirstOrDefault(m => !string.Equals(m.From, m.To, StringComparison.OrdinalIgnoreCase)
                     && FilesIn(Path.GetDirectoryName(m.To)!).Names.Contains(Path.GetFileName(m.To))
                     && !DistinctStores(it).Any(s => DataStore.InStore(s.OutputRoot, m.To))) is { } taken)
             {
