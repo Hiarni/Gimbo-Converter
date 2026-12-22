@@ -1615,9 +1615,12 @@ public sealed class LibraryRun : IFileSkip
             // Die Prüfung dekodiert bewusst mit dem Prozessor: NVDEC war zwar rund 1,6- bis 3,7-mal schneller, hat aber in Tests
             // manche Fehler mitten in den Bilddaten nicht gemeldet (z. B. 0 statt 4). Vor dem Übernehmen zählt Sicherheit.
             int? sourceDamaged = null;
+            // Kopiertes Video immer ganz: ein Schaden der Quelle weiter hinten bekäme sonst keinen Vermerk, und jeder Prüflauf
+            // meldete die Datei als defekt und ließe sie neu bauen.
+            var fullDecode = _p.FullDecodeTest || plan.VideoCopy;
             var dres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath,
-                ArgsBuilder.BuildDecodeTest(paths.Temp, _p.FullDecodeTest, FfmpegTools.NullTarget), decodeOptions),
-                "Decode", _p.FullDecodeTest, ct).ConfigureAwait(false);
+                ArgsBuilder.BuildDecodeTest(paths.Temp, fullDecode, FfmpegTools.NullTarget), decodeOptions),
+                "Decode", fullDecode, ct).ConfigureAwait(false);
             if (dres.Cancelled) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             if (!dres.Started) { DeleteTempIfOwned(fileLock, paths); return FfmpegNotStarted(dres, state); }
             if (dres.Stalled)
@@ -1665,7 +1668,7 @@ public sealed class LibraryRun : IFileSkip
                 Info(L.T("Hinweis", "Note"), L.T("Das Video ist unverändert übernommen und war im Original schon so beschädigt, das Ergebnis ist nicht schlechter.", "The video is copied unchanged and was already damaged like this in the original, the result is not worse."), LineKind.Warn);
                 sourceDamaged = Math.Max(decodeErrors.Count, dres.DecodeErrorCount);
             }
-            else Info("Test", _p.FullDecodeTest ? L.T("vollständig dekodiert, keine Fehler", "fully decoded, no errors") : L.T("Anfang dekodiert, keine Fehler", "beginning decoded, no errors"), LineKind.Ok);
+            else Info("Test", fullDecode ? L.T("vollständig dekodiert, keine Fehler", "fully decoded, no errors") : L.T("Anfang dekodiert, keine Fehler", "beginning decoded, no errors"), LineKind.Ok);
 
             if (_p.SsimCheck && !plan.VideoCopy && outInfo?.Video is { } sv)
             {
@@ -1820,8 +1823,8 @@ public sealed class LibraryRun : IFileSkip
             }
             CopySidecars(source, paths);
             // Ohne vollständige Prüfung ist die Fehlerzahl der ganzen Datei unbekannt: die legt der erste Prüflauf fest.
-            if (sourceDamaged is { } found) MarkList.MarkSourceDamaged(paths.OutputRoot, paths.Output, newBytes, _p.FullDecodeTest ? found : null);
-            if (_p.FullDecodeTest) MarkList.MarkVerified(paths.OutputRoot, paths.Output, newBytes, "beim Kodieren");
+            if (sourceDamaged is { } found) MarkList.MarkSourceDamaged(paths.OutputRoot, paths.Output, newBytes, fullDecode ? found : null);
+            if (fullDecode) MarkList.MarkVerified(paths.OutputRoot, paths.Output, newBytes, "beim Kodieren");
             if (newBytes * 100d / srcBytes <= Limit || plan.VideoCopy || existingBroken) MarkList.MarkOk(paths, tag, srcBytes, newBytes);
 
             // Wird eine kaputte Zieldatei (oder nur der Ton) durch eine größere ersetzt, ist nichts gespart: nie negativ zählen.
@@ -2193,8 +2196,8 @@ public sealed class LibraryRun : IFileSkip
     // die Videobilder zählen. Hung: ffmpeg hing, sagt nichts über die Datei.
     private async Task<(bool NotWorse, bool Hung)> CopiedVideoNotWorseAsync(int slot, string source, string temp, RunOptions options, CancellationToken ct)
     {
-        var sres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(source, _p.FullDecodeTest, FfmpegTools.NullTarget), options),
-            "Decode", _p.FullDecodeTest, ct).ConfigureAwait(false);
+        var sres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(source, true, FfmpegTools.NullTarget), options),
+            "Decode", true, ct).ConfigureAwait(false);
         if (sres.Cancelled || !sres.Started) return (false, false);
         if (sres.Stalled) return (false, true);
         // Quelle sauber: dann hat der Umbau etwas kaputt gemacht.

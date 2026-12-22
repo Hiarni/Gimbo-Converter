@@ -1,3 +1,5 @@
+using FilmKonverter.Core.Encoding;
+using FilmKonverter.Core.Util;
 using FilmKonverter.Core.Jobs;
 using FilmKonverter.Core.Library;
 using FilmKonverter.Core.Media;
@@ -455,6 +457,38 @@ public sealed class LibraryTests(TestMedia m)
         rec = new Recorder();
         await new VerifyRun(p, m.Tools, rec).RunAsync(new VerifyOptions { Files = [ok], SkipNewerThanMinutes = 0 }, CancellationToken.None);
         Assert.Equal(Outcome.Encoded, rec.EndOf("geprueft").Outcome);
+    }
+
+    [SkippableFact]
+    public async Task Nur_Ton_Umbau_prueft_das_kopierte_Video_ganz_auch_ohne_vollstaendige_Pruefung()
+    {
+        var (p, input, output) = NewLibrary();
+        var src = Path.Combine(input, "S", "Folge.mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(src)!);
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24", "-f", "lavfi", "-i", "sine=440:sample_rate=48000", "-t", "10",
+            "-map", "0:v", "-map", "1:a", "-map", "1:a", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:keyint=24",
+            "-c:a", "ac3", "-metadata:s:a:0", "language=deu", "-metadata:s:a:1", "language=fra", src]);
+        // Schaden nur in der zweiten Hälfte: die ersten 10 Bilder sind sauber.
+        using (var fs = new FileStream(src, FileMode.Open, FileAccess.ReadWrite))
+            for (var i = 0; i < 6; i++) { fs.Position = fs.Length * (12 + i) / 20; fs.Write(Enumerable.Repeat((byte)0xFF, 200).ToArray()); }
+        File.SetLastWriteTime(src, DateTime.Now.AddHours(-1));
+        async Task<int> Errors(bool full)
+        {
+            var r = await ProcessRunner.RunAsync(m.Tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(src, full, FfmpegTools.NullTarget), TimeSpan.FromMinutes(2));
+            return ArgsBuilder.DecodeErrors(r.StdErr.Split('\n').Where(l => l.Trim().Length > 0)).Count;
+        }
+        Skip.If(await Errors(true) == 0 || await Errors(false) > 0, "Schaden liegt nicht nur hinten oder wird nicht bemerkt.");
+        p.MinRateMbit = 50;
+        p.AudioOnlyForSkipped = true;
+        p.AudioLanguages = "de";
+        p.ConvertDts = false;
+        p.FullDecodeTest = false;
+        var rec = await Run(p);
+        var outFile = new LibraryPaths(input, output, src).Output;
+        Assert.True(File.Exists(outFile), string.Join(" | ", rec.Lines.Select(l => l.Text)));
+        var size = new FileInfo(outFile).Length;
+        Assert.True(MarkList.SourceErrors(output, outFile, size) > 0);
+        Assert.True(MarkList.IsVerified(output, outFile, size));
     }
 
     [SkippableFact]
