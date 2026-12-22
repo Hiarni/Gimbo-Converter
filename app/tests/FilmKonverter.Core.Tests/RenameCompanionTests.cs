@@ -308,6 +308,30 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Rueckgaengig_nimmt_eine_erst_danach_kodierte_Ausgabe_mit()
+    {
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(root, "Ziel");
+        var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E05.Titel.German.1080p.mkv"));
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(source, target)],
+        };
+        var r = RenamePlanner.Execute(RenamePlanner.Analyze([source], opt), opt);
+        Assert.Equal(1, r.Renamed);
+        var renamed = Path.Combine(Path.GetDirectoryName(a)!, "Show - S01E05 - Titel.mkv");
+        Assert.True(File.Exists(renamed));
+        // Danach kodiert ein PC die Folge unter dem neuen Namen.
+        var lateOut = Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, renamed).Output);
+        RenamePlanner.Undo(r.Journal!);
+        Assert.True(File.Exists(a));
+        Assert.False(File.Exists(lateOut));
+        Assert.True(File.Exists(new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output));
+    }
+
+    [Fact]
     public void Verwaiste_Begleitdatei_bleibt_beim_Rueckgaengig_bei_ihrer_Folge()
     {
         var root = NewRoot();

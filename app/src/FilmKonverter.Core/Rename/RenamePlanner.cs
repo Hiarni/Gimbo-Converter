@@ -1496,7 +1496,7 @@ public static partial class RenamePlanner
             }
             read.Add(m);
         }
-        var moves = WithoutRolledBack(read);
+        var moves = WithLateOutputs(WithoutRolledBack(read), HeaderLibraries(header));
         foreach (var m in moves)
         {
             var dir = Path.GetDirectoryName(m.To) ?? "";
@@ -1515,6 +1515,31 @@ public static partial class RenamePlanner
         {
             foreach (var l in locks) l.Dispose();
         }
+    }
+
+    // Nach dem Umbenennen kodiert (anderer PC, späterer Lauf): Ausgabe und Vermerke stehen nicht im Protokoll, gehören aber zur Folge.
+    // Sonst hieße die Quelle wieder alt, die Ausgabe neu, und der nächste Lauf kodierte die Folge noch einmal.
+    private static List<FileMove> WithLateOutputs(List<FileMove> moves, List<RenameLibrary> libs)
+    {
+        if (libs.Count == 0) return moves;
+        var known = moves.Select(m => m.To).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var folders = new FolderFiles();
+        var result = new List<FileMove>(moves.Count);
+        foreach (var m in moves)
+        {
+            result.Add(m);
+            if (!DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(m.To)) || LibraryFor(m.To, libs) is not { } lib
+                || libs.Any(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && Scanner.IsInside(m.To, l.OutputRoot) && !PathText.Same(l.InputRoot, l.OutputRoot))
+                || DataStore.InStore(lib.OutputRoot, m.To)) continue;
+            var item = new RenameItem
+            {
+                Source = m.To, RelativeSource = "", Info = new EpisodeInfo(), Library = lib, SameSource = SameSourceAs(lib, libs),
+                NewName = Path.GetFileNameWithoutExtension(m.From),
+            };
+            foreach (var late in Moves(item, folders))
+                if (known.Add(late.From)) result.Add(new FileMove(late.To, late.From));
+        }
+        return result;
     }
 
     private static string Busy(string file) =>
