@@ -102,13 +102,16 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
             else
             {
                 observer.ScanStarted(root);
-                var scan = await Task.Run(() => Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = Window(opt), Cancel = ct }), ct);
-                files = scan.Files;
-                if (opt.Days > 0)
+                // Die Tagesgrenze fragt je Datei das NAS ab: mit im Hintergrund und abbrechbar, sonst stünde der Start bei tausenden Folgen.
+                var cut = opt.Days > 0 ? DateTime.Now.AddDays(-opt.Days) : (DateTime?)null;
+                var (scan, recent) = await Task.Run(() =>
                 {
-                    var cut = DateTime.Now.AddDays(-opt.Days);
-                    files = files.Where(f => File.GetLastWriteTime(f) >= cut || File.GetCreationTime(f) >= cut).ToList();
-                }
+                    var s = Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = Window(opt), Cancel = ct });
+                    var r = cut is not { } c ? s.Files
+                        : s.Files.Where(f => { ct.ThrowIfCancellationRequested(); return File.GetLastWriteTime(f) >= c || File.GetCreationTime(f) >= c; }).ToList();
+                    return (s, r);
+                }, ct);
+                files = recent;
                 if (scan.TooNew > 0)
                 {
                     Counters.Filtered = scan.TooNew;
