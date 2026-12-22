@@ -63,6 +63,8 @@ public static partial class ErrorMarks
         catch { return null; }
     }
 
+    public static Action<string>? AfterWriteForTests { get; set; }
+
     public static int Add(LibraryPaths p, long sourceBytes, string reason)
     {
         try
@@ -73,18 +75,28 @@ public static partial class ErrorMarks
             foreach (var old in Own(dir, p).Where(o => !SamePath(o, f))) TryDelete(p, old);
             var text = string.Join(" ", reason.Split('\r', '\n').Select(x => x.Trim()).Where(x => x.Length > 0));
             var count = 0;
+            var line = $"{DateTime.Now:yyyy-MM-dd HH:mm} - {OwnTag} - {text}";
+            var firstCount = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             // Faellt der gemeinsame Ordner gerade weg, schreibt WriteFile lokal weiter (dort liegt die Sicherung der
             // bisherigen Zeilen) und merkt den Vermerk fuer den naechsten Abgleich vor, statt ihn zu verlieren.
             var ok = DataStore.WriteFile(p.OutputRoot, f, target =>
             {
                 var lines = File.Exists(target) ? File.ReadAllLines(target).Where(l => l.Trim().Length > 0).ToList() : [];
-                lines.Add($"{lines.Count + 1} - {DateTime.Now:yyyy-MM-dd HH:mm} - {OwnTag} - {text}");
+                // Zweiter Versuch, nachdem nur die Antwort des NAS verloren ging: die Zeile steht schon da, nicht doppelt zählen.
+                var before = firstCount.TryAdd(target, lines.Count) ? lines.Count : firstCount[target];
+                if (lines.Count == before + 1 && lines[^1] == $"{lines.Count} - {line}")
+                {
+                    count = lines.Count;
+                    return;
+                }
+                lines.Add($"{lines.Count + 1} - {line}");
                 // Über eine Hilfsdatei: reißt das Schreiben ab (NAS weg), bleibt der bisherige Zähler, statt bei 0 neu zu beginnen.
                 var tmp = target + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
                 try
                 {
                     File.WriteAllLines(tmp, lines);
                     File.Move(tmp, target, overwrite: true);
+                    AfterWriteForTests?.Invoke(target);
                 }
                 finally
                 {

@@ -566,6 +566,31 @@ public class DataStoreLocalTests
     }
 
     [Fact]
+    public void Verlorene_Antwort_beim_Fehlervermerk_zaehlt_den_Fehler_nicht_doppelt()
+    {
+        var lib = NewLib();
+        var p = Paths(lib, "Serie", "Folge.mkv");
+        MarkList.Mark(Paths(lib, "Serie", "Alt.mkv"), "G95", "x", "CQ 27", 95);
+        DataStore.Sync(lib.Target);
+        var calls = 0;
+        // Geschrieben, aber die Antwort des NAS ging verloren („Netzwerkname nicht mehr verfügbar“, 64).
+        ErrorMarks.AfterWriteForTests = path =>
+        {
+            if (calls++ == 0) throw new IOException("Der angegebene Netzwerkname ist nicht mehr verfügbar.", unchecked((int)0x80070040));
+        };
+        try
+        {
+            Assert.Equal(1, ErrorMarks.Add(p, 500, "kaputt"));
+        }
+        finally
+        {
+            ErrorMarks.AfterWriteForTests = null;
+            DataStore.ResetUsable();
+        }
+        Assert.Equal(1, ErrorMarks.Get(p, 500)!.Count);
+    }
+
+    [Fact]
     public void Eine_nicht_uebertragbare_Datei_haelt_den_Abgleich_nicht_dauerhaft_an()
     {
         var lib = NewLib();
