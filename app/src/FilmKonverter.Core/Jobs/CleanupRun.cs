@@ -610,13 +610,13 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         catch (StalledException)
         {
             // Die Dekodierprüfung hing: nichts ersetzt, nichts vermerkt.
-            if (lk is not null && File.Exists(file)) FileReplace.TryDelete(temp);
+            if (lk is not null && File.Exists(file)) FileReplace.TryDeleteOwned(lk, temp);
             return Plain(Stuck());
         }
         catch (Exception ex)
         {
             // Ist das Original beim gescheiterten Ersetzen schon weg, ist die Temp-Datei die einzige Fassung: behalten.
-            if (lk is not null && File.Exists(file)) FileReplace.TryDelete(temp);
+            if (lk is not null && File.Exists(file)) FileReplace.TryDeleteOwned(lk, temp);
             else if (lk is not null && File.Exists(temp))
                 return Plain(new FileEnd(Outcome.Error, ex.Message + L.T($" Das Original fehlt, das Ergebnis liegt in {temp}.", $" The original is missing, the result is in {temp}.")));
             return Plain(new FileEnd(Outcome.Error, ex.Message));

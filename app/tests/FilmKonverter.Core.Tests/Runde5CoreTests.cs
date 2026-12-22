@@ -552,4 +552,33 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         Assert.Equal(before, (new FileInfo(file).Length, File.GetLastWriteTimeUtc(file)));
         Assert.Empty(Directory.GetFiles(root, "*.gimbo-tmp", SearchOption.AllDirectories));
     }
+
+    [SkippableFact]
+    public async Task Haengt_die_Pruefung_nach_einer_Sperruebernahme_bleibt_die_Zwischendatei_des_anderen_PCs()
+    {
+        var root = NewTempDir("r5-nb-fremd-");
+        var file = Path.Combine(root, "Bibliothek", "A1.mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24", "-f", "lavfi", "-i", "sine=440:sample_rate=48000", "-t", "2",
+            "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error:level-idc=62", "-c:a", "ac3", file]);
+        File.SetLastWriteTime(file, DateTime.Now.AddHours(-1));
+        var temp = CleanupRun.TempFor(file);
+        var info = Path.Combine(Path.GetDirectoryName(file)!, "A1.lock", "info.txt");
+        // Nach dem Umschreiben übernimmt ein anderer PC die Sperre, dann hängt die Dekodierprüfung.
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(root, "wrap"), m.Tools, $$"""
+            for a in "$@"; do
+              if [ "$a" = "matroska" ]; then "$REAL" "$@"; r=$?; printf 'ANDERER-PC\n' > '{{info.Replace('\\', '/')}}'; exit $r; fi
+              if [ "$a" = "null" ]; then sleep 120; exit 1; fi
+            done
+            exec "$REAL" "$@"
+            """);
+        var p = Profile.Nvidia();
+        p.InputDir = Path.Combine(root, "keine-quelle");
+        p.OutputDir = Path.Combine(root, "kein-ziel");
+        var obs = new Obs();
+        await new CleanupRun(p, tools, obs) { Cache = null, WriteStatsLog = false, StallTimeout = TimeSpan.FromSeconds(2) }
+            .RunAsync(new CleanupOptions { Files = [file], ApplyProfileRules = false }, CancellationToken.None);
+        Assert.Contains("hängt", obs.Files.Single().End.Message);
+        Assert.True(File.Exists(temp));
+    }
 }
