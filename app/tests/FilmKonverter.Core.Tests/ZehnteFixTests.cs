@@ -78,8 +78,16 @@ public sealed class ZehnteFixTests
     [InlineData("Show - S01E02 - A.I", "A.I")]
     [InlineData("Breaking Bad - S05E07 - ...And the Bag's in the River", "...And the Bag's in the River")]
     [InlineData("Show.S01E01.Mr.Robot.720p", "Mr Robot")]
+    [InlineData("The Office S01E01.Diversity.Day", "Diversity Day")]
+    [InlineData("Show - S01E01 - Pilot.FRENCH", "Pilot")]
+    [InlineData("Show - S01E05 - SKY HIGH", "SKY HIGH")]
+    [InlineData("Show - S01E05 - Final Battle", "Final Battle")]
     public void Folgentitel_ohne_Szene_Kennungen_und_mit_ihren_Punkten(string name, string title) =>
         Assert.Equal(title, EpisodeParser.Parse(name, null).Title);
+
+    [Fact]
+    public void Serienname_aus_Grossbuchstaben_bleibt() =>
+        Assert.Equal("FINAL SPACE", EpisodeParser.SeriesFromName("FINAL.SPACE.S01E01.720p").Series);
 
     [Theory]
     [InlineData("Blade Runner (1982) {edition-Final Cut}", "Blade Runner", "Final Cut")]
@@ -89,6 +97,7 @@ public sealed class ZehnteFixTests
     [InlineData("Movie (2010) {imdb-tt1234567}", "Movie", "")]
     [InlineData("Blade Runner (1982) - Theatrical Cut", "Blade Runner", "Theatrical Cut")]
     [InlineData("Das Boot (1981) - Kinofassung", "Das Boot", "Kinofassung")]
+    [InlineData("Movie (2010) - Final Version", "Movie", "Final Version")]
     public void Plex_Fassung_und_Kinofassung_bleiben_wie_benannt(string name, string title, string edition)
     {
         var i = EpisodeParser.ParseMovie(name);

@@ -237,10 +237,12 @@ public static partial class EpisodeParser
             if (start < 0) return "";
             var rest = name[start..];
             var pm = Parens().Match(rest);
-            if (!pm.Success || rest[..pm.Index].Trim(TitleTrim).Length > 0) return CleanTitle(rest, name.Contains(' ')).Trim();
+            // Mit Leerzeichen hinter der Kennung („S01E01 - A.I“) gehören Punkte eher zum Titel als bei „S01E01.Titel.Name“.
+            var spacedSep = start > 0 && name[start - 1] == ' ' || rest.Length > 0 && rest[0] == ' ';
+            if (!pm.Success || rest[..pm.Index].Trim(TitleTrim).Length > 0) return CleanTitle(rest, spacedSep).Trim();
             // Eine reine Jahreszahl in Klammern ("10x10 (2018)") ist kein Folgentitel.
             var inner = pm.Groups["t"].Value.Trim();
-            return OnlyYear().IsMatch(inner) ? "" : CleanTitle(inner, name.Contains(' ')).Trim();
+            return OnlyYear().IsMatch(inner) ? "" : CleanTitle(inner, spacedSep).Trim();
         }
         var title = TitleFrom(titleStart);
         return new EpisodeInfo
@@ -264,15 +266,16 @@ public static partial class EpisodeParser
     // Trenner vor und nach einem Titel, auch Gedankenstriche ("S01E04 – Titel").
     private static readonly char[] TitleTrim = [' ', '-', '.', '_', '–', '—'];
 
-    public static string CleanTitle(string rest) => CleanTitle(rest, null);
+    public static string CleanTitle(string rest) => CleanTitle(rest, false);
 
-    // spacedName: hat der ganze Dateiname Leerzeichen, gehört der Punkt auch in einem einzelnen Titelwort dazu („eps1.0_hellofriend“, „A.I“).
-    private static string CleanTitle(string rest, bool? spacedName)
+    // spacedSep: steht ein Leerzeichen vor dem Titel, bleibt der Punkt auch in einem einzelnen Titelwort („eps1.0_hellofriend“, „A.I“),
+    // außer ein Teil ist eine Release-Angabe („Pilot.FRENCH“).
+    private static string CleanTitle(string rest, bool spacedSep)
     {
         var s = rest.Trim(TitleTrim);
-        if (spacedName == true && rest.Trim(' ', '-', '_', '–', '—').StartsWith("...", StringComparison.Ordinal)) s = "..." + s;
+        if (spacedSep && rest.Trim(' ', '-', '_', '–', '—').StartsWith("...", StringComparison.Ordinal)) s = "..." + s;
         // Mit Leerzeichen ist der Punkt Teil des Titels ("Mr. Smith"); nur an Release-Angaben trennen ("Titel.1080p").
-        var spaced = spacedName ?? s.Contains(' ');
+        var spaced = s.Contains(' ') || spacedSep && !s.Split('.').Any(c => IsReleaseToken(c) || SceneChunk(c));
         var tokens = !spaced ? s.Split(new[] { '.', ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
             : s.Split(new[] { ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
                 .SelectMany(t => t.Contains('.') && t.Split('.').Any(IsReleaseToken) ? t.Split('.', StringSplitOptions.RemoveEmptyEntries) : [t]).ToArray();
@@ -302,6 +305,8 @@ public static partial class EpisodeParser
             // Szene-Kürzel in Großbuchstaben („WS.PDTV“, „UNRATED“); als normales Wort („The.Limited“) bleiben sie Titel.
             // Szene-Schreibweise mit kleinem i zählt mit („FiNAL“, „ANiME“), „Final“ als Wort nicht.
             if (bare.Any(char.IsLetter) && bare.Where(char.IsLower).All(c => c == 'i') && (SceneNoise.Contains(bare) || EditionWords.Contains(bare))) break;
+            if (SceneMaybe.Contains(bare) && bare.Where(char.IsLower).All(c => c == 'i')
+                && (bare.Contains('i') || next is not null && (IsReleaseToken(next) || SceneChunk(next)))) break;
             // Ein Jahr direkt vor Release-Angaben gehört zum Release, nicht zum Titel ("S01E01.2019.1080p.WEB").
             // Allein oder vor weiteren Wörtern bleibt es Titel ("1984", "2012 Revisited").
             if (YearToken().IsMatch(bare) && i + 1 < tokens.Length && IsReleaseToken(tokens[i + 1])) break;
@@ -450,9 +455,18 @@ public static partial class EpisodeParser
         "pdtv", "dsr", "dsrip", "real", "dirfix", "nfofix", "cam", "ts", "tc", "r5", "vostfr", "vost", "hybrid",
         "turkish", "tur", "norwegian", "finnish", "portuguese", "czech", "hungarian", "chinese", "hindi", "tamil", "telugu", "arabic",
         "greek", "hebrew", "latino", "castellano", "ukrainian", "korsub", "hc", "pal", "ntsc",
-        "doku", "ld", "final", "anime", "rerip", "repack2", "repack3", "proper2", "proper3", "sky", "magenta",
+        "rerip", "repack2", "repack3", "proper2", "proper3",
         "yify", "yts", "rarbg", "ettv", "eztv",
     };
+
+    // Szene-Kennungen, die auch Titelwörter sind („SKY HIGH“, „FINAL.SPACE“): nur in Szene-Schreibweise („FiNAL“) oder vor weiteren Angaben.
+    private static readonly HashSet<string> SceneMaybe = new(StringComparer.OrdinalIgnoreCase) { "doku", "ld", "final", "anime", "sky", "magenta" };
+
+    private static bool SceneChunk(string t)
+    {
+        var b = t.Trim('-', '[', ']', '(', ')');
+        return b.Any(char.IsLetter) && b.Where(char.IsLower).All(c => c == 'i') && (SceneNoise.Contains(b) || SceneMaybe.Contains(b) && b.Contains('i'));
+    }
 
     private static readonly HashSet<string> ClearMarkers = new(StringComparer.OrdinalIgnoreCase) { "dl", "ml", "dubbed", "subbed", "multi", "dual" };
 
@@ -515,6 +529,12 @@ public static partial class EpisodeParser
             else if (WeakTags.Contains(b) || WeakTags.Contains(core) || SceneNoise.Contains(b) || SceneNoise.Contains(core)) kinds[i] = TailKind.Weak;
             else if (ReleaseTags.Contains(b) || ReleaseTags.Contains(core) || IsYearOrResolution(b) || SxE().IsMatch(b)) kinds[i] = TailKind.Strong;
             else kinds[i] = TailKind.Word;
+        }
+        for (var i = toks.Count - 1; i >= 0; i--)
+        {
+            var b = Bare(toks[i]);
+            if (kinds[i] != TailKind.Word || !SceneMaybe.Contains(b) || b.Any(c => char.IsLower(c) && c != 'i')) continue;
+            if (b.Contains('i') || i + 1 < toks.Count && kinds[i + 1] is TailKind.Weak or TailKind.Strong) kinds[i] = TailKind.Weak;
         }
         // Rückwärts, damit auch Ketten wie „4K HDR Remaster“ ganz zur Fassung gehören.
         for (var i = toks.Count - 2; i >= 0; i--)
