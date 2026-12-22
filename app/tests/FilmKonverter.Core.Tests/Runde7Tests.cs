@@ -439,6 +439,7 @@ public sealed class Runde7AblageTests
         Assert.NotNull(local);
         Directory.CreateDirectory(local);
         var old = Line("alt1.mkv", DateTime.UtcNow.AddDays(-2)) + Line("alt2.mkv", DateTime.UtcNow.AddDays(-1));
+        Directory.CreateDirectory(shared);
         File.WriteAllText(Path.Combine(shared, "PC-X.jsonl"), old);
         File.WriteAllText(Path.Combine(local, "PC-X.jsonl"), old);
         // Der Spiegel ist beim Zurücksetzen gerade offen und bleibt liegen.
