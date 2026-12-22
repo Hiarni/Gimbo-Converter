@@ -201,6 +201,28 @@ public class EinstellungenUpdateFixTests
     }
 
     [Fact]
+    public async Task Kurz_gesperrte_Einstellungen_verwerfen_die_bereitgelegte_Sicherung_nicht()
+    {
+        var dir = Dir();
+        var store = new SettingsStore(Path.Combine(dir, "daten"));
+        store.SaveSettings(AppSettings.CreateDefault());
+        var backup = AppSettings.CreateDefault();
+        backup.Profiles[0].Quality = 33;
+        var file = Path.Combine(dir, "sicherung.json");
+        SettingsStore.ExportSettings(file, backup);
+        store.StageRestore(SettingsStore.ReadBackup(file));
+
+        // Beim Autostart hält ein Virenscanner settings.json eine Sekunde fest.
+        var held = new FileStream(store.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.None);
+        var release = Task.Run(async () => { await Task.Delay(1000); held.Dispose(); });
+        var started = new SettingsStore(store.Folder);
+        var loaded = started.LoadSettings();
+        await release;
+        Assert.Null(started.RestoreFailed);
+        Assert.Equal(33, loaded.Profiles[0].Quality);
+    }
+
+    [Fact]
     public void Sicherung_wird_erst_beim_naechsten_Start_uebernommen_und_der_alte_Stand_bleibt()
     {
         var dir = Dir();

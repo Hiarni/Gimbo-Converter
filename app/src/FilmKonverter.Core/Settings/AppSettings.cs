@@ -565,7 +565,7 @@ public sealed class SettingsStore
         try
         {
             KeepLocalOnRestore();
-            if (File.Exists(SettingsFile)) File.Copy(SettingsFile, BeforeRestoreFile, overwrite: true);
+            if (File.Exists(SettingsFile)) Util.AppUpdate.Retry(() => File.Copy(SettingsFile, BeforeRestoreFile, overwrite: true), 8);
             Jobs.FileReplace.SetReadOnly(SettingsFile, false);
             Util.AppUpdate.Retry(() => File.Move(PendingRestoreFile, SettingsFile, overwrite: true), 8);
         }
@@ -595,7 +595,10 @@ public sealed class SettingsStore
         {
             try
             {
-                if (File.Exists(f)) current = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(f), documentOptions: opt) as System.Text.Json.Nodes.JsonObject;
+                // Beim Autostart hält ein Virenscanner die Datei oft kurz fest: sonst wäre die bereitgelegte Sicherung verworfen.
+                string? text = null;
+                if (File.Exists(f)) Util.AppUpdate.Retry(() => text = File.ReadAllText(f), 8);
+                if (text is not null) current = System.Text.Json.Nodes.JsonNode.Parse(text, documentOptions: opt) as System.Text.Json.Nodes.JsonObject;
             }
             catch (JsonException) { }
             if (current is not null) break;
