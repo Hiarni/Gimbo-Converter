@@ -504,7 +504,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     private void ShowOfferNotice(List<string> notes) =>
         app.Run.UpdateNotice = _offerNotice = notes.Count == 0 ? "" : L.T("Neue Version verfügbar: ", "New version available: ") + string.Join(" · ", notes)
             + (S.AutoInstallUpdates && !(_appOffer is { } failed && FailedRecently(failed.VersionText))
-                ? L.T(". Wird automatisch installiert, sobald gerade nichts bearbeitet wird.", ". Installed automatically as soon as nothing is being processed.")
+                ? L.T(". Wird automatisch installiert, sobald nichts bearbeitet wird und keine Liste mehr offen ist.", ". Installed automatically as soon as nothing is being processed and no list is open.")
                 : L.T(". Installiert wird erst auf Knopfdruck.", ". Nothing is installed until you press the button."));
 
     /// <summary>Steht auf der Startseite noch ein Update-Angebot, auf den jetzigen Stand bringen; andere Hinweise dort bleiben.</summary>

@@ -429,6 +429,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
             UpdateText = L.T($"Zurück auf {t?.Version}.", $"Back to {t?.Version}.");
             _offer = null;
             UpdateAvailable = false;
+            _app.SettingsPage.RefreshOfferNotice();
             Refresh();
         }
         finally
