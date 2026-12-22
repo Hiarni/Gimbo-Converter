@@ -484,6 +484,22 @@ public sealed class LibraryRun : IFileSkip
     // War die Warteschlange beim Start geteilt, zeigt sie im Ablage-Aussetzer auf die lokale Kopie: dort fehlen die gemeinsamen
     // Einträge, der Lauf hielte sie für erledigt und endete. Im Aussetzer die zuletzt gelesene Liste behalten und nichts austragen.
     private bool? _qShared;
+    private readonly HashSet<string> _qRemoveLater = [];
+
+    // Im Aussetzer nicht austragen (das träfe die lokale Kopie), sondern sobald die Ablage wieder da ist.
+    private void RemoveQueueEntries(IEnumerable<string> ids)
+    {
+        var outage = QueueOutage();
+        List<string> all;
+        lock (_qLock)
+        {
+            _qRemoveLater.UnionWith(ids);
+            if (outage || _qRemoveLater.Count == 0) return;
+            all = [.. _qRemoveLater];
+            _qRemoveLater.Clear();
+        }
+        foreach (var id in all) WorkQueue.Remove(_p.OutputDir, id);
+    }
 
     private bool QueueOutage()
     {
@@ -502,6 +518,7 @@ public sealed class LibraryRun : IFileSkip
         }
         if (read && !QueueOutage())
         {
+            RemoveQueueEntries([]);
             var stamp = WorkQueue.Stamp(_p.OutputDir);
             List<QueueEntry>? fresh = null;
             // forceRead: auch bei gleicher Kennung lesen, die Änderung kann im selben Zeitstempel liegen.
@@ -593,8 +610,7 @@ public sealed class LibraryRun : IFileSkip
                     if (ShouldRemoveQueueEntry(e.Id)) toRemove.Add(e.Id);
                 }
             }
-            if (toRemove.Count > 0 && !QueueOutage())
-                foreach (var id in toRemove) WorkQueue.Remove(_p.OutputDir, id);
+            if (toRemove.Count > 0) RemoveQueueEntries(toRemove);
             if (result is not null) return result;
             if (toExpand is null)
             {
@@ -818,7 +834,7 @@ public sealed class LibraryRun : IFileSkip
             _qProgress[id] = (pr.Claimed, pr.Done + 1);
             remove = ShouldRemoveQueueEntry(id);
         }
-        if (remove && !QueueOutage()) WorkQueue.Remove(_p.OutputDir, id);
+        if (remove) RemoveQueueEntries([id]);
     }
 
     private bool ShouldRemoveQueueEntry(string id)

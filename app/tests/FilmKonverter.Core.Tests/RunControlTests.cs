@@ -577,7 +577,17 @@ public sealed class RunControlMediaTests(TestMedia m)
             Assert.Equal(1, WorkQueue.Add(output, input, [Path.Combine(input, s)], "PC1"));
         }
         // Der Aussetzer beginnt mit der ersten Datei; jede dauert länger als die 5 s, nach denen der Lauf die Warteschlange neu liest.
-        var w = new Watch { OnStarted = _ => { DataStore.OutageForTests(output); Thread.Sleep(5500); } };
+        // Mit der dritten Datei ist die Ablage wieder da: dann trägt der Lauf auch die im Aussetzer erledigten Einträge aus.
+        var started = 0;
+        var w = new Watch
+        {
+            OnStarted = _ =>
+            {
+                if (Interlocked.Increment(ref started) < 3) DataStore.OutageForTests(output);
+                else DataStore.ResetUsable();
+                Thread.Sleep(5500);
+            },
+        };
         try
         {
             await new LibraryRun(p, m.Tools, w) { QueueOnly = true, Cache = null, WriteStatsLog = false }.RunAsync(CancellationToken.None);
@@ -587,6 +597,7 @@ public sealed class RunControlMediaTests(TestMedia m)
             DataStore.ResetUsable();
         }
         Assert.Equal(3, w.Tally.Done);
+        Assert.Empty(WorkQueue.Read(output));
     }
 
     [Fact]
