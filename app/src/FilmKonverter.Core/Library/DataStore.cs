@@ -788,9 +788,9 @@ public static class DataStore
                 LogSyncError(LocalRoot(outputRoot), $"{file}: {ex.Message}");
                 return false;
             }
-            // Voll, schreibgeschützt oder ohne Rechte trifft alle Vermerke: Aussetzer. Sonst mit echtem Schreibtest prüfen; geht der,
-            // liegt es nur an dieser Datei (etwa Namensgrenze des NAS in Byte statt Zeichen).
-            var storeWide = ex is UnauthorizedAccessException || (ex.HResult & 0xFFFF) is 19 or 39 or 112 or 1295;
+            // Platte voll trifft alle Vermerke (eine leere Testdatei ginge dort noch): Aussetzer. Sonst echter Schreibtest; erkennt
+            // fehlende Rechte und Schreibschutz, und geht er, liegt es nur an dieser Datei (etwa Namensgrenze des NAS in Byte).
+            var storeWide = (ex.HResult & 0xFFFF) is 39 or 112;
             UsableCache[shared] = (false, storeWide ? DateTime.UtcNow : DateTime.MinValue);
             if (!storeWide && Usable(shared))
             {
