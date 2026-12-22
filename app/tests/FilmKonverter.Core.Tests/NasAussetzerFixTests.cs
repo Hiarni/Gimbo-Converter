@@ -73,6 +73,8 @@ public sealed class NasAussetzerFixTests(TestMedia m) : TempDirs
     [Fact]
     public void Abgebrochene_Kopie_einer_Begleitdatei_laesst_die_alte_unversehrt()
     {
+        // Nur unter Windows verweigert eine Bereichssperre auch das Kopieren.
+        if (!OperatingSystem.IsWindows()) return;
         var src = NewTempDir("src");
         var dst = NewTempDir("dst");
         var video = Path.Combine(src, "Film.mkv");
@@ -92,5 +94,37 @@ public sealed class NasAussetzerFixTests(TestMedia m) : TempDirs
         Assert.Equal([old], Directory.GetFiles(dst));
         Assert.Equal(1, Sidecars.Copy(video, dst));
         Assert.Equal(8 << 20, new FileInfo(old).Length);
+    }
+
+    [Fact]
+    public async Task Analyse_ohne_erreichbares_Ziel_bricht_ab_statt_alles_offen_zu_melden()
+    {
+        var root = NewTempDir("ana");
+        var input = Path.Combine(root, "Serien");
+        Directory.CreateDirectory(input);
+        File.Copy(m.Sdr8, Path.Combine(input, "A.S01E01.mkv"));
+        var p = Profile.Nvidia();
+        p.InputDir = input;
+        var free = "ZYXWVUTSRQPONM".First(c => !Directory.Exists(c + @":\"));
+        p.OutputDir = free + @":\Ziel";
+        await Assert.ThrowsAnyAsync<IOException>(() => LibraryAnalyzer.AnalyzeAsync(p, m.Tools, new ProbeCache(), null, CancellationToken.None));
+        // Ein noch nie angelegter Zielordner auf einem erreichbaren Laufwerk ist in Ordnung.
+        p.OutputDir = Path.Combine(root, "neu", "tief", "Ziel");
+        Assert.Equal(1, (await LibraryAnalyzer.AnalyzeAsync(p, m.Tools, new ProbeCache(), null, CancellationToken.None)).Count(AnalysisState.Open));
+    }
+
+    [SkippableFact]
+    public async Task Faellt_die_Quelle_waehrend_der_Analyse_weg_gilt_nichts_als_unlesbar()
+    {
+        var root = NewTempDir("ana");
+        var input = Path.Combine(root, "Serien");
+        Directory.CreateDirectory(input);
+        File.Copy(m.Sdr8, Path.Combine(input, "A.S01E01.mkv"));
+        var p = Profile.Nvidia();
+        p.InputDir = input;
+        p.OutputDir = Path.Combine(root, "Ziel");
+        var unix = input.Replace('\\', '/');
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(root, "wrap"), m.Tools, null, $"mv '{unix}' '{unix}-weg'; exit 1");
+        await Assert.ThrowsAnyAsync<IOException>(() => LibraryAnalyzer.AnalyzeAsync(p, tools, new ProbeCache(), null, CancellationToken.None));
     }
 }

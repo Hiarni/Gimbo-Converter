@@ -272,6 +272,7 @@ public sealed partial class LibraryViewModel : ObservableObject
         catch (Exception ex)
         {
             if (gen == _generation) Message = ex.Message;
+            await Task.Run(cache.Save);
         }
         finally
         {
