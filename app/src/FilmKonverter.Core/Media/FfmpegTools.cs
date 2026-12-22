@@ -398,6 +398,28 @@ public sealed partial class FfmpegTools
     public static bool NotWorse(long sourcePackets, long outputPackets) =>
         sourcePackets > 0 && outputPackets >= sourcePackets - Math.Max(10, (long)(sourcePackets * 0.005));
 
+    // ffmpeg überbrückt Zeitsprünge ab 10 s (-dts_delta_threshold), kleinere Lücken bleiben.
+    private const double TimestampJump = 10;
+
+    /// <summary>Spielzeit des Videos aus den Zeitstempeln ohne Sprünge. -1: nicht lesbar. Liest die ganze Datei.</summary>
+    public async Task<double> RealVideoSecondsAsync(string file, System.Diagnostics.ProcessPriorityClass? priority = null, CancellationToken ct = default)
+    {
+        var bytes = Math.Max(0, Jobs.FileReplace.Stamp(file).Bytes);
+        var r = await ProcessRunner.RunAsync(FfprobePath,
+            ["-v", "error", "-select_streams", "v:0", "-show_entries", "packet=dts_time", "-of", "csv=p=0", file],
+            TimeSpan.FromSeconds(Math.Max(1800, bytes / 5_000_000)), ct, priority).ConfigureAwait(false);
+        if (r.ExitCode != 0 || r.StdErr.Split('\n').Any(FfmpegErrors.IsReadError)) return -1;
+        double sum = 0;
+        double? last = null;
+        foreach (var line in r.StdOut.AsSpan().EnumerateLines())
+        {
+            if (!double.TryParse(line.Trim().TrimEnd(','), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var t)) continue;
+            if (last is { } l && t > l && t - l < TimestampJump) sum += t - l;
+            last = t;
+        }
+        return sum;
+    }
+
     public async Task<MediaInfo?> ProbeAsync(string file, CancellationToken ct = default)
     {
         long size = 0, writeTicks = 0;

@@ -40,6 +40,114 @@ public sealed class BibliothekslaufTests(TestMedia m)
     private Task<FfmpegTools> WrappedFfmpeg(string body) =>
         ScriptFfmpeg.CreateAsync(Path.Combine(m.Dir, "wrapb-" + Guid.NewGuid().ToString("N")[..6]), m.Tools, body);
 
+    // Aufnahme mit Zeitsprung (Sender- oder Tunerwechsel): ffprobe nennt die Zeit vom ersten bis zum letzten Stempel, hier über 1000 s statt 16 s.
+    private async Task<string> JumpingTs(string dir)
+    {
+        var file = Path.Combine(dir, "Aufnahme.ts");
+        using var all = File.Create(file);
+        for (var i = 0; i < 2; i++)
+        {
+            var part = Path.Combine(m.Dir, "sprung-" + Guid.NewGuid().ToString("N")[..6] + ".ts");
+            await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-f", "lavfi", "-i", "sine=440:sample_rate=48000", "-t", "8",
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10", "-c:a", "mp2", "-output_ts_offset", (i * 1000).ToString(), part]);
+            using var one = File.OpenRead(part);
+            await one.CopyToAsync(all);
+        }
+        return file;
+    }
+
+    [Fact]
+    public async Task TS_mit_Zeitsprung_wird_kodiert_und_beim_naechsten_Mal_erkannt()
+    {
+        var (p, input, output) = NewLibrary();
+        var file = await JumpingTs(Path.Combine(input, "Serie"));
+        Assert.True((await m.Tools.ProbeAsync(file))!.DurationSeconds > 900);
+        var end = (await Run(p)).EndOf("Aufnahme");
+        Assert.True(end.Outcome == Outcome.Encoded, end.Message);
+        // Ohne Vermerk zählt die Prüfung der vorhandenen Datei.
+        foreach (var mark in Directory.GetFiles(input, "*.ok", SearchOption.AllDirectories).Concat(Directory.GetFiles(output, "*.ok", SearchOption.AllDirectories))) File.Delete(mark);
+        end = (await Run(p)).EndOf("Aufnahme");
+        Assert.True(end.Outcome == Outcome.AlreadyOk, end.Message);
+    }
+
+    [SkippableFact]
+    public async Task TS_mit_Zeitsprung_faellt_abgeschnitten_trotzdem_auf()
+    {
+        var (p, input, output) = NewLibrary();
+        await JumpingTs(Path.Combine(input, "Serie"));
+        var tools = await WrappedFfmpeg("""
+            args=("$@"); last="${args[-1]}"
+            case "$last" in *.part.mkv) exec "$REAL" "${args[@]:0:${#args[@]}-1}" -t 6 "$last";; esac
+            exec "$REAL" "$@"
+            """);
+        var end = (await Run(p, tools)).EndOf("Aufnahme");
+        Assert.Equal(Outcome.Error, end.Outcome);
+        Assert.Contains("Laufzeit", end.Message);
+    }
+
+    [Fact]
+    public async Task Umwandeln_einer_TS_mit_Zeitsprung_gelingt()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(m.Dir, "sprung-um-" + Guid.NewGuid().ToString("N")[..6])).FullName;
+        var file = await JumpingTs(dir);
+        var media = (await m.Tools.ProbeAsync(file))!;
+        var output = Path.Combine(dir, "Aufnahme.mkv");
+        await m.Ff(["-i", file, "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", output]);
+        Assert.True(await DurationCheck.MatchesRealTimeAsync(m.Tools, file, media, (await m.Tools.ProbeAsync(output))!));
+        await m.Ff(["-i", file, "-t", "6", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", output]);
+        Assert.False(await DurationCheck.MatchesRealTimeAsync(m.Tools, file, media, (await m.Tools.ProbeAsync(output))!));
+    }
+
+    // Kurzer NAS-Aussetzer genau beim Zugriff auf die fertige Zwischendatei: einmal nach dem Kodieren, einmal nach dem Dekodier-Test.
+    [SkippableTheory]
+    [InlineData("encode")]
+    [InlineData("decode")]
+    public async Task Fertige_Kodierung_uebersteht_einen_kurzen_Aussetzer(string when)
+    {
+        var (p, input, output) = NewLibrary();
+        p.SsimCheck = false;
+        File.Copy(m.Sdr8, Path.Combine(input, "Serie", "Folge.mkv"));
+        var tools = await WrappedFfmpeg($$"""
+            part=""; test=encode
+            for a in "$@"; do case "$a" in *.part.mkv) part="$a";; null) test=decode;; esac; done
+            "$REAL" "$@"; rc=$?
+            if [ -n "$part" ] && [ $test = {{when}} ]; then mv "$part" "$part.weg"; fi
+            exit $rc
+            """);
+        var run = Run(p, tools);
+        var back = 0;
+        while (!run.IsCompleted)
+        {
+            await Task.Delay(50);
+            if (!Directory.Exists(output)) continue;
+            foreach (var weg in Directory.GetFiles(output, "*.weg", SearchOption.AllDirectories))
+            {
+                await Task.Delay(1000);
+                File.Move(weg, weg[..^4]);
+                back++;
+            }
+        }
+        var end = (await run).EndOf("Folge");
+        Assert.Equal(1, back);
+        Assert.True(end.Outcome == Outcome.Encoded, end.Message);
+    }
+
+    [SkippableFact]
+    public async Task Aussetzer_beim_Einlesen_der_Quelle_ist_kein_Fehlversuch()
+    {
+        var (p, input, output) = NewLibrary();
+        var file = Path.Combine(input, "Serie", "Folge.mkv");
+        File.Copy(m.Sdr8, file);
+        var flag = Path.Combine(m.Dir, "einmal-" + Guid.NewGuid().ToString("N")[..6]).Replace('\\', '/');
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(m.Dir, "wrapp-" + Guid.NewGuid().ToString("N")[..6]), m.Tools, null, $$"""
+            case "$*" in *Serien*Folge.mkv*) if [ ! -e '{{flag}}' ]; then touch '{{flag}}'; exit 1; fi;; esac
+            exec "$REAL" "$@"
+            """);
+        var end = (await Run(p, tools)).EndOf("Folge");
+        Assert.True(end.Outcome == Outcome.Encoded, end.Message);
+        Assert.Null(ErrorMarks.Get(new LibraryPaths(input, output, file), new FileInfo(file).Length));
+    }
+
     [Fact]
     public async Task Zwei_Fehlversuche_dann_Ruhe_bis_erneut_versuchen_und_eine_geaenderte_Quelle_zaehlt_neu()
     {

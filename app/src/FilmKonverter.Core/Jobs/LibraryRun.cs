@@ -1666,7 +1666,9 @@ public sealed class LibraryRun : IFileSkip
                 return (new FileEnd(Outcome.Error, L.T("ffprobe hing beim Prüfen der neuen Datei (Netzwerk oder kaputte Ausgabe?).",
                     "ffprobe hung while checking the new file (network or broken output?).")), null);
             }
-            var check = CheckOutput(outInfo, plan, media);
+            var realTimeOk = outInfo is not null && OutputDurationMismatch(media, outInfo, plan) is not null
+                && await DurationCheck.MatchesRealTimeAsync(_tools, source, media, outInfo, Priority, ct).ConfigureAwait(false);
+            var check = CheckOutput(outInfo, plan, media, realTimeOk);
             if (outInfo?.Video is { } ov)
             {
                 Info(L.T("Ausgabe", "Output"), FileCard.Output(outInfo, 0));
@@ -2403,7 +2405,8 @@ public sealed class LibraryRun : IFileSkip
                         srcInfo = fresh;
                     }
                 }
-                if (srcInfo is not null && DurationMismatch(srcInfo, info!) is not null)
+                if (srcInfo is not null && DurationMismatch(srcInfo, info!) is not null
+                    && !await DurationCheck.MatchesRealTimeAsync(_tools, source, srcInfo, info!, Priority, ct).ConfigureAwait(false))
                 {
                     // Abgeschnitten gilt als kaputt: wird ersetzt, auch wenn die neue Datei größer wird.
                     unreadable = true;
@@ -2450,7 +2453,10 @@ public sealed class LibraryRun : IFileSkip
     private static string MismatchText(double source, double output) =>
         L.T($"Laufzeit passt nicht: Quelle {Fmt.Time(source)}, Ausgabe {Fmt.Time(output)} (abgeschnitten?).", $"Duration does not match: source {Fmt.Time(source)}, output {Fmt.Time(output)} (truncated?).");
 
-    private string? CheckOutput(MediaInfo? o, EncodePlan plan, MediaInfo src)
+    private static string? OutputDurationMismatch(MediaInfo src, MediaInfo o, EncodePlan plan) =>
+        DurationMismatch(src, o, plan.VideoCopy ? AudioOnlyToleranceFor(src) : null);
+
+    private string? CheckOutput(MediaInfo? o, EncodePlan plan, MediaInfo src, bool realTimeOk)
     {
         var v = o?.Video;
         if (o is null || v is null) return L.T("Ausgabe nicht lesbar.", "Output not readable.");
@@ -2470,7 +2476,7 @@ public sealed class LibraryRun : IFileSkip
         var okPix = OutputPixFmtOk(pix, plan.BitDepth);
         if (!okPix) return L.T($"Falsches Pixelformat in der Ausgabe: {v.PixFmt}.", $"Wrong pixel format in the output: {v.PixFmt}.");
         Tracks:
-        if (DurationMismatch(src, o, plan.VideoCopy ? AudioOnlyToleranceFor(src) : null) is { } dm) return dm;
+        if (!realTimeOk && OutputDurationMismatch(src, o, plan) is { } dm) return dm;
         if (o.Audio.Count() < plan.Audio.Tracks.Count) return L.T($"Tonspuren fehlen in der Ausgabe ({o.Audio.Count()} statt {plan.Audio.Tracks.Count}).", $"Audio tracks missing in the output ({o.Audio.Count()} instead of {plan.Audio.Tracks.Count}).");
         if (o.Subtitles.Count() < plan.Subs.Tracks.Count) return L.T($"Untertitel fehlen in der Ausgabe ({o.Subtitles.Count()} statt {plan.Subs.Tracks.Count}).", $"Subtitles missing in the output ({o.Subtitles.Count()} instead of {plan.Subs.Tracks.Count}).");
         var pictures = o.Streams.Count(s => s.CodecType == "video" && s.AttachedPic);

@@ -22,6 +22,19 @@ public static class DurationCheck
         !VideoCut(source, output, tolerance)
         && (Matches(source, output.DurationSeconds, tolerance) || TracksMatch(source, output, tolerance));
 
+    /// <summary>
+    /// Zweite Meinung bei MPEG-TS/-PS, wenn die Laufzeit nicht passt: ein Zeitsprung in der Aufnahme macht aus einer Stunde leicht
+    /// einen Tag. Liest die ganze Quelle.
+    /// </summary>
+    public static async Task<bool> MatchesRealTimeAsync(FfmpegTools tools, string file, MediaInfo source, MediaInfo output,
+        System.Diagnostics.ProcessPriorityClass? priority = null, CancellationToken ct = default)
+    {
+        if (!source.DurationFromTimestamps) return false;
+        var real = await tools.RealVideoSecondsAsync(file, priority, ct).ConfigureAwait(false);
+        var have = output.VideoSeconds > 0 ? output.VideoSeconds : output.DurationSeconds;
+        return real > 0 && have > 0 && Math.Abs(real - have) <= Math.Max(3, real * 0.015);
+    }
+
     // Video endet früher als in der Quelle, der Ton läuft weiter: die Behälter-Laufzeit (längste Spur) allein verdeckt das.
     // Der Startversatz der Quelle bleibt wie oben erlaubt.
     private static bool VideoCut(MediaInfo s, MediaInfo o, double tol) =>
