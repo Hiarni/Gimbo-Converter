@@ -211,6 +211,22 @@ public class DataStoreTests
     }
 
     [Fact]
+    public void Gleichnamiger_eigener_Ordner_des_Nutzers_im_Zielordner_bleibt()
+    {
+        var lib = NewLib();
+        var t = lib.Target;
+        Directory.CreateDirectory(Path.Combine(t, "_Test"));
+        File.WriteAllText(Path.Combine(t, "_Test", "Urlaub.jpg"), "bild");
+        File.SetLastWriteTimeUtc(Path.Combine(t, "_Test", "Urlaub.jpg"), DateTime.UtcNow.AddDays(-30));
+        Directory.CreateDirectory(Path.Combine(t, "_Status"));
+        File.WriteAllText(Path.Combine(t, "_Status", "PC-B.json"), "{}");
+        File.SetLastWriteTimeUtc(Path.Combine(t, "_Status", "PC-B.json"), DateTime.UtcNow.AddHours(-2));
+        DataStore.Sync(t);
+        Assert.True(File.Exists(Path.Combine(t, "_Test", "Urlaub.jpg")));
+        Assert.False(Directory.Exists(Path.Combine(t, "_Status")));
+    }
+
+    [Fact]
     public void Alte_Ordner_im_Zielordner_werden_uebernommen_danach_liegen_dort_nur_Videos()
     {
         var lib = NewLib();

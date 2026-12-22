@@ -877,6 +877,13 @@ public static class DataStore
     }
 
     private static readonly object PendingLock = new();
+    private static readonly Dictionary<string, ((DateTime, long) Stamp, HashSet<string> Set)> PendingSeen = new(PathCmp);
+
+    private static (DateTime, long) StampOf(string file)
+    {
+        try { var fi = new FileInfo(file); return fi.Exists ? (fi.LastWriteTimeUtc, fi.Length) : default; }
+        catch { return default; }
+    }
 
     // Auch bei „Daten teilen“ aus vormerken (zählt als Aussetzer), aber nur für Ziele, die schon geteilt waren: sonst wüchsen
     // die Listen bei nie geteilten Zielen ohne Ende. Offen und gelöscht immer gleich, sonst löschte das Angleichen Wiedergeschriebenes.
@@ -893,8 +900,17 @@ public static class DataStore
             && !rel.StartsWith(VerifyName + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return;
         lock (PendingLock)
         {
-            var set = ReadPending(local);
-            if (set.Add(rel)) WriteText(Path.Combine(local, PendingFile), string.Join("\n", set.OrderBy(f => f, StringComparer.Ordinal)));
+            // Bei tausenden Vermerken im Aussetzer nicht bei jedem die ganze Liste lesen und neu schreiben: gemerkt, solange sich
+            // die Datei nicht anders geändert hat, und nur anhängen (doppelte Zeilen schaden nicht).
+            var path = Path.Combine(local, PendingFile);
+            var stamp = StampOf(path);
+            var set = stamp != default && PendingSeen.TryGetValue(local, out var seen) && seen.Stamp == stamp ? seen.Set : ReadPending(local);
+            if (set.Add(rel))
+            {
+                File.AppendAllText(path, "\n" + rel);
+                stamp = StampOf(path);
+            }
+            PendingSeen[local] = (stamp, set);
             // Nach dem Löschen im selben Aussetzer neu geschrieben: nicht mehr gemeinsam löschen.
             var deleted = ReadDeleted(local);
             if (deleted.Remove(rel)) WriteDeleted(local, deleted);
@@ -1725,11 +1741,18 @@ public static class DataStore
             if (!Directory.Exists(dir)) return;
             var limit = DateTime.UtcNow - age;
             var info = new DirectoryInfo(dir);
-            if (info.EnumerateFiles("*", SearchOption.AllDirectories).Any(f => f.LastWriteTimeUtc > limit)) return;
+            // Nur, was die App dort selbst schrieb: ein gleichnamiger Ordner des Nutzers bleibt.
+            if (info.EnumerateFiles("*", SearchOption.AllDirectories).Any(f => f.LastWriteTimeUtc > limit || !OwnLegacyFile(f.Name))) return;
             Directory.Delete(dir, recursive: true);
         }
         catch { }
     }
+
+    private static readonly string[] LegacyExtensions = [".txt", ".ok", ".json", ".jsonl", ".tmp", ".lock"];
+
+    private static bool OwnLegacyFile(string name) =>
+        LegacyExtensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)
+        || System.Text.RegularExpressions.Regex.IsMatch(name, @"^(?:CQ|QP|CRF)[0-9].*\.(?:mkv|mp4)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private static void RemoveEmptyDirs(string dir, bool keepRoot = false)
     {
