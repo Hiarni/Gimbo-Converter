@@ -12,6 +12,166 @@
 
 </div>
 
+## 4.2.0
+
+- Gründliche Prüfung: 144 Fehler behoben, vor allem beim Umbenennen, in der Bibliothek und bei mehreren PCs am NAS
+- Umbenennen: Rückgängig geht Folge für Folge und nimmt auch später kodierte Ausgaben mit
+- Kurze NAS-Aussetzer bringen Warteschlange, Sperren und Vermerke nicht mehr durcheinander
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-144.svg" alt="144 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | „Zur Vorversion“ entfernt nicht mehr das ffmpeg eines gerade startenden Laufs |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Die Update-Suche meldet „Aktuell“ nur noch, wenn GitHub geantwortet hat, und hängt höchstens 30 Sekunden |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Eine wiederhergestellte Sicherung übernimmt Update-Ordner, automatisches Installieren, ffmpeg-Ordner und Push-Adresse nicht mehr, diese bleiben die dieses PCs |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Bleibt die Statistikdatei beim Start gesperrt, werden die Gesamtzahlen später nicht mehr mit 0 überschrieben |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Beim Abmelden werden alle Läufe zuerst abgebrochen, Umbenennen und Löschen zuerst abgewartet und die Messwerte gesichert |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein liegengebliebenes Update nimmt bei einem späteren Startfehler nicht mehr still die laufende Version zurück |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Eine zurückgenommene ffmpeg-Version wird nicht mehr täglich als automatisches Update angekündigt |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein eigenes ffmpeg älter als 4.4 wird abgelehnt, statt jede Datei als fehlgeschlagen zu vermerken |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Lässt sich ein Protokoll beim Zurücksetzen nicht archivieren, meldet die Statistik das, statt Erfolg anzuzeigen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein zu altes ffmpeg wird beim Wählen des Ordners mit seiner Version und der Mindestfassung 4.4 gemeldet |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | „Laden“ auf der ffmpeg-Seite friert das Fenster bei einem schlafenden NAS nicht mehr ein |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Beenden bricht ein laufendes ffmpeg-Update ab, wie in der Frage angekündigt |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ist settings.json beim Start kurz gesperrt (Virenscanner), wird eine bereitgelegte Sicherung nicht mehr verworfen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Auf der ffmpeg-Seite überschreibt ein langsames Laden von einem schlafenden NAS keine spätere Wahl mehr |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Bei mehreren Dateien gleichzeitig läuft das Ziel nicht mehr voll: eine weitere Datei wartet, bis genug Platz über der Reserve bleibt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine Datei, an der ffmpeg jedes Mal hängen bleibt, kommt nicht mehr in jedem Lauf wieder, sondern landet nach zwei Versuchen unter Probleme |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Beenden, Neustart oder Update brechen „Doppelte löschen“ nicht mehr mitten in der Liste ab |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Analyse und Lauf starten auf dem NAS schneller: die Suche betritt .gimbo, Schnappschüsse und den Zielordner nicht mehr und lässt sich abbrechen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | „Wartet auf das Zeitfenster“ erscheint auch, wenn nur ein zweiter Platz wartet |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Hält eine Sicherung oder der Virenscanner die Statistik beim Start fest, gehen die Gesamtzahlen nicht mehr verloren |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein Absturz beim Speichern der Platzvorschau löscht nicht mehr alle Analyse-Stände |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Hängt ffmpeg an einer Datei, wird sie je Lauf höchstens zweimal kodiert statt dreimal |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Abmelden oder ein Setup brechen Umbenennen und „Doppelte löschen“ nicht mehr mitten in der Liste ab |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Bei mehreren Dateien gleichzeitig prüft eine wartende Datei die Speicherreserve vor dem Start erneut, statt das Ziel vollzuschreiben |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Wird der Platz knapp, während ein anderer Platz noch schreibt, wartet der Dauerbetrieb auf dessen Ende statt anzuhalten |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein neuerer Untertitel oder eine neuere .nfo der Quelle ersetzt die alte Datei im Ziel; im Ziel später geänderte Dateien bleiben |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Untertitel als .ttml oder .smi, .tbn-Bilder und Kapitel (.xml) werden wie beim Umbenennen auch ins Ziel kopiert |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | „Nachbessern“ lässt sich auch während der Dateisuche auf dem NAS abbrechen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Fehlen beim Nachbessern oder Reparieren die Schreibrechte, steht das in der Meldung statt „Datei ist gerade geöffnet“ |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine Quelle mit dauerhaftem Lesefehler wird nicht mehr in jedem Durchgang neu kodiert: nach einem Neuversuch zählt es als Fehlversuch |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Hält ein Medienserver die Zieldatei offen, wartet das fertige Ergebnis bis zu 15 min, statt verworfen zu werden |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein Hänger bekommt seinen Neuversuch auch nach einem anderen kurzen Aussetzer |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Räumt ein anderer Platz einen neuen Zielordner gerade weg, wird die Folge gleich noch einmal versucht |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine alte .part.mkv nach einem Absturz hält die Reparatur einer Datei nicht mehr für immer zurück |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Warteschlange: Änderungen kurz hintereinander werden auch bei groben NAS-Zeitstempeln gelesen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Warteschlange: während ein Platz einen großen Ordner durchsucht, arbeiten die anderen weiter |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Setzt ein anderer PC die Statistik zurück, bleiben die seitdem nur auf diesem PC erfassten Umwandlungen erhalten |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine leere gemeinsame Kennung heilt sofort beim nächsten Abgleich, ohne dass zwei PCs verschiedene anlegen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Hält der Lauf nach einem Hänger an, bevor der Neuversuch kommt, zählt das nicht mehr als Fehlversuch |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Der Prüflauf sortiert Dateien, deren Video unverändert aus einem schon beschädigten Original stammt, nicht mehr immer wieder als defekt aus |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Nach einem Netzaussetzer halten liegengebliebene Zwischendateien den Lauf nicht mehr wegen Platzmangels an |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein Prüflauf mit Tagesgrenze startet bei großen Bibliotheken nicht mehr verzögert und lässt sich sofort abbrechen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Dateien aus schon beschädigten Originalen werden vom Prüflauf trotzdem vollständig geprüft, neu hinzugekommene Fehler werden erkannt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Die Platzwarnung erscheint nach dem Zurücksetzen der Statistik nicht mehr fälschlich |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Nachbessern löscht bei einer hängenden Prüfung keine Zwischendatei eines anderen PCs mehr |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Bei mehreren gleichzeitigen Kodierungen meldet eine Datei nicht mehr fälschlich „in Arbeit auf diesem PC“ |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Nach Nachbessern oder Reparieren meldet der Prüflauf Dateien aus beschädigten Originalen nicht mehr fälschlich als defekt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Der Prüflauf erkennt neuen Schaden auch in stark beschädigten Dateien und prüft mit Tagesgrenze auch nachgebesserte Dateien |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Liegengebliebene Zwischendateien bei schon fertigen Dateien werden weggeräumt und blockieren Umbenennen nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ändert sich das Profil während eines Prüflaufs, landen die Prüfvermerke nicht mehr in der falschen Ablage |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Bei mehreren gleichzeitigen Kodierungen hält knapper Platz den Lauf nicht mehr an, solange eine andere Datei noch geprüft oder ersetzt wird |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Nach dem Zurücksetzen der Statistik warnt die Platzprognose weiter, wenn der Platz knapp wird |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Der Prüflauf für einen ganzen Ordner lässt schon geprüfte, unveränderte Dateien aus |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein nur kopiertes Video mit Schaden weiter hinten im Original wird beim Prüflauf nicht mehr als defekt gemeldet und neu gebaut |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein schon im Original beschädigtes Video gilt nach einem ffmpeg-Update nicht mehr als neu beschädigt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Wartet ein Platz auf freien Speicher, steht das in der Statuszeile |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Lässt ein Profil eine Tonspur weg, die länger läuft als Video und übrige Spuren, gilt die Ausgabe nicht mehr als abgeschnitten |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Lange Untertitel in MKV verfälschen Fortschritt und Größenprognose nicht mehr, gute Kodierungen brechen deshalb nicht mehr früh ab |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine fertige Zwischendatei, die nach einem Netz-Aussetzer liegen bleibt, gibt ihren Platz beim nächsten Versuch wieder frei |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Stark beschädigte Aufnahmen mit unverändert kopiertem Video werden mit der Quelle verglichen, statt als beschädigt verworfen zu werden |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein Lauf über die Warteschlange endet nach einem kurzen NAS-Aussetzer nicht mehr still vor den restlichen Einträgen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein Fehlschlag zählt nach einem kurzen NAS-Aussetzer beim Vermerken nicht mehr doppelt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Datenrate und erwartete Ersparnis stimmen auch bei Filmen, deren letzter Untertitel weit nach dem Bild endet |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Der Fortschritt beim Prüfen bleibt bei Filmen mit langen Untertiteln hinter dem Bild nicht mehr vor 100 % stehen |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Nach einem Absturz liegengebliebene .gimbo-tmp-Dateien werden beim nächsten Nachbessern oder Reparieren entfernt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein kurzer NAS-Aussetzer beim Vergleich mit dem Original gilt nicht mehr als „Datei beschädigt“, die Datei kommt im nächsten Lauf wieder dran |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ist das NAS voll oder nur lesbar, gehen Vermerke nicht mehr verloren: sie bleiben lokal und kommen nach, sobald wieder Platz ist |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Wird eine laufende Datei erneut eingereiht, geht ihr Eintrag nicht mehr verloren |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Bei mehreren Dateien gleichzeitig wird ein Ordner-Eintrag nur einmal durchsucht |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Abbrechen wirkt auch, während ein großer Ordner der Warteschlange durchsucht wird |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ein kurzer NAS-Aussetzer beim Freigeben blockiert die Warteschlange nicht mehr minutenlang auf allen PCs |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ein PC, der lange hing, überschreibt danach keine Einträge anderer PCs mehr |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Eine verwaiste Sperre, in der Finder oder Explorer Dateien angelegt hat, blockiert die Datei nicht mehr für immer |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | „Mit anderen PCs abstimmen“ umzuschalten wechselt die Ablage nicht mehr mitten in einem Lauf |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Schreiben zwei Profile mit verschiedenen Quellen in dasselbe Ziel, nutzen Lauf und Anzeige dieselbe Ablage: Statistik, Probleme und vorgemerkte Folgen fehlen nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Der Status für andere PCs folgt der Ablage des laufenden Laufs, nicht dem gerade umgestellten Schalter |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ein Eintrag eines anderen PCs, dessen Datei kurz fehlt, wird nicht wegen einer nachgehenden Uhr sofort entfernt |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Reißt die Verbindung zum NAS beim Schreiben eines Fehlvermerks ab, beginnt der Zähler der Fehlversuche nicht mehr bei 0 |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ein eigener Ordner namens „_Test“ oder „_Status“ im Zielordner wird nicht mehr als Altlast gelöscht |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Scheitert Nachbessern oder Reparieren, nachdem ein anderer PC die Datei übernommen hat, bleibt dessen Zwischenergebnis erhalten |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Nach dem Zurücksetzen der Statistik durch einen anderen PC gehen keine Einträge mehr verloren, auch bei abweichender Uhr |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Zurücksetzen klappt auch, wenn ein anderer PC das Protokoll gerade kurz liest, und meldet sonst „nicht ganz zurückgesetzt“ |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ein beim Zurücksetzen liegen gebliebener lokaler Spiegel überschreibt keine neue Statistik eines anderen PCs |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Ein kurzer Netz-Aussetzer beim Schreiben eines Vermerks verliert ihn nicht mehr, die Datei wird deshalb nicht erneut kodiert |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Nach einem NAS-Ausfall mit falsch gehender NAS-Uhr gehen lokal gelöschte Vermerke nicht mehr verloren |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Eine Sperre eines anderen PCs wird nicht mehr nach einer falsch gehenden PC-Uhr übernommen, wenn die NAS-Zeit gerade nicht lesbar ist |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Umbenennen und „Doppelte löschen“ laufen nicht mehr gleichzeitig |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Folgentitel wie „Ein Tag bei RTL“ oder „Das DVD-Komplott“ werden nicht mehr abgeschnitten |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Verwaiste Untertitel behalten ihre Sprachkennung auch bei Schwedisch, Dänisch, Finnisch und vielen weiteren Sprachen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Kennungen wie [tvdbid-…] im Serienordner landen nicht mehr im neuen Dateinamen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Folgentitel behalten keine Gruppen wie „x265-Sparks“ mehr und werden in Punkt-Namen nicht mehr an „Complete“ oder „Proper“ abgeschnitten |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Staffelordner mit Zusatz („Season 1 [Bluray]“) und Staffelpaket-Ordner ergeben den richtigen Seriennamen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ist Quelle gleich Ziel, werden verwaiste Begleitdateien wieder mit umbenannt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ein belegter Name im Zielordner zeigt sich schon in der Vorschau statt erst beim Umbenennen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig erfasst auch eine Datei, bei deren Umbenennen die App beendet wurde |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Verwaiste Untertitel behalten Sprachen wie „pt-BR“ oder „German“ |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Codec- oder HDR-Angaben mit Gruppe („H.265-Sparks“) und Szene-Kürzel wie WS, PDTV oder UNRATED bleiben nicht mehr im Folgentitel |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Eine Prüfsumme in Anime-Namen („[E3A1B2C4]“) wird nicht mehr als Folgennummer gelesen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Liegen zwei gleichnamige Videos nebeneinander („Folge.mkv“, „Folge.mp4“), zeigt das Umbenennen beide als Konflikt, statt eines zu übergehen, das danach doppelt kodiert wurde |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Die Vorschau beim Umbenennen großer Bibliotheken auf dem NAS reagiert schneller |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Beim Abmelden oder Setup während des Umbenennens fehlen im Programmprotokoll keine Zeilen mehr |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Sonarr-Namen wie „Caught in the Web WEBDL-1080p“ behalten das letzte Titelwort |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Eine Versionskennung wie „S01E03v2“ wird nicht mehr zum Folgentitel „v2“ |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | „Folge 5a“ wird zu S01E05a statt Titel „a“ |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Filme mit Leerzeichen: Ton- und Sprachangaben wie „Dual Audio Hindi“ werden nicht mehr zur Fassung |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Das Rückgängig-Protokoll liegt vor jedem Verschieben auf dem NAS, auch nach einem Absturz |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ordner von Netzlaufwerken ablegen friert die Oberfläche nicht mehr ein |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Die Umbenennen-Vorschau großer Bibliotheken auf dem NAS ist deutlich schneller |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Quellen-Kennungen wie HDRip, SATRip oder WEBHD werden nicht mehr Folgentitel oder Filmfassung |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Liegt der Zielordner im gewählten Ordner, erscheinen die umgewandelten Dateien nicht mehr doppelt in der Liste |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ein späteres Rückgängig bringt auch Untertitel und .nfo eines anders umbenannten Videos zurück |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Vorschau und Prüfung beim Umbenennen sind bei großen Ordnern auf dem NAS deutlich schneller |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Quellen-Kennungen wie Hybrid, UHDRip, iTunes oder CAM werden nicht mehr Filmfassung oder Folgentitel |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ordner „Series 1“, Folgen ab 1000 und Namen wie „13 Reasons Why - E01“ werden richtig erkannt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Namen, die sich nur in der Schreibweise von Umlauten unterscheiden, gelten auch beim Ausführen und Rückgängigmachen nicht mehr als belegt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Titel wie „The Hybrid“, Doppelfolgen ab 1000 und Staffelpaket-Ordner mit „Series“ werden richtig erkannt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Bei ineinander liegenden Profilen (z. B. „Serien“ und „Serien\Kinder“) werden die Ausgaben beider Profile mit umbenannt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Doppelfolgen wie „1x16 - 1x17“ und Jahres-Staffeln („S2023E05“) werden erkannt, Kennungen wie „[ABCD1234]“ und Sprachangaben wie „Hindi“ landen nicht mehr im Titel |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Filme wie „Trailer Park Boys“ werden nicht mehr als Trailer übergangen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig wartet auch, solange ein umfassendes Profil die Datei gerade kodiert |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ändern sich Quellen oder Schalter, bricht die laufende Analyse ab und beginnt neu, statt erst zu Ende zu suchen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Plex-Fassungen wie „{edition-Final Cut}“ werden übernommen statt verstümmelt, „Theatrical Cut“ bleibt so |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Szene-Kennungen wie DOKU, REPACK2, FiNAL oder NETFLIX landen nicht mehr im Titel oder als Fassung |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Folgentitel mit Punkten wie „eps1.0_hellofriend“ oder „…And the Bag's in the River“ bleiben erhalten |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig trennt Quelle und Ausgabe nicht mehr, wenn die Ausgabe gerade offen ist |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | „Leeren“ bricht eine laufende Analyse ab |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig lässt eine Folge beim neuen Namen, solange ihr Ziel (zweites NAS, USB-Platte) nicht erreichbar ist |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig bei schlafendem Quell-NAS lässt die Folge beim neuen Namen, statt nur die Ausgabe zurückzubenennen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Verwaiste Untertitel und andere Begleitdateien bleiben beim Rückgängig bei ihrer Folge |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Folgentitel mit Punkten nach „ - “ („Der.Anfang“) werden wieder zu „Der Anfang“ |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Fassungen bleiben wie benannt: „Ultimate Cut“, „{edition-Theatrical}“ und „{edition-Extended Edition}“ werden nicht mehr umgeschrieben |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Filme übernehmen Titel und Jahr nicht mehr aus einem allgemeinen Ordner wie „Neu 2024“ |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ist eine Quelle über einen anderen Pfad als im Profil gewählt (Laufwerksbuchstabe statt Netzwerkpfad), weist die Analyse darauf hin, statt die Ausgabe still nicht mit umzubenennen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Folgentitel mit Punkten und kurzen Wörtern („Die.Reise.zu.den.Sternen“) bekommen Leerzeichen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Die Analyse großer Filmbibliotheken auf dem NAS ist schneller |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig nimmt auch Ausgaben mit, die erst nach dem Umbenennen kodiert wurden; die Folge wird nicht noch einmal kodiert |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig geht auch, während ein anderer PC einzelne Folgen bearbeitet; nur diese bleiben offen, eine alte liegengebliebene Sperre hält nicht mehr auf |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Rückgängig wird fertig, auch wenn eine Ausgabe inzwischen nach _Defekt verschoben oder gelöscht wurde |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ist der Zielordner beim Umbenennen kurz nicht lesbar, bleibt die Folge unverändert, statt dass die Ausgabe den alten Namen behält |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Liegen Quelle und Ziel im selben Ordner, lassen sich umgewandelte .mp4-Folgen wieder umbenennen (kein „denselben Namen“ mehr) |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | Scheitert die tägliche Update-Suche am Netz (WLAN beim Start noch nicht da), wird sie nach einer Stunde wiederholt statt erst am nächsten Tag |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | „Laden“ auf der ffmpeg-Seite übernimmt nur den Ordner, der auch geprüft wurde |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | Reste eines beim Abmelden oder Setup abgebrochenen ffmpeg-Updates werden beim nächsten Start weggeräumt |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | Scheitert die Update-Suche (Netz noch nicht da), wird nach einer Stunde erneut gesucht statt nach zwei |
+
+</details>
+
 ## 4.0.6
 
 - Gründliche Prüfung: 7 Fehler behoben, vor allem in der Warteschlange, bei mehreren PCs und beim Umbenennen

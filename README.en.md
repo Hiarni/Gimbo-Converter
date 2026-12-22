@@ -57,7 +57,7 @@ Gimbo changes nothing it has not checked first.
 
 - **Originals stay untouched:** encoding goes into a separate target folder; repair, rename and deleting duplicates only on request, with preview.
 - **Every new file is checked:** all tracks present, same duration, decodes without errors.
-- **No duplicate work:** each file is handled by one PC only; if one fails, the others take over.
+- **No duplicate work:** each file is handled by one PC only; if one fails, the others take over. Short NAS dropouts upset nothing.
 - **TV friendly, HDR stays HDR:** the media server does not have to transcode.
 - **Safe updates:** only with a matching Gimbo signature; if a new version does not start cleanly, the previous one comes back.
 

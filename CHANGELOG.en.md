@@ -12,6 +12,166 @@
 
 </div>
 
+## 4.2.0
+
+- Thorough review: 144 bugs fixed, mainly when renaming, in the library and with several PCs on a NAS
+- Renaming: undo works episode by episode and also takes along outputs encoded later
+- Short NAS dropouts no longer upset the queue, locks or marks
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-144.svg" alt="144 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | “Previous version” no longer removes the ffmpeg of a run that is just starting |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | The update check only says “up to date” when GitHub answered, and waits at most 30 seconds |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A restored backup no longer takes over the update folder, automatic install, ffmpeg folder and push address; these stay as set on this PC |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | If the statistics file stays locked at start, the totals are no longer overwritten with 0 later |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | On sign-out all runs are cancelled first, renaming and deleting are awaited first, and probe results are saved |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A leftover update no longer silently rolls back the running version on a later startup error |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | An ffmpeg version you rolled back is no longer announced daily as an automatic update |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A custom ffmpeg older than 4.4 is rejected instead of marking every file as failed |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | If a log cannot be archived on reset, the statistics page says so instead of reporting success |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A too-old ffmpeg is reported with its version and the minimum 4.4 when choosing the folder |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | "Load" on the ffmpeg page no longer freezes the window when a NAS is asleep |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Exiting cancels a running ffmpeg update, as the prompt says |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | If settings.json is briefly locked at startup (virus scanner), a staged backup restore is no longer discarded |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | On the ffmpeg page, a slow load from a sleeping NAS no longer overwrites a later choice |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | With several files at once the target no longer runs full: another file waits until enough space above the reserve remains |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A file on which ffmpeg hangs every time no longer comes back in every run, it is listed under Problems after two attempts |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Exiting, restarting or updating no longer interrupts “Delete duplicates” halfway through the list |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Analysis and runs start faster on a NAS: the search no longer enters .gimbo, snapshots and the target folder, and it can be cancelled |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | “Waiting for the time window” also appears when only a second slot is waiting |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If a backup or virus scanner holds the statistics at startup, the totals are no longer lost |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A crash while saving the space forecast no longer wipes all analysis results |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If ffmpeg hangs on a file, it is encoded at most twice per run instead of three times |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Signing out or an installer no longer interrupts renaming or “Delete duplicates” mid-list |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | With several files at once, a waiting file checks the space reserve again before it starts instead of filling the target |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If space runs low while another slot is still writing, continuous mode waits for it to finish instead of stopping |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A newer subtitle or .nfo in the source replaces the old file in the target; files changed later in the target stay |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Subtitles as .ttml or .smi, .tbn images and chapters (.xml) are copied to the target too, as when renaming |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | "Touch up" can be cancelled during the file search on the NAS too |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If write permission is missing when touching up or repairing, the message says so instead of "file is open" |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A source with a lasting read error is no longer re-encoded every pass: after one retry it counts as a failed attempt |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If a media server holds the target file open, the finished result waits up to 15 min instead of being discarded |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A hang gets its retry even after another short dropout |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If another slot removes a new target folder at that moment, the episode is tried again right away |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | An old .part.mkv left by a crash no longer holds back repairing a file forever |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Queue: changes in quick succession are read even with coarse NAS timestamps |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Queue: while one slot searches a large folder, the others keep working |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If another PC resets the statistics, encodes recorded only on this PC since then are kept |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | An empty shared ID heals on the next sync without two PCs creating different ones |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If the run stops after a hang before the retry, it no longer counts as a failed attempt |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The verification run no longer keeps moving files whose video was copied unchanged from an already damaged original |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | After a network outage, leftover temporary files no longer stop the run for lack of space |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A verification run with a day limit no longer stalls at the start on large libraries and can be cancelled at once |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Files copied from already damaged originals are still fully checked by the verification run, and new errors are detected |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The low-space warning no longer appears wrongly after the statistics are reset |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Touch-up no longer deletes another PC's temporary file when a check hangs |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | With several parallel encodes, a file no longer wrongly reports "in progress on this PC" |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | After touch-up or repair, the verification run no longer wrongly reports files from damaged originals as broken |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The verification run detects new damage even in heavily damaged files and also checks touched-up files when limited to recent days |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Leftover temporary files next to finished files are removed and no longer block renaming |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If the profile changes during a verification run, the verified marks no longer end up in the wrong store |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | With several parallel encodes, low space no longer stops the run while another file is still being checked or replaced |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | After resetting the statistics, the space forecast still warns when space gets tight |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Verifying a whole folder skips files already checked and unchanged since |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A copied video whose original is damaged further in is no longer reported as broken and rebuilt by a check run |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A video already damaged in the original no longer counts as newly damaged after an ffmpeg update |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | When a slot waits for free space, the status line says so |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | When a profile drops an audio track that runs longer than the video and the other tracks, the output no longer counts as truncated |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Long subtitles in MKV no longer skew progress and size forecast, so good encodes no longer abort early |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A finished temp file left behind by a network dropout frees its space again on the next attempt |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Badly damaged recordings with the video copied unchanged are compared with the source instead of being discarded as damaged |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A queue run no longer silently ends before the remaining entries after a short NAS dropout |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A failure is no longer counted twice after a short NAS dropout while recording it |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Bitrate and expected savings are correct even for films whose last subtitle ends long after the picture |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Progress while checking no longer stops short of 100 % for films with long subtitles after the picture |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | .gimbo-tmp files left behind after a crash are removed on the next touch-up or repair |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A short NAS dropout while comparing with the original no longer counts as "file damaged"; the file is retried next run |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | If the NAS is full or read-only, marks are no longer lost: they stay local and are synced once there is space again |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | If a file is queued again while it is running, its entry is no longer lost |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | With several files at once a folder entry is searched only once |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Cancelling also works while a large queued folder is being scanned |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | A short NAS hiccup while releasing no longer blocks the queue for minutes on all PCs |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | A PC that hung for long no longer overwrites other PCs' entries afterwards |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | An orphaned lock in which Finder or Explorer created files no longer blocks the file forever |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Toggling “Coordinate with other PCs” no longer switches the store in the middle of a run |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | When two profiles with different sources write to the same target, the run and the display use the same store: statistics, problems and queued episodes are no longer missing |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | The status for other PCs follows the store of the running run, not a switch changed meanwhile |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | An entry from another PC whose file is briefly missing is no longer removed at once because of a slow clock |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | If the NAS connection drops while an error mark is written, the failure count no longer starts over at 0 |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | A folder of your own named "_Test" or "_Status" in the target folder is no longer deleted as a leftover |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | If touch-up or repair fails after another PC took over the file, that PC's work in progress is kept |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | After another PC resets the statistics, no entries are lost any more, even with a clock that runs differently |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Reset also works while another PC briefly reads the log, and otherwise reports "not fully reset" |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | A local mirror left behind by a reset no longer overwrites another PC's new statistics |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | A short network dropout while writing a mark no longer loses it, so the file is not encoded again |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | After an NAS outage with a wrong NAS clock, marks deleted locally are no longer lost |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Another PC's lock is no longer taken over by a wrong PC clock while the NAS time can't be read |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Renaming and “Delete duplicates” no longer run at the same time |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Episode titles like “Ein Tag bei RTL” or “Das DVD-Komplott” are no longer cut off |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Orphaned subtitles keep their language code for Swedish, Danish, Finnish and many more languages too |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | IDs like [tvdbid-…] in the series folder no longer end up in the new file name |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Episode titles no longer keep groups like “x265-Sparks” and are no longer cut at “Complete” or “Proper” in dotted names |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Season folders with extras (“Season 1 [Bluray]”) and season-pack folders give the right series name |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | With source equal to target, orphaned companion files are renamed again |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | A taken name in the target folder shows in the preview instead of only when renaming |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo also covers a file whose rename was interrupted by closing the app |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Orphaned subtitles keep languages like “pt-BR” or “German” |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Codec or HDR tags with a group ("H.265-Sparks") and scene tags such as WS, PDTV or UNRATED no longer stay in the episode title |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | A checksum in anime names ("[E3A1B2C4]") is no longer read as the episode number |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | If two videos with the same name sit side by side ("Episode.mkv", "Episode.mp4"), renaming shows both as a conflict instead of skipping one that was then encoded twice |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | The rename preview for large libraries on the NAS responds faster |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Signing out or running setup during renaming no longer leaves lines out of the program log |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Sonarr names like "Caught in the Web WEBDL-1080p" keep the last title word |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | A version tag like "S01E03v2" no longer becomes the episode title "v2" |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | "Folge 5a" becomes S01E05a instead of title "a" |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Movies with spaces: audio and language tags like "Dual Audio Hindi" no longer become the edition |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | The undo log is on the NAS before each move, even after a crash |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Dropping folders from network drives no longer freezes the window |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | The rename preview of large libraries on the NAS is much faster |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Source tags like HDRip, SATRip or WEBHD no longer become the episode title or movie edition |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | If the target folder is inside the chosen folder, the encoded files no longer show up twice in the list |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | A later undo also brings back subtitles and .nfo of a video renamed elsewhere |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Preview and checks when renaming are much faster for large folders on the NAS |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Source tags like Hybrid, UHDRip, iTunes or CAM no longer become the movie edition or episode title |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Folders like "Series 1", episodes from 1000 and names like "13 Reasons Why - E01" are recognised correctly |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Names that differ only in how accented letters are encoded no longer count as taken when renaming or undoing either |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Titles like "The Hybrid", double episodes from 1000 and season-pack folders with "Series" are recognised correctly |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | With nested profiles (e.g. "Series" and "Series\Kids"), the outputs of both profiles are renamed too |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Double episodes like "1x16 - 1x17" and year seasons ("S2023E05") are recognised, tags like "[ABCD1234]" and language words like "Hindi" no longer end up in the title |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Movies like "Trailer Park Boys" are no longer skipped as trailers |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo also waits while an enclosing profile is encoding the file |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | When sources or switches change, the running analysis stops and restarts instead of finishing first |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Plex editions like "{edition-Final Cut}" are kept instead of mangled, "Theatrical Cut" stays as is |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Scene tags like DOKU, REPACK2, FiNAL or NETFLIX no longer end up in the title or edition |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Episode titles with dots like "eps1.0_hellofriend" or "…And the Bag's in the River" are kept |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo no longer separates source and output while the output is open |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | "Clear" cancels a running analysis |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo keeps an episode on its new name while its target (second NAS, USB disk) is not reachable |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo with the source NAS asleep leaves the episode at its new name instead of renaming only the output back |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Orphaned subtitles and other companion files stay with their episode on undo |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Episode titles with dots after " - " ("Der.Anfang") become "Der Anfang" again |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Editions stay as named: "Ultimate Cut", "{edition-Theatrical}" and "{edition-Extended Edition}" are no longer rewritten |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Movies no longer take title and year from a generic folder such as "New 2024" |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | When a source is picked via another path than in the profile (drive letter instead of network path), the analysis says so instead of silently not renaming the output |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Episode titles with dots and short words ("The.End.of.It") get spaces |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Analysing large movie libraries on the NAS is faster |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo also takes back outputs encoded after the rename, so the episode is not encoded again |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo works while another PC is processing some episodes; only those stay open, and an old leftover lock no longer blocks it |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Undo completes even if an output was meanwhile moved to _Defekt or deleted |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | If the target folder is briefly unreadable during renaming, the episode is left unchanged instead of the output keeping its old name |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | With source and target in the same folder, converted .mp4 episodes can be renamed again (no more "same name") |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | If the daily update search fails for lack of network (Wi-Fi not up at startup), it is retried after an hour instead of the next day |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | "Load" on the ffmpeg page only takes the folder that was actually checked |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | Leftovers of an ffmpeg update cut off by sign-out or setup are cleaned up at the next start |
+| <picture><img src="https://img.shields.io/badge/Updates-E5A00D?style=flat-square" alt="Updates"></picture> | If the update check fails (network not ready yet), it is retried after one hour instead of two |
+
+</details>
+
 ## 4.0.6
 
 - Thorough review: 7 bugs fixed, mainly in the queue, with several PCs and when renaming

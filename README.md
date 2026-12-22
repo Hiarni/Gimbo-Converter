@@ -57,7 +57,7 @@ Gimbo ändert nichts, was es nicht vorher geprüft hat.
 
 - **Originale bleiben unangetastet:** Kodiert wird in einen eigenen Zielordner; Reparieren, Umbenennen und Löschen von Doppelten nur auf Auftrag, mit Vorschau.
 - **Jede neue Datei wird geprüft:** alle Spuren da, gleiche Laufzeit, fehlerfrei dekodierbar.
-- **Keine Doppelarbeit:** Jede Datei bearbeitet nur ein PC; fällt einer aus, übernehmen die anderen.
+- **Keine Doppelarbeit:** Jede Datei bearbeitet nur ein PC; fällt einer aus, übernehmen die anderen. Kurze NAS-Aussetzer bringen nichts durcheinander.
 - **Fernsehtauglich, HDR bleibt HDR:** Der Medienserver muss nicht umrechnen.
 - **Sichere Updates:** nur mit passender Gimbo-Signatur; startet eine neue Version nicht sauber, kommt die vorherige zurück.
 
