@@ -79,7 +79,17 @@ public static partial class ErrorMarks
             {
                 var lines = File.Exists(target) ? File.ReadAllLines(target).Where(l => l.Trim().Length > 0).ToList() : [];
                 lines.Add($"{lines.Count + 1} - {DateTime.Now:yyyy-MM-dd HH:mm} - {OwnTag} - {text}");
-                File.WriteAllLines(target, lines);
+                // Über eine Hilfsdatei: reißt das Schreiben ab (NAS weg), bleibt der bisherige Zähler, statt bei 0 neu zu beginnen.
+                var tmp = target + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+                try
+                {
+                    File.WriteAllLines(tmp, lines);
+                    File.Move(tmp, target, overwrite: true);
+                }
+                finally
+                {
+                    try { File.Delete(tmp); } catch { }
+                }
                 count = lines.Count;
             });
             return ok ? count : 0;
