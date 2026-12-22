@@ -260,7 +260,7 @@ public static partial class RenamePlanner
 
             if (opt.UseNfo && Sibling(f, ".nfo", folders) is { } nfoPath && EpisodeParser.ReadNfo(nfoPath) is { } nfo)
             {
-                if (nfo.Title.Length > 0 && !LooksLikeFileName(nfo.Title, Path.GetFileNameWithoutExtension(f))) info = info with { Title = nfo.Title, TitleSource = "nfo" };
+                if (nfo.Title.Length > 0 && !(nfo.TitleIsFallback && info.Title.Length > 0) && !LooksLikeFileName(nfo.Title, Path.GetFileNameWithoutExtension(f))) info = info with { Title = nfo.Title, TitleSource = "nfo" };
                 if (info.SeasonFromFolder && nfo.Season == info.Season && nfo.Episode == info.Episode) info = info with { SeasonFromFolder = false };
                 if (info.Season is null && nfo.Season is not null) info = info with { Season = nfo.Season };
                 if (info.Episode is null && nfo.Episode is not null) info = info with { Episode = nfo.Episode };

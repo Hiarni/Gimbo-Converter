@@ -777,7 +777,11 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"<episode>\s*(?<v>[0-9]+)\s*</episode>", RegexOptions.IgnoreCase)]
     private static partial Regex NfoEpisode();
 
-    public sealed record NfoData(string Title, string ShowTitle, int? Season, int? Episode, string Year = "");
+    public sealed record NfoData(string Title, string ShowTitle, int? Season, int? Episode, string Year = "", bool Several = false)
+    {
+        /// <summary>Kein besserer Titel als der im Dateinamen: ein Platzhalter („Episode 5“), oder der Name nennt bei mehreren Folgen (Sonarr: ein Block je Folge) schon einen.</summary>
+        public bool TitleIsFallback => Several || Regex.IsMatch(Title, @"^(?:Episode|Folge)\s*[0-9]+$", RegexOptions.IgnoreCase);
+    }
 
     public static NfoData? ReadNfo(string file)
     {
@@ -787,7 +791,9 @@ public static partial class EpisodeParser
             var text = NfoText(file);
             string Get(Regex rx) => rx.Match(text) is { Success: true } m ? Decode(m.Groups["v"].Value) : "";
             int? Num(Regex rx) => rx.Match(text) is { Success: true } m && int.TryParse(m.Groups["v"].Value, out var n) ? n : null;
-            return new NfoData(Get(NfoTitle()), Get(NfoShowTitle()), Num(NfoSeason()), Num(NfoEpisode()), Get(NfoYear()));
+            var several = NfoEpisodeRoot().Count(text) > 1;
+            var title = several ? string.Join(" + ", NfoTitle().Matches(text).Select(m => Decode(m.Groups["v"].Value)).Where(t => t.Length > 0).Distinct()) : Get(NfoTitle());
+            return new NfoData(title, Get(NfoShowTitle()), Num(NfoSeason()), Num(NfoEpisode()), Get(NfoYear()), several);
         }
         catch
         {
