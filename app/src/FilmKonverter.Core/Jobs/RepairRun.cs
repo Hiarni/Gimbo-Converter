@@ -315,7 +315,8 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
 
             var newBytes = new FileInfo(temp).Length;
             try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct, unchanged: () => FileReplace.Stamp(file) == (oldBytes, written)); }
-            catch (Exception ex) when (FileReplace.IsInUse(ex) && File.Exists(file))
+            // Nur eine echte Sperre heißt „geöffnet“; fehlende Rechte meldet der allgemeine Fehler unten mit ihrem Text.
+            catch (Exception ex) when (FileReplace.IsInUse(ex) && (FileReplace.IsLocked(ex) || FileReplace.HeldOpen(file)) && File.Exists(file))
             {
                 FileReplace.TryDelete(temp);
                 return new RepairResult(RepairOutcome.Failed, L.T($"Datei ist gerade geöffnet (Player, Medienserver, Virenscanner?) und ließ sich nach {FileReplace.Attempts} Versuchen nicht ersetzen. Original bleibt, beim nächsten Mal erneut. ({ex.Message})",

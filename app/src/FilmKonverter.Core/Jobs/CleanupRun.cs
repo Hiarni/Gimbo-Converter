@@ -134,7 +134,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
     // Gleicher Ordner unter anderer Schreibweise (Laufwerksbuchstabe gegen UNC): siehe Scanner.RelativeInside.
     public static string? TargetRelative(string root, string outputDir) => Scanner.RelativeInside(root, outputDir);
 
-    private int CountOtherVideos(string root)
+    private int CountOtherVideos(string root, CancellationToken ct)
     {
         try
         {
@@ -142,7 +142,11 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 .Select(e => e.StartsWith('.') ? e : "." + e)
                 .Where(e => !e.Equals(".mkv", StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            return exts.Count == 0 ? 0 : Scanner.Find(root, exts).Count;
+            return exts.Count == 0 ? 0 : Scanner.Find(root, new ScanFilter { Extensions = exts, Cancel = ct }).Files.Count;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
         }
         catch
         {
@@ -193,8 +197,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 if (!string.IsNullOrWhiteSpace(profile.OutputDir)) await Task.Run(() => DataStore.Sync(profile.OutputDir), ct);
                 observer.ScanStarted(root);
                 var (scan, others, rel) = await Task.Run(() => (
-                    Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = window }),
-                    CountOtherVideos(root),
+                    Scanner.Find(root, new ScanFilter { Extensions = [".mkv"], SkipNewerThan = window, Cancel = ct }),
+                    CountOtherVideos(root, ct),
                     TargetRelative(root, profile.OutputDir)), ct);
                 files = scan.Files;
                 targetRel = rel;
@@ -566,7 +570,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")));
             }
             try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct, unchanged: () => FileReplace.Stamp(file) == (oldBytes, written)); }
-            catch (Exception ex) when (FileReplace.IsInUse(ex) && File.Exists(file))
+            // Nur eine echte Sperre heißt „geöffnet“; fehlende Rechte meldet der allgemeine Fehler unten mit ihrem Text.
+            catch (Exception ex) when (FileReplace.IsInUse(ex) && (FileReplace.IsLocked(ex) || FileReplace.HeldOpen(file)) && File.Exists(file))
             {
                 FileReplace.TryDelete(temp);
                 return Plain(new FileEnd(Outcome.Error, L.T($"Datei ist gerade geöffnet (Player, Medienserver, Virenscanner?) und ließ sich nach {FileReplace.Attempts} Versuchen nicht ersetzen. Original bleibt, beim nächsten Mal erneut. ({ex.Message})",
