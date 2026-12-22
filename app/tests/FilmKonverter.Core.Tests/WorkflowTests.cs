@@ -514,7 +514,7 @@ public sealed class StatsPeriodTests
         StatsLog.Append(root, new StatsRecord { TimeUtc = DateTime.UtcNow, Machine = "PC1", Outcome = "Encoded", GainBytes = 5 });
         StatsLog.Append(root, new StatsRecord { TimeUtc = DateTime.UtcNow, Machine = "PC2", Outcome = "Encoded", GainBytes = 7 });
         Assert.Equal(2, StatsLog.ReadAll([root]).Count);
-        Assert.Equal(2, StatsLog.Archive([root, root]));
+        Assert.Equal(2, StatsLog.Archive([root, root]).Archived);
         Assert.Empty(StatsLog.ReadAll([root]));
         Assert.Equal(2, Directory.EnumerateFiles(Path.Combine(StatsLog.Folder(root), "Archiv"), "*.jsonl", SearchOption.AllDirectories).Count());
     }

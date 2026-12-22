@@ -145,9 +145,9 @@ public sealed class AppState
     }
 
     // Hält ein Virenscanner oder eine Sicherung stats.json fest, nur protokollieren: eine Ausnahme ließe am Lauf-Ende die Merker für Abbruch und vollen Datenträger ungesetzt.
-    public void SaveStats()
+    public void SaveStats(bool replace = false)
     {
-        try { Store.SaveStats(Stats); }
+        try { Store.SaveStats(Stats, replace); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { WriteLog("Statistik nicht gespeichert: " + ex.Message); }
     }
 

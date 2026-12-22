@@ -460,6 +460,12 @@ public sealed class SettingsStore
                 // sonst speicherte die nächste Datei leere Gesamtzahlen über die alten.
                 Thread.Sleep(500);
             }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Weiter gesperrt, aber nicht kaputt: beim Speichern werden die alten Zahlen dazugezählt statt überschrieben.
+                StatsLocked = true;
+                return new();
+            }
             catch
             {
                 TryBackup(file);
@@ -468,7 +474,30 @@ public sealed class SettingsStore
         }
     }
 
-    public void SaveStats(TotalStats stats) => WriteAtomic(StatsFile, JsonSerializer.Serialize(stats, JsonOptions.Default));
+    public bool StatsLocked { get; private set; }
+
+    /// <summary><paramref name="replace"/>: beim Zurücksetzen die alten Zahlen nicht dazuzählen.</summary>
+    public void SaveStats(TotalStats stats, bool replace = false)
+    {
+        if (StatsLocked && !replace)
+        {
+            var file = ReadPath(StatsFile);
+            TotalStats? old = null;
+            try { old = File.Exists(file) ? JsonSerializer.Deserialize<TotalStats>(File.ReadAllText(file), JsonOptions.Default) : null; }
+            catch (JsonException) { }
+            if (old is not null)
+            {
+                stats.FilesEncoded += old.FilesEncoded;
+                stats.FilesReplaced += old.FilesReplaced;
+                stats.BytesSaved += old.BytesSaved;
+                stats.EncodeSeconds += old.EncodeSeconds;
+                if (old.FirstRun is { } f && (stats.FirstRun is null || f < stats.FirstRun)) stats.FirstRun = f;
+                if (old.LastRun is { } l && (stats.LastRun is null || l > stats.LastRun)) stats.LastRun = l;
+            }
+        }
+        WriteAtomic(StatsFile, JsonSerializer.Serialize(stats, JsonOptions.Default));
+        StatsLocked = false;
+    }
 
     public int CleanLogs(int days)
     {

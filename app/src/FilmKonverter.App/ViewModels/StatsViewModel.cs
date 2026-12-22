@@ -61,13 +61,19 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         try
         {
             var roots = Roots;
-            var n = await Task.Run(() => StatsLog.Archive(roots));
+            var (n, failed) = await Task.Run(() => StatsLog.Archive(roots));
+            if (failed.Count > 0)
+            {
+                InfoText = L.T($"Nicht zurückgesetzt: die Ablage von {string.Join(", ", failed)} ist gerade nicht erreichbar.",
+                    $"Not reset: the store of {string.Join(", ", failed)} is not reachable right now.");
+                return;
+            }
             app.Stats.BytesSaved = 0;
             app.Stats.FilesEncoded = 0;
             app.Stats.FilesReplaced = 0;
             app.Stats.EncodeSeconds = 0;
             app.Stats.FirstRun = null;
-            app.SaveStats();
+            app.SaveStats(replace: true);
             InfoText = L.T($"Zurückgesetzt, {n} Protokolle archiviert.", $"Reset, {n} logs archived.");
         }
         finally

@@ -182,6 +182,28 @@ public sealed class OptionsTests
     }
 
     [Fact]
+    public void Bleibt_die_Statistik_beim_Start_gesperrt_ueberschreibt_das_Speichern_sie_nicht()
+    {
+        var store = new SettingsStore(NewDir());
+        store.SaveStats(new TotalStats { FilesEncoded = 42, BytesSaved = 1000 });
+        TotalStats loaded;
+        using (new FileStream(store.StatsFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            loaded = store.LoadStats();
+        Assert.Equal(0, loaded.FilesEncoded);
+        loaded.FilesEncoded = 1;
+        loaded.BytesSaved = 10;
+        store.SaveStats(loaded);
+        var after = store.LoadStats();
+        Assert.Equal((43L, 1010L), (after.FilesEncoded, after.BytesSaved));
+
+        // Zurücksetzen nach gesperrtem Start: die alten Zahlen kommen nicht zurück.
+        using (new FileStream(store.StatsFile, FileMode.Open, FileAccess.Read, FileShare.None))
+            store.LoadStats();
+        store.SaveStats(new TotalStats(), replace: true);
+        Assert.Equal(0, store.LoadStats().FilesEncoded);
+    }
+
+    [Fact]
     public void Scheitert_die_Kopie_beim_Umzug_kommen_die_alten_Profile_trotzdem()
     {
         var root = NewDir();

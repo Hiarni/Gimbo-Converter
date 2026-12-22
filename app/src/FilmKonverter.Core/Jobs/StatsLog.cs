@@ -80,11 +80,17 @@ public static class StatsLog
         }
     }
 
-    public static int Archive(IEnumerable<string> outputRoots)
+    /// <summary>Failed: Ziele, deren Protokolle nicht archiviert werden konnten. Ist eine gemeinsame Ablage gerade nicht
+    /// erreichbar, wird gar nichts archiviert: ihre Protokolle kämen danach sonst zurück.</summary>
+    public static (int Archived, List<string> Failed) Archive(IEnumerable<string> outputRoots)
     {
         var n = 0;
+        var failed = new List<string>();
         var stamp = DateTime.Now.ToString("yyyy-MM-dd_HH-mm-ss");
-        foreach (var root in outputRoots.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase))
+        var roots = outputRoots.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var away = roots.Where(r => DataStore.State(r) == SharingState.NotWritable).ToList();
+        if (away.Count > 0) return (0, away);
+        foreach (var root in roots)
         {
             lock (WriteLock)
             {
@@ -100,7 +106,7 @@ public static class StatsLog
                         DataStore.WriteReset(dir, now);
                     }
                 }
-                catch { }
+                catch { failed.Add(root); }
                 try
                 {
                     if (backup is not null && Directory.Exists(backup))
@@ -112,7 +118,7 @@ public static class StatsLog
                 catch { }
             }
         }
-        return n;
+        return (n, failed);
     }
 
     /// <summary>Alle Datensätze seit dem letzten Zurücksetzen. <paramref name="after"/>: nur jüngere; Protokolle, die seitdem
