@@ -448,10 +448,11 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
                 app.WriteLog("Programm-Update: Suche fehlgeschlagen: " + ex.Message);
                 _gitHubFailed = true;
             }
-            // Netz beim Start oder nach dem Aufwachen noch nicht da: in einer Stunde erneut, nicht erst morgen.
+            // Netz beim Start oder nach dem Aufwachen noch nicht da: in einer Stunde erneut, nicht erst morgen. 5 min Luft, weil der
+            // stündliche Takt schon vor dem Fehlschlag lief und sonst knapp unter 20 h träfe (dann erst nach zwei Stunden).
             if (_gitHubFailed)
             {
-                S.LastAppUpdateCheckUtc = DateTime.UtcNow - TimeSpan.FromHours(19);
+                S.LastAppUpdateCheckUtc = DateTime.UtcNow - TimeSpan.FromHours(19) - TimeSpan.FromMinutes(5);
                 app.Save();
             }
 
