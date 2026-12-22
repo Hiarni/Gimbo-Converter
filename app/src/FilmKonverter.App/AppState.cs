@@ -51,7 +51,8 @@ public sealed class AppState
         Core.Library.DataStore.Configure(
             Path.Combine(Store.Folder, "Daten"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboKonverter", "Test"),
-            Settings.ShareData);
+            // Ein laufender Lauf behält seine Ablage; RunViewModel.ApplyShare übernimmt die Einstellung an seinem Ende.
+            Run is { IsBusy: true } ? Core.Library.DataStore.Share : Settings.ShareData);
         Core.Library.DataStore.Relink(Settings.Profiles.Select(p => (p.OutputDir, p.InputDir)));
     }
 
