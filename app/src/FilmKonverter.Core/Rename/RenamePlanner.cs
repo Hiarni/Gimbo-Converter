@@ -726,7 +726,8 @@ public static partial class RenamePlanner
     public static string? Sibling(string file, string ext, FolderFiles? folders = null)
     {
         var exact = Path.ChangeExtension(file, ext);
-        if (File.Exists(exact)) return exact;
+        // Mit Ordnerinhalt keine eigene Abfrage: bei 2000 Folgen auf dem NAS wären das 2000 Zugriffe mehr.
+        if (folders is null && File.Exists(exact)) return exact;
         var want = Nfc(Path.GetFileName(exact));
         return (folders ?? new FolderFiles()).Of(Path.GetDirectoryName(file)!)
             .FirstOrDefault(f => string.Equals(Nfc(Path.GetFileName(f)), want, StringComparison.OrdinalIgnoreCase));
@@ -849,6 +850,7 @@ public static partial class RenamePlanner
     // marks: false lässt Merkliste und Prüfvermerke weg (zwei Ordnersuchen je Folge auf dem NAS), wo nur Videos und Begleitdateien zählen.
     public static List<FileMove> Moves(RenameItem item, FolderFiles? folders = null, bool marks = true)
     {
+        folders ??= new FolderFiles();
         var moves = new List<FileMove>();
         var oldName = item.OldName;
         var newName = item.NewName;
@@ -864,7 +866,7 @@ public static partial class RenamePlanner
             foreach (var store in DistinctStores(item))
             {
                 var p = new LibraryPaths(store.InputRoot, store.OutputRoot, item.Source);
-                if (Directory.Exists(store.OutputRoot) && File.Exists(p.Output))
+                if (folders.Of(p.TargetDir).Any(f => string.Equals(f, p.Output, StringComparison.OrdinalIgnoreCase)))
                 {
                     moves.Add(new FileMove(p.Output, Path.Combine(p.TargetDir, newName + ".mkv")));
                     foreach (var c in Companions(p.Output, folders)) moves.Add(new FileMove(c, Swap(c)));
@@ -988,16 +990,20 @@ public static partial class RenamePlanner
         // Wie DuplicateCleaner.IsBusy, aber je Ordner nur einmal gelesen: Validate laeuft ueber ganze Bibliotheken auf dem NAS.
         // Execute prueft vor dem Umbenennen noch einmal einzeln.
         var entriesIn = new Dictionary<string, HashSet<string>?>(StringComparer.OrdinalIgnoreCase);
-        bool BusyInFolder(string source)
+        HashSet<string>? EntriesIn(string dir)
         {
-            var dir = Path.GetDirectoryName(source)!;
             if (!entriesIn.TryGetValue(dir, out var names))
             {
-                try { names = Directory.EnumerateFileSystemEntries(dir).Select(e => Path.GetFileName(e)).ToHashSet(StringComparer.OrdinalIgnoreCase); }
+                try { names = Directory.Exists(dir) ? Directory.EnumerateFileSystemEntries(dir).Select(e => Path.GetFileName(e)).ToHashSet(StringComparer.OrdinalIgnoreCase) : []; }
                 catch { names = null; }
                 entriesIn[dir] = names;
             }
-            if (names is null) return false;
+            return names;
+        }
+        bool BusyInFolder(string source)
+        {
+            var dir = Path.GetDirectoryName(source)!;
+            if (EntriesIn(dir) is not { } names) return false;
             var stem = Path.GetFileNameWithoutExtension(source);
             foreach (var s in new[] { stem, DuplicateNames.CleanName(source) })
                 if (names.Contains(s + ".lock") || names.Contains(s + ".reparatur.lock")) return true;
@@ -1010,7 +1016,7 @@ public static partial class RenamePlanner
         {
             var dir = Path.GetDirectoryName(it.Source)!;
             var newFile = Path.Combine(dir, it.NewName + Path.GetExtension(it.Source));
-            if (File.Exists(newFile) && !string.Equals(newFile, it.Source, StringComparison.OrdinalIgnoreCase))
+            if (FilesIn(dir).Names.Contains(Path.GetFileName(newFile)) && !string.Equals(newFile, it.Source, StringComparison.OrdinalIgnoreCase))
             {
                 Conflict(it, L.T("Eine Datei mit dem neuen Namen gibt es schon", "A file with the new name already exists"));
                 continue;
@@ -1052,9 +1058,9 @@ public static partial class RenamePlanner
             // Jedes Ziel derselben Quelle, wie beim Umbenennen: sonst stünde der Eintrag als „bereit“ da und scheiterte erst dort.
             foreach (var lib in DistinctStores(it))
             {
-                if (!Directory.Exists(lib.OutputRoot)) continue;
                 var paths = new LibraryPaths(lib.InputRoot, lib.OutputRoot, it.Source);
-                if (!Directory.Exists(paths.Lock) && !File.Exists(paths.Temp)) continue;
+                if (EntriesIn(paths.TargetDir) is not { } inTarget
+                    || !inTarget.Contains(Path.GetFileName(paths.Lock)) && !inTarget.Contains(Path.GetFileName(paths.Temp))) continue;
                 var owner = FileLock.ReadOwner(paths.Lock);
                 Conflict(it, owner.Length > 0 ? L.T($"gerade bei {owner} in Arbeit", $"currently in progress on {owner}") : L.T("wird gerade kodiert", "being encoded right now"));
                 break;
