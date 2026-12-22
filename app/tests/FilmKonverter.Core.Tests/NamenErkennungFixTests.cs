@@ -24,4 +24,19 @@ public sealed class NamenErkennungFixTests
         var i = EpisodeParser.ParseMovie("Film (2010) (1)");
         Assert.Equal(("Film", "2010", ""), (i.Title, i.Year, i.Edition));
     }
+
+    [Theory]
+    [InlineData("Show S01E01+02 - Pilot", 2, "Pilot")]
+    [InlineData("Show S01E01 & 02 - Pilot", 2, "Pilot")]
+    [InlineData("Show S01E01+02+03 - Pilot", 3, "Pilot")]
+    [InlineData("Show S01E01 und E02 - Pilot", 2, "Pilot")]
+    [InlineData("Show.S01E01.and.E02.Pilot", 2, "Pilot")]
+    [InlineData("Show S01E01 & 24 Stunden", null, "& 24 Stunden")]
+    [InlineData("Show S01E01 und Elf", null, "und Elf")]
+    public void Doppelfolge_mit_Plus_und_Wort(string name, int? end, string title)
+    {
+        var i = EpisodeParser.Parse(name, null);
+        Assert.Equal((1, end, title), (i.Episode, i.EpisodeEnd, i.Title));
+        if (end is not null) Assert.Equal("pilot", DuplicateNames.Episode(name).TitleKey);
+    }
 }
