@@ -463,7 +463,8 @@ public static partial class EpisodeParser
 
     // Nur CD/Disc zählt als Teil einer aufgeteilten Datei ("- CD1"). "Part 1"/"Teil 1" ist Teil des Filmtitels
     // ("Harry Potter … Part 1") und bleibt im Namen.
-    [GeneratedRegex(@"^(?:cd|disc|disk)[-]?(?<n>[0-9]{1,2})$", RegexOptions.IgnoreCase)]
+    // Dahinter darf die Gruppe stehen („CD1-GRP“).
+    [GeneratedRegex(@"^(?:cd|disc|disk)[-]?(?<n>[0-9]{1,2})(?:-[A-Za-z][A-Za-z0-9]*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex PartToken();
 
     [GeneratedRegex(@"^(?<w>part|pt|teil)\.?(?<n>[0-9]{1,2})$", RegexOptions.IgnoreCase)]
@@ -488,6 +489,7 @@ public static partial class EpisodeParser
         (new(@"(?<![a-z])theatrical(?:[ ._-]*cut)?(?![a-z])", RegexOptions.IgnoreCase), "Theatrical Cut"),
         (new(@"(?<![a-z])uncut(?![a-z])", RegexOptions.IgnoreCase), "Uncut"),
         (new(@"(?<![a-z])unrated(?![a-z])", RegexOptions.IgnoreCase), "Unrated"),
+        (new(@"(?<![a-z])uncensored(?![a-z])", RegexOptions.IgnoreCase), "Uncensored"),
         (new(@"(?<![a-z])remastered(?![a-z])", RegexOptions.IgnoreCase), "Remastered"),
         (new(@"(?<![a-z])imax(?![a-z])", RegexOptions.IgnoreCase), "IMAX"),
     ];
@@ -502,7 +504,7 @@ public static partial class EpisodeParser
     private static readonly HashSet<string> SceneNoise = new(StringComparer.OrdinalIgnoreCase)
     {
         "limited", "docu", "ws", "fs", "festival", "retail", "readnfo", "read", "nfo", "custom", "ac3d", "dts-hd", "ma", "dtsma", "dtsx",
-        "french", "fre", "fra", "vff", "truefrench", "italian", "ita", "spanish", "spa", "esp", "japanese", "jap", "jpn", "korean", "kor",
+        "french", "subfrench", "fre", "fra", "vff", "truefrench", "italian", "ita", "spanish", "spa", "esp", "japanese", "jap", "jpn", "korean", "kor",
         "russian", "rus", "polish", "pol", "nordic", "swedish", "danish", "dutch", "englisch", "deu", "multisubs", "multisub", "synced",
         "pdtv", "dsr", "dsrip", "real", "dirfix", "nfofix", "cam", "ts", "tc", "r5", "vostfr", "vost", "hybrid",
         "turkish", "tur", "norwegian", "finnish", "portuguese", "czech", "hungarian", "chinese", "hindi", "tamil", "telugu", "arabic",
@@ -524,7 +526,7 @@ public static partial class EpisodeParser
 
     private static readonly HashSet<string> EditionWords = new(StringComparer.OrdinalIgnoreCase)
     {
-        "director's", "director’s", "directors", "extended", "kinofassung", "theatrical", "uncut", "unrated", "remastered", "imax",
+        "director's", "director’s", "directors", "extended", "kinofassung", "theatrical", "uncut", "unrated", "uncensored", "remastered", "imax",
     };
 
     // Release-Angaben, die vor einem Wort zur Fassung gehören können ("4K Remaster").

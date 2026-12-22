@@ -88,4 +88,106 @@ public sealed class NamenErkennungFixTests
     [Fact]
     public void Doppelfolge_mit_wiederholter_Staffel_ist_auch_bei_Doppelten_eine_Kennung() =>
         Assert.Equal(DuplicateNames.Episode("Show S01E01-E02 Pilot 720p").TitleKey, DuplicateNames.Episode("Show S01E01 und S01E02 Pilot").TitleKey);
+
+    [Theory]
+    [InlineData("Show (2010) - S01E01 - Caught in the Web [WEBDL-1080p][EAC3 5.1][h264]-NTb", "Caught in the Web")]
+    [InlineData("Show (2010) - S01E01 - Caught in the Web [AMZN WEBDL-1080p][EAC3 5.1][h264]-NTb", "Caught in the Web")]
+    [InlineData("Show (2010) - S01E01 - Mission Complete [Bluray-1080p][DTS 5.1][x264]-GRP", "Mission Complete")]
+    [InlineData("Show S01E01 The Dark Web (1080p AMZN WEB-DL x265 Silence)", "The Dark Web")]
+    [InlineData("Show S01E01 Der Fluch German (1080p WEB)", "Der Fluch")]
+    [InlineData("Show S01E01 Der Fluch WEB [1080p]", "Der Fluch")]
+    [InlineData("Show S01E01 Der Fluch Uncut (1080p WEB)", "Der Fluch")]
+    public void Titelwort_vor_einer_Klammer_mit_Qualitaet_bleibt(string name, string title) =>
+        Assert.Equal(title, EpisodeParser.Parse(name, null).Title);
+
+    [Theory]
+    [InlineData("Star Trek - 1x01+02 - Pilot", 1, 2, "Pilot")]
+    [InlineData("Show 1x01 & 02 - Pilot", 1, 2, "Pilot")]
+    [InlineData("Show 1x01 und 1x02 - Pilot", 1, 2, "Pilot")]
+    [InlineData("Show 1x01 & 1x02 - Pilot", 1, 2, "Pilot")]
+    [InlineData("Show 1x01 & 24 Stunden", 1, null, "& 24 Stunden")]
+    [InlineData("Folge 01-02 - Pilot", 1, 2, "Pilot")]
+    [InlineData("Ep01-Ep02 Pilot", 1, 2, "Pilot")]
+    [InlineData("Folge 01 & 02 - Pilot", 1, 2, "Pilot")]
+    [InlineData("Folge 01 und Folge 02 - Pilot", 1, 2, "Pilot")]
+    [InlineData("Folge 5-24 Stunden", 5, null, "24 Stunden")]
+    [InlineData("01 & 02 - Pilot", 1, 2, "Pilot")]
+    [InlineData("01+02 - Pilot", 1, 2, "Pilot")]
+    [InlineData("01-02 - Pilot", 1, 2, "Pilot")]
+    [InlineData("01 - 02 Freunde", 1, null, "02 Freunde")]
+    [InlineData("01 & 24 - Stunden", 1, null, "& 24 - Stunden")]
+    public void Doppelfolge_auch_in_anderen_Schreibweisen(string name, int first, int? end, string title)
+    {
+        var i = EpisodeParser.Parse(name, "Staffel 1");
+        Assert.Equal((1, first, end, title), (i.Season, i.Episode, i.EpisodeEnd, i.Title));
+        if (end is not null && !char.IsDigit(name[0])) Assert.Equal("pilot", DuplicateNames.Episode(name).TitleKey);
+    }
+
+    [Theory]
+    [InlineData("1. Staffel", 1)]
+    [InlineData("02. Staffel", 2)]
+    [InlineData("Season 1 1080p", 1)]
+    [InlineData("Staffel 1 Komplett", 1)]
+    [InlineData("S01.German.DD5.1.1080p.BluRay.x264-GRP", 1)]
+    [InlineData("Season 1 [Bluray]", 1)]
+    [InlineData("Staffel 2 (2009)", 2)]
+    [InlineData("Season 1-3", null)]
+    [InlineData("Season 1 - 3", null)]
+    [InlineData("Staffel 1 - Der Anfang", null)]
+    [InlineData("24", null)]
+    public void Staffelordner_mit_Zusatz_oder_Nummer_vorn(string folder, int? season) =>
+        Assert.Equal(season, EpisodeParser.SeasonFromFolderName(folder));
+
+    [Theory]
+    [InlineData("Titanic.1997.German.AC3.DVDRip.XviD.CD1-GRP", "", 1)]
+    [InlineData("Titanic.1997.German.AC3.DVDRip.XviD.CD2-GRP", "", 2)]
+    [InlineData("Titanic.1997.UNCENSORED.1080p.BluRay", "Uncensored", null)]
+    [InlineData("Titanic.1997.SUBFRENCH.1080p.BluRay", "", null)]
+    public void Filmnamen_mit_CD_Nummer_vor_der_Gruppe_und_Kuerzeln(string name, string edition, int? part)
+    {
+        var i = EpisodeParser.ParseMovie(name);
+        Assert.Equal(("Titanic", "1997", edition, part), (i.Title, i.Year, i.Edition, i.Part));
+    }
+
+    [Theory]
+    [InlineData("Rick.and.Morty.S07E01.UNCENSORED.1080p.WEB.h264-GRP")]
+    [InlineData("Show.S01E01.SUBFRENCH.1080p.WEB")]
+    public void Kuerzel_sind_kein_Folgentitel(string name) => Assert.Equal("", EpisodeParser.Parse(name, null).Title);
+
+    private static string NameAus(string folder, string file, string nfo, string template)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gimbo-namen-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var dir = Path.Combine(root, folder);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, file + ".mkv"), "x");
+            if (nfo.Length > 0) File.WriteAllText(Path.Combine(dir, file + ".nfo"), nfo);
+            return Assert.Single(RenamePlanner.Analyze([root], new RenameOptions { Template = template, UseNfo = true, IncludeTarget = false, Extensions = [".mkv"] })).NewName;
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static string Block(string title, int e) => $"<episodedetails><title>{title}</title><season>1</season><episode>{e}</episode></episodedetails>";
+
+    [Fact]
+    public void Nfo_mit_zwei_Folgen_oder_Platzhalter_verdraengt_den_Titel_nicht()
+    {
+        const string t = "S{S}E{E} - {Titel}";
+        Assert.Equal("S01E01-E02 - Pilot + Second", NameAus("Show/Season 1", "Show - S01E01-E02 - Pilot + Second", Block("Pilot", 1) + Block("Second", 2), t));
+        Assert.Equal("S01E01-E02 - Pilot + Second", NameAus("Show/Season 1", "Show - S01E01-E02", Block("Pilot", 1) + Block("Second", 2), t));
+        Assert.Equal("S01E05 - Der Verrat", NameAus("Show/Season 1", "Show - S01E05 - Der Verrat", Block("Episode 5", 5), t));
+        Assert.Equal("S01E05 - Echter Titel", NameAus("Show/Season 1", "Show - S01E05 - Der Verrat", Block("Echter Titel", 5), t));
+    }
+
+    [Fact]
+    public void Serienname_bei_Staffelordner_mit_Nummer_vorn_und_Jahresstaffelpaket()
+    {
+        const string t = "{Serie} - S{S}E{E}";
+        Assert.Equal("Breaking Bad - S01E01", NameAus("Breaking Bad/1. Staffel", "S01E01 - Pilot", "", t));
+        Assert.StartsWith("Tatort - S2023E05", NameAus("Tatort.S2023.1080p.WEB-GRP", "S2023E05", "", t));
+    }
 }
