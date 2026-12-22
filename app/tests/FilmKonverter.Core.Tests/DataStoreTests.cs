@@ -213,6 +213,18 @@ public class DataStoreTests
         DataStore.Sync(t);
         Assert.True(File.Exists(Path.Combine(t, "_Test", "Urlaub.jpg")));
         Assert.False(Directory.Exists(Path.Combine(t, "_Status")));
+
+        // Alte Testausschnitte samt Referenz „00_Quelle“ sind eigene Dateien und werden weiter weggeräumt.
+        var t2 = NewLib().Target;
+        var run = Path.Combine(t2, "_Test", "2026-01-01_10-00-00");
+        Directory.CreateDirectory(run);
+        foreach (var name in new[] { "00_Quelle.mkv", "CQ24.mkv", "CRF28.mkv" })
+        {
+            File.WriteAllText(Path.Combine(run, name), "clip");
+            File.SetLastWriteTimeUtc(Path.Combine(run, name), DateTime.UtcNow.AddDays(-30));
+        }
+        DataStore.Sync(t2);
+        Assert.False(Directory.Exists(Path.Combine(t2, "_Test")));
     }
 
     [Fact]

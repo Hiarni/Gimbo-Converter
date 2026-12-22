@@ -1752,7 +1752,7 @@ public static class DataStore
 
     private static bool OwnLegacyFile(string name) =>
         LegacyExtensions.Contains(Path.GetExtension(name), StringComparer.OrdinalIgnoreCase)
-        || System.Text.RegularExpressions.Regex.IsMatch(name, @"^(?:CQ|QP|CRF)[0-9].*\.(?:mkv|mp4)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        || System.Text.RegularExpressions.Regex.IsMatch(name, @"^(?:00_Quelle|(?:CQ|QP|CRF)[0-9].*)\.(?:mkv|mp4)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     private static void RemoveEmptyDirs(string dir, bool keepRoot = false)
     {
