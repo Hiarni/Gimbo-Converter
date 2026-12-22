@@ -397,7 +397,7 @@ public static partial class RenamePlanner
             {
                 n = Directory.EnumerateFiles(dir).Count(f => exts.Contains(Path.GetExtension(f))
                     && !f.EndsWith(".part.mkv", StringComparison.OrdinalIgnoreCase)
-                    && !Regex.IsMatch(Path.GetFileNameWithoutExtension(f), @"(?<![a-z])(sample|trailer)(?![a-z])", RegexOptions.IgnoreCase));
+                    && !IsSeriesSample(f));
             }
             catch
             {
@@ -460,8 +460,8 @@ public static partial class RenamePlanner
                 }
             }
 
-            var sample = Regex.IsMatch(stem, @"(?<![a-z])(sample|trailer)(?![a-z])", RegexOptions.IgnoreCase)
-                         || Regex.IsMatch(folder, BonusFolders, RegexOptions.IgnoreCase);
+            // Wie bei Serien: „Trailer“ nur am Ende („Film-trailer“), „Trailer Park Boys“ ist ein Film.
+            var sample = IsSeriesSample(f);
             if (sample)
             {
                 info = info with { Title = "" };

@@ -110,6 +110,17 @@ public sealed class MovieRenameTests
     }
 
     [Fact]
+    public void Trailer_im_Filmtitel_ist_kein_Trailer()
+    {
+        var root = NewDir();
+        Touch(Path.Combine(root, "Filme", "Trailer.Park.Boys.The.Movie.2006.German.DL.mkv"));
+        Touch(Path.Combine(root, "Filme", "Glut.1995.German-trailer.mkv"));
+        var items = RenamePlanner.Analyze([root], new RenameOptions { Kind = RenameKind.Movies, Template = RenameOptions.DefaultMovieTemplate }).ToDictionary(i => i.OldName);
+        Assert.Equal("Trailer Park Boys The Movie (2006)", items["Trailer.Park.Boys.The.Movie.2006.German.DL"].NewName);
+        Assert.Equal(RenameStatus.Unknown, items["Glut.1995.German-trailer"].Status);
+    }
+
+    [Fact]
     public void Gleicher_Film_zweimal_ist_ein_Konflikt_und_Jahr_fehlt_wird_markiert()
     {
         var root = NewDir();
