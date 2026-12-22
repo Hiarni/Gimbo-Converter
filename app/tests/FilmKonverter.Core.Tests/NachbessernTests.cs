@@ -54,6 +54,17 @@ public sealed class NachbessernTests(TestMedia m)
         return File.ReadAllBytes(tmp);
     }
 
+    [SkippableFact]
+    public async Task Lesefehler_am_Original_ersetzt_es_nicht_durch_ein_kaputtes_Ergebnis()
+    {
+        var lib = NewDir("lesefehler");
+        var file = await Level62(lib);
+        var bytes = File.ReadAllBytes(file);
+        var (rec, _) = await Clean(Foreign(), new CleanupOptions { Folder = lib, SkipNewerThanMinutes = 0 }, await Wrapped(RepairRunTests.KaputtUndNetzWeg));
+        Assert.Equal(Outcome.Error, Assert.Single(rec.Files).End.Outcome);
+        Assert.Equal(bytes, File.ReadAllBytes(file));
+    }
+
     [Fact]
     public async Task Alte_Zwischendatei_einer_passenden_Datei_wird_entfernt()
     {

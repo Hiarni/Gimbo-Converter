@@ -408,7 +408,9 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         // Eine hängende oder nicht gestartete Prüfung sagt nichts über die Datei, darf also nicht als „beschädigt“ zählen.
         if (dec.Stalled || !dec.Started)
             throw new IOException(L.T("Dekodierprüfung hängt oder startete nicht (Netzwerk?), Original bleibt", "decoding check stalled or did not start (network?), the original stays"));
-        return dec.Started && dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.ErrorLines).Count == 0;
+        if (VerifyRun.CouldNotRead(dec.ErrorLines))
+            throw new IOException(L.T("Lesefehler bei der Dekodierprüfung (Netzwerk oder Datenträger?), Original bleibt", "read error during the decoding check (network or disk?), the original stays"));
+        return dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.ErrorLines).Count == 0;
     }
 
 }

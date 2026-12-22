@@ -691,6 +691,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         var dec = await RunTrackedAsync(new FfmpegRun(tools.FfmpegPath, ArgsBuilder.BuildDecodeTest(file, false, FfmpegTools.NullTarget), new RunOptions { Priority = Priority, StallTimeout = StallTimeout }), null, ct);
         if (dec.Cancelled) throw new OperationCanceledException(ct);
         if (dec.Stalled) throw new StalledException();
+        if (VerifyRun.CouldNotRead(dec.ErrorLines))
+            throw new IOException(L.T("Lesefehler bei der Dekodierprüfung (Netzwerk oder Datenträger?), Original bleibt", "read error during the decoding check (network or disk?), the original stays"));
         return dec.Started && dec.ExitCode == 0 && ArgsBuilder.DecodeErrors(dec.ErrorLines).Count == 0;
     }
 

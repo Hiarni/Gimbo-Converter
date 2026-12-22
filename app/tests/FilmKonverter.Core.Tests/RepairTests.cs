@@ -258,6 +258,64 @@ public sealed class RepairRunTests(TestMedia m)
         Assert.Equal(186, (await m.Tools.ProbeAsync(file))!.Video!.Level);
     }
 
+    [Fact]
+    public async Task Dolby_Vision_bleibt_beim_Reparieren_einer_MP4_erhalten()
+    {
+        var file = Path.Combine(NewDir(), "Clip.mp4");
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "2",
+            "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error", "-pix_fmt", "yuv420p10le", "-tag:v", "hvc1", "-c:a", "flac", file]);
+        DolbyVisionClip.Mark(file);
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-2));
+        Assert.True((await m.Tools.ProbeAsync(file))!.Video!.HasDolbyVision);
+
+        var res = await new RepairRun(m.Tools, new Sink()).RepairFileAsync(file, Options(), CancellationToken.None);
+        Assert.True(res.Outcome == RepairOutcome.Repaired, res.Message);
+        var after = (await m.Tools.ProbeAsync(file))!;
+        Assert.Equal("ac3", Assert.Single(after.Audio).CodecName);
+        Assert.Equal(8, after.Video!.DvProfile);
+    }
+
+    [SkippableFact]
+    public async Task Geht_die_Dolby_Vision_Kennung_verloren_bleibt_das_Original()
+    {
+        var dir = NewDir();
+        var file = Path.Combine(dir, "Clip.mp4");
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "2",
+            "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error", "-tag:v", "hvc1", "-c:a", "flac", file]);
+        DolbyVisionClip.Mark(file);
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-2));
+        var bytes = File.ReadAllBytes(file);
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(dir, "wrap"), m.Tools, """
+            args=()
+            for a in "$@"; do case "$a" in -strict) ;; unofficial) ;; *) args+=("$a");; esac; done
+            exec "$REAL" "${args[@]}"
+            """);
+        var res = await new RepairRun(tools, new Sink()).RepairFileAsync(file, Options(), CancellationToken.None);
+        Assert.Equal(RepairOutcome.Failed, res.Outcome);
+        Assert.Contains("Dolby Vision", res.Message);
+        Assert.Equal(bytes, File.ReadAllBytes(file));
+    }
+
+    // Die neue Datei ist kaputt, und beim Nachsehen am Original fällt das NAS kurz aus: das Original gilt deshalb nicht als beschädigt.
+    [SkippableFact]
+    public async Task Lesefehler_am_Original_ersetzt_es_nicht_durch_ein_kaputtes_Ergebnis()
+    {
+        var file = await BrokenMkvAsync(NewDir());
+        var bytes = File.ReadAllBytes(file);
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(m.Dir, "wrapr-" + Guid.NewGuid().ToString("N")[..6]), m.Tools, KaputtUndNetzWeg);
+        var res = await new RepairRun(tools, new Sink()).RepairFileAsync(file, Options(), CancellationToken.None);
+        Assert.Equal(RepairOutcome.Failed, res.Outcome);
+        Assert.Equal(bytes, File.ReadAllBytes(file));
+    }
+
+    internal const string KaputtUndNetzWeg = """
+        test=0; temp=0
+        for a in "$@"; do case "$a" in null) test=1;; *.gimbo-tmp) temp=1;; esac; done
+        if [ $test = 1 ] && [ $temp = 1 ]; then echo '[hevc @ 0x1] Error submitting packet to decoder: Invalid data found when processing input' >&2; exit 1; fi
+        if [ $test = 1 ]; then echo 'Error opening input: Permission denied' >&2; exit 1; fi
+        exec "$REAL" "$@"
+        """;
+
     [SkippableFact]
     public async Task Scheitert_ffmpeg_nach_einer_Sperruebernahme_bleibt_die_Zwischendatei_des_anderen_PCs()
     {

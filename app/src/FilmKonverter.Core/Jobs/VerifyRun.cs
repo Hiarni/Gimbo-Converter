@@ -205,6 +205,10 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
                 || LibraryRun.IsIoReadError([reason]));
     }
 
+    /// <summary>Lesen scheiterte an Netz oder Datenträger: sagt nichts darüber, ob die Datei beschädigt ist.</summary>
+    public static bool CouldNotRead(IReadOnlyCollection<string> lines) =>
+        LibraryRun.IsIoReadError(FfmpegErrors.ReadErrors(lines)) || lines.Any(CannotOpen);
+
     private static string? ReasonAfter(string line, string marker)
     {
         var i = line.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
@@ -274,7 +278,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         }
 
         var errors = ArgsBuilder.DecodeErrors(res.ErrorLines);
-        if (FfmpegErrors.ReadErrors(res.ErrorLines) is { Count: > 0 } readErrors && LibraryRun.IsIoReadError(readErrors) || res.ErrorLines.Any(CannotOpen))
+        if (CouldNotRead(res.ErrorLines))
         {
             foreach (var l in res.ErrorLines.TakeLast(5)) observer.Line(new InfoLine("ffmpeg", l, LineKind.Warn));
             return new FileEnd(Outcome.Error, L.T("Lesefehler (Netzwerk?). Nichts verändert, beim nächsten Prüflauf erneut.", "Read error (network?). Nothing changed, checked again next time."));
