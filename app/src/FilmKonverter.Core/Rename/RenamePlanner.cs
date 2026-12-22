@@ -188,13 +188,8 @@ public static partial class RenamePlanner
 
     public static List<RenameItem> Analyze(IEnumerable<string> sources, RenameOptions opt, CancellationToken ct = default)
     {
-        var chosen = sources.Where(s => !string.IsNullOrWhiteSpace(s)).ToList();
-        // Umgewandelte Dateien im Zielordner (liegt oft im Quellordner) zieht ihre Quelle mit: nicht noch einmal als eigene Quelle.
-        // Nur wenn der gewählte Ordner selbst im Ziel liegt (Quelle gleich Ziel, oder bewusst dort umbenennen), bleiben sie.
-        var outputs = opt.Libraries.Where(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && !Scanner.IsInside(l.InputRoot, l.OutputRoot)
-                                               && !chosen.Any(s => Scanner.IsInside(s, l.OutputRoot)))
-            .Select(l => l.OutputRoot).ToList();
-        var files = CollectFiles(chosen, opt.Extensions).Where(f => !outputs.Any(o => Scanner.IsInside(f, o))).ToList();
+        var files = CollectFiles(sources, opt.Extensions);
+        if (opt.IncludeTarget) files = WithoutPulledOutputs(files, opt.Libraries);
         if (opt.Kind == RenameKind.Movies) return AnalyzeMovies(files, opt, ct);
         var shows = new Dictionary<string, (string Title, string Year, bool FromFolder)>(StringComparer.OrdinalIgnoreCase);
         var items = new List<RenameItem>();
@@ -928,6 +923,20 @@ public static partial class RenamePlanner
     {
         try { return Directory.Exists(dir) ? Directory.EnumerateFiles(dir, pattern).ToList() : []; }
         catch { return []; }
+    }
+
+    // Liegt das Ziel im gewählten Ordner, zieht jede Quelle ihre Ausgabe mit: die nicht noch einmal als eigene Folge zeigen.
+    // Ausgaben ohne Quelle (Original gelöscht) bleiben in der Liste, sonst behielten sie still den alten Namen.
+    private static List<string> WithoutPulledOutputs(List<string> files, IReadOnlyList<RenameLibrary> libraries)
+    {
+        var pulled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in files)
+        {
+            if (LibraryFor(f, libraries) is not { } lib || Scanner.IsInside(f, lib.OutputRoot)) continue;
+            foreach (var store in SameSourceAs(lib, libraries).Prepend(lib).Where(l => !string.IsNullOrWhiteSpace(l.OutputRoot)))
+                pulled.Add(new LibraryPaths(store.InputRoot, store.OutputRoot, f).Output);
+        }
+        return pulled.Count == 0 ? files : files.Where(f => !pulled.Contains(f)).ToList();
     }
 
     public static RenameLibrary? LibraryFor(string file, IEnumerable<RenameLibrary> libraries) =>

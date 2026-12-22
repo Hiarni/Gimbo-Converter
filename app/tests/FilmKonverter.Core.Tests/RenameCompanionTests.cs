@@ -116,6 +116,22 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Ausgabe_ohne_Quelle_oder_ohne_Mitziehen_bleibt_in_der_Liste()
+    {
+        var root = NewRoot();
+        var source = Path.Combine(root, "Serien");
+        var target = Path.Combine(source, "Komprimiert");
+        var file = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        var gone = Path.Combine(source, "Show", "Staffel 1", "Show.S01E02.Zweite.German.1080p.mkv");
+        Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, file).Output);
+        var orphan = Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, gone).Output);
+        var opt = new RenameOptions { UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Libraries = [new RenameLibrary(source, target)] };
+        Assert.Equal(new[] { file, orphan }.Order(), RenamePlanner.Analyze([source], opt).Select(i => i.Source).Order());
+        var alone = new RenameOptions { UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), IncludeTarget = false, Libraries = opt.Libraries };
+        Assert.Equal(3, RenamePlanner.Analyze([source], alone).Count);
+    }
+
+    [Fact]
     public void Belegter_Name_im_Zielordner_zeigt_schon_die_Vorschau()
     {
         var root = NewRoot();
