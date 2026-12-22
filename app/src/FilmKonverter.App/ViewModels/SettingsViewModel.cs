@@ -382,6 +382,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     {
         AppRelease? fromGitHub = null, fromFolder = null;
         string? githubError = null;
+        _gitHubFailed = false;
         try
         {
             using var http = AppUpdate.CreateClient();
@@ -390,6 +391,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException or System.Text.Json.JsonException)
         {
             githubError = ex is InvalidOperationException ? ex.Message : L.T("GitHub nicht erreichbar.", "GitHub not reachable.");
+            _gitHubFailed = ex is not InvalidOperationException;
         }
         var folder = S.AppUpdateFolder;
         if (folder.Length > 0) fromFolder = await Task.Run(() => AppUpdate.CheckFolder(folder));
@@ -417,6 +419,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     }
 
     private bool _dailyBusy;
+    private bool _gitHubFailed;
     private readonly HashSet<string> _notified = [];
 
     public async Task CheckUpdatesDailyAsync(bool atStart = false)
@@ -443,6 +446,13 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             catch (Exception ex)
             {
                 app.WriteLog("Programm-Update: Suche fehlgeschlagen: " + ex.Message);
+                _gitHubFailed = true;
+            }
+            // Netz beim Start oder nach dem Aufwachen noch nicht da: in einer Stunde erneut, nicht erst morgen.
+            if (_gitHubFailed)
+            {
+                S.LastAppUpdateCheckUtc = DateTime.UtcNow - TimeSpan.FromHours(19);
+                app.Save();
             }
 
             if (await app.Ffmpeg.CheckQuietAsync() is { } ff)
