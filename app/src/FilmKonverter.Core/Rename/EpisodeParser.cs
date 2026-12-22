@@ -92,8 +92,9 @@ public static partial class EpisodeParser
         return start >= 0 && start + len <= m.Value.Length && m.Value.AsSpan(start, len).ContainsAny(' ', '\t');
     }
 
-    // Kein Hash wie „[E3A1B2C4]“; „Ep03v2“ und „Folge 5a“ bleiben Folgen. Doppelfolgen wie bei SxE („Folge 01-02“, „Ep01-Ep02“, „Folge 01 & 02“).
-    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])(?!(?![vV][0-9])[A-Za-z][0-9A-Za-z])(?<p>[a-i](?![A-Za-z0-9]))?(?:(?:[ ._-]?[-&+][ ._-]?|[ ._](?:und|and)[ ._])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e2>[0-9]{1,3})(?![0-9])|(?:-|[ ._]?[&+][ ._]?(?=[0-9]{2}))(?<d2>[0-9]{1,3})(?=$|[\s._\-\[\](),+&]))*", RegexOptions.IgnoreCase)]
+    // Kein Hash wie „[E3A1B2C4]“; „Ep03v2“ und „Folge 5a“ bleiben Folgen. Doppelfolgen wie bei SxE („Folge 01-02“, „Ep01-Ep02“, „Folge 01 & 02“);
+    // mit Strich nur zweistellig oder ohne Text dahinter: „Folge 5-10 Jahre später“ ist Folge 5.
+    [GeneratedRegex(@"(?<![A-Za-z0-9])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e>[0-9]{1,3})(?![0-9])(?!(?![vV][0-9])[A-Za-z][0-9A-Za-z])(?<p>[a-i](?![A-Za-z0-9]))?(?:(?:[ ._-]?[-&+][ ._-]?|[ ._](?:und|and)[ ._])(?:Folge|Episode|Ep\.?|E)[ ._-]?(?<e2>[0-9]{1,3})(?![0-9])|(?:(?<=[0-9]{2})-|-(?=[0-9]{1,3}(?:$|\s*[-–—\[(]))|[ ._]?[&+][ ._]?(?=[0-9]{2}))(?<d2>[0-9]{1,3})(?=$|[\s._\-\[\](),+&]))*", RegexOptions.IgnoreCase)]
     private static partial Regex EpOnly();
 
     // Versionskennung direkt nach der Folge („S01E03v2“, „S01E03.v2“): kein Titel.
@@ -249,7 +250,8 @@ public static partial class EpisodeParser
             season = folderSeason;
             fromFolder = true;
             titleStart = m.Groups["t"].Index;
-            if (LeadingRange().Match(name) is { Success: true } range && MultiEnd(range, ep.Value, part) is { Last: not null } multi)
+            // „1-02 - Titel“ in „Staffel 1“ meint Staffel und Folge, nicht die Folgen 1 und 2.
+            if (!(m.Groups["e"].Length == 1 && ep == folderSeason) && LeadingRange().Match(name) is { Success: true } range && MultiEnd(range, ep.Value, part) is { Last: not null } multi)
                 (titleStart, ep2, part) = multi;
         }
         else if ((m = EpOnly().Match(name)).Success)
@@ -673,6 +675,9 @@ public static partial class EpisodeParser
             var nextBare = i + 1 < tokens.Count ? tokens[i + 1].Trim('-', '[', ']', '(', ')') : "";
             var editionHere = (EditionWords.Contains(bare) || ReleaseTags.Contains(bare)) && (EditionTail.Contains(nextBare) || YearToken().IsMatch(nextBare));
             if (!dotted && tokens[i] == bare && PlainWord(bare) && !editionHere
+                && tokens.Skip(i + 1).Any(t => YearToken().IsMatch(t.Trim('-', '[', ']', '(', ')')))) continue;
+            // „WCW.Uncensored.1996“: als normales Wort vor dem Jahr Teil des Titels, „UNCENSORED“ und „Uncensored Cut“ nicht.
+            if (bare == "Uncensored" && !EditionTail.Contains(nextBare)
                 && tokens.Skip(i + 1).Any(t => YearToken().IsMatch(t.Trim('-', '[', ']', '(', ')')))) continue;
             var isTag = ReleaseTags.Contains(bare) || ReleaseTags.Contains(core);
             var isWeak = isTag && (WeakTags.Contains(bare) || WeakTags.Contains(core));

@@ -111,6 +111,10 @@ public sealed class NamenErkennungFixTests
     [InlineData("Folge 01 & 02 - Pilot", 1, 2, "Pilot")]
     [InlineData("Folge 01 und Folge 02 - Pilot", 1, 2, "Pilot")]
     [InlineData("Folge 5-24 Stunden", 5, null, "24 Stunden")]
+    [InlineData("Folge 5-10 Jahre später", 5, null, "10 Jahre später")]
+    [InlineData("Folge 3-4 Freunde", 3, null, "4 Freunde")]
+    [InlineData("Folge 5-6", 5, 6, "")]
+    [InlineData("Folge 01-02 Pilot", 1, 2, "Pilot")]
     [InlineData("01 & 02 - Pilot", 1, 2, "Pilot")]
     [InlineData("01+02 - Pilot", 1, 2, "Pilot")]
     [InlineData("01-02 - Pilot", 1, 2, "Pilot")]
@@ -120,7 +124,26 @@ public sealed class NamenErkennungFixTests
     {
         var i = EpisodeParser.Parse(name, "Staffel 1");
         Assert.Equal((1, first, end, title), (i.Season, i.Episode, i.EpisodeEnd, i.Title));
-        if (end is not null && !char.IsDigit(name[0])) Assert.Equal("pilot", DuplicateNames.Episode(name).TitleKey);
+        if (title == "Pilot" && !char.IsDigit(name[0])) Assert.Equal("pilot", DuplicateNames.Episode(name).TitleKey);
+    }
+
+    [Fact]
+    public void Staffel_und_Folge_mit_Strich_sind_keine_Doppelfolge()
+    {
+        Assert.Null(EpisodeParser.Parse("1-02 - Pilot", "Staffel 1").EpisodeEnd);
+        Assert.Equal(2, EpisodeParser.Parse("1-02 - Pilot", "Staffel 3").EpisodeEnd);
+    }
+
+    [Theory]
+    [InlineData("WCW.Uncensored.1996.DVDRip.x264", "WCW Uncensored", "1996")]
+    [InlineData("WCW Uncensored (1996)", "WCW Uncensored", "1996")]
+    [InlineData("Titanic.UNCENSORED.1997.1080p", "Titanic", "1997")]
+    [InlineData("Titanic Uncensored Edition (1997)", "Titanic", "1997")]
+    [InlineData("Titanic.1997.Uncensored.1080p", "Titanic", "1997")]
+    public void Uncensored_vor_dem_Jahr_kann_zum_Titel_gehoeren(string name, string title, string year)
+    {
+        var i = EpisodeParser.ParseMovie(name);
+        Assert.Equal((title, year), (i.Title, i.Year));
     }
 
     [Theory]
