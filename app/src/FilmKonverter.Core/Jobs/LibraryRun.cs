@@ -481,6 +481,17 @@ public sealed class LibraryRun : IFileSkip
     private readonly Dictionary<string, DateTime> _qSeenAt = [];
 
     // Again: die Datei war in diesem Lauf schon fertig und kommt für einen später eingereihten Eintrag noch einmal dran.
+    // War die Warteschlange beim Start geteilt, zeigt sie im Ablage-Aussetzer auf die lokale Kopie: dort fehlen die gemeinsamen
+    // Einträge, der Lauf hielte sie für erledigt und endete. Im Aussetzer die zuletzt gelesene Liste behalten und nichts austragen.
+    private bool? _qShared;
+
+    private bool QueueOutage()
+    {
+        var shared = DataStore.State(_p.OutputDir) == SharingState.Shared;
+        _qShared ??= shared;
+        return _qShared == true && !shared;
+    }
+
     private (string File, string Id, bool Again)? NextQueueFile(bool forceRead)
     {
         bool read;
@@ -489,7 +500,7 @@ public sealed class LibraryRun : IFileSkip
             read = forceRead || (DateTime.UtcNow - _qReadAt).TotalSeconds >= 5;
             if (read) _qReadAt = DateTime.UtcNow;
         }
-        if (read)
+        if (read && !QueueOutage())
         {
             var stamp = WorkQueue.Stamp(_p.OutputDir);
             List<QueueEntry>? fresh = null;
@@ -582,7 +593,8 @@ public sealed class LibraryRun : IFileSkip
                     if (ShouldRemoveQueueEntry(e.Id)) toRemove.Add(e.Id);
                 }
             }
-            foreach (var id in toRemove) WorkQueue.Remove(_p.OutputDir, id);
+            if (toRemove.Count > 0 && !QueueOutage())
+                foreach (var id in toRemove) WorkQueue.Remove(_p.OutputDir, id);
             if (result is not null) return result;
             if (toExpand is null)
             {
@@ -806,7 +818,7 @@ public sealed class LibraryRun : IFileSkip
             _qProgress[id] = (pr.Claimed, pr.Done + 1);
             remove = ShouldRemoveQueueEntry(id);
         }
-        if (remove) WorkQueue.Remove(_p.OutputDir, id);
+        if (remove && !QueueOutage()) WorkQueue.Remove(_p.OutputDir, id);
     }
 
     private bool ShouldRemoveQueueEntry(string id)

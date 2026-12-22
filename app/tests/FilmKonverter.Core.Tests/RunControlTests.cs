@@ -496,7 +496,12 @@ public sealed class RunControlMediaTests(TestMedia m)
         public List<FileStart> Starts { get; } = [];
         public void ScanStarted(string folder) { }
         public void ScanDone(int total) { }
-        public void FileStarted(FileStart start) { lock (Starts) Starts.Add(start); }
+        public Action<FileStart>? OnStarted { get; init; }
+        public void FileStarted(FileStart start)
+        {
+            lock (Starts) Starts.Add(start);
+            OnStarted?.Invoke(start);
+        }
         public void Line(InfoLine line) { }
         public void Progress(string stage, ProgressInfo info) { }
         public void FileFinished(FileStart start, FileEnd end) { lock (Tally) Tally.Count(end); }
@@ -557,6 +562,31 @@ public sealed class RunControlMediaTests(TestMedia m)
         Assert.StartsWith("Fertig. Noch nichts bearbeitet", status);
         Assert.Contains("Neue Dateien abwarten", status);
         Assert.DoesNotContain("Keine passende Videodatei", status);
+    }
+
+    [Fact]
+    public async Task Warteschlange_laeuft_nach_kurzem_Ablage_Aussetzer_weiter()
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipNewerThanMinutes = 0;
+        p.SkipHevc = true;
+        foreach (var s in new[] { "Serie A", "Serie B", "Serie C" })
+        {
+            Directory.CreateDirectory(Path.Combine(input, s));
+            File.Copy(m.Hevc8, Path.Combine(input, s, "S01E01.mkv"));
+            Assert.Equal(1, WorkQueue.Add(output, input, [Path.Combine(input, s)], "PC1"));
+        }
+        // Der Aussetzer beginnt mit der ersten Datei; jede dauert länger als die 5 s, nach denen der Lauf die Warteschlange neu liest.
+        var w = new Watch { OnStarted = _ => { DataStore.OutageForTests(output); Thread.Sleep(5500); } };
+        try
+        {
+            await new LibraryRun(p, m.Tools, w) { QueueOnly = true, Cache = null, WriteStatsLog = false }.RunAsync(CancellationToken.None);
+        }
+        finally
+        {
+            DataStore.ResetUsable();
+        }
+        Assert.Equal(3, w.Tally.Done);
     }
 
     [Fact]

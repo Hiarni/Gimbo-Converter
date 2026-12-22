@@ -727,6 +727,12 @@ public static class DataStore
         return ok;
     }
 
+    // Für Tests: die gemeinsame Ablage gilt wie nach einer gescheiterten Probe zwei Minuten als weg.
+    public static void OutageForTests(string outputRoot)
+    {
+        if (SharedRoot(outputRoot) is { } shared) UsableCache[shared] = (false, DateTime.UtcNow);
+    }
+
     public static void ResetUsable()
     {
         UsableCache.Clear();
