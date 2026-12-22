@@ -104,8 +104,8 @@ public static class StatsLog
                 {
                     if (Directory.Exists(dir))
                     {
-                        n += DataStore.ArchiveLogs(dir, stamp);
-                        DataStore.WriteReset(dir, now);
+                        n += DataStore.ArchiveLogs(dir, stamp, out var stuck);
+                        if (!DataStore.WriteReset(dir, now) || stuck > 0) failed.Add(root);
                     }
                 }
                 catch { failed.Add(root); }
@@ -137,8 +137,12 @@ public static class StatsLog
             try
             {
                 if (!Directory.Exists(dir)) continue;
-                var since = DataStore.ReadReset(dir);
-                foreach (var f in Directory.EnumerateFiles(dir, "*.jsonl"))
+                // Mit „after“ zählt, was seither geschrieben wurde, auch wenn die Statistik inzwischen zurückgesetzt und archiviert ist.
+                var since = after is null ? DataStore.ReadReset(dir) : DateTime.MinValue;
+                var archive = Path.Combine(dir, "Archiv");
+                var files = Directory.EnumerateFiles(dir, "*.jsonl");
+                if (after is not null && Directory.Exists(archive)) files = files.Concat(Directory.EnumerateFiles(archive, "*.jsonl", SearchOption.AllDirectories));
+                foreach (var f in files)
                 {
                     var fi = new FileInfo(f);
                     // Dateizeit kommt von der NAS-Uhr, after von diesem PC: mit Spielraum, sonst fehlen frische Einträge.

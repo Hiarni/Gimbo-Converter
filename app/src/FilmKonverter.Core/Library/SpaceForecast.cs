@@ -64,9 +64,6 @@ public static class SpaceForecast
     // Zahl und Einheit nie trennen: geschütztes Leerzeichen statt des normalen in „1,50 GB“.
     private static string Size(long bytes) => Fmt.Size(bytes).Replace(' ', '\u00A0');
 
-    // Nach dem Zurücksetzen der Statistik fehlen die seit der Analyse geschriebenen Dateien: die Schätzung zählte sie doppelt.
-    public static bool Outdated(AnalysisSnapshot snap, string target) => DataStore.ReadReset(StatsLog.Folder(target)) > snap.CreatedUtc;
-
     public static SpaceVerdict Evaluate(AnalysisSnapshot snap, long freeBytes, long reserveBytes, IEnumerable<StatsRecord> stats)
     {
         // Nur neu Kodiertes war in der Analyse offen (Schätzung); „Replaced“ ersetzt eine schon vorhandene Ausgabe und braucht keinen neuen Platz.

@@ -91,11 +91,33 @@ public sealed class Runde7Tests
         Assert.Equal(290L << 30, v.NeededBytes);
         Assert.True(v.Warn);
 
+    }
+
+    [Fact]
+    public void Platzprognose_zaehlt_auch_nach_dem_Zuruecksetzen_der_Statistik()
+    {
         var target = Path.Combine(TestTemp.Root, "r7-sf-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(StatsLog.Folder(target));
-        Assert.False(SpaceForecast.Outdated(snap, target));
-        DataStore.WriteReset(StatsLog.Folder(target), DateTime.UtcNow);
-        Assert.True(SpaceForecast.Outdated(snap, target));
+        Directory.CreateDirectory(target);
+        var snap = new AnalysisSnapshot { CreatedUtc = DateTime.UtcNow.AddHours(-1), EstimatedOutputBytes = 300L << 30 };
+        Assert.True(StatsLog.Append(target, new StatsRecord { TimeUtc = DateTime.UtcNow.AddMinutes(-30), Outcome = "Encoded", File = "a.mkv", OutputBytes = 200L << 30 }));
+        StatsLog.Archive([target]);
+        Assert.True(StatsLog.Append(target, new StatsRecord { TimeUtc = DateTime.UtcNow, Outcome = "Encoded", File = "b.mkv", OutputBytes = 50L << 30 }));
+        var v = SpaceForecast.Evaluate(snap, freeBytes: 60L << 30, reserveBytes: 0, StatsLog.ReadAll([target], after: snap.CreatedUtc));
+        Assert.Equal(50L << 30, v.NeededBytes);
+        Assert.False(v.Warn);
+        // Ohne Zeitgrenze gilt das Zurücksetzen weiter.
+        Assert.Equal(["b.mkv"], StatsLog.ReadAll([target]).Select(r => r.File).ToArray());
+    }
+
+    [Fact]
+    public void Nicht_archivierbares_Protokoll_meldet_das_Zuruecksetzen_als_fehlgeschlagen()
+    {
+        var target = Path.Combine(TestTemp.Root, "r7-arch-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(target);
+        Assert.True(StatsLog.Append(target, new StatsRecord { TimeUtc = DateTime.UtcNow, Outcome = "Encoded", File = "a.mkv" }));
+        var log = Directory.GetFiles(StatsLog.Folder(target), "*.jsonl").Single();
+        using (new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal([target], StatsLog.Archive([target]).Failed);
     }
 
     [Fact]

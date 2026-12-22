@@ -1235,7 +1235,7 @@ public static class DataStore
             : DateTime.MinValue;
     }
 
-    public static void WriteReset(string statsDir, DateTime utc) => WriteText(Path.Combine(statsDir, ResetFile), utc.Ticks.ToString());
+    public static bool WriteReset(string statsDir, DateTime utc) => WriteAtomic(Path.Combine(statsDir, ResetFile), f => File.WriteAllText(f, utc.Ticks.ToString()));
 
     private static int SyncStats(string sharedStats, string localStats)
     {
@@ -1307,9 +1307,12 @@ public static class DataStore
         return lines;
     }
 
-    public static int ArchiveLogs(string statsDir, string stamp)
+    public static int ArchiveLogs(string statsDir, string stamp) => ArchiveLogs(statsDir, stamp, out _);
+
+    public static int ArchiveLogs(string statsDir, string stamp, out int failed)
     {
         var n = 0;
+        failed = 0;
         var target = Path.Combine(statsDir, "Archiv", stamp);
         foreach (var f in SafeFiles(statsDir, "*.jsonl"))
         {
@@ -1321,7 +1324,7 @@ public static class DataStore
                 File.Move(f, to);
                 n++;
             }
-            catch { }
+            catch { failed++; }
         }
         return n;
     }
