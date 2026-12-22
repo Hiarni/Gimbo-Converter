@@ -289,6 +289,26 @@ public sealed class Runde7AblageTests
     }
 
     [Fact]
+    public void Setzt_ein_anderer_PC_zurueck_bleiben_die_nur_lokal_geschriebenen_Datensaetze()
+    {
+        var lib = NewLib();
+        DataStore.Sync(lib.Target, force: true);
+        Assert.True(StatsLog.Append(lib.Target, new StatsRecord { TimeUtc = DateTime.UtcNow.AddDays(-2), Machine = FileLock.ComputerName, File = "alt.mkv", Outcome = "Encoded" }));
+        var (shared, _) = DataStore.StatsDirs(lib.Target);
+
+        var away = Offline(lib);
+        Assert.True(StatsLog.Append(lib.Target, new StatsRecord { TimeUtc = DateTime.UtcNow, Machine = FileLock.ComputerName, File = "neu.mkv", Outcome = "Encoded" }));
+        Online(lib, away);
+        // Inzwischen hat ein anderer PC zurückgesetzt.
+        DataStore.ArchiveLogs(shared, "anderer-PC");
+        DataStore.WriteReset(shared, DateTime.UtcNow.AddHours(-1));
+        DataStore.Sync(lib.Target, force: true);
+
+        var only = Assert.Single(StatsLog.ReadAll([lib.Target]));
+        Assert.Equal("neu.mkv", only.File);
+    }
+
+    [Fact]
     public void Statistik_zurueckgesetzt_im_Aussetzer_behaelt_die_neuen_Datensaetze()
     {
         var lib = NewLib();

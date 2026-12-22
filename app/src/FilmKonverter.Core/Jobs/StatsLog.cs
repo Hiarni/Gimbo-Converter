@@ -120,7 +120,7 @@ public static class StatsLog
 
     /// <summary>Alle Datensätze seit dem letzten Zurücksetzen. <paramref name="after"/>: nur jüngere; Protokolle, die seitdem
     /// nicht mehr geschrieben wurden, werden dann gar nicht gelesen.</summary>
-    private static readonly TimeSpan ResetSlack = TimeSpan.FromMinutes(10);
+    internal static readonly TimeSpan ResetSlack = TimeSpan.FromMinutes(10);
 
     public static List<StatsRecord> ReadAll(IEnumerable<string> outputRoots, DateTime? after = null)
     {

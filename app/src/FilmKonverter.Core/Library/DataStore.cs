@@ -1252,7 +1252,11 @@ public static class DataStore
             return 0;
         if (resetShared > resetLocal)
         {
+            // Ein anderer PC hat zurückgesetzt. Was dieser PC seitdem nur lokal schrieb (Aussetzer, Teilen aus), kannte er nicht:
+            // behalten, der Abgleich unten bringt es in die Ablage.
+            var newer = LinesSince(localStats, resetShared - Jobs.StatsLog.ResetSlack);
             ArchiveLogs(localStats, resetShared.ToLocalTime().ToString("yyyy-MM-dd_HH-mm-ss"));
+            foreach (var (name, lines) in newer) WriteText(Path.Combine(localStats, name), string.Concat(lines.Select(l => l + "\n")));
             WriteReset(localStats, resetShared);
         }
         else if (resetLocal > resetShared)
@@ -1284,6 +1288,28 @@ public static class DataStore
             else if (ls > ll) Replace(s, l);
         }
         return restored;
+    }
+
+    private static List<(string Name, List<string> Lines)> LinesSince(string statsDir, DateTime since)
+    {
+        var result = new List<(string, List<string>)>();
+        foreach (var f in SafeFiles(statsDir, "*.jsonl"))
+        {
+            var t = ReadText(f);
+            if (t is null) continue;
+            var lines = new List<string>();
+            foreach (var line in t.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(line);
+                    if (doc.RootElement.TryGetProperty("TimeUtc", out var time) && time.TryGetDateTime(out var utc) && utc >= since) lines.Add(line);
+                }
+                catch (System.Text.Json.JsonException) { }
+            }
+            if (lines.Count > 0) result.Add((Path.GetFileName(f), lines));
+        }
+        return result;
     }
 
     public static int ArchiveLogs(string statsDir, string stamp)
