@@ -826,6 +826,8 @@ public sealed class LibraryRun : IFileSkip
             lock (_qLock)
                 added = e.AddedBy.Equals(FileLock.ComputerName, StringComparison.OrdinalIgnoreCase) ? e.AddedUtc : _qSeenAt.GetValueOrDefault(e.Id, DateTime.UtcNow);
             if (DateTime.UtcNow - added < MissingGrace || !NetPath.DirReachable(_p.InputDir, RootTimeout)) return new([], true);
+            // Die Quelle ist da: war sie nur beim Nachsehen oben kurz weg, ist es auch die Datei wieder.
+            if (File.Exists(path) || Directory.Exists(path)) return new([], true);
             // Nach der Wartezeit verfällt der Eintrag, aber nicht still.
             _obs.Status(L.T($"{e.Name} ist nicht mehr da (umbenannt, verschoben oder gelöscht?) und wurde aus der Warteschlange genommen.",
                             $"{e.Name} no longer exists (renamed, moved or deleted?) and was removed from the queue."));
