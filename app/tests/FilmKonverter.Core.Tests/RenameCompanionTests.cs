@@ -210,7 +210,9 @@ public sealed class RenameCompanionTests
         var source = Path.Combine(root, "Serien");
         var target = Path.Combine(root, "Ziel");
         var a = Touch(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
-        Touch(new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output);
+        var outA = new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output;
+        Touch(outA);
+        Touch(Path.ChangeExtension(outA, ".de.srt"));
         var opt = new RenameOptions
         {
             UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
@@ -218,6 +220,7 @@ public sealed class RenameCompanionTests
         };
         var r = RenamePlanner.Execute(RenamePlanner.Analyze([source], opt), opt);
         Assert.Equal(1, r.Renamed);
+        Assert.False(File.Exists(Path.ChangeExtension(outA, ".de.srt")));
         var newA = Path.Combine(Path.GetDirectoryName(a)!, "Show - S01E01 - Pilot.mkv");
         // Die USB-Platte mit dem Ziel ist abgezogen.
         Directory.Move(target, target + "-weg");
@@ -227,7 +230,8 @@ public sealed class RenameCompanionTests
         Directory.Move(target + "-weg", target);
         RenamePlanner.Undo(r.Journal!);
         Assert.True(File.Exists(a));
-        Assert.True(File.Exists(new FilmKonverter.Core.Library.LibraryPaths(source, target, a).Output));
+        Assert.True(File.Exists(outA));
+        Assert.True(File.Exists(Path.ChangeExtension(outA, ".de.srt")));
     }
 
     [Fact]
