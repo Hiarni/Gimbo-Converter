@@ -747,6 +747,8 @@ public static partial class RenamePlanner
             catch { return []; }
         }
 
+        public void Forget(string dir) => _dirs.Remove(dir);
+
         public void Moved(string from, string to)
         {
             if (_dirs.TryGetValue(Path.GetDirectoryName(from)!, out var a)) a.RemoveAll(f => string.Equals(f, from, StringComparison.OrdinalIgnoreCase));
@@ -1157,6 +1159,8 @@ public static partial class RenamePlanner
                     var lk = FileLock.TryAcquire(paths.Lock, 24, out var owner, "Umbenennen");
                     if (lk is null) throw new IOException(L.T($"gerade bei {owner} in Arbeit", $"currently in progress on {owner}"));
                     locks.Add(lk);
+                    // Erst jetzt neu lesen: eine während der Liste fertig gewordene Ausgabe bliebe sonst unter dem alten Namen.
+                    folders.Forget(paths.TargetDir);
                     if (File.Exists(paths.Temp)) throw new IOException(L.T("wird gerade kodiert (.part.mkv vorhanden)", "being encoded right now (.part.mkv exists)"));
                     var newLock = Path.Combine(paths.TargetDir, item.NewName + ".lock");
                     if (!string.Equals(newLock, paths.Lock, StringComparison.OrdinalIgnoreCase))
