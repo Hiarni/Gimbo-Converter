@@ -36,7 +36,7 @@ public static partial class EpisodeParser
     // e2: weitere Folge mit E davor (E02, -E02). d2: nur "-02" ohne E, zählt nur bei Trenner danach und kleinem Abstand (siehe MultiEnd).
     // Teil-Buchstaben a–i (wie "Teil 1" bis "Teil 9", siehe PartAfter) direkt an der ersten oder letzten Folge (S01E01-E02a).
     // Als Verbinder vor dem E zählen auch "&" und "+" ("S01E02 & E03", "S01E01+E02"), dazu die Staffel noch einmal (Sonarr: "S01E01-S01E02").
-    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,3})(?<p>[a-i](?![A-Za-z]))?(?:(?:[ ._-]?[-&+]?[ ._-]?(?:S0*\k<s>)?E(?<e2>[0-9]{1,3})(?<p2>[a-i](?![A-Za-z]))?|-(?<d2>[0-9]{1,3})(?=$|[\s._\-\[\](),]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9])S(?<s>[0-9]{1,2})[ ._-]?E(?<e>[0-9]{1,4})(?<p>[a-i](?![A-Za-z]))?(?:(?:[ ._-]?[-&+]?[ ._-]?(?:S0*\k<s>)?E(?<e2>[0-9]{1,3})(?<p2>[a-i](?![A-Za-z]))?|-(?<d2>[0-9]{1,3})(?=$|[\s._\-\[\](),]))(?![0-9A-DF-Za-df-z]))*(?![0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex SxE();
 
     // 1x01, 1x01-02, 1x01x02, 1x01-1x02; danach darf alles folgen ("1x01Pilot", "1x01–Titel", "1x01+…"), nur keine weitere
@@ -116,7 +116,7 @@ public static partial class EpisodeParser
     private static partial Regex OnlyYear();
 
     // Zusätze in Klammern dahinter sind erlaubt: „Season 1 [Bluray]“, „Staffel 2 (2009)“.
-    [GeneratedRegex(@"^(?:Staffel|Season|Serie|S)[ ._-]?(?<s>[0-9]{1,2})(?:[ ._-]*[\[(].*)?$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:Staffel|Season|Series|Serie|S)[ ._-]?(?<s>[0-9]{1,2})(?:[ ._-]*[\[(].*)?$", RegexOptions.IgnoreCase)]
     private static partial Regex SeasonFolder();
 
     [GeneratedRegex(@"\((?<t>[^()]+)\)")]
@@ -134,7 +134,7 @@ public static partial class EpisodeParser
         "2160p", "1080p", "1080i", "720p", "576p", "576i", "480p", "4k", "uhd", "hd", "fhd", "sd", "sdtv",
         "hdr", "hdr10", "hdr10plus", "hdr10+", "dv", "dovi", "sdr", "hlg",
         "web", "webrip", "web-dl", "webdl", "web-rip", "webhd", "bluray", "blu-ray", "bdrip", "brrip", "bd", "dvdrip", "dvd", "hdtv", "tvrip", "remux",
-        "hdrip", "hdtvrip", "satrip", "dvbrip", "pdtv",
+        "hdrip", "hdtvrip", "satrip", "dvbrip", "pdtv", "uhdrip", "bdremux", "hddvd", "dvdr", "dvdscr", "hdcam", "hdts", "itunes", "hybrid",
         "x264", "x265", "h264", "h265", "h.264", "h.265", "hevc", "avc", "av1", "xvid", "divx", "10bit", "8bit",
         "aac", "ac3", "eac3", "dd", "dd+", "ddp", "ddp5", "dd5", "dts", "dts-hd", "dtshd", "truehd", "atmos", "flac", "mp3",
         "amzn", "nf", "dsnp", "atvp", "hmax", "hulu", "pcok", "rtl", "ard", "zdf", "joyn",
@@ -201,7 +201,9 @@ public static partial class EpisodeParser
             titleStart = m.Index + m.Length;
             notes.Add(L.T("Staffel und Folge ausgeschrieben erkannt", "Season and episode recognised from words"));
         }
-        else if (folderSeason is not null && (m = LeadingNumber().Match(name)).Success && !LeadingIsNotEpisode(m.Groups["t"].Value))
+        // „13 Reasons Why - E01“: eine ausdrückliche Folgenangabe dahinter schlägt die Zahl am Anfang.
+        else if (folderSeason is not null && (m = LeadingNumber().Match(name)).Success && !LeadingIsNotEpisode(m.Groups["t"].Value)
+                 && !EpOnly().IsMatch(m.Groups["t"].Value))
         {
             ep = int.Parse(m.Groups["e"].Value);
             season = folderSeason;
@@ -420,7 +422,7 @@ public static partial class EpisodeParser
         "limited", "docu", "ws", "fs", "festival", "retail", "readnfo", "read", "nfo", "custom", "ac3d", "dts-hd", "ma", "dtsma", "dtsx",
         "french", "fre", "fra", "vff", "truefrench", "italian", "ita", "spanish", "spa", "esp", "japanese", "jap", "jpn", "korean", "kor",
         "russian", "rus", "polish", "pol", "nordic", "swedish", "danish", "dutch", "englisch", "deu", "multisubs", "multisub", "synced",
-        "pdtv", "dsr", "dsrip", "real", "dirfix", "nfofix",
+        "pdtv", "dsr", "dsrip", "real", "dirfix", "nfofix", "cam", "ts", "tc", "r5", "vostfr", "vost",
         "yify", "yts", "rarbg", "ettv", "eztv",
     };
 

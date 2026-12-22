@@ -44,7 +44,22 @@ public sealed class NeunteFixTests
     [InlineData("Show.S01E03.German.DVBRip.XviD-GRP", null, "", "")]
     [InlineData("Show.S01E04.HDTVRip.x264-GRP", null, "", "")]
     [InlineData("Show.S01E05.WEBHD.x264-GRP", null, "", "")]
+    [InlineData("Show.S01E06.HYBRID.1080p.WEB-GRP", null, "", "")]
     public void Titel_ohne_Qualitaet_Version_und_Teil(string name, string? folder, string title, string part)
+        => TitelUndTeil(name, folder, title, part);
+
+    [Theory]
+    [InlineData("13 Reasons Why - E01 - Tape 1", "Season 1", 1, 1)]
+    [InlineData("24 - Folge 5 - Titel", "Staffel 2", 2, 5)]
+    [InlineData("01 - Rose", "Series 1", 1, 1)]
+    [InlineData("One.Piece.S01E1000.1080p.WEB", null, 1, 1000)]
+    public void Staffel_und_Folge_bei_Sonderfaellen(string name, string? folder, int season, int episode)
+    {
+        var i = EpisodeParser.Parse(name, folder);
+        Assert.Equal((season, episode), (i.Season ?? -1, i.Episode ?? -1));
+    }
+
+    private static void TitelUndTeil(string name, string? folder, string title, string part)
     {
         var i = EpisodeParser.Parse(name, folder);
         Assert.Equal((title, part), (i.Title, i.PartLetter));
@@ -55,6 +70,13 @@ public sealed class NeunteFixTests
     [InlineData("Film (2010) German Line Dubbed 720p", "")]
     [InlineData("Film (2010) Directors Cut German 720p", "Director's Cut")]
     [InlineData("Film.2010.HDRip.XviD-GRP", "")]
+    [InlineData("Dune.2021.Hybrid.2160p.UHD.BluRay.REMUX.HDR.HEVC-GRP", "")]
+    [InlineData("Film.2019.UHDRip.x265-GRP", "")]
+    [InlineData("Film.2019.iTunes.1080p.WEB-DL-GRP", "")]
+    [InlineData("Film.2019.BDRemux.1080p-GRP", "")]
+    [InlineData("Film.2019.HDCAM.x264-GRP", "")]
+    [InlineData("Film.2019.TS.x264-GRP", "")]
+    [InlineData("Film.2019.VOSTFR.1080p.WEB-GRP", "")]
     [InlineData("Film.2010.SATRip.x264-GRP", "")]
     public void Fassung_endet_an_Sprachangaben(string name, string edition) =>
         Assert.Equal(edition, EpisodeParser.ParseMovie(name).Edition);
