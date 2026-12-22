@@ -708,8 +708,11 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     public string RepoUrl => "https://github.com/" + FilmKonverter.Core.Util.AppUpdate.Repo;
 
-    private static void OpenUrl(string url) =>
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+    private void OpenUrl(string url)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception ex) { Message = L.T($"Link ließ sich nicht öffnen ({url}): {ex.Message}", $"Link could not be opened ({url}): {ex.Message}"); }
+    }
 
     [RelayCommand]
     private void OpenGitHub() => OpenUrl(RepoUrl);
@@ -729,7 +732,9 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     {
         var f = Path.Combine(app.Store.LogFolder, $"{DateTime.Now:yyyy-MM-dd}.log");
         if (!File.Exists(f)) { Message = L.T("Heute wurde noch nichts protokolliert.", "Nothing has been logged today."); return; }
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(f) { UseShellExecute = true });
+        // Ohne Programm für .log-Dateien: den Ordner zeigen.
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(f) { UseShellExecute = true }); }
+        catch { Services.AppTrayHost.OpenFolder(app.Store.LogFolder); }
     }
 
     private static string BackupFilter => L.T("Einstellungen (*.json)|*.json|Alle Dateien|*.*", "Settings (*.json)|*.json|All files|*.*");
