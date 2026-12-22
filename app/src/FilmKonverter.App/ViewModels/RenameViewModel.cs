@@ -798,12 +798,17 @@ public sealed partial class RenameViewModel : ObservableObject
         {
             var opt = Options();
             var prog = new Progress<(int Done, int Total)>(x => Progress = x.Total > 0 ? x.Done * 100d / x.Total : 0);
-            var work = Task.Run(() => RenamePlanner.Execute(run, opt, prog));
+            // Protokoll im selben Schritt: Abmelden und Setup warten nur auf _work.
+            var work = Task.Run(() =>
+            {
+                var r = RenamePlanner.Execute(run, opt, prog);
+                _app.WriteLog($"Umbenennen: {r.Renamed} Folgen, {r.Files} Dateien, {r.Failed} Fehler, {skipped} seit der Bestaetigung geaendert, Protokoll {r.Journal}");
+                foreach (var e in r.Errors) _app.WriteLog("Umbenennen FEHLER " + e);
+                return r;
+            });
             _work = work;
             var res = await work;
             FollowSources(res.Moved);
-            _app.WriteLog($"Umbenennen: {res.Renamed} Folgen, {res.Files} Dateien, {res.Failed} Fehler, {skipped} seit der Bestaetigung geaendert, Protokoll {res.Journal}");
-            foreach (var e in res.Errors) _app.WriteLog("Umbenennen FEHLER " + e);
             msg = res.Failed == 0
                 ? L.T($"{Items(res.Renamed)} umbenannt ({RunTexts.Files(res.Files)}).", $"{Items(res.Renamed)} renamed ({RunTexts.Files(res.Files)}).")
                 : L.T($"{Items(res.Renamed)} umbenannt, {res.Failed} nicht: ", $"{Items(res.Renamed)} renamed, {res.Failed} not: ") + string.Join(" | ", res.Errors.Take(3));
@@ -935,12 +940,16 @@ public sealed partial class RenameViewModel : ObservableObject
         string msg;
         try
         {
-            var work = Task.Run(() => RenamePlanner.Undo(j.File));
+            var work = Task.Run(() =>
+            {
+                var r = RenamePlanner.Undo(j.File);
+                _app.WriteLog($"Umbenennen rueckgaengig: {r.Renamed} Dateien, {r.Failed} uebersprungen ({j.File})");
+                foreach (var e in r.Errors) _app.WriteLog("Umbenennen rueckgaengig FEHLER " + e);
+                return r;
+            });
             _work = work;
             var res = await work;
             FollowSources(res.Moved);
-            _app.WriteLog($"Umbenennen rueckgaengig: {res.Renamed} Dateien, {res.Failed} uebersprungen ({j.File})");
-            foreach (var e in res.Errors) _app.WriteLog("Umbenennen rueckgaengig FEHLER " + e);
             msg = res.Errors.Count == 0
                 ? L.T($"{RunTexts.Files(res.Renamed)} zurückbenannt.", $"{RunTexts.Files(res.Renamed)} renamed back.")
                 : L.T($"{RunTexts.Files(res.Renamed)} zurückbenannt, {res.Failed} übersprungen: ", $"{RunTexts.Files(res.Renamed)} renamed back, {res.Failed} skipped: ") + string.Join(" | ", res.Errors.Take(3));
