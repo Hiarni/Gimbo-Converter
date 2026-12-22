@@ -137,15 +137,17 @@ public sealed partial class FfmpegViewModel : ObservableObject
             Message = old is not null
                 ? L.T($"Dieses ffmpeg ist zu alt (Version {old}). Gebraucht wird mindestens 4.4.", $"This ffmpeg is too old (version {old}). At least 4.4 is needed.")
                 : hasFfmpeg && !hasProbe
-                ? L.T($"Neben ffmpeg.exe fehlt ffprobe.exe (im Ordner {Folder}). Beide gehören zusammen, z.B. aus demselben ZIP-Paket.",
-                      $"ffprobe.exe is missing next to ffmpeg.exe (in the folder {Folder}). Both belong together, e.g. from the same ZIP package.")
+                ? L.T($"Neben ffmpeg.exe fehlt ffprobe.exe (im Ordner {folder}). Beide gehören zusammen, z.B. aus demselben ZIP-Paket.",
+                      $"ffprobe.exe is missing next to ffmpeg.exe (in the folder {folder}). Both belong together, e.g. from the same ZIP package.")
                 : hasFfmpeg && hasProbe
                     ? L.T("ffmpeg.exe und ffprobe.exe liegen in diesem Ordner, ließen sich aber nicht starten. Ist es eine Windows-Version (64 Bit)?",
                           "ffmpeg.exe and ffprobe.exe are in this folder but could not be started. Is it a Windows build (64 bit)?")
                     : L.T("In diesem Ordner wurden ffmpeg und ffprobe nicht gefunden.", "ffmpeg and ffprobe were not found in this folder.");
             return;
         }
-        _app.Settings.FfmpegDir = Folder;
+        // Während der Prüfung geändert: der neue Text ist nicht geprüft, also nichts übernehmen.
+        if (!string.Equals(FolderOf(Folder), folder, StringComparison.OrdinalIgnoreCase)) return;
+        _app.Settings.FfmpegDir = folder;
         _app.Settings.FfmpegMode = FfmpegMode.Custom;
         _app.Save();
         OnPropertyChanged(nameof(Mode));
