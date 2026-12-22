@@ -189,11 +189,12 @@ public static partial class RenamePlanner
 
     public static List<RenameItem> Analyze(IEnumerable<string> sources, RenameOptions opt, CancellationToken ct = default)
     {
-        var files = CollectFiles(sources, opt.Extensions, ct);
+        var chosen = sources as IReadOnlyCollection<string> ?? sources.ToList();
+        var files = CollectFiles(chosen, opt.Extensions, ct);
         if (opt.IncludeTarget) files = WithoutPulledOutputs(files, opt.Libraries);
-        if (opt.Kind == RenameKind.Movies) return AnalyzeMovies(files, opt, ct);
+        var otherSpelling = OtherSpellingFor(chosen, opt.Libraries);
+        if (opt.Kind == RenameKind.Movies) return AnalyzeMovies(files, opt, otherSpelling, ct);
         var shows = new Dictionary<string, (string Title, string Year, bool FromFolder)>(StringComparer.OrdinalIgnoreCase);
-        var spelled = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var items = new List<RenameItem>();
         var folders = new FolderFiles();
         foreach (var f in files)
@@ -270,7 +271,7 @@ public static partial class RenamePlanner
             info = info with { Series = seriesTitle, Year = seriesYear };
 
             var library = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
-            if (library is null && opt.IncludeTarget && opt.Libraries.Count > 0 && OtherSpelling(seriesDir, opt.Libraries, spelled) is { } otherRoot)
+            if (library is null && opt.IncludeTarget && opt.Libraries.Count > 0 && otherSpelling(seriesDir) is { } otherRoot)
                 notes.Add(OtherSpellingNote(otherRoot));
             var display = Path.GetRelativePath(Path.GetDirectoryName(seriesDir) is { Length: > 0 } p ? p : seriesDir, f);
             var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library, SameSource = SameSourceAs(library, opt.Libraries), SeriesFromName = seriesFromName };
@@ -392,13 +393,12 @@ public static partial class RenamePlanner
 
     private static readonly Regex FolderYear = new(@"\((?<y>(?:19|20)[0-9]{2})\)(?:\s*(?:\[[^\]]*\]|\{[^}]*\}))*\s*$", RegexOptions.Compiled);
 
-    private static List<RenameItem> AnalyzeMovies(List<string> files, RenameOptions opt, CancellationToken ct)
+    private static List<RenameItem> AnalyzeMovies(List<string> files, RenameOptions opt, Func<string, string?> otherSpelling, CancellationToken ct)
     {
         var items = new List<RenameItem>();
         var folders = new FolderFiles();
         var exts = new HashSet<string>(opt.Extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
         var perFolder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var spelled = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         int VideosIn(string dir)
         {
             if (perFolder.TryGetValue(dir, out var n)) return n;
@@ -426,7 +426,7 @@ public static partial class RenamePlanner
             var notes = new List<string>();
             var info = EpisodeParser.ParseMovie(stem);
             var library = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
-            if (library is null && opt.IncludeTarget && opt.Libraries.Count > 0 && OtherSpelling(dir, opt.Libraries, spelled) is { } otherRoot)
+            if (library is null && opt.IncludeTarget && opt.Libraries.Count > 0 && otherSpelling(dir) is { } otherRoot)
                 notes.Add(OtherSpellingNote(otherRoot));
             var display = Path.GetRelativePath(Path.GetDirectoryName(dir) is { Length: > 0 } p ? p : dir, f);
 
@@ -962,13 +962,19 @@ public static partial class RenamePlanner
     }
 
     // Gewählt über einen anderen Pfad als im Profil (Z:\ statt \\nas\…): ohne Bibliothek würde die Ausgabe nicht mit umbenannt.
-    private static string? OtherSpelling(string dir, IReadOnlyList<RenameLibrary> libraries, Dictionary<string, string?> cache)
+    // Je gewähltem Ordner einmal, nicht je Unterordner: jede Prüfung legt eine Markierdatei in jedem Profil-Quellordner an.
+    private static Func<string, string?> OtherSpellingFor(IReadOnlyCollection<string> chosen, IReadOnlyList<RenameLibrary> libraries)
     {
-        if (cache.TryGetValue(dir, out var known)) return known;
-        string? hit = null;
-        foreach (var l in libraries)
-            if (!Scanner.IsInside(dir, l.InputRoot) && Scanner.RelativeInside(dir, l.InputRoot) is not null) { hit = l.InputRoot; break; }
-        return cache[dir] = hit;
+        var cache = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        return dir =>
+        {
+            var root = chosen.Where(c => Scanner.IsInside(dir, c)).OrderByDescending(c => c.Length).FirstOrDefault() ?? dir;
+            if (cache.TryGetValue(root, out var known)) return known;
+            string? hit = null;
+            foreach (var l in libraries)
+                if (!Scanner.IsInside(root, l.InputRoot) && Scanner.RelativeInside(root, l.InputRoot) is not null) { hit = l.InputRoot; break; }
+            return cache[root] = hit;
+        };
     }
 
     private static string OtherSpellingNote(string root) =>
