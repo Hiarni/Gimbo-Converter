@@ -12,6 +12,25 @@
 
 </div>
 
+## 4.2.3
+
+- Several profiles with different sources and the same target no longer get in each other's way in the queue
+- If several PCs work together, please update all of them: older versions still remove entries of other sources
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-4.svg" alt="4 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Queue-8B5CF6?style=flat-square" alt="Queue"></picture> | Entries of another source stay instead of disappearing after ten minutes as “no longer exists” |
+| <picture><img src="https://img.shields.io/badge/Queue-8B5CF6?style=flat-square" alt="Queue"></picture> | “Whole source” and folders with the same name are only processed by the right profile |
+| <picture><img src="https://img.shields.io/badge/Queue-8B5CF6?style=flat-square" alt="Queue"></picture> | Folders with the same name from two sources are two entries instead of one |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Renaming only changes queue entries of its own source |
+
+</details>
+
 ## 4.2.2
 
 - Movie titles such as “The Extended Family” stay complete when renaming, also for file names with dots

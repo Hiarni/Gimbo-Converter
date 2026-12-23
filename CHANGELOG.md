@@ -12,6 +12,25 @@
 
 </div>
 
+## 4.2.3
+
+- Mehrere Profile mit verschiedenen Quellen und demselben Ziel kommen sich in der Warteschlange nicht mehr in die Quere
+- Arbeiten mehrere PCs zusammen, bitte alle aktualisieren: ältere Versionen entfernen fremde Einträge weiterhin
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-4.svg" alt="4 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Warteschlange-8B5CF6?style=flat-square" alt="Warteschlange"></picture> | Einträge einer anderen Quelle bleiben stehen, statt nach zehn Minuten als „nicht mehr da“ zu verschwinden |
+| <picture><img src="https://img.shields.io/badge/Warteschlange-8B5CF6?style=flat-square" alt="Warteschlange"></picture> | „Ganze Quelle“ und gleichnamige Ordner werden nur noch vom richtigen Profil bearbeitet |
+| <picture><img src="https://img.shields.io/badge/Warteschlange-8B5CF6?style=flat-square" alt="Warteschlange"></picture> | Gleichnamige Ordner aus zwei Quellen sind zwei Einträge statt einem |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Umbenennen ändert in der Warteschlange nur Einträge der eigenen Quelle |
+
+</details>
+
 ## 4.2.2
 
 - Filmtitel wie „The Extended Family“ bleiben beim Umbenennen vollständig, auch bei Dateinamen mit Punkten
