@@ -114,6 +114,20 @@ public sealed class AblageJeZielTests
     }
 
     [Fact]
+    public void Das_weitere_Ziel_uebernimmt_Vermerke_erst_vollstaendig_unter_ihrem_Namen()
+    {
+        var lib = NewLib();
+        DataStore.Link(lib.First, lib.Source);
+        DataStore.Sync(lib.First, force: true);
+        Assert.True(MarkList.MarkOk(Paths(lib.Source, lib.First), "G95", 100, 50));
+        DataStore.Link(lib.Second, lib.Source);
+        var events = StoreWatch.Names(lib.Source, DataStore.Root(lib.Second), () => DataStore.Sync(lib.Second, force: true));
+        const string name = "Folge.ok_G95_100_50.txt";
+        Assert.Contains((WatcherChangeTypes.Renamed, name), events);
+        Assert.DoesNotContain((WatcherChangeTypes.Created, name), events);
+    }
+
+    [Fact]
     public void Die_Zuordnung_gilt_auch_wenn_das_Ziel_gerade_nicht_erreichbar_ist()
     {
         var lib = NewLib();

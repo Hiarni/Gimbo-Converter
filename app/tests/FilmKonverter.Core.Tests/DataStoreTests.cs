@@ -314,6 +314,32 @@ public class DataStoreTests
     }
 }
 
+// Welche Dateien unterhalb von root angelegt oder dorthin umbenannt werden, während act läuft.
+internal static class StoreWatch
+{
+    public static List<(WatcherChangeTypes Kind, string Name)> Names(string watch, string root, Action act)
+    {
+        Directory.CreateDirectory(watch);
+        var seen = new List<(WatcherChangeTypes, string)>();
+        var end = Path.Combine(watch, "ende-" + Guid.NewGuid().ToString("N"));
+        using var done = new ManualResetEventSlim();
+        using var w = new FileSystemWatcher(watch) { IncludeSubdirectories = true, InternalBufferSize = 65536 };
+        void On(object _, FileSystemEventArgs e)
+        {
+            if (e.FullPath == end) { done.Set(); return; }
+            if (e.FullPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) lock (seen) seen.Add((e.ChangeType, Path.GetFileName(e.FullPath)));
+        }
+        w.Created += On;
+        w.Renamed += On;
+        w.EnableRaisingEvents = true;
+        act();
+        File.WriteAllText(end, "");
+        Assert.True(done.Wait(TimeSpan.FromSeconds(20)));
+        File.Delete(end);
+        lock (seen) return [.. seen];
+    }
+}
+
 [CollectionDefinition("DataStoreLocal", DisableParallelization = true)]
 public class DataStoreLocalCollection;
 
@@ -343,6 +369,30 @@ public class DataStoreLocalTests
         Directory.CreateDirectory(Path.Combine(target, "_Status"));
         File.WriteAllText(Path.Combine(target, "_Status", otherPcStatus + ".json"), "{}");
         File.SetLastWriteTimeUtc(Path.Combine(target, "_Status", otherPcStatus + ".json"), DateTime.UtcNow.AddDays(-2));
+    }
+
+    // Direkt unter dem Zielnamen angelegt, bliebe bei einem Abbruch eine halbe Datei, die später als vorhanden gilt.
+    [Fact]
+    public void Uebernommene_Dateien_erscheinen_erst_vollstaendig_unter_ihrem_Namen()
+    {
+        var lib = NewLib();
+        Legacy(lib.Target, otherPcStatus: "PC-B");
+        Directory.CreateDirectory(Path.Combine(lib.Target, "_Warteschlange"));
+        File.WriteAllText(Path.Combine(lib.Target, "_Warteschlange", "queue.json"), "[]");
+        DataStore.Share = false;
+        try
+        {
+            var events = StoreWatch.Names(DataStore.LocalBase, DataStore.LocalRoot(lib.Target), () => DataStore.Sync(lib.Target));
+            foreach (var name in new[] { "Folge.G95.txt", "PC-A.jsonl", "queue.json" })
+            {
+                Assert.Contains((WatcherChangeTypes.Renamed, name), events);
+                Assert.DoesNotContain((WatcherChangeTypes.Created, name), events);
+            }
+        }
+        finally
+        {
+            DataStore.Share = true;
+        }
     }
 
     [Fact]

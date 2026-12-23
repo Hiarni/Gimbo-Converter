@@ -508,8 +508,7 @@ public static class DataStore
             {
                 var dest = Path.Combine(to, Path.GetRelativePath(from, f));
                 if (File.Exists(dest)) continue;
-                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-                File.Copy(f, dest);
+                CopyWhole(f, dest, overwrite: false);
                 File.SetLastWriteTimeUtc(dest, File.GetLastWriteTimeUtc(f));
             }
             catch (IOException) when (File.Exists(Path.Combine(to, Path.GetRelativePath(from, f))))
@@ -1385,8 +1384,8 @@ public static class DataStore
         {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(to)!);
-                if (move) File.Move(from, to); else File.Copy(from, to);
+                CopyWhole(from, to, overwrite: false);
+                if (move) File.Delete(from);
                 n++;
             }
             catch { failed++; }
@@ -1447,7 +1446,7 @@ public static class DataStore
                 Directory.CreateDirectory(Path.GetDirectoryName(t)!);
                 if (!File.Exists(t))
                 {
-                    if (move) File.Move(f, t); else File.Copy(f, t);
+                    if (move) File.Move(f, t); else CopyWhole(f, t, overwrite: false);
                     n++;
                 }
                 else if (move)
