@@ -535,7 +535,9 @@ public sealed class LibraryRun : IFileSkip
             List<QueueEntry>? fresh = null;
             // forceRead: auch bei gleicher Kennung lesen, die Änderung kann im selben Zeitstempel liegen.
             lock (_qLock) if (forceRead || stamp != _qStamp) _qStamp = stamp; else stamp = default;
-            if (stamp != default && WorkQueue.TryRead(_p.OutputDir, out var list)) fresh = list;
+            if (stamp != default && WorkQueue.TryRead(_p.OutputDir, out var list))
+                // Einträge einer anderen Quelle mit demselben Ziel gehören dem Lauf jenes Profils: weder bearbeiten noch austragen.
+                fresh = [.. list.Where(e => DataStore.IsSource(_p.OutputDir, _p.InputDir, e.Source))];
             else if (stamp != default) lock (_qLock) _qStamp = default;
             if (fresh is not null)
                 lock (_qLock)

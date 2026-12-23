@@ -141,6 +141,17 @@ public static class DataStore
             : list.OrderBy(Leaf, StringComparer.OrdinalIgnoreCase).ThenBy(x => x, StringComparer.OrdinalIgnoreCase).First();
     }
 
+    // Meint source (Quellordner, wie ihn der einreihende PC sieht) die Quelle inputRoot? Anderer Pfad: nein, wenn hier ein anderes
+    // Profil genau diese Quelle hat, sonst entscheidet der Ordnername (\\nas\Serien, M:\Serien). Ohne Angabe (ältere Version) oder
+    // ohne Ordnername (M:\) ist es nicht entscheidbar: ja.
+    public static bool IsSource(string outputRoot, string inputRoot, string? source)
+    {
+        if (string.IsNullOrWhiteSpace(source) || Util.PathText.Same(source, inputRoot)) return true;
+        if (Sources.TryGetValue(Norm(outputRoot), out var known) && known.Any(k => Util.PathText.Same(k, source))) return false;
+        var (a, b) = (Leaf(source), Leaf(inputRoot));
+        return a.Length == 0 || b.Length == 0 || a.Equals(b, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string Leaf(string path)
     {
         var p = Norm(path);

@@ -320,8 +320,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             var (donePass, firstFailure) = (pass, failures == 1);
             Ui(() => PassFinished(donePass, counters, failed, next, firstFailure));
             var lastQueueCheck = DateTime.UtcNow;
-            var outDir = p.OutputDir;
-            var known = (await Task.Run(() => WorkQueue.Read(outDir))).Select(e => e.Id).ToHashSet();
+            var (inDirNow, outDir) = (p.InputDir, p.OutputDir);
+            var known = (await Task.Run(() => WorkQueue.ReadFor(outDir, inDirNow))).Select(e => e.Id).ToHashSet();
             var queueStamp = await Task.Run(() => WorkQueue.Stamp(outDir));
             while (DateTime.UtcNow < nextUtc && !StopRequested && !ct.IsCancellationRequested && await OnUiAsync(() => _app.Settings.ContinuousMode))
             {
@@ -334,7 +334,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                     var stamp = await Task.Run(() => WorkQueue.Stamp(outDir));
                     if (stamp == queueStamp) continue;
                     queueStamp = stamp;
-                    var now = await Task.Run(() => WorkQueue.Read(outDir));
+                    var now = await Task.Run(() => WorkQueue.ReadFor(outDir, inDirNow));
                     if (now.Any(e => !known.Contains(e.Id))) break;
                 }
             }
@@ -468,7 +468,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         if (IsBusy)
         {
             // RunProfile gilt auch schon während des Starts (der Lauf liest die Warteschlange dann gleich mit).
-            var sameTarget = _kind is RunKind.Library or RunKind.Queue && string.Equals(RunProfile?.OutputDir, profile.OutputDir, StringComparison.OrdinalIgnoreCase);
+            var sameTarget = _kind is RunKind.Library or RunKind.Queue && string.Equals(RunProfile?.OutputDir, profile.OutputDir, StringComparison.OrdinalIgnoreCase)
+                && PathText.Same(RunProfile?.InputDir ?? "", profile.InputDir);
             StatusText = StopRequested
                 ? L.T("In die Warteschlange aufgenommen: wird beim nächsten Lauf zuerst bearbeitet.", "Added to the queue: processed first in the next run.")
                 : sameTarget
@@ -488,11 +489,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         var seen = new HashSet<string>();
         while (true)
         {
-            foreach (var e in WorkQueue.Read(p.OutputDir)) seen.Add(e.Id);
+            foreach (var e in WorkQueue.ReadFor(p.OutputDir, p.InputDir)) seen.Add(e.Id);
             _library = new LibraryRun(p, tools, this) { Priority = _app.FfmpegPriority, Parallel = Parallel, QueueOnly = true, StopAfterCurrent = StopRequested };
             if (IsPaused) _library.Pause();
             await _library.RunAsync(ct);
-            var left = WorkQueue.Read(p.OutputDir);
+            var left = WorkQueue.ReadFor(p.OutputDir, p.InputDir);
             _queueLeft = left.Count;
             if (ct.IsCancellationRequested || StopRequested || _library.Counters.DiskFull) break;
             if (!left.Any(e => !seen.Contains(e.Id))) break;

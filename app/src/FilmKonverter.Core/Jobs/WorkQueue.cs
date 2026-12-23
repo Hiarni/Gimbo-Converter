@@ -18,6 +18,11 @@ public sealed class QueueEntry
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? IsFile { get; set; }
 
+    // Quellordner, wie ihn der einreihende PC sieht: mehrere Quellen koennen sich ein Ziel und damit die Warteschlange teilen.
+    // Fehlt bei Eintraegen aelterer Versionen (null).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Source { get; set; }
+
     // Eintrag fuer eine einzelne Datei (statt eines Ordners): wie beim Einreihen festgehalten, bei aelteren Eintraegen
     // an der Endung erkannt (ohne Zugriff auf die Quelle; ein Ordner "Doku.TS" saehe dann wie eine Datei aus).
     public bool LooksLikeFile(IEnumerable<string> extensions)
@@ -51,6 +56,9 @@ public static class WorkQueue
     public static string FileOf(string outputRoot) => Path.Combine(Folder(outputRoot), "queue.json");
 
     public static List<QueueEntry> Read(string outputRoot) => TryRead(outputRoot, out var l) ? l : [];
+
+    // Nur die Eintraege dieser Quelle.
+    public static List<QueueEntry> ReadFor(string outputRoot, string inputRoot) => [.. Read(outputRoot).Where(e => DataStore.IsSource(outputRoot, inputRoot, e.Source))];
 
     private enum ReadState { Ok, Corrupt, Failed }
 
@@ -231,21 +239,23 @@ public static class WorkQueue
             .Select(x => (x.Rel, IsFile: KindOf(x.Path)))
             .ToList();
         var added = 0;
+        var source = PathText.TrimEnd(inputRoot);
         var ok = Modify(outputRoot, list =>
         {
             foreach (var (r, isFile) in rels)
             {
                 // Steht er schon drin (z. B. neue Folge in „Serie“): neue Id, damit laufende PCs ihn neu auflösen und
                 // nicht nach ihren alten Dateien entfernen.
-                if (list.FirstOrDefault(e => e.Relative.Equals(r, StringComparison.OrdinalIgnoreCase)) is { } there)
+                if (list.FirstOrDefault(e => e.Relative.Equals(r, StringComparison.OrdinalIgnoreCase) && DataStore.IsSource(outputRoot, inputRoot, e.Source)) is { } there)
                 {
                     there.Id = Guid.NewGuid().ToString("N")[..10];
                     there.AddedUtc = DateTime.UtcNow;
                     // Zeit und PC gehören zusammen: der Lauf vertraut AddedUtc nur, wenn der Eintrag von ihm selbst stammt.
                     there.AddedBy = machine;
+                    there.Source = source;
                     continue;
                 }
-                list.Add(new QueueEntry { Relative = r, AddedBy = machine, AddedUtc = DateTime.UtcNow, IsFile = isFile });
+                list.Add(new QueueEntry { Relative = r, AddedBy = machine, AddedUtc = DateTime.UtcNow, IsFile = isFile, Source = source });
                 added++;
             }
         });
@@ -274,7 +284,8 @@ public static class WorkQueue
             map[a] = b;
         }
         if (map.Count == 0) return 0;
-        if (!TryRead(outputRoot, out var now) || !now.Any(e => map.ContainsKey(e.Relative))) return 0;
+        bool Mine(QueueEntry e) => DataStore.IsSource(outputRoot, inputRoot, e.Source);
+        if (!TryRead(outputRoot, out var now) || !now.Any(e => map.ContainsKey(e.Relative) && Mine(e))) return 0;
         var n = 0;
         var ok = Modify(outputRoot, list =>
         {
@@ -284,9 +295,9 @@ public static class WorkQueue
             foreach (var e in list)
                 // Neue Kennung wie in Add: ein PC, der den Eintrag schon unter dem alten Namen aufgelöst hat, fände die Datei nicht
                 // mehr und entfernte den Eintrag als erledigt.
-                if (map.TryGetValue(e.Relative, out var to)) { e.Relative = to; e.Id = Guid.NewGuid().ToString("N")[..10]; moved.Add(e); n++; }
+                if (Mine(e) && map.TryGetValue(e.Relative, out var to)) { e.Relative = to; e.Id = Guid.NewGuid().ToString("N")[..10]; moved.Add(e); n++; }
             // Steht der neue Name schon in der Warteschlange, genuegt der vorhandene Eintrag: der umbenannte faellt weg.
-            var seen = new HashSet<string>(list.Where(e => !moved.Contains(e)).Select(e => e.Relative), StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<string>(list.Where(e => !moved.Contains(e) && Mine(e)).Select(e => e.Relative), StringComparer.OrdinalIgnoreCase);
             list.RemoveAll(e => moved.Contains(e) && !seen.Add(e.Relative));
         });
         return ok ? n : -1;
