@@ -140,7 +140,17 @@ public sealed class NamenErkennungFixTests
     [InlineData("Titanic.UNCENSORED.1997.1080p", "Titanic", "1997")]
     [InlineData("Titanic Uncensored Edition (1997)", "Titanic", "1997")]
     [InlineData("Titanic.1997.Uncensored.1080p", "Titanic", "1997")]
-    public void Uncensored_vor_dem_Jahr_kann_zum_Titel_gehoeren(string name, string title, string year)
+    [InlineData("The.Extended.Family.2015.1080p.WEB-GRP", "The Extended Family", "2015")]
+    [InlineData("An.Unrated.Story.2012.DVDRip", "An Unrated Story", "2012")]
+    [InlineData("The.Directors.Chair.2010.1080p", "The Directors Chair", "2010")]
+    [InlineData("Titanic.Uncut.1997.1080p", "Titanic", "1997")]
+    [InlineData("Titanic.Extended.Cut.1997.1080p", "Titanic", "1997")]
+    [InlineData("Titanic.Extended.German.1997.1080p", "Titanic", "1997")]
+    [InlineData("Titanic.Extended.Collectors.Edition.1997.1080p", "Titanic", "1997")]
+    [InlineData("Titanic.Extended.Remastered.1997.1080p", "Titanic", "1997")]
+    [InlineData("Titanic.EXTENDED.Proper.1997.1080p", "Titanic", "1997")]
+    [InlineData("Titanic.1997.Extended.Fanfassung.2015.1080p", "Titanic", "1997")]
+    public void Fassungswort_vor_dem_Jahr_kann_zum_Titel_gehoeren(string name, string title, string year)
     {
         var i = EpisodeParser.ParseMovie(name);
         Assert.Equal((title, year), (i.Title, i.Year));

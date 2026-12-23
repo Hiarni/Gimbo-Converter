@@ -655,6 +655,19 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"\{edition-(?<e>[^}]*)\}", RegexOptions.IgnoreCase)]
     private static partial Regex PlexEdition();
 
+    // „WCW.Uncensored.1996“, „The.Extended.Family.2015“: vor dem Jahr Teil des Titels, außer es folgt eine Angabe oder „Cut/Edition“
+    // („Film.Extended.German.2010“). Direkt vor dem Jahr gilt das nur für „Uncensored“ („Film.Uncut.2010“ ist die Fassung).
+    private static bool EditionWordInTitle(List<string> tokens, int i)
+    {
+        static bool Year(string t) => YearToken().IsMatch(Bare(t));
+        var year = tokens.FindIndex(i + 1, Year);
+        if (year < 0 || tokens.Skip(1).Take(i - 1).Any(Year)) return false;
+        var between = tokens.Skip(i + 1).Take(year - i - 1).Select(Bare).ToList();
+        if (between.Any(EditionTail.Contains)) return false;
+        if (between.Count == 0) return Bare(tokens[i]).Equals("uncensored", StringComparison.OrdinalIgnoreCase);
+        return PlainWord(between[0]) && !IsReleaseToken(between[0]) && !EditionWords.Contains(between[0]) && !SceneNoise.Contains(between[0]);
+    }
+
     private static EpisodeInfo ParseMovieName(string fileNameWithoutExt)
     {
         var name = fileNameWithoutExt.Trim();
@@ -676,9 +689,7 @@ public static partial class EpisodeParser
             var editionHere = (EditionWords.Contains(bare) || ReleaseTags.Contains(bare)) && (EditionTail.Contains(nextBare) || YearToken().IsMatch(nextBare));
             if (!dotted && tokens[i] == bare && PlainWord(bare) && !editionHere
                 && tokens.Skip(i + 1).Any(t => YearToken().IsMatch(t.Trim('-', '[', ']', '(', ')')))) continue;
-            // „WCW.Uncensored.1996“: als normales Wort vor dem Jahr Teil des Titels, „UNCENSORED“ und „Uncensored Cut“ nicht.
-            if (bare == "Uncensored" && !EditionTail.Contains(nextBare)
-                && tokens.Skip(i + 1).Any(t => YearToken().IsMatch(t.Trim('-', '[', ']', '(', ')')))) continue;
+            if (EditionWords.Contains(bare) && PlainWord(bare) && EditionWordInTitle(tokens, i)) continue;
             var isTag = ReleaseTags.Contains(bare) || ReleaseTags.Contains(core);
             var isWeak = isTag && (WeakTags.Contains(bare) || WeakTags.Contains(core));
             if (isWeak) weak = Math.Min(weak, i);
