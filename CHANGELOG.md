@@ -12,6 +12,22 @@
 
 </div>
 
+## 4.2.2
+
+- Filmtitel wie „The Extended Family“ bleiben beim Umbenennen vollständig, auch bei Dateinamen mit Punkten
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Filmtitel mit „Extended“, „Unrated“ oder „Directors“ vor dem Jahr („The.Extended.Family.2015“) werden nicht mehr abgeschnitten |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Fällt das NAS beim Übernehmen alter Vermerke aus, bleibt keine halbe Datei zurück |
+
+</details>
+
 ## 4.2.1
 
 - 38 Fehler behoben, vor allem beim Umbenennen und bei kurzen NAS-Aussetzern

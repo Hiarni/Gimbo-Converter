@@ -12,6 +12,22 @@
 
 </div>
 
+## 4.2.2
+
+- Movie titles such as “The Extended Family” stay complete when renaming, also for file names with dots
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Movie titles with “Extended”, “Unrated” or “Directors” before the year (“The.Extended.Family.2015”) are no longer cut off |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | If the NAS drops out while old notes are taken over, no half-written file is left behind |
+
+</details>
+
 ## 4.2.1
 
 - 38 bugs fixed, mostly in renaming and with short NAS dropouts
