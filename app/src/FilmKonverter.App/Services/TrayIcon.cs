@@ -97,6 +97,7 @@ public sealed class TrayIcon : IDisposable
                 break;
             case ShellIcon.WmContextMenu:
                 HideCard();
+                _lastPoint = new TrayNative.Point { X = x, Y = y };
                 ShowMenu();
                 break;
         }
@@ -175,7 +176,15 @@ public sealed class TrayIcon : IDisposable
     {
         if (_menu?.IsOpen == true) _menu.IsOpen = false;
         var menu = TrayMenu.Build(_host.State(), _host);
-        menu.Placement = PlacementMode.MousePoint;
+        if (OverIcon(8)) menu.Placement = PlacementMode.MousePoint;
+        else
+        {
+            // Mit der Tastatur geöffnet (Win+B, Menütaste): am Symbol, nicht dort, wo die Maus gerade steht.
+            var scale = System.Windows.Media.VisualTreeHelper.GetDpi(menu);
+            menu.Placement = PlacementMode.AbsolutePoint;
+            menu.HorizontalOffset = _lastPoint.X / scale.DpiScaleX;
+            menu.VerticalOffset = _lastPoint.Y / scale.DpiScaleY;
+        }
         menu.Closed += (_, _) =>
         {
             if (_menu == menu) _menu = null;
