@@ -16,6 +16,7 @@ public enum SkipReason
     PixelFormat,
     DolbyVision,
     MultiVideo,
+    AudioFormat,
 }
 
 public sealed record EncodePlan(
@@ -157,6 +158,10 @@ public static class Planner
         if (v is null) return new(SkipReason.NoVideo, L.T("Kein Videostream.", "No video stream."), null);
 
         var audio = AudioPlanner.Plan(media, profile);
+        // MKV nimmt diese Formate nicht auf und ffmpeg kann sie nicht umwandeln: jeder Versuch scheiterte, und ohne die Spur fehlte Ton.
+        if (media.Audio.FirstOrDefault(a => !AudioPlanner.CanDecode(a) && audio.Tracks.Any(t => t.SourceIndex == a.Index)) is { } badAudio)
+            return new(SkipReason.AudioFormat, L.T($"Tonspur {AudioPlanner.Describe(badAudio)}: dieses Format (z. B. AC-4, MPEG-H) passt nicht in MKV und lässt sich nicht umwandeln.",
+                                                   $"Audio track {AudioPlanner.Describe(badAudio)}: this format (e.g. AC-4, MPEG-H) does not fit into MKV and cannot be converted."), null);
         // Weitere echte Videospuren (zweiter Blickwinkel, Bild im Bild): beim Kopieren mitnehmen, beim Kodieren gingen sie verloren.
         // Die Zusatzschicht von Dolby Vision Profil 7 (UHD-Blu-ray als .m2ts) zeigt ffprobe als eigene Spur: ohne die DV-Daten wertlos, zählt nicht.
         var extraVideo = media.Streams.Where(s => s.CodecType == "video" && !s.AttachedPic && s.Index != v.Index

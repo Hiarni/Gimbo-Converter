@@ -434,8 +434,8 @@ public static class ConvertPlanner
             }
             var copy = target switch
             {
-                // AAC-LATM (DVB-T2) würde in MKV als A_MS/ACM abgelegt: nicht kopieren, sondern nach AAC kodieren.
-                ConvertTarget.RemuxMkv or ConvertTarget.Av1 => !AudioPlanner.IsLatm(a),
+                // AAC-LATM (DVB-T2) würde in MKV als A_MS/ACM abgelegt: nicht kopieren, sondern nach AAC kodieren. AC-4 und MPEG-H nimmt MKV gar nicht.
+                ConvertTarget.RemuxMkv or ConvertTarget.Av1 => !AudioPlanner.IsLatm(a) && AudioPlanner.CanDecode(a),
                 ConvertTarget.RemuxMp4 => Mp4Audio.Contains(a.CodecName),
                 ConvertTarget.Apple => a.CodecName is "aac" or "ac3" or "eac3" or "alac" && a.Channels <= 8,
                 ConvertTarget.Compatible => a.CodecName == "aac" && a.Channels <= 6,

@@ -93,6 +93,17 @@ public sealed class AnalysisTests(TestMedia m)
     {
         var hevc = (await m.Tools.ProbeAsync(m.Hevc8))!;
         Assert.Equal(SkipReason.Hevc, Planner.Decide(hevc, Profile.Amd()).Skip);
+
+        // AC-4 passt nicht in MKV und lässt sich nicht umwandeln: überspringen statt scheitern; ist die Spur abgewählt, geht es.
+        var ac4 = new MediaInfo { Path = "x.ts", DurationSeconds = 100, Streams = [
+            new() { Index = 0, CodecType = "video", CodecName = "h264", Width = 1920, Height = 1080, PixFmt = "yuv420p", AvgFrameRate = "25/1" },
+            new() { Index = 1, CodecType = "audio", CodecName = "aac", Channels = 2, Tags = new(StringComparer.OrdinalIgnoreCase) { ["language"] = "deu" } },
+            new() { Index = 2, CodecType = "audio", CodecName = "ac4", Channels = 6, Tags = new(StringComparer.OrdinalIgnoreCase) { ["language"] = "eng" } }] };
+        var any = Profile.Cpu();
+        any.MinRateMbit = 0;
+        Assert.Equal(SkipReason.AudioFormat, Planner.Decide(ac4, any).Skip);
+        any.AudioLanguages = "deu";
+        Assert.Equal(SkipReason.None, Planner.Decide(ac4, any).Skip);
         Assert.True(Planner.Decide(hevc, Profile.Nvidia()).Encode);
 
         var hdr = (await m.Tools.ProbeAsync(m.Hdr10))!;

@@ -70,8 +70,10 @@ public sealed class KonverterKorrekturTests
         Assert.Single(plan.Warnings, w => w.Contains("AC-4"));
 
         var mkv = ConvertPlanner.Plan(m, ConvertTarget.RemuxMkv, Cpu, "x.mkv");
-        Assert.Contains("0:1", mkv.Output);
-        Assert.Equal(3, mkv.AudioCount);
+        // Auch MKV nimmt AC-4 nicht auf („No wav codec tag found“): Spur weglassen und nennen statt scheitern.
+        Assert.DoesNotContain("0:1", mkv.Output);
+        Assert.Equal(1, mkv.AudioCount);
+        Assert.Single(mkv.Warnings, w => w.Contains("AC-4"));
 
         var mobile = ConvertPlanner.Plan(m, ConvertTarget.Mobile, Cpu, "x.mkv");
         Assert.Contains("0:2", mobile.Output);
