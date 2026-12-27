@@ -620,7 +620,7 @@ public sealed class SettingsStore
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
             // Nicht liegen lassen: sonst ersetzte die alte Sicherung Tage später still alles, was seitdem geändert wurde.
-            try { File.Delete(PendingRestoreFile); } catch { }
+            try { Util.AppUpdate.Retry(() => File.Delete(PendingRestoreFile), 8); } catch { }
             RestoreFailed = ex.Message;
         }
     }
@@ -636,7 +636,9 @@ public sealed class SettingsStore
     private void KeepLocalOnRestore()
     {
         var opt = new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
-        if (System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(PendingRestoreFile), documentOptions: opt) is not System.Text.Json.Nodes.JsonObject restored) return;
+        var backup = "";
+        Util.AppUpdate.Retry(() => backup = File.ReadAllText(PendingRestoreFile), 8);
+        if (System.Text.Json.Nodes.JsonNode.Parse(backup, documentOptions: opt) is not System.Text.Json.Nodes.JsonObject restored) return;
         // Ist settings.json kaputt, gelten die Werte aus der Sicherungskopie daneben.
         System.Text.Json.Nodes.JsonObject? current = null;
         foreach (var f in new[] { SettingsFile, SettingsFile + ".bak" })

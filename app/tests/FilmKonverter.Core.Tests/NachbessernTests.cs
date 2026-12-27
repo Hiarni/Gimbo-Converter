@@ -66,6 +66,25 @@ public sealed class NachbessernTests(TestMedia m)
     }
 
     [Fact]
+    public async Task Stark_beschaedigter_Ton_ersetzt_das_Original_nicht()
+    {
+        var lib = NewDir("ton-kaputt");
+        var good = Path.Combine(lib, "Gut.mkv");
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "20",
+            "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error", "-c:a", "flac", good]);
+        var bad = Path.Combine(lib, "Kaputt.mkv");
+        await m.Ff(["-i", good, "-map", "0", "-c", "copy", "-bsf:a", "noise=amount='if(between(n,120,150),40,0)'", bad]);
+        Age(good);
+        Age(bad);
+        var bytes = File.ReadAllBytes(bad);
+        var (rec, _) = await Clean(Foreign(), new CleanupOptions { Folder = lib, SkipNewerThanMinutes = 0 });
+        Assert.Contains("Ton", rec.Files.Single(f => f.Start.FullPath == bad).End.Message);
+        Assert.Equal(bytes, File.ReadAllBytes(bad));
+        // Gegenprobe: dieselbe Umwandlung ersetzt die heile Datei.
+        Assert.NotEqual("flac", (await m.Tools.ProbeAsync(good))!.Audio.Single().CodecName);
+    }
+
+    [Fact]
     public async Task Alte_Zwischendatei_einer_passenden_Datei_wird_entfernt()
     {
         var lib = NewDir("rest");

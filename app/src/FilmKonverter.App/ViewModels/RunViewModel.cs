@@ -321,6 +321,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                 {
                     NextQueuePass();
                     await RunQueueAsync(p, tools, ct, seen);
+                    // Die Abschlussmeldung soll nennen, was der Hauptlauf ausgelassen hat.
+                    if (!_library.Counters.DiskFull && _library.Counters.HaltText is null) Ui(() => _lastCounters = counters);
                 }
                 break;
             }
@@ -443,10 +445,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     public async Task<Profile?> ProfileForAsync(IReadOnlyList<string> sources) => (await MatchAsync(sources))?.Profile;
 
     // Nachsehen bei anderer Schreibweise legt Markierungsdateien im Quellordner an (Netz): nicht auf dem UI-Thread.
-    private async Task<(Profile Profile, List<string> Sources, List<string> InOutput)?> MatchAsync(IReadOnlyList<string> sources)
+    private async Task<(Profile Profile, List<string> Sources, List<string> InOutput)?> MatchAsync(IReadOnlyList<string> sources, string? prefer = null)
     {
         if (sources.Count == 0) return null;
-        var sel = SelectedProfile;
+        // prefer: das Profil der Analyse, sonst landete die Auswahl bei verschachtelten Quellordnern im falschen Ziel.
+        var sel = (prefer is null ? null : _app.Settings.FindProfile(prefer)) ?? SelectedProfile;
         var profiles = _app.Settings.Profiles.Where(p => p != sel).Prepend(sel).OfType<Profile>().ToList();
         var roots = profiles.Select(p => (p.InputDir, p.OutputDir)).ToList();
         var list = sources.ToList();
@@ -454,11 +457,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         return m is null ? null : (profiles[m.Index], m.Sources, m.InOutput);
     }
 
-    public async Task<bool> StartSelectionAsync(IReadOnlyList<string> sources, bool fullRun = false)
+    public async Task<bool> StartSelectionAsync(IReadOnlyList<string> sources, bool fullRun = false, string? prefer = null)
     {
         if (sources.Count == 0) return false;
         ErrorText = "";
-        if (await MatchAsync(sources) is not { } match)
+        if (await MatchAsync(sources, prefer) is not { } match)
         {
             ErrorText = L.T("Die Auswahl liegt in keinem Quellordner eines Profils. Gezielt kodiert werden kann nur, was zur Bibliothek gehört (Ziel und Sperren müssen passen).",
                             "The selection is not inside any profile's source folder. Only items belonging to the library can be encoded (target and locks must match).");
@@ -870,8 +873,6 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         var ct = cts.Token;
         BannerCancelable = true;
         UpdateKeepAwake(); // während der Wartezeit wach bleiben, sonst zählte sie nach dem Aufwecken am Morgen weiter
-        // Immer zeigen (auch ohne Benachrichtigungen): Standby kommt sonst ohne jede Vorwarnung.
-        NotifyUrgent?.Invoke(App.Title, L.T($"Fertig. {what} in 60 Sekunden, im Programm abbrechbar.", $"Done. {what} in 60 seconds, can be cancelled in the program."));
         // Geht der PC trotzdem schlafen (Deckel zu), nach dem Aufwecken nicht mitten in der Arbeit herunterfahren.
         var slept = false;
         void OnPower(object? s, Microsoft.Win32.PowerModeChangedEventArgs e)
@@ -892,6 +893,10 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                     BannerText = L.T($"Fertig. {what} folgt, sobald {other} abgeschlossen ist.", $"Done. {what} follows once {other} has finished.");
                     await Task.Delay(5000, ct);
                 }
+                if (!Current()) return;
+                what = What(action);
+                // Immer zeigen (auch ohne Benachrichtigungen) und erst, wenn die 60 Sekunden wirklich beginnen: Standby kommt sonst ohne Vorwarnung.
+                NotifyUrgent?.Invoke(App.Title, L.T($"Fertig. {what} in 60 Sekunden, im Programm abbrechbar.", $"Done. {what} in 60 seconds, can be cancelled in the program."));
                 for (var s = 60; s > 0; s--)
                 {
                     if (!Current()) return;

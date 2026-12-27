@@ -575,14 +575,19 @@ public sealed partial class ProfilesViewModel : ObservableObject
     private void Delete()
     {
         if (Selected is null || Items.Count <= 1) return;
-        if (_app.Run.IsBusy && _app.Run.RunProfile is { } running
-            && (running.Name == Selected.Name || PathText.Same(running.InputDir, Selected.InputDir) && PathText.Same(running.OutputDir, Selected.OutputDir)))
+        // Der Ordnervergleich gilt nur für ein inzwischen umbenanntes Profil, nicht für Kopien.
+        bool InUse()
         {
+            if (!_app.Run.IsBusy || _app.Run.RunProfile is not { } running) return false;
+            if (running.Name != Selected.Name && (Items.Any(x => x.Name == running.Name)
+                || !PathText.Same(running.InputDir, Selected.InputDir) || !PathText.Same(running.OutputDir, Selected.OutputDir))) return false;
             SavedText = L.T("Mit diesem Profil läuft gerade ein Lauf. Bitte zuerst den Lauf beenden.", "A run is using this profile right now. Please end the run first.");
-            return;
+            return true;
         }
+        if (InUse()) return;
         var answer = Dialog.Ask(L.T($"Profil \"{Selected.Name}\" löschen?", $"Delete profile \"{Selected.Name}\"?"), defaultNo: true, yes: L.T("Löschen", "Delete"), no: L.T("Abbrechen", "Cancel"));
-        if (!answer) return;
+        // Während der Rückfrage kann ein automatischer Lauf begonnen haben.
+        if (!answer || InUse()) return;
         var i = Items.IndexOf(Selected);
         _app.RemoveSnapshot(Selected.Name);
         Items.Remove(Selected);

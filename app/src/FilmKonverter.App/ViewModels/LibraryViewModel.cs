@@ -88,6 +88,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     public bool HasCustomSource => CustomSource.Trim().Length > 0;
 
     private bool _analysisOutside;
+    private string _analysisSource = "";
     private bool _analysisPartial;
 
     [RelayCommand]
@@ -107,7 +108,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     // Zeit und offene Dateien dieser Analyse: die Statistik zieht ab, was davon seither erledigt wurde, auch von anderen PCs mit eigenem Profil.
     // Root: Zielordner des Profils. Ein zweites Profil auf derselben Quelle (AV1 fürs Archiv) erledigt dessen Dateien nicht.
     public (DateTime At, string Root, HashSet<string> Open)? LastOpenFrom => LastOpenBytes is null || _analysis is null ? null
-        : (_analysis.Created, Profile?.OutputDir ?? "", _analysis.Files.Where(f => f.State == AnalysisState.Open).Select(f => f.Relative).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        : (_analysis.Created, (_analysisProfile ?? Profile)?.OutputDir ?? "", _analysis.Files.Where(f => f.State == AnalysisState.Open).Select(f => f.Relative).ToHashSet(StringComparer.OrdinalIgnoreCase));
 
     public ObservableCollection<GroupRow> Groups { get; } = [];
     public ObservableCollection<ChartSlice> CodecSlices { get; } = [];
@@ -189,6 +190,9 @@ public sealed partial class LibraryViewModel : ObservableObject
             if (Profile is not { } p) return "";
             var src = CustomSource.Trim();
             if (src.Length == 0) return L.T($"Profil {p.Name}: {p.InputDir} → {p.OutputDir}", $"Profile {p.Name}: {p.InputDir} → {p.OutputDir}");
+            // Nach der Analyse gilt, womit sie gelesen hat (auch bei anders geschriebenem Pfad).
+            if (_analysis is not null && _analysisProfile is { } used && src == _analysisSource && !_analysisOutside)
+                return L.T($"Nur {src} (im Quellordner von {used.Name}, Abgleich mit {used.OutputDir})", $"Only {src} (inside the source folder of {used.Name}, compared with {used.OutputDir})");
             if (!Scanner.IsInside(src, p.InputDir)) p = _app.Settings.Profiles.FirstOrDefault(x => Scanner.IsInside(src, x.InputDir)) ?? p;
             return Scanner.IsInside(src, p.InputDir)
                 ? L.T($"Nur {src} (im Quellordner von {p.Name}, Abgleich mit {p.OutputDir})", $"Only {src} (inside the source folder of {p.Name}, compared with {p.OutputDir})")
@@ -260,6 +264,8 @@ public sealed partial class LibraryViewModel : ObservableObject
             _analysis = analysis;
             _analysisProfile = p;
             _analysisOutside = outside;
+            _analysisSource = src;
+            OnPropertyChanged(nameof(ProfileText));
             // Nur ein Unterordner analysiert: „Alles Offene kodieren“ darf dann nicht die ganze Bibliothek starten.
             _analysisPartial = scanRoot is not null && !string.Equals(Path.GetFullPath(scanRoot).TrimEnd('\\', '/'), Path.GetFullPath(p.InputDir).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
             _plan = null;
@@ -639,7 +645,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             await adding;
             return;
         }
-        var run = _app.Run.StartSelectionAsync([row.Data.SourcePath]);
+        var run = _app.Run.StartSelectionAsync([row.Data.SourcePath], prefer: _analysisProfile?.Name);
         NavigateToDashboard?.Invoke();
         await run;
     }
@@ -815,7 +821,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             await adding;
             return;
         }
-        var run = _app.Run.StartSelectionAsync(sources, fullRun: !_analysisPartial);
+        var run = _app.Run.StartSelectionAsync(sources, fullRun: !_analysisPartial, prefer: _analysisProfile?.Name);
         NavigateToDashboard?.Invoke();
         await run;
     }

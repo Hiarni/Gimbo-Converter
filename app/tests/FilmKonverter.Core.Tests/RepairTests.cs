@@ -159,6 +159,16 @@ public sealed class RepairRunTests(TestMedia m)
         Assert.Equal(RepairOutcome.Repaired, (await new RepairRun(m.Tools, new Sink()).RepairFileAsync(good, Options(), CancellationToken.None)).Outcome);
     }
 
+    [Theory]
+    [InlineData(".ts")]
+    [InlineData(".m2ts")]
+    public async Task Bilder_einer_TS_Datei_werden_gezaehlt(string ext)
+    {
+        var file = Path.Combine(NewDir(), "a" + ext);
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-t", "2", "-c:v", "libx264", "-preset", "ultrafast", file]);
+        Assert.Equal(48, await m.Tools.CountVideoPacketsAsync(file, default, CancellationToken.None));
+    }
+
     [Fact]
     public void Verkuerzte_Tonspur_faellt_auf_auch_wenn_das_Video_laenger_ist()
     {

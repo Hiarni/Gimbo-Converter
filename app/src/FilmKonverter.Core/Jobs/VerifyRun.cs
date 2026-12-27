@@ -108,7 +108,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
             {
                 observer.ScanStarted(root);
                 // Die Tagesgrenze fragt je Datei das NAS ab: mit im Hintergrund und abbrechbar, sonst stünde der Start bei tausenden Folgen.
-                var cut = opt.Days > 0 ? DateTime.Now.AddDays(-opt.Days) : (DateTime?)null;
+                var cut = opt.Days > 0 ? DateTime.Now.AddDays(-Math.Min(opt.Days, 36500)) : (DateTime?)null;
                 // Nachbessern und Reparieren behalten die alten Zeitstempel: geprüft, aber in anderer Größe, zählt wie neu.
                 var (scan, recent) = await Task.Run(() =>
                 {

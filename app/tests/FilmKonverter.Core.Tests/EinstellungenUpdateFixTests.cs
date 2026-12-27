@@ -68,6 +68,27 @@ public class EinstellungenUpdateFixTests
     }
 
     [SkippableFact]
+    public async Task Kurz_gesperrte_Wiederherstellung_wird_abgewartet()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
+        var store = new SettingsStore(Dir());
+        var s = store.LoadSettings();
+        s.RescanMinutes = 77;
+        var backup = Path.Combine(store.Folder, "sicherung.json");
+        SettingsStore.ExportSettings(backup, s);
+        s.RescanMinutes = 5;
+        store.SaveSettings(s);
+        store.StageRestore(SettingsStore.ReadBackup(backup));
+        var hold = new FileStream(store.PendingRestoreFile, FileMode.Open, FileAccess.Read, FileShare.None);
+        var release = Task.Run(async () => { await Task.Delay(500); hold.Dispose(); });
+        var again = new SettingsStore(store.Folder);
+        Assert.Equal(77, again.LoadSettings().RescanMinutes);
+        await release;
+        Assert.Null(again.RestoreFailed);
+        Assert.False(File.Exists(again.PendingRestoreFile));
+    }
+
+    [SkippableFact]
     public void Gesperrte_Sicherungskopie_wird_nicht_mit_Standardwerten_ueberschrieben()
     {
         Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");

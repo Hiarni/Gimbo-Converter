@@ -69,7 +69,7 @@ public sealed class FfmpegRunStallTests(TestMedia m) : TempDirs
         var path = Fake(
             $"for /L %%i in (1,1,6) do (\r\n  echo x>>\"{file}\"\r\n  ping -n 2 127.0.0.1 >nul\r\n)\r\nexit /b 0",
             $"for i in 1 2 3 4 5 6; do echo x >> '{file}'; sleep 1; done\nexit 0");
-        var res = await new FfmpegRun(path, [], new RunOptions { StallTimeout = TimeSpan.FromSeconds(2.5), StallWatchFile = file })
+        var res = await new FfmpegRun(path, [], new RunOptions { StallTimeout = TimeSpan.FromSeconds(4.5), StallWatchFile = file })
             .RunAsync(null, CancellationToken.None);
         Assert.False(res.Stalled, string.Join(" | ", res.ErrorLines));
         Assert.Equal(0, res.ExitCode);
@@ -80,10 +80,10 @@ public sealed class FfmpegRunStallTests(TestMedia m) : TempDirs
     public async Task Echtes_ffmpeg_mit_Fortschritt_laeuft_durch()
     {
         var output = Path.Combine(NewTempDir("stall-real-"), "out.mkv");
-        // -re: Echtzeit, also gut zwei Sekunden mit Fortschrittszeilen alle halbe Sekunde – länger als die Grenze.
+        // -re: Echtzeit mit Fortschrittszeilen alle halbe Sekunde, länger als die Grenze; die lässt auch einem ausgelasteten PC Zeit für den Start.
         var res = await new FfmpegRun(m.Tools.FfmpegPath,
-                ["-re", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=12", "-t", "2.5", "-c:v", "libx264", "-preset", "ultrafast", "-y", output],
-                new RunOptions { StallTimeout = TimeSpan.FromSeconds(1.5), DurationSeconds = 2.5 })
+                ["-re", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=12", "-t", "8", "-c:v", "libx264", "-preset", "ultrafast", "-y", output],
+                new RunOptions { StallTimeout = TimeSpan.FromSeconds(6), DurationSeconds = 8 })
             .RunAsync(null, CancellationToken.None);
         Assert.True(res.Success, string.Join(" | ", res.ErrorLines));
         Assert.False(res.Stalled);

@@ -219,7 +219,7 @@ public static class Scanner
     internal static bool IsFresh(FileInfo fi, TimeSpan window, DateTime now)
     {
         if (window <= TimeSpan.Zero) return false;
-        var newest = now - window;
+        var newest = window.Ticks < now.Ticks ? now - window : DateTime.MinValue;
         if (Plausible(fi.LastWriteTimeUtc, now) > newest) return true;
         return Plausible(fi.CreationTimeUtc, now) > newest && StillBeingWritten(fi.FullName);
     }
