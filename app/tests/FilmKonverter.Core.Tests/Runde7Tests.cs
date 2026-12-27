@@ -308,6 +308,69 @@ public sealed class Runde7AblageTests
         Assert.False(File.Exists(Path.Combine(DataStore.LocalRoot(lib.Target), "Merkliste", "Serie", "Folge.fehler_1234.txt")));
     }
 
+    // 230 Byte in UTF-8, 120 Zeichen: auf vielen NAS (255 Byte je Name) passten die Vermerke nicht mehr.
+    [Fact]
+    public void Vermerke_sehr_langer_Namen_bleiben_unter_der_Namensgrenze_und_gehoeren_zur_Datei()
+    {
+        var lib = NewLib();
+        var name = "Serie - S01E01 - " + new string('ä', 100) + " Eins";
+        var other = name[..^4] + "Zwei";
+        var file = Path.Combine(lib.Source, "Serie", name + ".mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "x");
+        var p = new LibraryPaths(lib.Source, lib.Target, file);
+        Assert.Equal(1, ErrorMarks.Add(p, 1, "a"));
+        Assert.Equal(2, ErrorMarks.Add(p, 1, "b"));
+        Assert.True(MarkList.Mark(p, "G50", "Fruehabbruch", "CQ 24", 50));
+        Assert.True(MarkList.MarkOk(p, "G50", 123456789012, 123456789012));
+        Assert.True(MarkList.MarkVerified(lib.Target, p.Output, 123456789012, "x"));
+
+        var marks = Directory.GetFiles(Path.Combine(lib.Source, DataStore.SharedFolder), "*", SearchOption.AllDirectories).Where(f => f.Contains("ää")).ToList();
+        Assert.Equal(4, marks.Count);
+        Assert.All(marks, f => Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(Path.GetFileName(f)) + 13, 1, 255));
+        Assert.True(ErrorMarks.Get(p, 1)!.Blocks);
+        Assert.True(MarkList.IsMarked(p, "G50"));
+        Assert.True(MarkList.IsOk(p, "G50", 123456789012, 123456789012));
+        Assert.Contains(123456789012, MarkList.VerifiedSizes(lib.Target)[MarkList.VerifyKey(Path.GetRelativePath(lib.Target, p.Output))]);
+        // Ein anderer Name mit gleichem Anfang hat nichts davon.
+        Assert.Null(ErrorMarks.Get(new LibraryPaths(lib.Source, lib.Target, Path.Combine(lib.Source, "Serie", other + ".mkv")), 1));
+
+        var profile = FilmKonverter.Core.Settings.Profile.Cpu();
+        (profile.InputDir, profile.OutputDir) = (lib.Source, lib.Target);
+        Assert.Equal(file, Assert.Single(ProblemFinder.Find(profile, []), i => i.Kind == ProblemKind.Error).SourcePath);
+
+        Assert.Equal(1, ErrorMarks.Clear(p));
+        Assert.Equal("Kurz", MarkList.NameFor("Kurz"));
+    }
+
+    [Fact]
+    public void Alte_Vermerke_verschwundener_Dateien_werden_entfernt_andere_bleiben()
+    {
+        var lib = NewLib();
+        void Src(string rel) { var f = Path.Combine(lib.Source, rel); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, "x"); }
+        void Out(string rel) { var f = Path.Combine(lib.Target, rel); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, "x"); }
+        Src(@"Serie\Da.mkv");
+        Out(@"Serie\NurFertig.mkv");
+        DataStore.Sync(lib.Target, force: true);
+        foreach (var n in new[] { "Da", "NurFertig", "Weg", "Neu" }) Assert.Equal(1, ErrorMarks.Add(Paths(lib, "Serie", n + ".mkv"), 1, "x"));
+        Assert.Equal(1, ErrorMarks.Add(Paths(lib, "Alte Serie", "Weg.mkv"), 1, "x"));
+        Assert.True(MarkList.MarkVerified(lib.Target, Path.Combine(lib.Target, "Serie", "Weg.mkv"), 5, "x"));
+        Assert.True(MarkList.MarkVerified(lib.Target, Path.Combine(lib.Target, "Serie", "NurFertig.mkv"), 5, "x"));
+        DataStore.Sync(lib.Target, force: true);
+        foreach (var f in Directory.GetFiles(Path.Combine(lib.Source, DataStore.SharedFolder), "*", SearchOption.AllDirectories).Where(f => !f.Contains("Neu.")))
+            File.SetLastWriteTimeUtc(f, DateTime.UtcNow.AddDays(-200));
+
+        Assert.Equal(3, MarkCleanup.Run(lib.Source, lib.Target, DateTime.UtcNow - MarkCleanup.MinAge, CancellationToken.None));
+        DataStore.Sync(lib.Target, force: true);
+        string[] Left(string dir) => Directory.GetFiles(Shared(lib, dir), "*", SearchOption.AllDirectories).Select(f => Path.GetFileName(f).Split('.')[0]).Order().ToArray();
+        Assert.Equal(["Da", "Neu", "NurFertig"], Left("Merkliste"));
+        Assert.Equal(["NurFertig"], Left("Pruefung"));
+
+        // Quelle nicht erreichbar oder leer: nichts anfassen.
+        Directory.Move(Path.Combine(lib.Source, "Serie"), Path.Combine(lib.Target, "weg"));
+        Assert.Equal(-1, MarkCleanup.Run(lib.Source, lib.Target, DateTime.UtcNow.AddDays(1), CancellationToken.None));
+    }
+
     [Fact]
     public void Im_Aussetzer_zurueckgesetzt_und_neu_gescheitert_zaehlt_nur_der_neue_Fehlversuch()
     {

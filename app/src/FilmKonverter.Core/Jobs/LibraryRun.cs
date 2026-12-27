@@ -445,6 +445,11 @@ public sealed class LibraryRun : IFileSkip
 
             await Task.WhenAll(Enumerable.Range(0, n).Select(slot => Task.Run(() => Worker(slot)))).ConfigureAwait(false);
             cancelled = anyCancelled || _halt || ct.IsCancellationRequested || !listExhausted;
+            if (!cancelled && !QueueOnly)
+            {
+                try { await Task.Run(() => MarkCleanup.RunIfDue(_p.InputDir, _p.OutputDir, ct), ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+            }
         }
         finally
         {

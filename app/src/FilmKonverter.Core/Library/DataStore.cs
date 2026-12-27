@@ -128,6 +128,9 @@ public static class DataStore
         }
     }
 
+    /// <summary>Teilen sich mehrere Quellen dieses Ziel (und damit seine Vermerke)?</summary>
+    public static bool HasSeveralSources(string outputRoot) => Sources.TryGetValue(Norm(outputRoot), out var list) && list.Length > 1;
+
     public static string? SourceOf(string outputRoot)
     {
         if (string.IsNullOrWhiteSpace(outputRoot)) return null;
