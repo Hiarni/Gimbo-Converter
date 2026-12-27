@@ -207,6 +207,96 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
     }
 
     [Fact]
+    public async Task Nach_dem_Warten_auf_Platz_gilt_das_Zeitfenster_erneut()
+    {
+        var (p, _, _) = Library("A.mkv", "B.mkv");
+        p.MinFreeSpaceGb = 1;
+        var obs = new Obs();
+        var encoding = 0;
+        LibraryRun run = null!;
+        // Sobald die zweite auf Platz wartet, schließt das Fenster (es beginnt erst in zwei Stunden wieder).
+        obs.OnLine = l =>
+        {
+            if (l.Label is not ("Platz" or "Space")) return;
+            var from = DateTime.Now.TimeOfDay.Add(TimeSpan.FromHours(2)).Ticks % TimeSpan.TicksPerDay;
+            run.Window = new Core.Util.TimeWindow(TimeSpan.FromTicks(from), TimeSpan.FromTicks((from + TimeSpan.TicksPerHour) % TimeSpan.TicksPerDay));
+        };
+        obs.OnProgress = s => { if (s == "Encoding" && Interlocked.Increment(ref encoding) == 1) Thread.Sleep(3000); };
+        run = new LibraryRun(p, m.Tools, obs)
+        {
+            Cache = null, WriteStatsLog = false, Parallel = 2, SpaceWaitInterval = TimeSpan.FromMilliseconds(200), WindowPollInterval = TimeSpan.FromMilliseconds(100),
+            FreeSpace = _ => 1024L * 1024 * 1024 + 1024,
+        };
+        var task = run.RunAsync(CancellationToken.None);
+        for (var i = 0; i < 600 && obs.Files.IsEmpty; i++) await Task.Delay(100);
+        await Task.Delay(1500);
+        Assert.Single(obs.Files);
+        Assert.False(task.IsCompleted);
+        run.Window = null;
+        await task.WaitAsync(TimeSpan.FromMinutes(2));
+        Assert.Equal(2, obs.Files.Count(f => f.End.Outcome == Outcome.Encoded));
+    }
+
+    // Führt „then“ einmal aus, sobald das fertige Ergebnis geprüft wird (Kodieren vorbei, Ersetzen steht noch aus).
+    private async Task<(FileEnd End, LibraryPaths Paths)> ChangeWhileChecking(Action<string, LibraryPaths> then, TimeSpan? heldOpenWait = null)
+    {
+        var (p, input, output) = Library("A.mkv");
+        p.FullDecodeTest = true;
+        var file = Path.Combine(input, "A.mkv");
+        var paths = new LibraryPaths(input, output, file);
+        var obs = new Obs();
+        var done = 0;
+        obs.OnProgress = s => { if (s == "Decode" && Interlocked.Exchange(ref done, 1) == 0) then(file, paths); };
+        var run = new LibraryRun(p, m.Tools, obs)
+        {
+            Cache = null, WriteStatsLog = false, MoveRetryDelay = TimeSpan.FromMilliseconds(20),
+            HeldOpenWait = heldOpenWait ?? TimeSpan.Zero, HeldOpenRetry = TimeSpan.FromMilliseconds(100),
+        };
+        var (end, _) = await run.ProcessFileAsync(file, CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(2));
+        Assert.Equal(1, done);
+        return (end, paths);
+    }
+
+    [Fact]
+    public async Task Waehrend_des_Kodierens_abgelegte_Zieldatei_wird_nicht_ueberschrieben()
+    {
+        var (end, paths) = await ChangeWhileChecking((_, x) => File.WriteAllText(x.Output, "von Hand abgelegt"));
+        Assert.Equal(Outcome.Skipped, end.Outcome);
+        Assert.Equal("von Hand abgelegt", File.ReadAllText(paths.Output));
+        Assert.False(File.Exists(paths.Temp));
+    }
+
+    [Fact]
+    public async Task Gleich_grosse_neu_geschriebene_Quelle_verwirft_das_Ergebnis()
+    {
+        var (end, paths) = await ChangeWhileChecking((file, _) => File.SetLastWriteTimeUtc(file, DateTime.UtcNow));
+        Assert.Equal(Outcome.Skipped, end.Outcome);
+        Assert.False(File.Exists(paths.Output));
+    }
+
+    [Fact]
+    public async Task Zurueckgesetztes_Datum_der_Quelle_verwirft_nichts()
+    {
+        var (end, _) = await ChangeWhileChecking((file, _) => File.SetLastWriteTimeUtc(file, new DateTime(2010, 1, 1, 0, 0, 0, DateTimeKind.Utc)));
+        Assert.Equal(Outcome.Encoded, end.Outcome);
+    }
+
+    [SkippableFact]
+    public async Task Offene_Zwischendatei_verwirft_das_fertige_Ergebnis_nicht()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
+        Task? release = null;
+        var (end, paths) = await ChangeWhileChecking((_, x) =>
+        {
+            var open = new FileStream(x.Temp, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            release = Task.Run(async () => { await Task.Delay(4000); open.Dispose(); });
+        }, TimeSpan.FromMinutes(1));
+        await release!;
+        Assert.Equal(Outcome.Encoded, end.Outcome);
+        Assert.True(File.Exists(paths.Output));
+    }
+
+    [Fact]
     public async Task Nach_dem_Warten_auf_Platz_gilt_die_Reserve_erneut()
     {
         var (p, _, _) = Library("A.mkv", "B.mkv");

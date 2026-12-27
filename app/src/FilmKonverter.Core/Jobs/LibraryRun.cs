@@ -1139,6 +1139,8 @@ public sealed class LibraryRun : IFileSkip
         var noted = false;
         while (true)
         {
+            // Das Warten auf die anderen Plätze kann Stunden dauern: außerhalb des Zeitfensters nichts Neues beginnen.
+            if (noted && !WindowOpen() && !await WaitForWindowAsync(slot, ct).ConfigureAwait(false)) return false;
             long need;
             lock (_spaceLock)
             {
@@ -1363,6 +1365,7 @@ public sealed class LibraryRun : IFileSkip
             if (File.Exists(paths.Temp)) DeleteTempIfOwned(fileLock, paths);
 
             outputExists = File.Exists(paths.Output);
+            var outputBefore = FileReplace.Stamp(paths.Output);
             if (outputExists && !_p.CheckExisting)
                 return (new FileEnd(Outcome.AlreadyOk, L.T("Zieldatei existiert bereits.", "Target file already exists.")), null);
             if (outputExists && MarkList.IsOk(paths, tag, srcBytes, new FileInfo(paths.Output).Length))
@@ -1420,6 +1423,9 @@ public sealed class LibraryRun : IFileSkip
             if (FailedTooOften() is { } blocked) return blocked;
 
             var (probeSize, probeTime) = FileReplace.Stamp(source);
+            // Gleich groß, aber neu geschrieben (vorab in voller Größe angelegter Download). Nur „neuer“ zählt: Radarr/Sonarr setzen
+            // das Datum nachträglich auf die Ausstrahlung zurück, das ist keine andere Fassung.
+            bool SourceRewritten() => probeSize >= 0 && FileReplace.Stamp(source) is { Bytes: >= 0 } now && now.WrittenUtc > probeTime;
             var media = await _tools.ProbeAsync(source, ct).ConfigureAwait(false);
             if (media is null && !Scanner.StillBeingWritten(source))
             {
@@ -1584,7 +1590,7 @@ public sealed class LibraryRun : IFileSkip
             }
             long nowBytes;
             try { nowBytes = new FileInfo(source).Length; } catch { nowBytes = SourceGone(source) ? -1 : srcBytes; }
-            if (nowBytes != srcBytes)
+            if (nowBytes != srcBytes || SourceRewritten())
             {
                 DeleteTempIfOwned(fileLock, paths);
                 return (new FileEnd(Outcome.Skipped, L.T("Quelle hat sich während der Umwandlung geändert (wird wohl noch kopiert). Beim nächsten Lauf.", "Source changed during conversion (probably still being copied). Next run.")), SourceChangedReason);
@@ -1861,37 +1867,50 @@ public sealed class LibraryRun : IFileSkip
             {
                 long? bytesNow = null;
                 try { bytesNow = new FileInfo(source).Length; } catch { }
-                if (!SourceGone(source) && !(bytesNow is long nb && nb != srcBytes)) return null;
+                if (!SourceGone(source) && !(bytesNow is long nb && nb != srcBytes) && !SourceRewritten()) return null;
                 DeleteTempIfOwned(fileLock, paths);
                 return (new FileEnd(Outcome.Skipped, L.T("Quelle wurde während der Umwandlung gelöscht oder ersetzt. Ergebnis verworfen, beim nächsten Lauf.",
                     "Source was deleted or replaced during conversion. Result discarded, next run.")), SourceChangedReason);
             }
             if (SourceChanged() is { } changed) return changed;
+            // Seit dem Start der Datei von außen abgelegt oder neu geschrieben: die Sperre gilt nur unter Gimbo-Programmen.
+            bool TargetChanged() => FileReplace.Stamp(paths.Output) is { Bytes: >= 0 } now && outputBefore.Bytes != -2 && now != outputBefore;
+            (FileEnd, string?) KeepNewTarget()
+            {
+                DeleteTempIfOwned(fileLock, paths);
+                return (new FileEnd(Outcome.Skipped, L.T("Zieldatei kam während der Umwandlung von außen dazu oder wurde geändert. Sie bleibt, Ergebnis verworfen.",
+                    "The target file was added or changed from outside during conversion. It stays, result discarded.")), "Ziel geändert");
+            }
+            if (TargetChanged()) return KeepNewTarget();
             // Die Zieldatei ist eine Ausgabe dieses Programms; ein Schreibschutz-Attribut daran wird beim Ersetzen beibehalten.
             var openSince = DateTime.UtcNow;
             var waitedOpen = false;
             while (true)
             {
-                try { await FileReplace.MoveAsync(paths.Temp, paths.Output, MoveRetryDelay, ct, keepReadOnly: true).ConfigureAwait(false); break; }
+                try { await FileReplace.MoveAsync(paths.Temp, paths.Output, MoveRetryDelay, ct, keepReadOnly: true, unchanged: () => !TargetChanged()).ConfigureAwait(false); break; }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
+                    if (TargetChanged()) return KeepNewTarget();
+                    // Auch die fertige Zwischendatei kann offen sein: Medienserver lesen neue Videos im Ordner sofort ein.
+                    var held = FileReplace.HeldOpen(paths.Output) || FileReplace.HeldOpen(paths.Temp);
                     // Ein Medienserver hält die Datei bei einer Wiedergabe oft lange offen: mit fertigem Ergebnis warten, statt Stunden Arbeit zu verwerfen.
-                    if (FileReplace.IsInUse(ex) && FileReplace.HeldOpen(paths.Output) && DateTime.UtcNow - openSince < HeldOpenWait)
+                    if (FileReplace.IsInUse(ex) && held && DateTime.UtcNow - openSince < HeldOpenWait)
                     {
                         if (!waitedOpen)
-                            Info(L.T("Warten", "Waiting"), L.T($"Zieldatei ist gerade geöffnet: warte bis zu {HeldOpenWait.TotalMinutes:0} min.", $"Target file is open right now: waiting up to {HeldOpenWait.TotalMinutes:0} min."), LineKind.Dim, slot);
+                            Info(L.T("Warten", "Waiting"), L.T($"Datei ist gerade geöffnet: warte bis zu {HeldOpenWait.TotalMinutes:0} min.", $"File is open right now: waiting up to {HeldOpenWait.TotalMinutes:0} min."), LineKind.Dim, slot);
                         waitedOpen = true;
                         await Task.Delay(HeldOpenRetry, ct).ConfigureAwait(false);
                         if (await LockGoneAsync(fileLock, paths, state, true, ct).ConfigureAwait(false) is { } gone) return gone;
                         // Bis zu 15 min: Radarr/Sonarr kann die Quelle inzwischen ersetzt haben.
                         if (SourceChanged() is { } changedMeanwhile) return changedMeanwhile;
+                        if (TargetChanged()) return KeepNewTarget();
                         continue;
                     }
                     // Die Temp-Datei taugt beim nächsten Versuch nicht als Ergebnis (keine Gewähr, dass Quelle und Profil noch passen), also weg damit.
                     DeleteTempIfOwned(fileLock, paths);
                     // Nur eine Sperr- oder Freigabeverletzung heißt „geöffnet“. Fehlende Rechte (Datei eines anderen NAS-Benutzers) bessern sich
                     // nicht von selbst: zählt als Fehlversuch, sonst würde jeder Lauf stundenlang kodieren und das Ergebnis verwerfen.
-                    if (FileReplace.IsInUse(ex) && (FileReplace.IsLocked(ex) || FileReplace.HeldOpen(paths.Output)))
+                    if (FileReplace.IsInUse(ex) && (FileReplace.IsLocked(ex) || held))
                     {
                         // Ein Player oder Medienserver hält die alte Zieldatei offen: das liegt nicht an der Datei, kein Fehlversuch.
                         state.NotTheFile = true;
