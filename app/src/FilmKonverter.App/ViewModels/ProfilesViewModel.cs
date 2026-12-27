@@ -575,6 +575,12 @@ public sealed partial class ProfilesViewModel : ObservableObject
     private void Delete()
     {
         if (Selected is null || Items.Count <= 1) return;
+        if (_app.Run.IsBusy && _app.Run.RunProfile is { } running
+            && (running.Name == Selected.Name || PathText.Same(running.InputDir, Selected.InputDir) && PathText.Same(running.OutputDir, Selected.OutputDir)))
+        {
+            SavedText = L.T("Mit diesem Profil läuft gerade ein Lauf. Bitte zuerst den Lauf beenden.", "A run is using this profile right now. Please end the run first.");
+            return;
+        }
         var answer = Dialog.Ask(L.T($"Profil \"{Selected.Name}\" löschen?", $"Delete profile \"{Selected.Name}\"?"), defaultNo: true, yes: L.T("Löschen", "Delete"), no: L.T("Abbrechen", "Cancel"));
         if (!answer) return;
         var i = Items.IndexOf(Selected);
@@ -628,7 +634,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
             }
             if (last is not null) Selected = last;
             Save();
-            SavedText = list.Count == 1
+            if (_app.Store.LastSaveError is null) SavedText = list.Count == 1
                 ? L.T($"Profil \"{list[0].Name}\" importiert.", $"Profile \"{list[0].Name}\" imported.")
                 : L.T($"{list.Count} Profile importiert.", $"{list.Count} profiles imported.");
         }

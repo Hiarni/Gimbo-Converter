@@ -38,6 +38,64 @@ public class EinstellungenUpdateFixTests
     }
 
     [Fact]
+    public void Riesige_Aufbewahrungszeit_verhindert_den_Start_nicht()
+    {
+        var store = new SettingsStore(Dir());
+        Directory.CreateDirectory(store.LogFolder);
+        var log = Path.Combine(store.LogFolder, "alt.log");
+        File.WriteAllText(log, "x");
+        File.SetLastWriteTime(log, DateTime.Now.AddYears(-5));
+        Assert.Equal(0, store.CleanLogs(999_999));
+        Assert.Equal(0, store.CleanLogs(int.MaxValue));
+        Assert.Equal(1, store.CleanLogs(60));
+    }
+
+    [Fact]
+    public void Sicherung_mit_doppeltem_Schluessel_blockiert_den_Start_nicht()
+    {
+        var store = new SettingsStore(Dir());
+        var s = store.LoadSettings();
+        store.SaveSettings(s);
+        var backup = Path.Combine(store.Folder, "sicherung.json");
+        SettingsStore.ExportSettings(backup, s);
+        var text = File.ReadAllText(backup);
+        var at = text.IndexOf("\"RescanMinutes\"", StringComparison.Ordinal);
+        File.WriteAllText(backup, text[..at] + "\"RescanMinutes\": 5, " + text[at..]);
+        store.StageRestore(SettingsStore.ReadBackup(backup));
+        var again = new SettingsStore(store.Folder);
+        Assert.NotEmpty(again.LoadSettings().Profiles);
+        Assert.False(File.Exists(again.PendingRestoreFile));
+    }
+
+    [SkippableFact]
+    public void Gesperrte_Sicherungskopie_wird_nicht_mit_Standardwerten_ueberschrieben()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
+        var store = new SettingsStore(Dir());
+        var s = store.LoadSettings();
+        s.Profiles[0].Name = "Mein Profil";
+        store.SaveSettings(s);
+        store.SaveSettings(s);
+        File.WriteAllText(store.SettingsFile, "{ kaputt");
+        SettingsStore broken;
+        using (new FileStream(store.SettingsFile + ".bak", FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            broken = new SettingsStore(store.Folder);
+            var loaded = broken.LoadSettings();
+            Assert.True(broken.ReadOnlyFallback);
+            broken.SaveSettings(loaded);
+            Assert.NotNull(broken.LastSaveError);
+        }
+        // Wieder frei: die Sicherung gilt, und die kaputte Hauptdatei überschreibt sie auch beim Speichern nicht.
+        var free = new SettingsStore(store.Folder);
+        var back = free.LoadSettings();
+        Assert.Equal("Mein Profil", back.Profiles[0].Name);
+        free.SaveSettings(back);
+        Assert.Contains("Mein Profil", File.ReadAllText(store.SettingsFile + ".bak"));
+        Assert.Contains("Mein Profil", File.ReadAllText(store.SettingsFile));
+    }
+
+    [Fact]
     public void Schreibgeschuetzte_settings_json_wird_trotzdem_gespeichert()
     {
         var store = new SettingsStore(Dir());

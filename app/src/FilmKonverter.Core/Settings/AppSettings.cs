@@ -367,6 +367,7 @@ public sealed class SettingsStore
         var file = ReadPath(SettingsFile);
         // Fehlt die Datei (gelöscht, vom Virenscanner verschoben), erst die Sicherung: sonst wären alle Profile weg, und das
         // zweite Speichern überschriebe auch noch die Sicherung.
+        _mainUnreadable = true;
         if (!File.Exists(file)) return TryLoadBackup() ?? AppSettings.CreateDefault();
         AppSettings? loaded = null;
         var migrated = false;
@@ -412,6 +413,7 @@ public sealed class SettingsStore
         }
         if (loaded is not null)
         {
+            _mainUnreadable = false;
             // Das Speichern nach der Umstellung gehört nicht zum Lesen: scheitert es, sind die Einstellungen trotzdem gelesen
             // (sonst landete es in der Lese-Wiederholung und am Ende im Nur-Lesen-Modus).
             if (migrated) TrySaveSettings(loaded);
@@ -435,7 +437,10 @@ public sealed class SettingsStore
         }
     }
 
-    private AppSettings? TryLoadBackup()
+    // settings.json war beim Laden kaputt oder weg: sie darf die Sicherung daneben nicht ersetzen.
+    private bool _mainUnreadable;
+
+    private AppSettings? TryLoadBackup(int attempt = 0)
     {
         try
         {
@@ -447,6 +452,13 @@ public sealed class SettingsStore
             s.Migrate();
             return s;
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Nur kurz gesperrt (Virenscanner beim Anmelden) ist nicht „gibt es nicht“: sonst überschrieben Standardwerte die eigenen Profile.
+            if (attempt >= 10) { ReadOnlyFallback = true; return null; }
+            Thread.Sleep(500);
+            return TryLoadBackup(attempt + 1);
+        }
         catch
         {
             return null;
@@ -455,10 +467,15 @@ public sealed class SettingsStore
 
     public void SaveSettings(AppSettings settings)
     {
-        if (ReadOnlyFallback) return;
+        if (ReadOnlyFallback)
+        {
+            LastSaveError = Util.L.T("die Einstellungsdatei war beim Start gesperrt, bitte das Programm neu starten", "the settings file was locked at startup, please restart the program");
+            return;
+        }
         try
         {
-            WriteAtomic(SettingsFile, JsonSerializer.Serialize(settings, JsonOptions.Default), keepBackup: true);
+            WriteAtomic(SettingsFile, JsonSerializer.Serialize(settings, JsonOptions.Default), keepBackup: !_mainUnreadable);
+            _mainUnreadable = false;
             LastSaveError = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -525,7 +542,8 @@ public sealed class SettingsStore
 
     public int CleanLogs(int days)
     {
-        if (days <= 0 || !Directory.Exists(LogFolder)) return 0;
+        // So viele Tage gibt es im Kalender nicht („999999“ für nie): AddDays würfe, und das Programm startete nie mehr.
+        if (days <= 0 || days >= (DateTime.Now - DateTime.MinValue).TotalDays || !Directory.Exists(LogFolder)) return 0;
         var cut = DateTime.Now.AddDays(-days);
         var n = 0;
         foreach (var f in Directory.EnumerateFiles(LogFolder, "*.log"))
@@ -548,7 +566,14 @@ public sealed class SettingsStore
     public string BeforeRestoreFile => Path.Combine(Folder, "settings.vor-wiederherstellung.json");
 
     public static void ExportSettings(string file, AppSettings settings) =>
-        File.WriteAllText(file, JsonSerializer.Serialize(settings, JsonOptions.Default));
+        WriteExport(file, JsonSerializer.Serialize(settings, JsonOptions.Default));
+
+    // Über eine Zwischendatei: bricht das Schreiben ab (NAS weg, Platte voll), bleibt die alte Sicherung ganz.
+    private static void WriteExport(string file, string text)
+    {
+        if (Jobs.FileReplace.IsReadOnly(file)) throw new UnauthorizedAccessException(Util.L.T("Die Datei ist schreibgeschützt.", "The file is read-only."));
+        WriteAtomic(file, text);
+    }
 
     /// <summary>Prüft eine Sicherung (Einstellungen mit mindestens einem Profil) und gibt ihren Text zurück, ohne etwas abzulegen.
     /// Wirft InvalidDataException mit verständlicher Meldung, wenn die Datei keine Einstellungen von Gimbo enthält.</summary>
@@ -592,7 +617,7 @@ public sealed class SettingsStore
             Jobs.FileReplace.SetReadOnly(SettingsFile, false);
             Util.AppUpdate.Retry(() => File.Move(PendingRestoreFile, SettingsFile, overwrite: true), 8);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
             // Nicht liegen lassen: sonst ersetzte die alte Sicherung Tage später still alles, was seitdem geändert wurde.
             try { File.Delete(PendingRestoreFile); } catch { }
@@ -622,8 +647,10 @@ public sealed class SettingsStore
                 string? text = null;
                 if (File.Exists(f)) Util.AppUpdate.Retry(() => text = File.ReadAllText(f), 8);
                 if (text is not null) current = System.Text.Json.Nodes.JsonNode.Parse(text, documentOptions: opt) as System.Text.Json.Nodes.JsonObject;
+                // Doppelte Schlüssel (von Hand bearbeitet) fallen erst beim Zugriff auf.
+                _ = current?.Count;
             }
-            catch (JsonException) { }
+            catch (Exception ex) when (ex is JsonException or ArgumentException) { current = null; }
             if (current is not null) break;
         }
         foreach (var key in LocalOnly)
@@ -635,7 +662,7 @@ public sealed class SettingsStore
     }
 
     public static void ExportProfiles(string file, IEnumerable<Profile> profiles) =>
-        File.WriteAllText(file, JsonSerializer.Serialize(profiles.ToList(), JsonOptions.Default));
+        WriteExport(file, JsonSerializer.Serialize(profiles.ToList(), JsonOptions.Default));
 
     /// <summary>Liest Profile aus einer Exportdatei (Liste oder einzelnes Profil) oder einer settings.json. Alles andere ({}, [null], fremdes JSON)
     /// wird mit verständlicher Meldung abgelehnt (InvalidDataException) statt als Profil mit lauter Standardwerten importiert.</summary>

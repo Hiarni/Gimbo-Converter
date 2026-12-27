@@ -326,7 +326,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     public int LogRetentionDays
     {
         get => S.LogRetentionDays;
-        set => SetClamped(S.LogRetentionDays, Math.Max(0, value), v => S.LogRetentionDays = v);
+        set => SetClamped(S.LogRetentionDays, Math.Clamp(value, 0, 36500), v => S.LogRetentionDays = v);
     }
 
     public string DataFolder => App.ScreenshotFolder is null ? app.Store.Folder : @"C:\Users\Gimbo\AppData\Roaming\GimboKonverter";
@@ -396,7 +396,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
                                     "Checked once a day and installed as soon as nothing is being processed and no list is open. ffmpeg always asks first."),
         UpdateMode.Notify => L.T("Einmal am Tag gesucht; Hinweis auf der Startseite und unten rechts. Installiert wird erst auf Knopfdruck.",
                                  "Checked once a day; a note on the start page and at the bottom right. Nothing is installed until you press the button."),
-        _ => L.T("Gesucht wird nur mit „Jetzt suchen“ und auf der Seite ffmpeg.", "Only checked with “Check now” and on the ffmpeg page."),
+        _ => L.T("Gesucht wird nur mit „Suchen“ und auf der Seite ffmpeg.", "Only checked with “Check” and on the ffmpeg page."),
     };
 
     public string AppUpdateFolder
@@ -588,15 +588,16 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             app.WriteLog("Programm-Update: Dauerbetrieb wird fuer den Neustart beendet und danach fortgesetzt");
             // Fortgesetzt wird mit dem ausgewählten Profil; das kann inzwischen ein nur angesehenes sein.
             // Umbenannt, während der Dauerbetrieb wartet: über die Ordner wiederfinden (wie der Lauf selbst).
-            if (app.Run.RunProfile is { } rp
-                && (S.FindProfile(rp.Name) ?? S.Profiles.FirstOrDefault(x => PathText.Same(x.InputDir, rp.InputDir) && PathText.Same(x.OutputDir, rp.OutputDir))) is { } now
-                && S.SelectedProfile != now.Name)
+            var now = app.Run.RunProfile is not { } rp ? null
+                : S.FindProfile(rp.Name) ?? S.Profiles.FirstOrDefault(x => PathText.Same(x.InputDir, rp.InputDir) && PathText.Same(x.OutputDir, rp.OutputDir));
+            if (now is not null && S.SelectedProfile != now.Name)
             {
                 S.SelectedProfile = now.Name;
                 app.Save();
             }
             app.Run.CancelAndWait(TimeSpan.FromSeconds(10));
-            args += " --lauf-fortsetzen";
+            // Profil weg: nicht mit einem anderen weitermachen, das niemand gestartet hat.
+            if (now is not null) args += " --lauf-fortsetzen";
         }
         return args.Trim();
     }
@@ -796,6 +797,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         try
         {
             app.Save();
+            if (app.Store.ReadOnlyFallback) { Message = L.T("Sichern fehlgeschlagen: ", "Backup failed: ") + app.Store.LastSaveError; return; }
             SettingsStore.ExportSettings(dlg.FileName, app.Settings);
             Message = L.T($"Einstellungen und {app.Settings.Profiles.Count} Profile gesichert.", $"Settings and {app.Settings.Profiles.Count} profiles backed up.");
         }
