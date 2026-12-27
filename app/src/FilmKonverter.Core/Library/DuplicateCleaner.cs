@@ -301,6 +301,9 @@ public static class DuplicateCleaner
             if (mc < tc) return L.T($"hat in {name} mehr Tonkanäle als die kleinere Fassung ({tc} statt {mc})", $"has more audio channels in {name} than the smaller version ({tc} instead of {mc})");
             if (theirs.Any(Encoding.AudioPlanner.IsLossless) && !(known ? mine.Any(Encoding.AudioPlanner.IsLossless) : mine.All(Encoding.AudioPlanner.IsLossless)))
                 return L.T($"hat verlustfreien Ton in {name}, die kleinere Fassung nicht", $"has lossless audio in {name}, the smaller version does not");
+            // Spur für Spur: 2.0 verlustfrei neben AC3 5.1 ersetzt keinen verlustfreien 5.1-Ton, eine zweite Spur (Kommentar, andere Fassung) nicht die erste.
+            if (known && !Covers(mine, theirs))
+                return L.T($"hat in {name} eine Tonspur, die in der kleineren Fassung fehlt oder schlechter ist", $"has an audio track in {name} that is missing or worse in the smaller version");
         }
         // Spuren ohne Sprachangabe können nur denen entsprechen, deren Sprache die andere Datei nicht nennt.
         var otherUnknown = other.Audio.Where(a => Languages.IsUnknown(a.Language)).ToList();
@@ -309,6 +312,9 @@ public static class DuplicateCleaner
             var named = other.Audio.Where(a => !Languages.IsUnknown(a.Language)).Select(a => Languages.Normalize(a.Language)).ToHashSet();
             var candidates = keep.Audio.Where(a => Languages.IsUnknown(a.Language) || !named.Contains(Languages.Normalize(a.Language))).ToList();
             // Beide ohne Angabe (oder die andere ganz ohne): Kopien haben dieselbe Reihenfolge. Sonst ist die Zuordnung offen, und die schwächste zählt.
+            // Anderer Dateiname, also vielleicht andere Fassung: die unbekannte Spur kann jede Sprache sein, außer der Name nennt sie.
+            if (!sameName && candidates.Any(a => !Languages.IsUnknown(a.Language)) && (named.Count > 0 || otherUnknown.Count > others.Count))
+                return L.T("hat eine Tonspur ohne Sprachangabe, die in der kleineren Fassung fehlen könnte", "has an audio track without language that may be missing in the smaller version");
             var inOrder = named.Count == 0 || candidates.All(a => Languages.IsUnknown(a.Language));
             if (candidates.Count < otherUnknown.Count)
                 return L.T("hat eine Tonspur ohne Sprachangabe, die in der kleineren Fassung fehlen könnte", "has an audio track without language that may be missing in the smaller version");
@@ -329,6 +335,19 @@ public static class DuplicateCleaner
             return L.T($"andere Untertitel ({text} fehlt in der kleineren Fassung)", $"different subtitles ({text} is missing in the smaller version)");
         }
         return null;
+    }
+
+    // Jede Spur findet eine eigene mindestens gleich gute. Die anspruchsvollsten zuerst, jeweils die knappste passende nehmen.
+    private static bool Covers(List<StreamInfo> mine, List<StreamInfo> theirs)
+    {
+        var free = mine.OrderBy(a => a.Channels).ThenBy(Encoding.AudioPlanner.IsLossless).ToList();
+        foreach (var t in theirs.OrderByDescending(Encoding.AudioPlanner.IsLossless).ThenByDescending(a => a.Channels))
+        {
+            var i = free.FindIndex(a => a.Channels >= t.Channels && (Encoding.AudioPlanner.IsLossless(a) || !Encoding.AudioPlanner.IsLossless(t)));
+            if (i < 0) return false;
+            free.RemoveAt(i);
+        }
+        return true;
     }
 
     private static List<StreamInfo> AudioIn(MediaInfo m, string language) =>

@@ -804,6 +804,14 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.NotNull(Why(WithAudio(("ger", 6, "ac3"), ("ger", 2, "ac3")), WithAudio(("ger", 6, "ac3"), ("und", 2, "ac3"))));
         Assert.NotNull(Why(WithAudio(("ger", 6, "ac3"), ("eng", 2, "ac3")), WithAudio(("ger", 2, "ac3"), ("und", 6, "ac3"))));
         Assert.NotNull(Why(WithAudio(("ger", 6, "truehd"), ("eng", 6, "ac3")), WithAudio(("ger", 6, "ac3"), ("und", 6, "truehd"))));
+        // Anderer Name: die unbekannte Spur kann eine dritte Sprache sein.
+        Assert.NotNull(DuplicateCleaner.WhyNot(full, WithAudio(("ger", 6, "ac3"), ("und", 6, "ac3")), 1_000, 3_000, sameName: false));
+        // Mehrere Spuren derselben Sprache zählen einzeln.
+        Assert.NotNull(Why(WithAudio(("ger", 2, "flac"), ("ger", 6, "ac3")), WithAudio(("ger", 6, "truehd"), ("ger", 2, "ac3"))));
+        Assert.NotNull(Why(WithAudio(("ger", 6, "ac3"), ("ger", 2, "ac3")), WithAudio(("ger", 6, "ac3"), ("ger", 6, "ac3"))));
+        Assert.NotNull(Why(WithAudio(("ger", 6, "ac3"), ("ger", 2, "ac3"), ("eng", 6, "ac3")), WithAudio(("ger", 6, "ac3"), ("eng", 6, "ac3"), ("eng", 2, "ac3"))));
+        var many = WithAudio(("ger", 6, "truehd"), ("ger", 2, "ac3"), ("eng", 6, "ac3"));
+        Assert.Null(DuplicateCleaner.WhyNot(many, many, 1_000, 3_000, sameName: false));
         // Echte Kopien und Kopien mit verlorener Sprachangabe bleiben löschbar.
         var mixed = WithAudio(("ger", 6, "ac3"), ("und", 6, "ac3"), ("und", 2, "ac3"));
         Assert.Null(Why(mixed, mixed));
