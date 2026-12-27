@@ -17,6 +17,10 @@ public sealed class StatsAndQualityTests(TestMedia m)
         StatsRecord[] records = [R("a", "Encoded", 1), R("b", "Skipped", 1), R("B", "Skipped", 2), R("c", "Error", 1), R("d", "Encoded", -1), R("fremd", "Encoded", 1)];
         Assert.Equal(200, StatsSummary.StillOpen(400, open, at, records));
         Assert.Equal(0, StatsSummary.StillOpen(50, open, at, records));
+        // Während des Kodierens ausgetauscht: kommt wieder dran, bleibt also offen.
+        var again = R("a", "Skipped", 1);
+        again.Reason = "Quelle geändert";
+        Assert.Equal(400, StatsSummary.StillOpen(400, open, at, [again]));
     }
 
     private (Profile P, string In, string Out) NewLibrary(params (string Rel, string Src)[] files)

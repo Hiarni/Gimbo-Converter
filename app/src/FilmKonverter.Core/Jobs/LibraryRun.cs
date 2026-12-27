@@ -766,6 +766,9 @@ public sealed class LibraryRun : IFileSkip
 
     private const string SourceChangedReason = "Quelle geändert";
 
+    /// <summary>Übersprungen, aber beim nächsten Lauf wieder dran.</summary>
+    internal static bool ComesAgain(string reason) => reason is TooNewReason or SourceChangedReason or ManualSkipReason;
+
     // Quelle weg, ihr Ordner aber erreichbar: gelöscht oder ersetzt. Ist auch der Ordner weg (NAS kurz aus), dulden.
     private static bool SourceGone(string source) => !File.Exists(source) && Directory.Exists(Path.GetDirectoryName(source));
 
