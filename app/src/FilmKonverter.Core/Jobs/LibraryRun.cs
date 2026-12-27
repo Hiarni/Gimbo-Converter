@@ -157,6 +157,7 @@ public sealed class LibraryRun : IFileSkip
             if (scan.Filtered > 0) _obs.Status(L.T($"{files.Count} Dateien gefunden, ausgelassen: {scan.FilterText}.", $"{files.Count} files found, skipped: {scan.FilterText}."));
 
             var next = -1;
+            var anyTaken = false;
             var started = 0;
             var anyCancelled = false;
             var listExhausted = false;
@@ -196,12 +197,21 @@ public sealed class LibraryRun : IFileSkip
                 }
             }
 
+            // Alles erledigt: dann weder auf das Zeitfenster warten noch „Speicher voll“ melden, sonst käme das Herunterfahren Stunden später oder nie.
+            bool NothingLeft() => Volatile.Read(ref anyTaken) && Volatile.Read(ref next) + 1 >= files.Count
+                && (!UseQueue && !QueueOnly || WorkQueue.TryRead(_p.OutputDir, out var waiting) && !waiting.Any(e => DataStore.IsSource(_p.OutputDir, _p.InputDir, e.Source)));
+
             async Task WorkerLoop(int slot)
             {
                 var spaceShown = false;
                 while (true)
                 {
                     if (ct.IsCancellationRequested || StopAfterCurrent || _halt) return;
+                    if (!WindowOpen() && NothingLeft())
+                    {
+                        listExhausted = true;
+                        return;
+                    }
                     if (!await WaitForWindowAsync(slot, ct).ConfigureAwait(false)) return;
                     if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false)) return;
                     if (StopAfterCurrent || _halt || ct.IsCancellationRequested) return;
@@ -217,6 +227,11 @@ public sealed class LibraryRun : IFileSkip
                     if (!WindowOpen()) continue;
                     if (!EnoughSpace(out var spaceText) && !(CleanLeftTemps() && EnoughSpace(out spaceText)))
                     {
+                        if (NothingLeft())
+                        {
+                            listExhausted = true;
+                            return;
+                        }
                         // Arbeiten andere Plätze noch (schreiben, prüfen, ersetzen), deren Ende abwarten: ein Frühabbruch oder eine
                         // ersetzte Zieldatei gibt Platz frei.
                         if (OthersBusy(slot) && !_halt)
@@ -290,6 +305,7 @@ public sealed class LibraryRun : IFileSkip
                         }
                     }
 
+                    Volatile.Write(ref anyTaken, true);
                     if (idle[slot])
                     {
                         idle[slot] = false;

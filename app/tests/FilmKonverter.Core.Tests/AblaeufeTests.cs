@@ -294,6 +294,32 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.True(w.Cancelled);
     }
 
+    // Nach der letzten Datei ist das Fenster zu oder der Platz knapp: trotzdem fertig, sonst wartet das Herunterfahren bis zum nächsten Abend.
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task Nach_der_letzten_Datei_endet_der_Lauf_sofort(bool window, bool useQueue)
+    {
+        var p = NewProfile(out var input, out _);
+        p.SkipHevc = true;
+        File.Copy(m.Hevc8, Path.Combine(input, "Serie", "S01E01.mkv"));
+        var ended = false;
+        LibraryRun? run = null;
+        var from = TimeSpan.FromTicks((DateTime.Now.TimeOfDay + TimeSpan.FromHours(3)).Ticks % TimeSpan.TicksPerDay);
+        var to = TimeSpan.FromTicks((from + TimeSpan.FromHours(1)).Ticks % TimeSpan.TicksPerDay);
+        var w = new Watch { OnFinished = (_, _) => { ended = true; if (window) run!.Window = new TimeWindow(from, to); } };
+        if (!window) p.MinFreeSpaceGb = 1;
+        run = new LibraryRun(p, m.Tools, w) { UseQueue = useQueue, Cache = null, WriteStatsLog = false, WindowPollInterval = TimeSpan.FromMilliseconds(20), FreeSpace = _ => ended ? 1 : long.MaxValue / 2 };
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await run.RunAsync(cts.Token);
+        Assert.True(ended);
+        Assert.False(cts.IsCancellationRequested);
+        Assert.False(run.Counters.DiskFull);
+        Assert.False(w.Cancelled);
+    }
+
     [Fact]
     public async Task Angehalten_waehrend_der_Pause_endet_der_Lauf()
     {
