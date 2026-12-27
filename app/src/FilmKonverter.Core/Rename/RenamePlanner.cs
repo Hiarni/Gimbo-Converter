@@ -953,12 +953,13 @@ public static partial class RenamePlanner
                 if (!marks) continue;
                 // Vermerke sehr langer Namen tragen den gekürzten Namen.
                 var (oldMark, newMark) = (MarkList.NameFor(oldName), MarkList.NameFor(newName));
-                string SwapMark(string file) => Path.Combine(Path.GetDirectoryName(file)!, newMark + SuffixAfter(Path.GetFileName(file), oldMark));
-                foreach (var f in MarkList.OwnMarks(p.MarkDir, oldName)) moves.Add(new FileMove(f, SwapMark(f)));
+                string SwapMark(string file) => Path.Combine(Path.GetDirectoryName(file)!, newMark
+                    + SuffixAfter(Path.GetFileName(file), Path.GetFileName(file).StartsWith(oldMark, StringComparison.OrdinalIgnoreCase) ? oldMark : oldName));
+                foreach (var f in MarkList.OwnMarks(p.MarkDir, oldName).DistinctBy(SwapMark)) moves.Add(new FileMove(f, SwapMark(f)));
                 var verifyDir = p.RelativeDir.Length == 0
                     ? DataStore.VerifyMarks(p.OutputRoot)
                     : Path.Combine(DataStore.VerifyMarks(p.OutputRoot), p.RelativeDir);
-                foreach (var f in SafeEnum(verifyDir, $"{oldMark}.mkv.*.ok")) moves.Add(new FileMove(f, SwapMark(f)));
+                foreach (var f in MarkList.Names(oldName).SelectMany(n => SafeEnum(verifyDir, $"{n}.mkv.*.ok")).DistinctBy(SwapMark)) moves.Add(new FileMove(f, SwapMark(f)));
             }
         }
 

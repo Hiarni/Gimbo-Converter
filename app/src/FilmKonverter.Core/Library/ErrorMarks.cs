@@ -28,7 +28,7 @@ public static partial class ErrorMarks
     [GeneratedRegex(@"^(?<name>.+)\.fehler_(?<bytes>\d+)\.txt$", RegexOptions.IgnoreCase)]
     private static partial Regex MarkName();
 
-    public static string FileFor(LibraryPaths p, long sourceBytes) => Path.Combine(p.MarkDir, $"{MarkList.NameFor(p.Name)}.fehler_{sourceBytes}.txt");
+    public static string FileFor(LibraryPaths p, long sourceBytes) => MarkList.FileFor(p.MarkDir, p.Name, $".fehler_{sourceBytes}.txt");
 
     public static bool TryParseName(string file, out string name, out long sourceBytes)
     {
@@ -71,7 +71,7 @@ public static partial class ErrorMarks
         {
             // Ordner einmal bestimmen: Aufraeumen, Lesen und Schreiben passieren so in derselben Ablage.
             var dir = p.MarkDir;
-            var f = Path.Combine(dir, $"{MarkList.NameFor(p.Name)}.fehler_{sourceBytes}.txt");
+            var f = MarkList.FileFor(dir, p.Name, $".fehler_{sourceBytes}.txt");
             foreach (var old in Own(dir, p).Where(o => !SamePath(o, f))) TryDelete(p, old);
             var text = string.Join(" ", reason.Split('\r', '\n').Select(x => x.Trim()).Where(x => x.Length > 0));
             var count = 0;
@@ -124,9 +124,8 @@ public static partial class ErrorMarks
         try
         {
             if (!Directory.Exists(dir)) return [];
-            var own = MarkList.NameFor(p.Name);
-            return Directory.EnumerateFiles(dir, own + ".fehler_*.txt")
-                .Where(f => TryParseName(f, out var name, out _) && name.Equals(own, StringComparison.OrdinalIgnoreCase)).ToList();
+            return MarkList.Names(p.Name).SelectMany(own => Directory.EnumerateFiles(dir, own + ".fehler_*.txt")
+                .Where(f => TryParseName(f, out var name, out _) && name.Equals(own, StringComparison.OrdinalIgnoreCase))).ToList();
         }
         catch
         {

@@ -12,6 +12,10 @@ public static partial class MarkCleanup
     private static readonly TimeSpan Every = TimeSpan.FromDays(7);
     private const string StampFile = "vermerke-aufgeraeumt.txt";
 
+    // Liegt in der Ablage, sobald ein PC sie für mehrere Quellen nutzt: die anderen kennen vielleicht nur eine davon und hielten
+    // die Vermerke der übrigen für verwaist.
+    private const string SeveralFile = "mehrere-quellen.txt";
+
     [GeneratedRegex(@"^(?<name>.+)\.(G\d+|CQ\d+_G\d+|QP[\d-]+_G\d+|ok_G\d+_\d+_\d+|fehler_\d+)\.txt$", RegexOptions.IgnoreCase)]
     private static partial Regex MarkRx();
 
@@ -24,7 +28,20 @@ public static partial class MarkCleanup
         var stamp = Path.Combine(DataStore.LocalRoot(outputDir), StampFile);
         try
         {
-            if (File.Exists(stamp) && DateTime.UtcNow - File.GetLastWriteTimeUtc(stamp) is var age && age >= TimeSpan.Zero && age < Every) return 0;
+            if (DataStore.HasSeveralSources(outputDir))
+            {
+                var note = Path.Combine(DataStore.Marks(outputDir), SeveralFile);
+                if (!File.Exists(note)) DataStore.WriteFile(outputDir, note, f => File.WriteAllText(f, FileLock.ComputerName));
+                return 0;
+            }
+            // Beim ersten Mal nur vormerken: eine Woche Zeit, damit die anderen PCs ihre Quellen melden.
+            if (!File.Exists(stamp))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(stamp)!);
+                File.WriteAllText(stamp, DateTime.UtcNow.ToString("yyyy-MM-dd"));
+                return 0;
+            }
+            if (DateTime.UtcNow - File.GetLastWriteTimeUtc(stamp) is var age && age >= TimeSpan.Zero && age < Every) return 0;
             var n = Run(inputDir, outputDir, DateTime.UtcNow - MinAge, ct);
             if (n < 0) return 0;
             Directory.CreateDirectory(Path.GetDirectoryName(stamp)!);
@@ -40,7 +57,7 @@ public static partial class MarkCleanup
     // -1: gerade nicht sicher zu beurteilen (Ordner nicht erreichbar, mehrere Quellen teilen sich die Vermerke).
     public static int Run(string inputDir, string outputDir, DateTime olderThanUtc, CancellationToken ct)
     {
-        if (DataStore.HasSeveralSources(outputDir) || !Reachable(inputDir) || !Reachable(outputDir)) return -1;
+        if (DataStore.HasSeveralSources(outputDir) || File.Exists(Path.Combine(DataStore.Marks(outputDir), SeveralFile)) || !Reachable(inputDir) || !Reachable(outputDir)) return -1;
         var n = 0;
         foreach (var (root, rx) in new[] { (DataStore.Marks(outputDir), MarkRx()), (DataStore.VerifyMarks(outputDir), VerifyRx()) })
         {
@@ -53,7 +70,7 @@ public static partial class MarkCleanup
                 var rel = Path.GetRelativePath(root, group.Key);
                 var there = Names(Path.Combine(inputDir, rel));
                 there.UnionWith(Names(Path.Combine(outputDir, rel)));
-                var gone = group.Where(x => !there.Contains(x.Match.Groups["name"].Value)).ToList();
+                var gone = group.Where(x => !there.Contains(MarkList.NameFor(x.Match.Groups["name"].Value))).ToList();
                 // Ein weggefallenes NAS sieht aus wie ein leerer Ordner: vor dem Löschen noch einmal nachsehen.
                 if (gone.Count > 0 && (!Reachable(inputDir) || !Reachable(outputDir))) return -1;
                 foreach (var (file, _) in gone)

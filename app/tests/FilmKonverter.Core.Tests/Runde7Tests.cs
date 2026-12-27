@@ -94,6 +94,22 @@ public sealed class Runde7Tests
     }
 
     [Fact]
+    public void Archiv_und_neue_Datei_mit_gleicher_Laenge_und_Zeit_zaehlen_beide()
+    {
+        var target = Path.Combine(TestTemp.Root, "r7-gl-" + Guid.NewGuid().ToString("N")[..8]);
+        var stats = StatsLog.Folder(target);
+        var at = DateTime.UtcNow.AddMinutes(-10);
+        foreach (var (dir, name) in new[] { (stats, "a.mkv"), (Path.Combine(stats, "Archiv", "x"), "b.mkv") })
+        {
+            Directory.CreateDirectory(dir);
+            var file = Path.Combine(dir, "PC.jsonl");
+            File.WriteAllText(file, System.Text.Json.JsonSerializer.Serialize(new StatsRecord { TimeUtc = at, Outcome = "Encoded", File = name }) + "\n");
+            File.SetLastWriteTimeUtc(file, at);
+        }
+        Assert.Equal(["a.mkv", "b.mkv"], StatsLog.ReadAll([target], after: at.AddHours(-1)).Select(r => r.File).Order().ToArray());
+    }
+
+    [Fact]
     public void Platzprognose_zaehlt_auch_nach_dem_Zuruecksetzen_der_Statistik()
     {
         var target = Path.Combine(TestTemp.Root, "r7-sf-" + Guid.NewGuid().ToString("N")[..8]);
@@ -341,6 +357,63 @@ public sealed class Runde7AblageTests
 
         Assert.Equal(1, ErrorMarks.Clear(p));
         Assert.Equal("Kurz", MarkList.NameFor("Kurz"));
+    }
+
+    // Bis 4.2.3 standen Namen zwischen 190 und gut 230 Byte ungekürzt im Vermerk.
+    [Fact]
+    public void Ungekuerzte_Vermerke_langer_Namen_aus_aelteren_Versionen_gelten_weiter()
+    {
+        var lib = NewLib();
+        var name = "Film " + new string('x', 195);
+        var file = Path.Combine(lib.Source, "Serie", name + ".mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "x");
+        DataStore.Sync(lib.Target, force: true);
+        var p = new LibraryPaths(lib.Source, lib.Target, file);
+        void Old(string dir, string suffix, string text) { var f = Path.Combine(dir, name + suffix); Directory.CreateDirectory(dir); File.WriteAllText(f, text); }
+        var verify = Path.Combine(DataStore.VerifyMarks(lib.Target), "Serie");
+        Old(p.MarkDir, ".CQ24_G50.txt", "x");
+        Old(p.MarkDir, ".ok_G60_5_6.txt", "x");
+        Old(p.MarkDir, ".fehler_1.txt", "1 - 2026-01-01 10:00 - PC - x");
+        Old(verify, ".mkv.6.ok", "x");
+        Old(verify, ".mkv.6.quelle.ok", "3");
+
+        Assert.True(MarkList.IsMarked(p, "G50"));
+        Assert.True(MarkList.IsOk(p, "G60", 5, 6));
+        Assert.Equal(2, ErrorMarks.Add(p, 1, "y"));
+        Assert.True(MarkList.IsVerified(lib.Target, p.Output, 6));
+        Assert.Equal(3, MarkList.SourceErrors(lib.Target, p.Output, 6));
+        Assert.Contains(6L, MarkList.VerifiedSizes(lib.Target)[MarkList.VerifyKey(Path.GetRelativePath(lib.Target, p.Output))]);
+        Assert.Equal(3, MarkList.OwnMarks(p.MarkDir, name).Count());
+        // Aufräumen: die Datei ist noch da (ein leeres Ziel zählte als nicht erreichbar).
+        File.WriteAllText(Path.Combine(lib.Target, "da.txt"), "x");
+        Assert.Equal(0, MarkCleanup.Run(lib.Source, lib.Target, DateTime.UtcNow.AddDays(1), CancellationToken.None));
+        // Neue Größe ersetzt den alten Vermerk, Zurücksetzen entfernt den Rest.
+        Assert.True(MarkList.MarkVerified(lib.Target, p.Output, 7, "x"));
+        Assert.False(MarkList.IsVerified(lib.Target, p.Output, 6));
+        Assert.Equal(3, MarkList.Clear(lib.Target, p.Output));
+        Assert.Empty(MarkList.OwnMarks(p.MarkDir, name));
+    }
+
+    [Fact]
+    public void Teilt_ein_anderer_PC_die_Ablage_fuer_mehrere_Quellen_wird_nicht_aufgeraeumt()
+    {
+        var lib = NewLib();
+        Directory.CreateDirectory(Path.Combine(lib.Source, "Serie"));
+        Directory.CreateDirectory(Path.Combine(lib.Target, "Serie"));
+        DataStore.Sync(lib.Target, force: true);
+        Assert.Equal(1, ErrorMarks.Add(Paths(lib, "Fremd", "Film.mkv"), 1, "x"));
+        // Das erste Mal merkt nur vor.
+        Assert.Equal(0, MarkCleanup.RunIfDue(lib.Source, lib.Target));
+        // Der Vermerk des anderen PCs liegt in der gemeinsamen Ablage.
+        File.WriteAllText(Path.Combine(DataStore.Marks(lib.Target), "mehrere-quellen.txt"), "PC-A");
+        Assert.Equal(-1, MarkCleanup.Run(lib.Source, lib.Target, DateTime.UtcNow.AddDays(1), CancellationToken.None));
+
+        var shared = NewLib();
+        DataStore.Sync(shared.Target, force: true);
+        DataStore.Link(shared.Target, Path.Combine(Path.GetDirectoryName(shared.Source)!, "zzz-zweite-quelle"));
+        Assert.Equal(0, MarkCleanup.RunIfDue(shared.Source, shared.Target));
+        Assert.True(File.Exists(Path.Combine(DataStore.Marks(shared.Target), "mehrere-quellen.txt")));
     }
 
     [Fact]

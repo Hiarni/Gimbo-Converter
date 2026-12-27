@@ -20,12 +20,25 @@ public static class MarkList
 
     public static bool IsShortened(string name) => name.Length > 9 && name[^9] == '~' && name[^8..].All(char.IsAsciiHexDigitLower);
 
-    private static string NameFor(LibraryPaths p) => NameFor(p.Name);
+    // Bis 4.2.3 standen auch lange Namen ungekürzt im Vermerk (soweit sie passten): die gelten weiter.
+    internal static string[] Names(string name) => NameFor(name) is var s && s == name ? [name] : [s, name];
+
+    internal static string FileFor(string dir, string name, string suffix)
+    {
+        var files = Names(name).Select(n => Path.Combine(dir, n + suffix)).ToArray();
+        return files.Length > 1 && !File.Exists(files[0]) && File.Exists(files[1]) ? files[1] : files[0];
+    }
+
+    private static string AnyName(string name, string suffix = "") =>
+        "^(?:" + string.Join("|", Names(name).Select(n => System.Text.RegularExpressions.Regex.Escape(n + suffix))) + ")";
+
+    private static IEnumerable<string> Find(string dir, string name, string pattern) =>
+        Names(name).SelectMany(n => Directory.EnumerateFiles(dir, n + pattern));
 
     public static string MarkFile(LibraryPaths p, string tag) => MarkFile(p.MarkDir, p, tag);
 
     // Der Ordner wird je Aufruf einmal bestimmt (MarkDir fragt die Ablage), damit Pruefen und Schreiben am selben Ort passieren.
-    private static string MarkFile(string dir, LibraryPaths p, string tag) => Path.Combine(dir, $"{NameFor(p)}.{tag}.txt");
+    private static string MarkFile(string dir, LibraryPaths p, string tag) => FileFor(dir, p.Name, $".{tag}.txt");
 
     public static bool IsMarked(LibraryPaths p, string tag)
     {
@@ -35,8 +48,8 @@ public static class MarkList
         if (!Directory.Exists(dir)) return false;
         try
         {
-            return Directory.EnumerateFiles(dir, $"{NameFor(p)}.CQ*_{tag}.txt").Any(f => ForThisSource(f, p))
-                || Directory.EnumerateFiles(dir, $"{NameFor(p)}.QP*_{tag}.txt").Any(f => ForThisSource(f, p));
+            return Find(dir, p.Name, $".CQ*_{tag}.txt").Any(f => ForThisSource(f, p))
+                || Find(dir, p.Name, $".QP*_{tag}.txt").Any(f => ForThisSource(f, p));
         }
         catch
         {
@@ -79,7 +92,7 @@ public static class MarkList
     public static string OkFile(LibraryPaths p, string tag, long sourceBytes, long outputBytes) => OkFile(p.MarkDir, p, tag, sourceBytes, outputBytes);
 
     private static string OkFile(string dir, LibraryPaths p, string tag, long sourceBytes, long outputBytes) =>
-        Path.Combine(dir, $"{NameFor(p)}.ok_{tag}_{sourceBytes}_{outputBytes}.txt");
+        FileFor(dir, p.Name, $".ok_{tag}_{sourceBytes}_{outputBytes}.txt");
 
     public static bool IsOk(LibraryPaths p, string tag, long sourceBytes, long outputBytes) =>
         File.Exists(OkFile(p, tag, sourceBytes, outputBytes));
@@ -92,9 +105,9 @@ public static class MarkList
             var file = OkFile(p.MarkDir, p, tag, sourceBytes, outputBytes);
             if (!DataStore.WriteFile(p.OutputRoot, file, f => File.WriteAllText(f, text))) return false;
             // Vermerke früherer Größen (ersetzte Quelle oder Ausgabe) gelten nie mehr: entfernen, sonst wachsen sie nur.
-            var rx = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(NameFor(p)) + @"\.ok_" + System.Text.RegularExpressions.Regex.Escape(tag) + @"_\d+_\d+\.txt$",
+            var rx = new System.Text.RegularExpressions.Regex(AnyName(p.Name) + @"\.ok_" + System.Text.RegularExpressions.Regex.Escape(tag) + @"_\d+_\d+\.txt$",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            foreach (var old in Directory.EnumerateFiles(Path.GetDirectoryName(file)!, NameFor(p) + ".ok_*.txt"))
+            foreach (var old in Find(Path.GetDirectoryName(file)!, p.Name, ".ok_*.txt"))
             {
                 if (!rx.IsMatch(Path.GetFileName(old)) || string.Equals(old, file, StringComparison.OrdinalIgnoreCase)) continue;
                 try { File.Delete(old); DataStore.BackupDelete(p.OutputRoot, old); } catch { }
@@ -107,10 +120,11 @@ public static class MarkList
         }
     }
 
-    public static string VerifyFile(string outputRoot, string outputFile, long size)
-    {
-        return Path.Combine(DataStore.VerifyMarks(outputRoot), VerifyKey(Path.GetRelativePath(outputRoot, outputFile)) + "." + size + ".ok");
-    }
+    public static string VerifyFile(string outputRoot, string outputFile, long size) => VerifyFile(outputRoot, outputFile, size, ".ok");
+
+    private static string VerifyFile(string outputRoot, string outputFile, long size, string end) =>
+        FileFor(Path.Combine(DataStore.VerifyMarks(outputRoot), Path.GetDirectoryName(Path.GetRelativePath(outputRoot, outputFile)) ?? ""),
+            Path.GetFileNameWithoutExtension(outputFile), $"{Path.GetExtension(outputFile)}.{size}{end}");
 
     /// <summary>Pfad einer Ausgabe (relativ zum Ziel), wie ihn Prüfvermerke und <see cref="VerifiedSizes"/> führen.</summary>
     public static string VerifyKey(string relative) =>
@@ -130,7 +144,8 @@ public static class MarkList
             {
                 var m = System.Text.RegularExpressions.Regex.Match(Path.GetRelativePath(dir, f), @"^(?<f>.+)\.(?<n>[0-9]+)\.ok$");
                 if (!m.Success || !long.TryParse(m.Groups["n"].Value, out var n)) continue;
-                if (!map.TryGetValue(m.Groups["f"].Value, out var set)) map[m.Groups["f"].Value] = set = [];
+                var key = VerifyKey(m.Groups["f"].Value);
+                if (!map.TryGetValue(key, out var set)) map[key] = set = [];
                 set.Add(n);
             }
         }
@@ -143,7 +158,7 @@ public static class MarkList
     // Video unverändert aus einem schon beschädigten Original übernommen: Zahl der Dekodierfehler der ganzen Datei, leer solange
     // unbekannt. Eigener Name, damit die Datei nicht als geprüft gilt; „.ok“ am Ende, damit Umbenennen den Vermerk mitnimmt.
     public static string SourceDamagedFile(string outputRoot, string outputFile, long size) =>
-        VerifyFile(outputRoot, outputFile, size)[..^".ok".Length] + ".quelle.ok";
+        VerifyFile(outputRoot, outputFile, size, ".quelle.ok");
 
     public static bool MarkSourceDamaged(string outputRoot, string outputFile, long size, int? errors)
     {
@@ -181,9 +196,9 @@ public static class MarkList
             var file = VerifyFile(outputRoot, outputFile, size);
             if (!DataStore.WriteFile(outputRoot, file, f => File.WriteAllText(f, text))) return false;
             // Vermerke früherer Größen derselben Datei gelten nie mehr: entfernen, sonst wachsen die Prüfvermerke nur.
-            var name = VerifyKey(Path.GetFileName(outputFile));
-            var rx = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(name) + @"\.\d+\.ok$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            foreach (var old in Directory.EnumerateFiles(Path.GetDirectoryName(file)!, name + ".*.ok"))
+            var (name, ext) = (Path.GetFileNameWithoutExtension(outputFile), Path.GetExtension(outputFile));
+            var rx = new System.Text.RegularExpressions.Regex(AnyName(name, ext) + @"\.\d+\.ok$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            foreach (var old in Find(Path.GetDirectoryName(file)!, name, ext + ".*.ok"))
             {
                 if (!rx.IsMatch(Path.GetFileName(old)) || string.Equals(old, file, StringComparison.OrdinalIgnoreCase)) continue;
                 try { File.Delete(old); DataStore.BackupDelete(outputRoot, old); } catch { }
@@ -199,10 +214,9 @@ public static class MarkList
     public static IEnumerable<string> OwnMarks(string dir, string name)
     {
         if (!Directory.Exists(dir)) return [];
-        name = NameFor(name);
-        var rx = new System.Text.RegularExpressions.Regex("^" + System.Text.RegularExpressions.Regex.Escape(name)
+        var rx = new System.Text.RegularExpressions.Regex(AnyName(name)
             + @"\.(G\d+|CQ\d+_G\d+|QP[\d-]+_G\d+|ok_G\d+_\d+_\d+|fehler_\d+)\.txt$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        try { return Directory.EnumerateFiles(dir, name + ".*.txt").Where(f => rx.IsMatch(Path.GetFileName(f))).ToList(); }
+        try { return Find(dir, name, ".*.txt").Where(f => rx.IsMatch(Path.GetFileName(f))).ToList(); }
         catch { return []; }
     }
 
