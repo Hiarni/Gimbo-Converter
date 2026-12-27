@@ -770,9 +770,11 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.Null(DuplicateCleaner.WhyNot(unknown, Info(2700, audio: [""], path: "Show.S01E01.720p.avi"), 1_000, 3_000, sameName: false));
     }
 
-    private static MediaInfo WithAudio(params (string Lang, int Channels, string Codec)[] audio) => new()
+    private static MediaInfo WithAudio(params (string Lang, int Channels, string Codec)[] audio) => WithAudio("x.mkv", audio);
+
+    private static MediaInfo WithAudio(string path, params (string Lang, int Channels, string Codec)[] audio) => new()
     {
-        Path = "x.mkv",
+        Path = path,
         DurationSeconds = 2700,
         Streams =
         [
@@ -806,6 +808,10 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.NotNull(Why(WithAudio(("ger", 6, "truehd"), ("eng", 6, "ac3")), WithAudio(("ger", 6, "ac3"), ("und", 6, "truehd"))));
         // Anderer Name: die unbekannte Spur kann eine dritte Sprache sein.
         Assert.NotNull(DuplicateCleaner.WhyNot(full, WithAudio(("ger", 6, "ac3"), ("und", 6, "ac3")), 1_000, 3_000, sameName: false));
+        // Nur der Name nennt Deutsch: verglichen wird mit der schwächsten Spur, hier Deutsch 2.0, nicht mit der ersten.
+        var bluray = WithAudio("Show.S01E01.German.BluRay.mkv", ("und", 6, "ac3"));
+        Assert.NotNull(DuplicateCleaner.WhyNot(WithAudio("Show.S01E01.German.DL.WEB.mkv", ("eng", 6, "ac3"), ("ger", 2, "ac3")), bluray, 1_000, 3_000, sameName: false));
+        Assert.Null(DuplicateCleaner.WhyNot(WithAudio("Show.S01E01.German.DL.WEB.mkv", ("eng", 6, "ac3"), ("ger", 6, "ac3")), bluray, 1_000, 3_000, sameName: false));
         // Mehrere Spuren derselben Sprache zählen einzeln.
         Assert.NotNull(Why(WithAudio(("ger", 2, "flac"), ("ger", 6, "ac3")), WithAudio(("ger", 6, "truehd"), ("ger", 2, "ac3"))));
         Assert.NotNull(Why(WithAudio(("ger", 6, "ac3"), ("ger", 2, "ac3")), WithAudio(("ger", 6, "ac3"), ("ger", 6, "ac3"))));

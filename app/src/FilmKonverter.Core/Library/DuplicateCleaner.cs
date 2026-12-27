@@ -315,7 +315,7 @@ public static class DuplicateCleaner
             // Anderer Dateiname, also vielleicht andere Fassung: die unbekannte Spur kann jede Sprache sein, außer der Name nennt sie.
             if (!sameName && candidates.Any(a => !Languages.IsUnknown(a.Language)) && (named.Count > 0 || otherUnknown.Count > others.Count))
                 return L.T("hat eine Tonspur ohne Sprachangabe, die in der kleineren Fassung fehlen könnte", "has an audio track without language that may be missing in the smaller version");
-            var inOrder = named.Count == 0 || candidates.All(a => Languages.IsUnknown(a.Language));
+            var inOrder = named.Count == 0 && sameName || candidates.All(a => Languages.IsUnknown(a.Language));
             if (candidates.Count < otherUnknown.Count)
                 return L.T("hat eine Tonspur ohne Sprachangabe, die in der kleineren Fassung fehlen könnte", "has an audio track without language that may be missing in the smaller version");
             if (inOrder ? candidates.Zip(otherUnknown).Any(p => p.First.Channels < p.Second.Channels) : candidates.Min(a => a.Channels) < otherUnknown.Max(a => a.Channels))
