@@ -164,6 +164,8 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
     // Pause zwischen den Versuchen, eine gerade geöffnete Datei zu ersetzen (Tests verkürzen sie).
     public TimeSpan MoveRetryDelay { get; init; } = FileReplace.DefaultDelay;
 
+    public Action? ReplacingForTests { get; init; }
+
     // Die Pause gilt fuer den ganzen Lauf: ein laufendes ffmpeg wird angehalten, und vor der
     // naechsten Datei und vor jedem ffmpeg-Start wird gewartet, bis Resume kommt.
     public bool Pause()
@@ -330,6 +332,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
 
             var newBytes = new FileInfo(temp).Length;
             finished = true;
+            ReplacingForTests?.Invoke();
             try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct, unchanged: () => FileReplace.Stamp(file) == (oldBytes, written)); }
             // Nur eine echte Sperre heißt „geöffnet“; fehlende Rechte meldet der allgemeine Fehler unten mit ihrem Text.
             catch (Exception ex) when (FileReplace.IsInUse(ex) && (FileReplace.IsLocked(ex) || FileReplace.HeldOpen(file)) && File.Exists(file))

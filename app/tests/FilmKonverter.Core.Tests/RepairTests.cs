@@ -197,10 +197,12 @@ public sealed class RepairRunTests(TestMedia m)
         var temp = CleanupRun.TempFor(file);
         using var cts = new CancellationTokenSource();
         var open = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var task = new RepairRun(m.Tools, new Sink()) { MoveRetryDelay = TimeSpan.FromSeconds(20) }.RepairFileAsync(file, Options(), cts.Token);
+        var replacing = new TaskCompletionSource();
+        var task = new RepairRun(m.Tools, new Sink()) { MoveRetryDelay = TimeSpan.FromSeconds(60), ReplacingForTests = () => replacing.TrySetResult() }
+            .RepairFileAsync(file, Options(), cts.Token);
         // Der erste Versuch scheitert an der offenen Datei; in der Wartezeit verschwindet das Original.
-        for (var i = 0; i < 300 && !Ready(); i++) await Task.Delay(100);
-        await Task.Delay(5000);
+        await replacing.Task.WaitAsync(TimeSpan.FromMinutes(5));
+        await Task.Delay(3000);
         open.Dispose();
         File.Delete(file);
         cts.Cancel();
@@ -208,12 +210,6 @@ public sealed class RepairRunTests(TestMedia m)
         Assert.Equal(RepairOutcome.Cancelled, res.Outcome);
         Assert.True(File.Exists(temp), res.Message);
         Assert.Contains(temp, res.Message);
-
-        bool Ready()
-        {
-            try { using var _ = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.None); return true; }
-            catch (IOException) { return false; }
-        }
     }
 
     [Fact]
