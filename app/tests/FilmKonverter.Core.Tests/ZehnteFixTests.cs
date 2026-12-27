@@ -158,6 +158,71 @@ public sealed class ZehnteFixTests
         Assert.Equal(("It", "2017"), items.Single(i => i.Source.EndsWith("\\It.mkv")).Info is var c ? (c.Title, c.Year) : default);
     }
 
+    [Theory]
+    [InlineData("Neuzugänge (2024)", "Oppenheimer.mkv", RenameStatus.Check)]
+    [InlineData("Der Pate (1972)", "The.Godfather.1972.1080p.mkv", RenameStatus.Ready)]
+    [InlineData("Der Pate (1972)", "Der Pate.mkv", RenameStatus.Ready)]
+    public void Titel_aus_einem_Ordner_mit_Jahr_ist_nur_sicher_wenn_die_Datei_dazu_passt(string folder, string file, RenameStatus status)
+    {
+        var root = TestTemp.Dir("film-ablage-");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, folder)).FullName, file), "x");
+        var opt = new RenameOptions { UseNfo = false, Kind = RenameKind.Movies, LocalJournalDir = Path.Combine(root, "_lokal") };
+        var item = Assert.Single(RenamePlanner.Analyze([root], opt));
+        RenamePlanner.Render([item], RenameOptions.DefaultMovieTemplate, initial: true);
+        Assert.Equal(status, item.Status);
+    }
+
+    [Fact]
+    public void Umbenennen_im_Zielordner_warnt_solange_die_Quelle_noch_so_heisst()
+    {
+        var root = TestTemp.Dir("ziel-umbenennen-");
+        var (source, target) = (Path.Combine(root, "Serien"), Path.Combine(root, "Ziel"));
+        foreach (var dir in new[] { source, target }) Directory.CreateDirectory(Path.Combine(dir, "Show", "Staffel 1"));
+        File.WriteAllText(Path.Combine(source, "Show", "Staffel 1", "Show.S01E01.Pilot.mp4"), "x");
+        File.WriteAllText(Path.Combine(target, "Show", "Staffel 1", "Show.S01E01.Pilot.mkv"), "x");
+        File.WriteAllText(Path.Combine(target, "Show", "Staffel 1", "Show.S01E02.Zwei.mkv"), "x");
+        var opt = new RenameOptions { UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Libraries = [new RenameLibrary(source, target)] };
+        var items = RenamePlanner.Analyze([target], opt);
+        Assert.Contains(items.Single(i => i.Info.Episode == 1).AnalysisNotes, n => n.Contains("neu kodiert"));
+        Assert.DoesNotContain(items.Single(i => i.Info.Episode == 2).AnalysisNotes, n => n.Contains("neu kodiert"));
+        Assert.DoesNotContain(Assert.Single(RenamePlanner.Analyze([source], opt)).AnalysisNotes, n => n.Contains("neu kodiert"));
+    }
+
+    [Fact]
+    public void Von_Hand_benannte_Datei_ohne_erkannte_Folge_behaelt_den_Namen()
+    {
+        var root = TestTemp.Dir("von-hand-");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Show", "Extras")).FullName, "Making-of.mkv"), "x");
+        var item = Assert.Single(RenamePlanner.Analyze([root], new RenameOptions { UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal") }));
+        RenamePlanner.Render([item], "{S}", initial: true);
+        Assert.Equal(RenameStatus.Unknown, item.Status);
+        item.NewName = "Show - Hinter den Kulissen";
+        item.Edited = true;
+        RenamePlanner.Render([item], "{S}", initial: false);
+        Assert.Equal(("Show - Hinter den Kulissen", RenameStatus.Ready), (item.NewName, item.Status));
+        Assert.True(item.CanRename);
+    }
+
+    [Fact]
+    public void Begleitdateien_in_einem_grossen_flachen_Ordner_sind_schnell_gefunden()
+    {
+        var root = TestTemp.Dir("flach-");
+        var videos = Enumerable.Range(1, 3000).Select(i => Path.Combine(root, $"Film {i:0000}.mkv")).ToList();
+        foreach (var v in videos)
+        {
+            File.WriteAllText(v, "");
+            File.WriteAllText(Path.ChangeExtension(v, ".nfo"), "");
+            File.WriteAllText(Path.ChangeExtension(v, ".de.srt"), "");
+        }
+        File.WriteAllText(Path.Combine(root, "Film 0001-extra.mkv"), "");
+        File.WriteAllText(Path.Combine(root, "Film 0001-extra.nfo"), "");
+        var folders = new RenamePlanner.FolderFiles();
+        folders.Named(root, "x");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Assert.All(videos, v => Assert.Equal(2, RenamePlanner.Companions(v, folders).Count));
+        Assert.True(sw.ElapsedMilliseconds < 1000, sw.Elapsed.ToString());
+    }
+
     [SkippableFact]
     public void Quelle_unter_anderem_Pfad_als_im_Profil_wird_gemeldet()
     {

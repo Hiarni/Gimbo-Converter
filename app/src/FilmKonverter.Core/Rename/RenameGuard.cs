@@ -8,7 +8,9 @@ public static class RenameGuard
     public static IEnumerable<string> Touched(RenameItem item)
     {
         yield return item.Source;
-        if (item.Library is { } lib) yield return new LibraryPaths(lib.InputRoot, lib.OutputRoot, item.Source).Output;
+        if (item.Library is not { } lib) yield break;
+        // Auch die Ausgaben weiterer Profile mit derselben Quelle werden mit umbenannt.
+        foreach (var l in item.SameSource.Prepend(lib)) yield return new LibraryPaths(l.InputRoot, l.OutputRoot, item.Source).Output;
     }
 
     public static List<string>? JournalFiles(string journalFile)

@@ -151,6 +151,10 @@ public static partial class EpisodeParser
     [GeneratedRegex(@"(?:^|[-–—._]\s*)$")]
     private static partial Regex EpisodeStarts();
 
+    // „2 Broke Girls Folge 3“, „4 Blocks Ep03“: die Zahl vorn gehört zum Seriennamen (Folgen schriebe man „02 Titel“ oder „2 - Titel“).
+    [GeneratedRegex(@"^[1-9] +[^\W\d_].*[ ._-](?:Folge|Episode|Ep\.?|E(?=[0-9]{2}))[ ._-]?[0-9]{1,3}(?:v[0-9])?$", RegexOptions.IgnoreCase)]
+    private static partial Regex NumberedSeries();
+
     private static bool OwnEpisodeSegment(string rest) =>
         EpOnly().Match(rest) is { Success: true } ex && EpisodeStarts().IsMatch(rest[..ex.Index].TrimEnd())
         && EpisodeEnds().IsMatch(rest[(ex.Index + ex.Length)..]);
@@ -244,7 +248,7 @@ public static partial class EpisodeParser
         // „13 Reasons Why - E01 - Tape 1“: eine eigenständige Folgenangabe dahinter schlägt die Zahl am Anfang,
         // „Mercedes E 300 im Test“ oder „Rückblick auf Folge 1“ nicht.
         else if (folderSeason is not null && (m = LeadingNumber().Match(name)).Success && !LeadingIsNotEpisode(m.Groups["t"].Value)
-                 && !OwnEpisodeSegment(m.Groups["t"].Value))
+                 && !OwnEpisodeSegment(m.Groups["t"].Value) && !NumberedSeries().IsMatch(name))
         {
             ep = int.Parse(m.Groups["e"].Value);
             season = folderSeason;

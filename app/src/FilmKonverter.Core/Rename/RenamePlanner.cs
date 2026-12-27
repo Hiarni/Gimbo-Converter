@@ -211,9 +211,10 @@ public static partial class RenamePlanner
             // Samples und Trailer nicht als Folge umbenennen: sonst Konflikt mit der echten Folge oder ein Sample unter deren Namen.
             if (IsSeriesSample(f))
             {
+                var sampleLib = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
                 var sampleItem = new RenameItem
                 {
-                    Source = f, Info = info with { Season = null, Episode = null },
+                    Source = f, Info = info with { Season = null, Episode = null }, Library = sampleLib, SameSource = SameSourceAs(sampleLib, opt.Libraries),
                     RelativeSource = Path.GetRelativePath(Path.GetDirectoryName(seriesDir) is { Length: > 0 } sp ? sp : seriesDir, f),
                 };
                 sampleItem.AnalysisNotes.Add(SampleText);
@@ -274,6 +275,7 @@ public static partial class RenamePlanner
             if (library is null && opt.IncludeTarget && opt.Libraries.Count > 0 && otherSpelling(seriesDir) is { } otherRoot)
                 notes.Add(OtherSpellingNote(otherRoot));
             var display = Path.GetRelativePath(Path.GetDirectoryName(seriesDir) is { Length: > 0 } p ? p : seriesDir, f);
+            if (SourceStillThere(f, opt.Libraries, folders)) notes.Add(SourceStillThereNote);
             var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library, SameSource = SameSourceAs(library, opt.Libraries), SeriesFromName = seriesFromName };
             item.AnalysisNotes.AddRange(notes);
             items.Add(item);
@@ -446,6 +448,9 @@ public static partial class RenamePlanner
             {
                 if (info.Year.Length > 0 && info.Year != fromFolder.Year)
                     notes.Add(L.T($"Ordner sagt {fromFolder.Year}, der Dateiname {info.Year}", $"folder says {fromFolder.Year}, the file name says {info.Year}"));
+                // „Neuzugänge (2024)\Oppenheimer.mkv“: der Ordner kann auch eine Ablage sein.
+                else if (info.Year.Length == 0 && !SharesWord(info.Title, fromFolder.Title))
+                    notes.Add(L.T($"Titel aus dem Ordner, die Datei heißt „{info.Title}“", $"title from the folder, the file is called “{info.Title}”"));
                 info = info with { Title = fromFolder.Title, Year = fromFolder.Year, TitleSource = "folder",
                                    Edition = info.Edition.Length > 0 ? info.Edition : fromFolder.Edition };
             }
@@ -481,6 +486,7 @@ public static partial class RenamePlanner
                 notes.Add(SampleText);
             }
 
+            if (SourceStillThere(f, opt.Libraries, folders)) notes.Add(SourceStillThereNote);
             var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library, SameSource = SameSourceAs(library, opt.Libraries) };
             item.AnalysisNotes.AddRange(notes);
             if (sample) { items.Add(item); continue; }
@@ -525,7 +531,8 @@ public static partial class RenamePlanner
         {
             it.Notes.Clear();
             it.Notes.AddRange(it.AnalysisNotes);
-            if (!it.Info.Recognized)
+            // Von Hand benannt zählt auch ohne erkannte Folge.
+            if (!it.Info.Recognized && !(it.Edited && it.NewName != it.OldName))
             {
                 it.NewName = it.OldName;
                 it.Status = RenameStatus.Unknown;
@@ -701,7 +708,7 @@ public static partial class RenamePlanner
         folders ??= new FolderFiles();
         var name = Nfc(Path.GetFileNameWithoutExtension(videoFile));
         var result = new List<string>();
-        var candidates = folders.Of(Path.GetDirectoryName(videoFile)!).Where(f => folders.NameOf(f).StartsWith(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var candidates = folders.StartingWith(Path.GetDirectoryName(videoFile)!, name);
         var longer = candidates.Where(f => !string.Equals(f, videoFile, StringComparison.OrdinalIgnoreCase)
                                            && DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(f)))
             .Select(f => Path.GetFileNameWithoutExtension(folders.NameOf(f))).Where(n => n.Length > name.Length).ToList();
@@ -751,7 +758,8 @@ public static partial class RenamePlanner
     {
         private readonly Dictionary<string, List<string>> _dirs = new(StringComparer.OrdinalIgnoreCase);
         // Normalisierte Namen je Ordner, einmal gebildet: sonst normalisierte jede Datei den ganzen Ordner neu (quadratisch).
-        private readonly Dictionary<string, (Dictionary<string, string> NameOf, Dictionary<string, string> ByName)> _index = new(StringComparer.OrdinalIgnoreCase);
+        // Sorted: nach Namen sortiert, damit Begleitdateien ohne Durchsuchen des ganzen Ordners gefunden werden.
+        private readonly Dictionary<string, (Dictionary<string, string> NameOf, Dictionary<string, string> ByName, List<(string Name, string File)> Sorted)> _index = new(StringComparer.OrdinalIgnoreCase);
 
         public List<string> Of(string dir)
         {
@@ -777,17 +785,19 @@ public static partial class RenamePlanner
         /// <summary>Der Ordner wurde wirklich gelesen (nicht: er fehlte gerade).</summary>
         public bool Listed(string dir) => _dirs.ContainsKey(dir);
 
-        private (Dictionary<string, string> NameOf, Dictionary<string, string> ByName) Index(string dir)
+        private (Dictionary<string, string> NameOf, Dictionary<string, string> ByName, List<(string Name, string File)> Sorted) Index(string dir)
         {
             if (_index.TryGetValue(dir, out var idx)) return idx;
             var files = Of(dir);
-            idx = (new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase));
+            idx = (new(StringComparer.OrdinalIgnoreCase), new(StringComparer.OrdinalIgnoreCase), new(files.Count));
             foreach (var f in files)
             {
                 var n = Nfc(Path.GetFileName(f));
                 idx.NameOf[f] = n;
                 idx.ByName.TryAdd(n, f);
+                idx.Sorted.Add((n, f));
             }
+            idx.Sorted.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
             if (_dirs.ContainsKey(dir)) _index[dir] = idx;
             return idx;
         }
@@ -795,6 +805,23 @@ public static partial class RenamePlanner
         /// <summary>Dateiname in Form C (macOS-Freigaben liefern zerlegte Umlaute).</summary>
         public string NameOf(string file) =>
             Index(Path.GetDirectoryName(file)!).NameOf.TryGetValue(file, out var n) ? n : Nfc(Path.GetFileName(file));
+
+        /// <summary>Alle Dateien des Ordners, deren Name (Form C) so beginnt.</summary>
+        public List<string> StartingWith(string dir, string prefix)
+        {
+            var sorted = Index(dir).Sorted;
+            int lo = 0, hi = sorted.Count;
+            while (lo < hi)
+            {
+                var mid = (lo + hi) / 2;
+                if (StringComparer.OrdinalIgnoreCase.Compare(sorted[mid].Name, prefix) < 0) lo = mid + 1; else hi = mid;
+            }
+            var result = new List<string>();
+            for (; lo < sorted.Count && sorted[lo].Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase); lo++) result.Add(sorted[lo].File);
+            return result;
+        }
+
+        public bool Has(string dir, string file) => Index(dir).NameOf.ContainsKey(file);
 
         public string? Named(string dir, string name) => Index(dir).ByName.GetValueOrDefault(Nfc(name));
 
@@ -871,12 +898,12 @@ public static partial class RenamePlanner
             try { files = Directory.EnumerateFiles(group.Key).ToList(); }
             catch { continue; }
             var videos = files.Where(f => DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(f)))
-                .Select(f => Nfc(Path.GetFileNameWithoutExtension(f))).ToList();
+                .Select(f => Nfc(Path.GetFileNameWithoutExtension(f))).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var f in files)
             {
                 if (!Sidecars.Extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) continue;
                 var own = Nfc(Path.GetFileName(f));
-                if (videos.Any(v => StartsWithName(own, v))) continue;
+                if (Enumerable.Range(1, own.Length - 1).Any(i => own[i] is '.' or '-' or '_' && videos.Contains(own[..i]))) continue;
                 var info = EpisodeParser.Parse(Path.GetFileNameWithoutExtension(f), null);
                 if (info.Season is null || info.Episode is null) continue;
                 // Nennt die Begleitdatei eine andere Serie als das Video (Sammelordner wie „Downloads“), gehört sie nicht dazu,
@@ -928,7 +955,7 @@ public static partial class RenamePlanner
             foreach (var store in DistinctStores(item))
             {
                 var p = new LibraryPaths(store.InputRoot, store.OutputRoot, item.Source);
-                if (folders.Of(p.TargetDir).Any(f => string.Equals(f, p.Output, StringComparison.OrdinalIgnoreCase)))
+                if (folders.Has(p.TargetDir, p.Output))
                 {
                     moves.Add(new FileMove(p.Output, Path.Combine(p.TargetDir, newName + ".mkv")));
                     foreach (var c in Companions(p.Output, folders)) moves.Add(new FileMove(c, Swap(c)));
@@ -972,6 +999,20 @@ public static partial class RenamePlanner
                     pulled.Add(output);
         }
         return pulled.Count == 0 ? files : files.Where(f => !pulled.Contains(f)).ToList();
+    }
+
+    private static string SourceStillThereNote => L.T("die Quelle dazu heißt noch so: besser im Quellordner umbenennen, sonst wird sie neu kodiert",
+        "its source still has this name: better rename in the source folder, otherwise it is encoded again");
+
+    // Nur die fertige Datei umbenannt: der nächste Lauf fände zur Quelle keine Ausgabe mehr.
+    private static bool SourceStillThere(string file, IReadOnlyList<RenameLibrary> libraries, FolderFiles folders)
+    {
+        if (libraries.Where(l => !string.IsNullOrWhiteSpace(l.OutputRoot) && !PathText.Same(l.InputRoot, l.OutputRoot) && Scanner.IsInside(file, l.OutputRoot))
+                .MaxBy(l => PathText.TrimEnd(l.OutputRoot).Length) is not { } lib) return false;
+        var rel = Path.GetRelativePath(lib.OutputRoot, Path.GetDirectoryName(file)!);
+        var stem = Path.GetFileNameWithoutExtension(file);
+        return folders.StartingWith(rel == "." ? lib.InputRoot : Path.Combine(lib.InputRoot, rel), Nfc(stem) + ".")
+            .Any(f => DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(f)) && SameName(Path.GetFileNameWithoutExtension(f), stem));
     }
 
     private static bool SharesWord(string a, string b)

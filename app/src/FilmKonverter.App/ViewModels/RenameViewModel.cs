@@ -895,9 +895,23 @@ public sealed partial class RenameViewModel : ObservableObject
 
     public async Task LoadJournalsAsync()
     {
-        var dirs = new List<string?> { LocalJournalDir };
-        dirs.AddRange(_app.Settings.Profiles.Where(p => !string.IsNullOrWhiteSpace(p.OutputDir)).Select(p => Path.Combine(p.OutputDir, RenamePlanner.JournalFolder)));
-        var found = await Io.RunAsync(() => RenamePlanner.Journals(dirs), [], 20000);
+        var gen = ++_journalsGen;
+        var dirs = _app.Settings.Profiles.Where(p => !string.IsNullOrWhiteSpace(p.OutputDir)).Select(p => Path.Combine(p.OutputDir, RenamePlanner.JournalFolder))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Jeder Ordner für sich: ein ausgeschaltetes NAS nähme sonst auch die Protokolle dieses PCs und der anderen Ziele mit.
+        var targets = dirs.Select(d => Io.RunAsync(() => RenamePlanner.Journals([d]), [], 20000)).ToList();
+        var local = await Io.RunAsync(() => RenamePlanner.Journals([LocalJournalDir]), [], 20000);
+        if (gen != _journalsGen) return;
+        if (targets.Any(t => !t.IsCompleted)) ShowJournals(local);
+        var found = local.Concat((await Task.WhenAll(targets)).SelectMany(x => x)).OrderByDescending(j => j.Time).ToList();
+        if (gen == _journalsGen) ShowJournals(found);
+    }
+
+    private int _journalsGen;
+
+    private void ShowJournals(List<RenamePlanner.JournalEntry> found)
+    {
+        var selected = SelectedJournal?.File;
         Journals.Clear();
         try
         {
@@ -909,7 +923,7 @@ public sealed partial class RenameViewModel : ObservableObject
         catch
         {
         }
-        SelectedJournal = Journals.FirstOrDefault(j => !j.Undone);
+        SelectedJournal = Journals.FirstOrDefault(j => j.File == selected && !j.Undone) ?? Journals.FirstOrDefault(j => !j.Undone);
         DeleteAllJournalsCommand.NotifyCanExecuteChanged();
     }
 
