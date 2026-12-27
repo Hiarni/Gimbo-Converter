@@ -47,6 +47,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Behaviors.KeepSelection.Register();
         if (e.Args.Contains(InstallInfo.UninstallArg))
         {
             // Vom Setup beim Entfernen gestartet: ohne Fenster und ohne Einstellungen aufräumen; läuft diese Installation noch, zuerst sanft beenden.
@@ -216,6 +217,7 @@ public partial class App : Application
                 if (!app.Settings.Notifications && !warn) return;
                 Deliver(RunNotice(app, title, text, warn), title, text, warn);
             };
+            app.Run.NotifyUrgent += (title, text) => Deliver(RunNotice(app, title, text, true) with { Urgent = true }, title, text, true);
             // Meldungen je Datei hängen nur an "Für jede fertige Datei" (prüft der Lauf selbst), nicht an "Wenn ein Lauf fertig ist".
             app.Run.NotifyFile += (title, text) => Deliver(new Notice(NoticeKind.Done, title, text) { ReplaceKey = Notice.ReplaceFile }, title, text, false);
             app.Convert.Notify += Notify;
@@ -501,7 +503,12 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        if (_ranAsMain) { try { AppState.Instance.Save(); } catch { } }
+        if (_ranAsMain)
+        {
+            try { AppState.Instance.Save(); } catch { }
+            // Wie beim Abmelden: eine unterbrochene Analyse soll nicht alle Dateien neu prüfen.
+            try { Core.Media.ProbeCache.Shared?.Save(); } catch { }
+        }
         Tray?.Dispose();
         Notices?.Dispose();
         _instance?.Dispose();

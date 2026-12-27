@@ -112,6 +112,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     public event Action<string, string, bool>? Notify;
 
+    /// <summary>Warnung, die auch bei Vollbild sofort erscheinen muss (Titel, Text).</summary>
+    public event Action<string, string>? NotifyUrgent;
+
     /// <summary>Meldung je fertiger Datei (nur bei "Für jede fertige Datei"), unabhängig von "Wenn ein Lauf fertig ist".</summary>
     public event Action<string, string>? NotifyFile;
 
@@ -264,7 +267,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     private volatile bool _endedWhileWaiting;
 
     /// <summary>Dauerbetrieb wartet auf die nächste Suche: Es wird gerade nichts bearbeitet (z. B. für automatische Updates).</summary>
-    public bool BetweenPasses => IsRunning && _betweenPasses;
+    // Von Hand angehalten zählt nicht: nach dem Neustart liefe der Dauerbetrieb ohne die Pause weiter.
+    public bool BetweenPasses => IsRunning && _betweenPasses && (!IsPaused || AutoPaused);
 
     private volatile int _queueLeft;
 
@@ -276,6 +280,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         var pass = 1;
         var failures = 0;
         var everRan = false;
+        var woken = new HashSet<string>();
         while (true)
         {
             _passWindow = _app.Window;
@@ -308,6 +313,17 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                     System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
             }
             var counters = _library.Counters;
+            if (!continuous && error is null && !ct.IsCancellationRequested && !StopRequested && !counters.DiskFull && counters.HaltText is null)
+            {
+                // Während des Abschlusses eingereiht: der Lauf hat es nicht mehr gelesen, gemeldet wurde aber „kommt als Nächstes dran“.
+                var seen = _library.SeenQueueIds;
+                if (WorkQueue.ReadFor(p.OutputDir, p.InputDir).Any(e => !seen.Contains(e.Id)))
+                {
+                    NextQueuePass();
+                    await RunQueueAsync(p, tools, ct, seen);
+                }
+                break;
+            }
             if (!continuous || ct.IsCancellationRequested || StopRequested || counters.DiskFull) break;
             // Angehalten (ffmpeg startet nicht): wie ein gescheiterter Durchlauf melden und mit Abstand erneut versuchen.
             failed ??= counters.HaltText?.Replace(L.T(" Lauf angehalten.", " Run stopped."), "");
@@ -321,8 +337,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             Ui(() => PassFinished(donePass, counters, failed, next, firstFailure));
             var lastQueueCheck = DateTime.UtcNow;
             var (inDirNow, outDir) = (p.InputDir, p.OutputDir);
-            var known = (await Task.Run(() => WorkQueue.ReadFor(outDir, inDirNow))).Select(e => e.Id).ToHashSet();
-            var queueStamp = await Task.Run(() => WorkQueue.Stamp(outDir));
+            // Was der Durchlauf nicht mehr gelesen hat, gilt als neu. Jeder Eintrag verkürzt die Wartezeit nur einmal, nach einem gescheiterten Durchlauf keiner.
+            woken.UnionWith(failed is null ? _library.SeenQueueIds : (await Task.Run(() => WorkQueue.ReadFor(outDir, inDirNow))).Select(e => e.Id));
+            (DateTime, long) queueStamp = (DateTime.MinValue, -1);
             while (DateTime.UtcNow < nextUtc && !StopRequested && !ct.IsCancellationRequested && await OnUiAsync(() => _app.Settings.ContinuousMode))
             {
                 try { await Task.Delay(1000, ct); }
@@ -335,7 +352,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                     if (stamp == queueStamp) continue;
                     queueStamp = stamp;
                     var now = await Task.Run(() => WorkQueue.ReadFor(outDir, inDirNow));
-                    if (now.Any(e => !known.Contains(e.Id))) break;
+                    if (now.Where(e => woken.Add(e.Id)).ToList().Count > 0) break;
                 }
             }
             // Lädt gerade ein Update (oft länger als die Pause): abwarten, sonst verwürfe es sich und käme erst nach 6 h wieder.
@@ -484,9 +501,17 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         return true;
     }
 
-    private Task StartQueueRunAsync(Profile profile) => RunGuardedAsync(RunKind.Queue, L.T("Warteschlange", "Queue"), async (p, tools, ct) =>
+    private Task StartQueueRunAsync(Profile profile) => RunGuardedAsync(RunKind.Queue, L.T("Warteschlange", "Queue"), (p, tools, ct) => RunQueueAsync(p, tools, ct, []),
+        profileOverride: profile, slots: Parallel);
+
+    private void NextQueuePass() => Ui(() =>
     {
-        var seen = new HashSet<string>();
+        _doneBase = _tally.Done;
+        foreach (var sl in Slots) sl.Reset();
+    });
+
+    private async Task RunQueueAsync(Profile p, FfmpegTools tools, CancellationToken ct, HashSet<string> seen)
+    {
         while (true)
         {
             foreach (var e in WorkQueue.ReadFor(p.OutputDir, p.InputDir)) seen.Add(e.Id);
@@ -497,13 +522,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             _queueLeft = left.Count;
             if (ct.IsCancellationRequested || StopRequested || _library.Counters.DiskFull) break;
             if (!left.Any(e => !seen.Contains(e.Id))) break;
-            Ui(() =>
-            {
-                _doneBase = _tally.Done;
-                foreach (var sl in Slots) sl.Reset();
-            });
+            NextQueuePass();
         }
-    }, profileOverride: profile, slots: Parallel);
+    }
 
     public Task StartCleanupAsync(CleanupOptions opt) => RunGuardedAsync(opt.DryRun ? RunKind.TouchUpDryRun : RunKind.TouchUp,
         opt.DryRun ? L.T("Nachbessern prüfen", "Check touch-up") : L.T("Fertige Dateien nachbessern", "Touch up finished files"), async (p, tools, ct) =>
@@ -850,7 +871,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         BannerCancelable = true;
         UpdateKeepAwake(); // während der Wartezeit wach bleiben, sonst zählte sie nach dem Aufwecken am Morgen weiter
         // Immer zeigen (auch ohne Benachrichtigungen): Standby kommt sonst ohne jede Vorwarnung.
-        Notify?.Invoke(App.Title, L.T($"Fertig. {what} in 60 Sekunden, im Programm abbrechbar.", $"Done. {what} in 60 seconds, can be cancelled in the program."), true);
+        NotifyUrgent?.Invoke(App.Title, L.T($"Fertig. {what} in 60 Sekunden, im Programm abbrechbar.", $"Done. {what} in 60 seconds, can be cancelled in the program."));
         // Geht der PC trotzdem schlafen (Deckel zu), nach dem Aufwecken nicht mitten in der Arbeit herunterfahren.
         var slept = false;
         void OnPower(object? s, Microsoft.Win32.PowerModeChangedEventArgs e)
@@ -902,7 +923,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         {
             AfterRunAction.Sleep => Power.Sleep(),
             AfterRunAction.Hibernate => Power.Hibernate(),
-            AfterRunAction.Shutdown => Power.Shutdown(),
+            AfterRunAction.Shutdown => await Task.Run(Power.Shutdown),
             _ => true,
         };
         if (action == AfterRunAction.CloseApp) (Application.Current as App)?.ExitApp();
@@ -1627,7 +1648,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         if (end.GainBytes > 0)
         {
             _app.Stats.BytesSaved += end.GainBytes;
-            if (end.Outcome == Outcome.Replaced) _app.Stats.FilesReplaced++; else _app.Stats.FilesEncoded++;
+            // Nachbessern komprimiert nichts: nur der gewonnene Platz zählt.
+            if (_kind is RunKind.Library or RunKind.Queue) { if (end.Outcome == Outcome.Replaced) _app.Stats.FilesReplaced++; else _app.Stats.FilesEncoded++; }
             _app.Stats.LastRun = DateTime.Now;
             _app.Stats.FirstRun ??= DateTime.Now;
             _app.SaveStats();
@@ -1649,6 +1671,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         _lastCancelled |= cancelled;
         _lastDiskFull = counters.DiskFull;
         _app.Stats.EncodeSeconds += counters.EncodeSeconds;
+        if (_kind is RunKind.Library or RunKind.Queue) _app.Stats.LastRun = DateTime.Now;
         _app.SaveStats();
     });
 }

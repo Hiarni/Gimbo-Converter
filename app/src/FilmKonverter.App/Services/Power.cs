@@ -34,12 +34,13 @@ internal static partial class Power
     {
         try
         {
-            Process.Start(new ProcessStartInfo("shutdown.exe", L.T("/s /t 15 /c \"Gimbo Konverter: Arbeit erledigt, der PC wird heruntergefahren.\"", "/s /t 15 /c \"Gimbo Converter: work done, shutting down the PC.\""))
+            using var p = Process.Start(new ProcessStartInfo("shutdown.exe", L.T("/s /t 15 /c \"Gimbo Konverter: Arbeit erledigt, der PC wird heruntergefahren.\"", "/s /t 15 /c \"Gimbo Converter: work done, shutting down the PC.\""))
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,
             });
-            return true;
+            // Ohne das Recht dazu endet shutdown.exe sofort mit einem Fehlercode.
+            return p is not null && (!p.WaitForExit(5000) || p.ExitCode == 0);
         }
         catch
         {

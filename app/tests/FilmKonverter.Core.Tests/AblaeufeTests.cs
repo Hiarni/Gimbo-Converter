@@ -144,7 +144,8 @@ public sealed class AblaeufeMediaTests(TestMedia m)
             lock (_lock) Ends.Add(end);
             OnFinished?.Invoke(start, end);
         }
-        public void RunFinished(RunCounters counters, bool cancelled) => Cancelled = cancelled;
+        public Action? OnRunFinished { get; init; }
+        public void RunFinished(RunCounters counters, bool cancelled) { Cancelled = cancelled; OnRunFinished?.Invoke(); }
         public void Status(string text) { lock (_lock) Statuses.Add(text); }
         public bool SawStatus(string part) { lock (_lock) return Statuses.Any(s => s.Contains(part, StringComparison.OrdinalIgnoreCase)); }
     }
@@ -213,6 +214,27 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.All(w.Starts, s => Assert.Equal(file, s.FullPath));
         Assert.All(w.Starts, s => Assert.True(s.Total >= s.Number));
         Assert.Empty(WorkQueue.Read(output));
+    }
+
+    // Zwischen dem letzten Lesen und dem Ende eingereiht: der Aufrufer muss erkennen, dass dieser Auftrag noch offen ist.
+    [Fact]
+    public async Task Am_Laufende_eingereihter_Auftrag_gilt_nicht_als_gelesen()
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipHevc = true;
+        var first = Path.Combine(input, "Serie", "S01E01.mkv");
+        var late = Path.Combine(input, "Serie", "S01E02.mkv");
+        File.Copy(m.Hevc8, first);
+        Assert.Equal(1, WorkQueue.Add(output, input, [first], FileLock.ComputerName));
+        var early = Assert.Single(WorkQueue.ReadFor(output, input)).Id;
+        var w = new Watch
+        {
+            OnRunFinished = () => { File.Copy(m.Hevc8, late); Assert.Equal(1, WorkQueue.Add(output, input, [late], FileLock.ComputerName)); },
+        };
+        var run = new LibraryRun(p, m.Tools, w) { UseQueue = true, Cache = null, WriteStatsLog = false };
+        await run.RunAsync(CancellationToken.None);
+        Assert.Contains(early, run.SeenQueueIds);
+        Assert.DoesNotContain(Assert.Single(WorkQueue.ReadFor(output, input)).Id, run.SeenQueueIds);
     }
 
     [Fact]

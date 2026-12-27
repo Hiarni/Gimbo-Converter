@@ -329,6 +329,17 @@ public static class NoticeRules
 {
     public const int Most = 3;
 
+    /// <summary>Hinweis zurückhalten, solange ein Film, Spiel oder eine Präsentation im Vollbild läuft.</summary>
+    public static bool Hold(bool fullScreen, bool urgent) => fullScreen && !urgent;
+
+    /// <summary>So viele der ältesten Karten müssen weichen, damit der Stapel auf den Bildschirm passt; die neueste bleibt immer.</summary>
+    public static int TooMany(IReadOnlyList<double> heights, double available, double gap)
+    {
+        var n = 0;
+        while (n < heights.Count - 1 && heights.Skip(n).Sum() + gap * (heights.Count - n - 1) > available) n++;
+        return n;
+    }
+
     /// <summary>Welche offenen Karten einer neuen Platz machen: die mit demselben Schlüssel, danach die ältesten, bis höchstens <see cref="Most"/> stehen.</summary>
     public static List<T> Make<T>(IReadOnlyList<T> open, Func<T, string> key, string newKey)
     {

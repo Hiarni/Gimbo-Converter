@@ -25,6 +25,9 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
     /// <summary>Gleicher Schlüssel ersetzt den älteren Hinweis; leer: eigene Karte.</summary>
     public string ReplaceKey { get; init; } = "";
 
+    /// <summary>Sofort zeigen, auch bei Vollbild: die Warnung vor dem Standby käme sonst erst nach dem Aufwachen.</summary>
+    public bool Urgent { get; init; }
+
     public const string ReplaceFile = "file", ReplaceUpdate = "update", ReplaceFfmpeg = "ffmpeg";
 
     /// <summary>ffmpeg-Update: der Hinweis fragt selbst, „Installieren“ ist die Zustimmung.</summary>
@@ -87,10 +90,10 @@ public sealed class Notifier : IDisposable
     private void ShowWaiting()
     {
         if (_disposed) { _retry.Stop(); return; }
-        if (FullScreen()) return;
-        _retry.Stop();
-        var due = _waiting.ToList();
-        _waiting.Clear();
+        var full = FullScreen();
+        var due = _waiting.Where(w => !NoticeRules.Hold(full, w.Urgent)).ToList();
+        due.ForEach(w => _waiting.Remove(w));
+        if (_waiting.Count == 0) _retry.Stop();
         foreach (var n in due) ShowWindow(n);
     }
 
@@ -139,7 +142,13 @@ public sealed class Notifier : IDisposable
     private void Stack()
     {
         double up = 0;
-        foreach (var w in _open.Where(w => w.IsVisible))
+        var shown = _open.Where(w => w.IsVisible).ToList();
+        if (NoticeRules.TooMany([.. shown.Select(w => w.CardHeight)], System.Windows.SystemParameters.WorkArea.Height - 24, 10) > 0)
+        {
+            // Closed ordnet neu. Nicht direkt: Stack läuft auch aus dem Layout heraus.
+            _dispatcher.BeginInvoke(shown[0].Close);
+        }
+        foreach (var w in shown)
         {
             w.StackOffset = up;
             up += w.CardHeight + 10;

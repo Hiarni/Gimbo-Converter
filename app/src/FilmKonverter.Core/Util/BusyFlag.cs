@@ -6,7 +6,8 @@ public sealed class BusyFlag
     private Action? _next;
 
     public bool TryEnter() => Interlocked.CompareExchange(ref _busy, 1, 0) == 0;
-    public void Exit() => Volatile.Write(ref _busy, 0);
+    // Volle Speicherbarriere: sonst darf die CPU das folgende Lesen von _next vorziehen, und ein gerade übergebener Auftrag bliebe liegen.
+    public void Exit() => Interlocked.Exchange(ref _busy, 0);
 
     public bool IsBusy => Volatile.Read(ref _busy) == 1;
 

@@ -486,6 +486,9 @@ public sealed class LibraryRun : IFileSkip
     private readonly Dictionary<string, DateTime> _finishedAt = new(PathComparer);
     private readonly Dictionary<string, DateTime> _qSeenAt = [];
 
+    /// <summary>Einträge der Warteschlange, die dieser Lauf gelesen hat; was später dazukam, braucht einen weiteren Durchgang.</summary>
+    public HashSet<string> SeenQueueIds { get { lock (_qLock) return [.. _qSeenAt.Keys]; } }
+
     // Again: die Datei war in diesem Lauf schon fertig und kommt für einen später eingereihten Eintrag noch einmal dran.
     // War die Warteschlange in diesem Lauf schon geteilt, zeigt sie im Ablage-Aussetzer auf die lokale Kopie: dort fehlen die gemeinsamen
     // Einträge, der Lauf hielte sie für erledigt und endete. Im Aussetzer die zuletzt gelesene Liste behalten und nichts austragen.

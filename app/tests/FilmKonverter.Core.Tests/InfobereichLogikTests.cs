@@ -385,6 +385,19 @@ public class InfobereichLogikTests
     }
 
     [Fact]
+    public void Dringender_Hinweis_wartet_nicht_auf_das_Ende_des_Vollbilds_und_der_Stapel_bleibt_im_Bild()
+    {
+        Assert.True(NoticeRules.Hold(fullScreen: true, urgent: false));
+        Assert.False(NoticeRules.Hold(fullScreen: true, urgent: true));
+        Assert.False(NoticeRules.Hold(fullScreen: false, urgent: false));
+
+        Assert.Equal(1, NoticeRules.TooMany([246, 246, 246], 672, 10));
+        Assert.Equal(0, NoticeRules.TooMany([246, 246, 246], 1032, 10));
+        Assert.Equal(0, NoticeRules.TooMany([900], 672, 10));
+        Assert.Equal(0, NoticeRules.TooMany([], 672, 10));
+    }
+
+    [Fact]
     public void Linksklick_zeigt_und_schliesst_die_Karte()
     {
         var c = new TrayClicks();
