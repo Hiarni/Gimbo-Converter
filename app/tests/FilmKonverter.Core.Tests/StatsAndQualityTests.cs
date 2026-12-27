@@ -8,6 +8,17 @@ namespace FilmKonverter.Core.Tests;
 [Collection("media")]
 public sealed class StatsAndQualityTests(TestMedia m)
 {
+    [Fact]
+    public void Prognose_zieht_Erledigtes_und_erfolglos_Versuchtes_seit_der_Analyse_ab()
+    {
+        var at = new DateTime(2026, 1, 10, 12, 0, 0, DateTimeKind.Local);
+        StatsRecord R(string file, string outcome, int hours) => new() { File = file, Outcome = outcome, SourceBytes = 100, TimeUtc = at.AddHours(hours).ToUniversalTime() };
+        var open = new HashSet<string>(["a", "b", "c", "d"], StringComparer.OrdinalIgnoreCase);
+        StatsRecord[] records = [R("a", "Encoded", 1), R("b", "Skipped", 1), R("B", "Skipped", 2), R("c", "Error", 1), R("d", "Encoded", -1), R("fremd", "Encoded", 1)];
+        Assert.Equal(200, StatsSummary.StillOpen(400, open, at, records));
+        Assert.Equal(0, StatsSummary.StillOpen(50, open, at, records));
+    }
+
     private (Profile P, string In, string Out) NewLibrary(params (string Rel, string Src)[] files)
     {
         var root = Path.Combine(m.Dir, "sq-" + Guid.NewGuid().ToString("N")[..6]);

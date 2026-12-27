@@ -30,7 +30,6 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
     public ObservableCollection<ChartSlice> CodecSlices { get; } = [];
     public ObservableCollection<LegendRow> CodecLegend { get; } = [];
     public ObservableCollection<MachineRow> Machines { get; } = [];
-    public ObservableCollection<RankRow> Codecs { get; } = [];
     public ObservableCollection<RankRow> Resolutions { get; } = [];
     public ObservableCollection<RankRow> Groups { get; } = [];
     public ObservableCollection<RankRow> TopSavings { get; } = [];
@@ -196,9 +195,8 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         var open = app.Library.LastOpenBytes;
         // Seit der Analyse Erledigtes abziehen: sonst stünde nach Tagen im Infobereich noch der alte Rest da.
         if (open is not null && app.Library.LastOpenFrom is { } from)
-            open = Math.Max(0, open.Value - (from.Root.Equals(_openRoot, StringComparison.OrdinalIgnoreCase) ? _openRecords : _records)
-                .Where(r => r.IsSuccess && from.Open.Contains(r.File) && r.TimeUtc.ToLocalTime() > from.At)
-                .DistinctBy(r => r.File, StringComparer.OrdinalIgnoreCase).Sum(r => r.SourceBytes));
+            open = StatsSummary.StillOpen(open.Value, from.Open, from.At,
+                from.Root.Equals(_openRoot, StringComparison.OrdinalIgnoreCase) ? _openRecords : _records);
         Forecast = s.SourceBytesPerDay <= 0
             ? L.T("Prognose: sobald in den letzten 14 Tagen gearbeitet wurde.", "Forecast: as soon as there was work in the last 14 days.")
             : open is null
@@ -329,7 +327,6 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
                 m.GainBytes * 100d / machineMax, Tones.SeriesAt(i == 0 ? 0 : i + 1)));
         }
 
-        Fill(Codecs, s.Codecs, i => Tones.SeriesAt(i));
         Fill(Resolutions, s.Resolutions, i => Tones.SeriesAt(i + 1));
         Fill(Groups, s.Groups, _ => Tones.Accent);
 
