@@ -229,12 +229,15 @@ public static class WorkQueue
         }
     }
 
+    /// <summary>Pfade mit Punkt oder Leerzeichen am Ende eines Namens lassen sich nicht einreihen (Windows öffnet dort etwas anderes).</summary>
+    public static bool CanQueue(string path) => !Scanner.HasTrailingDotOrSpace(PathText.TrimEnd(path));
+
     public static int Add(string outputRoot, string inputRoot, IEnumerable<string> paths, string machine)
     {
         DataStore.Link(outputRoot, inputRoot);
         // Nicht TrimEnd('\\'): "M:\" wuerde "M:" (laufwerksrelativ). Pfade mit Punkt oder Leerzeichen am Ende eines Namens
         // landeten durch GetRelativePath unter einem anderen Namen in der Warteschlange ("Serie." als "Serie").
-        var rels = paths.Where(p => !Scanner.HasTrailingDotOrSpace(PathText.TrimEnd(p)) && Scanner.IsInside(p, inputRoot))
+        var rels = paths.Where(p => CanQueue(p) && Scanner.IsInside(p, inputRoot))
             .Select(p => (Path: p, Rel: Path.GetRelativePath(inputRoot, PathText.TrimEnd(p))))
             .Select(x => (x.Path, Rel: x.Rel == "." ? "" : x.Rel))
             .DistinctBy(x => x.Rel, StringComparer.OrdinalIgnoreCase)

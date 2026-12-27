@@ -478,6 +478,14 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
             _app.WriteLog("Nicht eingereiht (liegt im Zielordner): " + string.Join(", ", inOutput));
             if (inSource.Count == 0) return false;
         }
+        var odd = inSource.Where(p => !WorkQueue.CanQueue(p)).ToList();
+        if (odd.Count > 0)
+        {
+            ErrorText = (ErrorText.Length > 0 ? ErrorText + "\n" : "") + L.T($"Nicht eingereiht: {Scanner.OddNamesText(odd.Count)}. Bitte zuerst umbenennen.", $"Not added: {Scanner.OddNamesText(odd.Count)}. Please rename first.");
+            _app.WriteLog("Nicht eingereiht (Punkt oder Leerzeichen am Namensende): " + string.Join(", ", odd));
+            inSource = [.. inSource.Except(odd)];
+            if (inSource.Count == 0) return false;
+        }
         var added = await Task.Run(() => WorkQueue.Add(profile.OutputDir, profile.InputDir, inSource, FileLock.ComputerName));
         if (added < 0)
         {
