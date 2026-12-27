@@ -19,6 +19,29 @@ public sealed class SiebteFixTests
     }
 
     [Fact]
+    public void Platzvorschau_zaehlt_was_waehrend_der_Analyse_fertig_wurde()
+    {
+        var a = new FilmKonverter.Core.Library.LibraryAnalysis { Took = TimeSpan.FromHours(2) };
+        Assert.InRange(AnalysisSnapshot.From("P", TestTemp.Root, a).CreatedUtc, DateTime.UtcNow.AddMinutes(-125), DateTime.UtcNow.AddMinutes(-115));
+    }
+
+    [Fact]
+    public void Problemliste_vergisst_den_Fehler_einer_ersetzten_Quelle()
+    {
+        var root = TestTemp.Dir("problem-neu-");
+        var p = FilmKonverter.Core.Settings.Profile.Nvidia();
+        p.InputDir = Path.Combine(root, "Quelle");
+        p.OutputDir = Path.Combine(root, "Ziel");
+        Directory.CreateDirectory(p.InputDir);
+        Directory.CreateDirectory(p.OutputDir);
+        File.WriteAllBytes(Path.Combine(p.InputDir, "A.mkv"), new byte[200]);
+        StatsRecord Err(long bytes) => new() { TimeUtc = DateTime.UtcNow, File = "A.mkv", Outcome = "Error", SourceBytes = bytes };
+        Assert.Single(ProblemFinder.Find(p, [Err(200)]));
+        Assert.Single(ProblemFinder.Find(p, [Err(0)]));
+        Assert.Empty(ProblemFinder.Find(p, [Err(100)]));
+    }
+
+    [Fact]
     public void Platzvorschau_zaehlt_eine_zweimal_kodierte_Datei_einmal()
     {
         var rel = Path.Combine("Serie", "A.mkv");

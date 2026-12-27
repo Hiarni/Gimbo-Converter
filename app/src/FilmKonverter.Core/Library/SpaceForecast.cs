@@ -25,7 +25,8 @@ public sealed class AnalysisSnapshot
         {
             Profile = profile,
             OutputDir = outputDir,
-            CreatedUtc = DateTime.UtcNow,
+            // Beginn, nicht Ende: was ein anderer PC während einer langen Analyse kodiert, zählt als seither fertig.
+            CreatedUtc = DateTime.UtcNow - a.Took,
             Files = a.Files.Count,
             DoneFiles = a.Files.Count(f => f.State == AnalysisState.Done),
             OpenFiles = open.Count,

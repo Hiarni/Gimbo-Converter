@@ -81,7 +81,8 @@ public static partial class ProblemFinder
             var outFile = new LibraryPaths(p.InputDir, p.OutputDir, src).Output;
             if (last.Outcome == "Error" && failed.Contains(Key(last.File))) continue;
             // Nur solange die Quelle noch da ist: nach Umbenennen oder Löschen stünde sonst ein Eintrag da, der sich nicht entfernen lässt.
-            if (last.Outcome == "Error" && !File.Exists(outFile) && File.Exists(src))
+            // Andere Größe: die Quelle wurde ersetzt (Radarr-Upgrade), die neue Fassung wurde noch nie versucht.
+            if (last.Outcome == "Error" && !File.Exists(outFile) && File.Exists(src) && (last.SourceBytes <= 0 || FileReplace.Stamp(src).Bytes == last.SourceBytes))
                 list.Add(new ProblemItem(ProblemKind.Error, last.File, last.Reason, last.TimeUtc.ToLocalTime(), src, null, last.Machine));
             // Stamp wirft nie: wird die Ausgabe gerade ersetzt, fällt nur diese Zeile weg, nicht die ganze Liste.
             else if (last.IsSuccess && last.SsimLow && FileReplace.Stamp(outFile).Bytes == last.OutputBytes)
