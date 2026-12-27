@@ -189,7 +189,7 @@ end;
 
 { Vor dem Loeschen der Dateien (nach der Rueckfrage des Deinstallierens): die App beendet eine laufende Installation sanft
   (wie beim Abmelden: speichert, bricht Arbeiten sauber ab) und entfernt Autostart, Rechtsklickmenue und die Anmeldung fuer
-  Benachrichtigungen, soweit sie auf diese Installation zeigen (eine portable Kopie behaelt ihre). Einstellungen, Statistik und
+  Benachrichtigungen, soweit sie auf diese Installation zeigen (eine portable Kopie behaelt ihre), sowie das entpackte ffmpeg. Einstellungen, Statistik und
   Vermerke bleiben fuer eine spaetere Installation. Laeuft danach noch etwas aus diesem Ordner, wird es hart beendet
   (samt ffmpeg), sonst bliebe die EXE liegen. }
 { Ersatz, falls die EXE nicht startet (Virenscanner, fehlt): Rechtsklickmenue und Autostart entfernen, soweit sie in diesen

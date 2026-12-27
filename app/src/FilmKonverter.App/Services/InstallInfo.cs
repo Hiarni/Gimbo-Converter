@@ -65,6 +65,16 @@ public static class InstallInfo
         try { Autostart.RemoveIfIn(dir); } catch { }
         try { ExplorerMenu.RemoveIfIn(dir); } catch { }
         try { OldToasts.Remove(exePath); } catch { }
+        try { RemoveFfmpeg(); } catch { }
+    }
+
+    // Das entpackte ffmpeg (rund 235 MB) entsteht beim nächsten Start neu. Läuft noch eine portable Kopie, benutzt sie es gerade.
+    private static void RemoveFfmpeg()
+    {
+        using var instance = new SingleInstance();
+        if (!instance.IsFirst) return;
+        foreach (var dir in new[] { AppState.FfmpegRoot, AppState.FfmpegUpdateRoot })
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); } catch { }
     }
 
     /// <summary>Läuft diese Installation noch, sie wie Windows beim Abmelden beenden (WM_QUERYENDSESSION): Gimbo speichert und bricht sauber ab. Schließen (taskkill ohne /F) reichte nicht, es ginge nur in den Infobereich.

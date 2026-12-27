@@ -161,6 +161,9 @@ public sealed class AppState
 
     public string? EmbeddedFolder { get; private set; }
 
+    public static string FfmpegRoot =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboKonverter", "ffmpeg");
+
     public static string FfmpegUpdateRoot =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboKonverter", "ffmpeg-update");
 
@@ -194,11 +197,10 @@ public sealed class AppState
             _updateLeftoversCleaned = true;
             if (App.ScreenshotFolder is null)
                 _ = Task.Run(() => FfmpegUpdate.CleanupDownloads(FfmpegUpdateRoot, young ? TimeSpan.Zero : TimeSpan.FromHours(1), TimeSpan.FromHours(1)));
-            var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboKonverter", "ffmpeg");
             try
             {
                 EmbeddedFolder = await Task.Run(() => BundledFfmpeg.EnsureExtracted(
-                    () => typeof(AppState).Assembly.GetManifestResourceStream(BundledFfmpeg.ResourceName), root, prune: App.ScreenshotFolder is null));
+                    () => typeof(AppState).Assembly.GetManifestResourceStream(BundledFfmpeg.ResourceName), FfmpegRoot, prune: App.ScreenshotFolder is null));
             }
             catch (Exception ex)
             {
