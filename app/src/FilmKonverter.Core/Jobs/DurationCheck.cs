@@ -1,4 +1,5 @@
 using FilmKonverter.Core.Media;
+using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.Core.Jobs;
 
@@ -55,6 +56,18 @@ public static class DurationCheck
     // Der Startversatz der Quelle bleibt wie oben erlaubt.
     private static bool VideoCut(MediaInfo s, MediaInfo o, double tol) =>
         s.VideoSeconds > 0 && o.VideoSeconds > 0 && o.VideoSeconds < s.VideoSeconds - StartOffset(s) - tol;
+
+    /// <summary>
+    /// Umgewandelter Ton mit größeren Lücken: ffmpeg endet auch dann mit 0, wenn die halbe Spur nicht dekodierbar war. Nur für Läufe,
+    /// die das Video kopieren (dann stammen die Meldungen vom Ton). Gesunder Ton meldet nichts, eine einzelne Störstelle wenige Zeilen.
+    /// </summary>
+    public static bool AudioDamaged(MediaInfo source, RunResult run) =>
+        Math.Max(run.DecodeErrorCount, run.ErrorLines.Count) > Math.Max(20, source.DurationSeconds / 10);
+
+    public static bool AudioCut(MediaInfo source, StreamInfo? from, StreamInfo? to) =>
+        from is { DurationSeconds: > 0 } && to is { DurationSeconds: > 0 } && to.DurationSeconds < from.DurationSeconds - StartOffset(source) - 1;
+
+    public static string AudioDamagedText() => L.T("der Ton ist beschädigt und ginge beim Umwandeln teilweise verloren", "the audio is damaged and would be partly lost when converting");
 
     public static bool TracksMatch(MediaInfo source, MediaInfo output, double tolerance)
     {

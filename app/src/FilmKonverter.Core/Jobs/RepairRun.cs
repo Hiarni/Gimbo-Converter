@@ -217,6 +217,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         var temp = CleanupRun.TempFor(file);
         FileLock? lk = null;
         string? coverDir = null;
+        var finished = false;
         try
         {
             var seen = new FileInfo(file);
@@ -294,6 +295,12 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
                                                                    $"Discarded: read error, the file was not read completely ({readErrors[0]}). The original stays."));
             }
 
+            if (plan.Audio.Count > 0 && DurationCheck.AudioDamaged(media, res))
+            {
+                FileReplace.TryDeleteOwned(lk, temp);
+                return new RepairResult(RepairOutcome.Failed, L.T($"Verworfen: {DurationCheck.AudioDamagedText()}. Original bleibt.", $"Discarded: {DurationCheck.AudioDamagedText()}. The original stays."));
+            }
+
             // MP4: der Muxer schaltet die erste Untertitelspur ein, wenn keine Standard ist (-disposition hilft dort nicht).
             // Kennzeichen des Originals nachziehen, sonst blendeten Player nach der Reparatur Untertitel ein.
             if (RepairPlanner.IsMp4(file) && media.Subtitles.Select(s => s.IsDefault).ToList() is { Count: > 0 } subDefaults && subDefaults.Any(d => !d))
@@ -322,6 +329,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             }
 
             var newBytes = new FileInfo(temp).Length;
+            finished = true;
             try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct, unchanged: () => FileReplace.Stamp(file) == (oldBytes, written)); }
             // Nur eine echte Sperre heißt „geöffnet“; fehlende Rechte meldet der allgemeine Fehler unten mit ihrem Text.
             catch (Exception ex) when (FileReplace.IsInUse(ex) && (FileReplace.IsLocked(ex) || FileReplace.HeldOpen(file)) && File.Exists(file))
@@ -336,13 +344,16 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         }
         catch (OperationCanceledException)
         {
+            // Abbruch zwischen zwei Ersetz-Versuchen, und das Original ist schon weg: die Temp-Datei ist die einzige Fassung.
+            if (finished && !File.Exists(file) && File.Exists(temp))
+                return new RepairResult(RepairOutcome.Cancelled, L.T("Abgebrochen.", "Cancelled.") + FileReplace.OnlyIn(temp));
             if (lk is not null && lk.StillOwned()) FileReplace.TryDelete(temp);
             return new RepairResult(RepairOutcome.Cancelled, L.T("Abgebrochen, Original bleibt.", "Cancelled, the original stays."));
         }
         catch (Exception ex)
         {
             if (lk is not null && lk.StillOwned() && File.Exists(file)) FileReplace.TryDelete(temp);
-            return new RepairResult(RepairOutcome.Failed, ex.Message);
+            return new RepairResult(RepairOutcome.Failed, ex.Message + (finished && !File.Exists(file) && File.Exists(temp) ? FileReplace.OnlyIn(temp) : ""));
         }
         finally
         {
@@ -374,6 +385,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
         {
             var oa = o.Audio.ElementAtOrDefault(t.OutputIndex);
             if (oa is null || !oa.CodecName.Equals(t.Codec, StringComparison.OrdinalIgnoreCase)) return L.T("Ton nicht umgewandelt", "audio not converted");
+            if (DurationCheck.AudioCut(media, media.Streams.FirstOrDefault(s => s.Index == t.SourceIndex), oa)) return DurationCheck.AudioDamagedText();
         }
 
         var cleanOut = await DecodesCleanAsync(temp, priority, ct);

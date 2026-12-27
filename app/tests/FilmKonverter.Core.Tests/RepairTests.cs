@@ -137,6 +137,65 @@ public sealed class RepairRunTests(TestMedia m)
         Assert.False(Directory.Exists(Path.Combine(Path.GetDirectoryName(file)!, "Film (2001).lock")));
     }
 
+    // ffmpeg endet mit 0, auch wenn die halbe Tonspur nicht dekodierbar war: das Original darf dann nicht ersetzt werden.
+    [Fact]
+    public async Task Stark_beschaedigter_Ton_ersetzt_das_Original_nicht()
+    {
+        var dir = NewDir();
+        var good = Path.Combine(dir, "gut.mkv");
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=320x180:rate=24", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "20",
+            "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "flac", good]);
+        var file = Path.Combine(dir, "Film (2002).mkv");
+        await m.Ff(["-i", good, "-map", "0", "-c", "copy", "-bsf:a", "noise=amount='if(between(n,120,150),40,0)'", file]);
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-2));
+        File.SetLastWriteTimeUtc(good, DateTime.UtcNow.AddDays(-2));
+        var before = File.ReadAllBytes(file);
+
+        var res = await new RepairRun(m.Tools, new Sink()).RepairFileAsync(file, Options(), CancellationToken.None);
+        Assert.True(res.Outcome == RepairOutcome.Failed, res.Message);
+        Assert.True(res.Message.Contains("Ton"), res.Message);
+        Assert.Equal(before, File.ReadAllBytes(file));
+        Assert.False(File.Exists(CleanupRun.TempFor(file)));
+        Assert.Equal(RepairOutcome.Repaired, (await new RepairRun(m.Tools, new Sink()).RepairFileAsync(good, Options(), CancellationToken.None)).Outcome);
+    }
+
+    [Fact]
+    public void Verkuerzte_Tonspur_faellt_auf_auch_wenn_das_Video_laenger_ist()
+    {
+        static StreamInfo A(double s) => new() { CodecType = "audio", DurationSeconds = s };
+        var source = new MediaInfo { DurationSeconds = 100 };
+        Assert.True(DurationCheck.AudioCut(source, A(100), A(50)));
+        Assert.False(DurationCheck.AudioCut(source, A(100), A(99.5)));
+        Assert.False(DurationCheck.AudioCut(source, A(0), A(50)));
+    }
+
+    [SkippableFact]
+    public async Task Abbruch_beim_Ersetzen_behaelt_das_Ergebnis_wenn_das_Original_fehlt()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
+        var file = await BrokenMkvAsync(NewDir());
+        var temp = CleanupRun.TempFor(file);
+        using var cts = new CancellationTokenSource();
+        var open = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var task = new RepairRun(m.Tools, new Sink()) { MoveRetryDelay = TimeSpan.FromSeconds(20) }.RepairFileAsync(file, Options(), cts.Token);
+        // Der erste Versuch scheitert an der offenen Datei; in der Wartezeit verschwindet das Original.
+        for (var i = 0; i < 300 && !Ready(); i++) await Task.Delay(100);
+        await Task.Delay(5000);
+        open.Dispose();
+        File.Delete(file);
+        cts.Cancel();
+        var res = await task.WaitAsync(TimeSpan.FromMinutes(1));
+        Assert.Equal(RepairOutcome.Cancelled, res.Outcome);
+        Assert.True(File.Exists(temp), res.Message);
+        Assert.Contains(temp, res.Message);
+
+        bool Ready()
+        {
+            try { using var _ = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.None); return true; }
+            catch (IOException) { return false; }
+        }
+    }
+
     [Fact]
     public async Task Alte_part_Datei_haelt_die_Reparatur_nicht_auf()
     {

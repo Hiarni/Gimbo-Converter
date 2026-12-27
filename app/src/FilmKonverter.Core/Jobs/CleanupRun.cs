@@ -399,6 +399,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         var playabilityOnly = !opt.ApplyProfileRules;
         FileLock? lk = null;
         string? coverDir = null;
+        var finished = false;
         static FileResult Plain(FileEnd end) => new(end, []);
         try
         {
@@ -543,6 +544,9 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 : media.DurationSeconds > 0 && !DurationCheck.Matches(media, o, DurationCheck.CopyTolerance)
                     ? L.T($"Laufzeit weicht ab ({Seconds(o.DurationSeconds)} statt {Seconds(media.DurationSeconds)})", $"duration differs ({Seconds(o.DurationSeconds)} instead of {Seconds(media.DurationSeconds)})")
                 : plan.FixLevel is not null && ov.Level > plan.FixLevel.Idc ? L.T("Level nicht korrigiert", "level not corrected")
+                : audio.Tracks.Any(t => t.Convert) && DurationCheck.AudioDamaged(media, res)
+                  || audio.Tracks.Any(t => t.Convert && DurationCheck.AudioCut(media, media.Streams.FirstOrDefault(s => s.Index == t.SourceIndex), o.Audio.ElementAtOrDefault(t.OutputIndex)))
+                    ? DurationCheck.AudioDamagedText()
                 : null;
             if (problem is null && !await DecodesCleanAsync(temp, ct))
             {
@@ -585,6 +589,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 FileReplace.TryDelete(temp);
                 return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")));
             }
+            finished = true;
             try { await FileReplace.MoveAsync(temp, file, MoveRetryDelay, ct, unchanged: () => FileReplace.Stamp(file) == (oldBytes, written)); }
             // Nur eine echte Sperre heißt „geöffnet“; fehlende Rechte meldet der allgemeine Fehler unten mit ihrem Text.
             catch (Exception ex) when (FileReplace.IsInUse(ex) && (FileReplace.IsLocked(ex) || FileReplace.HeldOpen(file)) && File.Exists(file))
@@ -619,6 +624,9 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
         }
         catch (OperationCanceledException)
         {
+            // Abbruch zwischen zwei Ersetz-Versuchen, und das Original ist schon weg: die Temp-Datei ist die einzige Fassung.
+            if (finished && !File.Exists(file) && File.Exists(temp))
+                return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.") + FileReplace.OnlyIn(temp)));
             // Nur mit eigener Sperre: hat ein anderer PC sie übernommen, gehört die gleichnamige Temp-Datei ihm.
             if (lk is not null && lk.StillOwned()) FileReplace.TryDelete(temp);
             return Plain(new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")));
@@ -634,7 +642,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
             // Ist das Original beim gescheiterten Ersetzen schon weg, ist die Temp-Datei die einzige Fassung: behalten.
             if (lk is not null && File.Exists(file)) FileReplace.TryDeleteOwned(lk, temp);
             else if (lk is not null && File.Exists(temp))
-                return Plain(new FileEnd(Outcome.Error, ex.Message + L.T($" Das Original fehlt, das Ergebnis liegt in {temp}.", $" The original is missing, the result is in {temp}.")));
+                return Plain(new FileEnd(Outcome.Error, ex.Message + FileReplace.OnlyIn(temp)));
             return Plain(new FileEnd(Outcome.Error, ex.Message));
         }
         finally

@@ -391,7 +391,8 @@ public sealed partial class FfmpegTools
             ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file],
             TimeSpan.FromSeconds(Math.Max(1800, bytes / 5_000_000)), ct, priority).ConfigureAwait(false);
         if (r.ExitCode != 0 || r.StdErr.Split('\n').Any(FfmpegErrors.IsReadError)) return -1;
-        return long.TryParse(r.StdOut.Trim().TrimEnd(','), out var n) ? n : -1;
+        // Bei MPEG-TS nennen manche Versionen die Zahl doppelt (Programm und Spur).
+        return long.TryParse(r.StdOut.Split('\n').Select(l => l.Trim().TrimEnd(',')).FirstOrDefault(l => l.Length > 0), out var n) ? n : -1;
     }
 
     // Kopie eines schon beschädigten Originals: ein paar verlorene Bilder (Schäden) sind in Ordnung, mehr nicht.
@@ -417,6 +418,18 @@ public sealed partial class FfmpegTools
             if (last is { } l && t > l && t - l < TimestampJump) sum += t - l;
             last = t;
         }
+        return sum;
+    }
+
+    /// <summary>Summe der Tonpakete; -1: nicht lesbar.</summary>
+    public async Task<double> RealAudioSecondsAsync(string file, CancellationToken ct = default)
+    {
+        var r = await ProcessRunner.RunAsync(FfprobePath,
+            ["-v", "error", "-select_streams", "a:0", "-show_entries", "packet=duration_time", "-of", "csv=p=0", file], TimeSpan.FromMinutes(30), ct).ConfigureAwait(false);
+        if (r.ExitCode != 0 || r.StdErr.Split('\n').Any(FfmpegErrors.IsReadError)) return -1;
+        double sum = 0;
+        foreach (var line in r.StdOut.AsSpan().EnumerateLines())
+            if (double.TryParse(line.Trim().TrimEnd(','), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d)) sum += d;
         return sum;
     }
 

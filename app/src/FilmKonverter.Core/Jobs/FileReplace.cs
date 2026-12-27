@@ -21,6 +21,8 @@ public static class FileReplace
         try { if (File.Exists(file)) File.Delete(file); } catch { }
     }
 
+    public static string OnlyIn(string temp) => L.T($" Das Original fehlt, das Ergebnis liegt in {temp}.", $" The original is missing, the result is in {temp}.");
+
     // Der Temp-Name ist für alle PCs gleich: nach einer Sperrübernahme gehört die Datei dem anderen PC.
     public static void TryDeleteOwned(Library.FileLock? lk, string temp)
     {
