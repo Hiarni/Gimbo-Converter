@@ -374,6 +374,21 @@ public sealed class BibliothekslaufTests(TestMedia m)
         Assert.NotNull(LibraryRun.DurationMismatch(M(2700, format: "mpegts"), M(2600)));
     }
 
+    // Bei TS liegt der erste Zeitstempel oft bei Stunden und steckt nicht in der Laufzeit; bei MKV schon.
+    [Theory]
+    [InlineData("mpegts", 40000, 1800, false)]
+    [InlineData("mpegts", 40000, 3600, true)]
+    [InlineData("mpeg", 600, 3100, false)]
+    [InlineData("matroska,webm", 3, 3597, true)]
+    [InlineData("matroska,webm", 3, 1800, false)]
+    public void Abgeschnittenes_Video_faellt_auch_bei_grossem_Startzeitstempel_auf(string format, double start, double video, bool fits)
+    {
+        static StreamInfo S(string type, double seconds) => new() { CodecType = type, DurationSeconds = seconds };
+        var source = new MediaInfo { DurationSeconds = 3600, StartSeconds = start, FormatName = format, Streams = [S("video", 3600), S("audio", 3600)] };
+        var output = new MediaInfo { DurationSeconds = 3600, FormatName = "matroska,webm", Streams = [S("video", video), S("audio", 3600)] };
+        Assert.Equal(fits, DurationCheck.Matches(source, output, DurationCheck.EncodeTolerance(source)));
+    }
+
     [Fact]
     public async Task Analyse_liest_die_Verpackung()
     {

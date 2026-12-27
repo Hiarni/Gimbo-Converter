@@ -12,7 +12,11 @@ public static class DurationCheck
 
     public static bool Matches(MediaInfo source, double outputSeconds, double tolerance) =>
         Math.Abs(source.DurationSeconds - outputSeconds) <= tolerance
-        || (source.StartSeconds > 0 && Math.Abs(source.DurationSeconds - source.StartSeconds - outputSeconds) <= tolerance);
+        || (StartOffset(source) > 0 && Math.Abs(source.DurationSeconds - StartOffset(source) - outputSeconds) <= tolerance);
+
+    // Nur bei MKV und Co. steckt der Startversatz in der Laufzeit. Bei MPEG-TS/-PS ist sie schon Ende minus Start, und der Start
+    // liegt oft bei Stunden: abgezogen gälte jedes abgeschnittene Video als vollständig.
+    private static double StartOffset(MediaInfo source) => source.DurationFromTimestamps ? 0 : Math.Max(0, source.StartSeconds);
 
     /// <summary>
     /// Zusätzlich über die Spuren: MKV zählt überlange Untertitel zur Behälter-Laufzeit, MP4 nicht. Passen Video und Ton, ist die
@@ -50,7 +54,7 @@ public static class DurationCheck
     // Video endet früher als in der Quelle, der Ton läuft weiter: die Behälter-Laufzeit (längste Spur) allein verdeckt das.
     // Der Startversatz der Quelle bleibt wie oben erlaubt.
     private static bool VideoCut(MediaInfo s, MediaInfo o, double tol) =>
-        s.VideoSeconds > 0 && o.VideoSeconds > 0 && o.VideoSeconds < s.VideoSeconds - Math.Max(0, s.StartSeconds) - tol;
+        s.VideoSeconds > 0 && o.VideoSeconds > 0 && o.VideoSeconds < s.VideoSeconds - StartOffset(s) - tol;
 
     public static bool TracksMatch(MediaInfo source, MediaInfo output, double tolerance)
     {
