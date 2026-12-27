@@ -869,6 +869,8 @@ public sealed partial class RenameViewModel : ObservableObject
             IsExecuting = false;
             ProgressKnown = false;
         }
+        // Sonst bliebe der vorige Lauf für „Rückgängig“ ausgewählt statt dieses.
+        SelectedJournal = null;
         await AnalyzeAsync();
         Message = msg;
     }

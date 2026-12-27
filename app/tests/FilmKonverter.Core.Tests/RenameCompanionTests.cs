@@ -137,6 +137,25 @@ public sealed class RenameCompanionTests
     }
 
     [Fact]
+    public void Verschachtelte_Profile_mit_demselben_Zielordner_sperren_sich_nicht_selbst()
+    {
+        var root = NewRoot();
+        var outer = Path.Combine(root, "Serien");
+        var inner = Path.Combine(outer, "Kinder");
+        var file = Touch(Path.Combine(inner, "Show", "Staffel 1", "Show.S01E01.Pilot.German.1080p.mkv"));
+        var output = Touch(new FilmKonverter.Core.Library.LibraryPaths(outer, Path.Combine(root, "Ziel"), file).Output);
+        var opt = new RenameOptions
+        {
+            UseNfo = false, LocalJournalDir = Path.Combine(root, "_lokal"), Kind = RenameKind.Series, Template = "{Serie} - S{S}E{E} - {Titel}",
+            Libraries = [new RenameLibrary(outer, Path.Combine(root, "Ziel")), new RenameLibrary(inner, Path.Combine(root, "Ziel", "Kinder"))],
+        };
+        Assert.Equal(0, RenamePlanner.Execute(RenamePlanner.Analyze([inner], opt), opt).Failed);
+        Assert.False(File.Exists(output));
+        Assert.True(File.Exists(Path.Combine(Path.GetDirectoryName(output)!, "Show - S01E01 - Pilot.mkv")));
+        Assert.Empty(Directory.GetDirectories(root, "*.lock", SearchOption.AllDirectories));
+    }
+
+    [Fact]
     public void Rueckgaengig_wartet_auch_auf_die_Ausgabe_des_umfassenden_Profils()
     {
         var root = NewRoot();

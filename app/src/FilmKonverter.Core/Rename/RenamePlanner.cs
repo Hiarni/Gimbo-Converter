@@ -1288,11 +1288,11 @@ public static partial class RenamePlanner
                 {
                     if (!Directory.Exists(lib.OutputRoot)) continue;
                     var paths = new LibraryPaths(lib.InputRoot, lib.OutputRoot, item.Source);
-                    if (!Directory.Exists(paths.TargetDir)) continue;
+                    // Verschachtelte Profile können in denselben Ordner schreiben: die eigene Sperre ist kein anderer PC.
+                    if (!Directory.Exists(paths.TargetDir) || !locked.Add(paths.TargetDir)) continue;
                     var lk = FileLock.TryAcquire(paths.Lock, 24, out var owner, "Umbenennen");
                     if (lk is null) throw new IOException(L.T($"gerade bei {owner} in Arbeit", $"currently in progress on {owner}"));
                     locks.Add(lk);
-                    locked.Add(paths.TargetDir);
                     // Erst jetzt neu lesen: eine während der Liste fertig gewordene Ausgabe bliebe sonst unter dem alten Namen.
                     folders.Forget(paths.TargetDir);
                     if (File.Exists(paths.Temp)) throw new IOException(L.T("wird gerade kodiert (.part.mkv vorhanden)", "being encoded right now (.part.mkv exists)"));
