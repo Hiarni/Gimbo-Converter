@@ -82,8 +82,7 @@ public static class BundledFfmpeg
         var target = Path.Combine(root, safe);
 
         var files = zip.Entries.Where(e => e.Name.Length > 0).ToList();
-        if (files.All(e => File.Exists(Path.Combine(target, e.Name)) && new FileInfo(Path.Combine(target, e.Name)).Length == e.Length))
-            return target;
+        if (files.All(e => Intact(Path.Combine(target, e.Name), e.Length))) return target;
 
         Directory.CreateDirectory(root);
         var temp = Path.Combine(root, safe + ".tmp-" + Guid.NewGuid().ToString("N")[..6]);
@@ -94,6 +93,8 @@ public static class BundledFfmpeg
             {
                 var dest = Path.Combine(temp, e.Name);
                 e.ExtractToFile(dest, overwrite: true);
+                // Bis auf den Datenträger: ein Stromausfall kurz danach hinterließe sonst Dateien voller Nullen in richtiger Größe.
+                using (var fs = new FileStream(dest, FileMode.Open, FileAccess.ReadWrite)) fs.Flush(flushToDisk: true);
                 if (!OperatingSystem.IsWindows() && e.Name is "ffmpeg" or "ffprobe")
                     File.SetUnixFileMode(dest, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
@@ -113,5 +114,20 @@ public static class BundledFfmpeg
             try { Directory.Delete(dir, recursive: true); } catch { }
         }
         return target;
+    }
+
+    // Größe stimmt und der Anfang besteht nicht nur aus Nullen (so sieht eine Datei nach einem Stromausfall aus).
+    private static bool Intact(string file, long length)
+    {
+        try
+        {
+            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (fs.Length != length) return false;
+            var head = new byte[Math.Min(4096, length)];
+            fs.ReadExactly(head);
+            return head.Length == 0 || head.AsSpan().ContainsAnyExcept((byte)0);
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
     }
 }

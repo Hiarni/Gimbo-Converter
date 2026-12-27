@@ -48,6 +48,32 @@ public sealed class FfmpegLocatorTests
         Assert.Null(BundledFfmpeg.EnsureExtracted(() => null, root));
     }
 
+    // Nach einem Stromausfall stimmt die Größe, der Inhalt sind Nullen.
+    [Fact]
+    public void Genulltes_ffmpeg_in_richtiger_Groesse_wird_neu_entpackt()
+    {
+        var root = Path.Combine(TestTemp.Root, "bundle-" + Guid.NewGuid().ToString("N")[..6]);
+        using var ms = new MemoryStream();
+        using (var z = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (name, text) in new[] { ("version.txt", "9.1"), ("ffmpeg.exe", "eins"), ("ffprobe.exe", "eins") })
+            {
+                using var w = new StreamWriter(z.CreateEntry(name).Open());
+                w.Write(text);
+            }
+        var bundle = ms.ToArray();
+        var dir = BundledFfmpeg.EnsureExtracted(() => new MemoryStream(bundle), root)!;
+        File.WriteAllBytes(Path.Combine(dir, "ffprobe.exe"), new byte[4]);
+        Assert.Equal(dir, BundledFfmpeg.EnsureExtracted(() => new MemoryStream(bundle), root));
+        Assert.Equal("eins", File.ReadAllText(Path.Combine(dir, "ffprobe.exe")));
+    }
+
+    [Fact]
+    public void Gesucht_wird_unter_C_nur_was_im_PATH_steht()
+    {
+        Assert.DoesNotContain(FfmpegTools.SearchFolders(null), d => d.StartsWith(@"C:\ffmpeg", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(@"C:\ffmpeg\bin", FfmpegTools.SearchFolders(@"C:\Windows" + Path.PathSeparator + @"C:\ffmpeg\bin"));
+    }
+
     [Fact]
     public void Voller_shared_Build_ersetzt_entpacktes_Essentials_gleicher_Version_samt_DLLs()
     {
