@@ -275,6 +275,8 @@ public static class LibraryAnalyzer
             Missing = FindMissing(list.Concat(dropped)),
             Calibration = factor,
             CalibrationSamples = ratios.Count,
+            // Beginn, nicht Ende: was währenddessen fertig wurde, zählt als seither erledigt.
+            Created = started,
             Took = DateTime.Now - started,
             FromCache = fromCache,
         };

@@ -42,6 +42,23 @@ public sealed class SiebteFixTests
     }
 
     [Fact]
+    public void Norwegisch_wird_mit_jedem_Kuerzel_erkannt()
+    {
+        Assert.True(FilmKonverter.Core.Util.Languages.Allowed("nob", FilmKonverter.Core.Util.Languages.ParseList("de, nb")));
+        Assert.Equal("nor", FilmKonverter.Core.Util.Languages.Normalize("nn"));
+    }
+
+    [Fact]
+    public void Gewinn_der_PCs_ergibt_die_Gesamtsumme_auch_mit_Nachbessern()
+    {
+        StatsRecord R(string pc, string outcome, long gain) => new() { TimeUtc = DateTime.UtcNow, Machine = pc, File = pc + ".mkv", Outcome = outcome, SourceBytes = 1000, OutputBytes = 1000 - gain, GainBytes = gain };
+        var s = StatsSummary.Build([R("PC-1", "Encoded", 600), R("PC-2", "Cleaned", 100)], DateTime.Now);
+        Assert.Equal(700, s.GainBytes);
+        Assert.Equal(700, s.Machines.Sum(m => m.GainBytes));
+        Assert.Equal(0, s.Machines.Single(m => m.Key == "PC-2").Files);
+    }
+
+    [Fact]
     public void Platzvorschau_zaehlt_eine_zweimal_kodierte_Datei_einmal()
     {
         var rel = Path.Combine("Serie", "A.mkv");

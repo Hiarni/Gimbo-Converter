@@ -180,7 +180,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     partial void OnSearchChanged(string value) => FillGroups();
     partial void OnOnlyOpenChanged(bool value) => FillGroups();
 
-    private Profile? Profile => _app.Profiles.Selected is { } s ? _app.Settings.FindProfile(s.Name) : _app.Settings.Profiles.FirstOrDefault();
+    private Profile? Profile => _app.Profiles.Selected is { } s ? _app.Settings.FindProfile(s.Name) : _app.Settings.FindProfile(_app.Settings.SelectedProfile) ?? _app.Settings.Profiles.FirstOrDefault();
 
     public string ProfileText
     {
@@ -189,6 +189,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             if (Profile is not { } p) return "";
             var src = CustomSource.Trim();
             if (src.Length == 0) return L.T($"Profil {p.Name}: {p.InputDir} → {p.OutputDir}", $"Profile {p.Name}: {p.InputDir} → {p.OutputDir}");
+            if (!Scanner.IsInside(src, p.InputDir)) p = _app.Settings.Profiles.FirstOrDefault(x => Scanner.IsInside(src, x.InputDir)) ?? p;
             return Scanner.IsInside(src, p.InputDir)
                 ? L.T($"Nur {src} (im Quellordner von {p.Name}, Abgleich mit {p.OutputDir})", $"Only {src} (inside the source folder of {p.Name}, compared with {p.OutputDir})")
                 : L.T($"Eigener Ordner {src}: liegt in keinem Profil, wird ohne Ziel gelesen; „kodieren“ übergibt an Konvertieren. Regeln von {p.Name}.",
@@ -217,6 +218,14 @@ public sealed partial class LibraryViewModel : ObservableObject
             // Derselbe Ordner anders geschrieben (M:\Filme\Neu gegen \\nas\filme\Neu): in der Schreibweise des Profils lesen, sonst gälte er als fremder Ordner ohne Ziel.
             else if (await Io.RunAsync(() => Scanner.RelativeInside(src, p.InputDir), null, 15000) is { } rel)
                 scanRoot = rel.Length == 0 ? null : Path.Combine(p.InputDir, rel);
+            else if (await _app.Run.ProfileForAsync([src]) is { } owner && owner.Name != p.Name)
+            {
+                // Gehört zu einem anderen Profil: mit dessen Ziel lesen, sonst gälte Fertiges als offen und beim Löschen bliebe die Zielfassung liegen.
+                p = owner.Clone();
+                var inOwner = Scanner.IsInside(src, p.InputDir) ? Path.GetRelativePath(p.InputDir, src) : await Io.RunAsync(() => Scanner.RelativeInside(src, p.InputDir), null, 15000);
+                if (inOwner is null) { Message = L.T($"Ordner nicht erreichbar: {src}", $"Folder not reachable: {src}"); return; }
+                scanRoot = inOwner is "" or "." ? null : Path.Combine(p.InputDir, inOwner);
+            }
             else
             {
                 // Außerhalb des Profils: ohne Ziel lesen (kein Abgleich, keine Vermerke, keine Ablage verknüpfen).
@@ -504,7 +513,7 @@ public sealed partial class LibraryViewModel : ObservableObject
     [RelayCommand]
     private async Task ResetProblemAsync(ProblemRow? row)
     {
-        if (row is not null) await ResetRowAsync(row);
+        if (row is not null && await ResetRowAsync(row) == false) Message = NotResetText(1);
     }
 
     // true: entfernt, false: gescheitert, null: zu langsam (läuft im Hintergrund weiter, gemeldet).
@@ -543,7 +552,10 @@ public sealed partial class LibraryViewModel : ObservableObject
         try { done = await work; } catch { done = []; }
         foreach (var r in done) _allProblems.Remove(r);
         FillProblems();
+        if (done.Count < rows.Count) Message = NotResetText(rows.Count - done.Count);
     }
+
+    private static string NotResetText(int count) => L.T($"{count} Einträge ließen sich nicht entfernen (schreibgeschützt oder kein Zugriff).", $"{count} entries could not be removed (read-only or no access).");
 
     [RelayCommand]
     private async Task EncodeProblemAsync(ProblemRow? row)

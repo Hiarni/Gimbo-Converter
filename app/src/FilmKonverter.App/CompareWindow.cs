@@ -40,11 +40,6 @@ public sealed class CompareWindow : Window
     private CancellationTokenSource? _cts;
     private readonly string _id = Guid.NewGuid().ToString("N")[..8];
 
-    public CompareWindow(FfmpegTools tools, string source, string clip, double clipStart, double clipLength)
-        : this(tools, source, [new CompareClip(Path.GetFileNameWithoutExtension(clip), clip, "")], 0, clipStart, clipLength)
-    {
-    }
-
     public CompareWindow(FfmpegTools tools, string source, IReadOnlyList<CompareClip> clips, int selected, double clipStart, double clipLength)
     {
         _tools = tools;

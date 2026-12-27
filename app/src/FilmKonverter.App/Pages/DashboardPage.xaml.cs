@@ -43,6 +43,12 @@ public partial class DashboardPage
         if (paths.Length > 0) await AppState.Instance.Run.StartSelectionAsync(paths);
     }
 
+    // Beim Vorbereiten und im Testmodus gibt es nichts „nach den laufenden Dateien“ zu stoppen.
+    private void OnStopMenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.ContextMenu { Items: [System.Windows.Controls.MenuItem first, ..] }) first.IsEnabled = AppState.Instance.Run.StopAfterCurrentCommand.CanExecute(null);
+    }
+
     private void OnStopAfterCurrent(object sender, RoutedEventArgs e)
     {
         var cmd = AppState.Instance.Run.StopAfterCurrentCommand;

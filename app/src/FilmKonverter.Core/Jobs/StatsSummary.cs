@@ -32,7 +32,6 @@ public sealed class StatsSummary
 {
     public StatsPeriod Period { get; init; }
     public StatsGrain Grain { get; init; }
-    public DateTime? From { get; init; }
 
     public int Files { get; init; }
     public int AudioOnly { get; init; }
@@ -45,7 +44,6 @@ public sealed class StatsSummary
     public double EncodeSeconds { get; init; }
     public double DurationSeconds { get; init; }
     public DateTime? First { get; init; }
-    public DateTime? Last { get; init; }
 
     public double Ratio => SourceBytes > 0 ? OutputBytes / (double)SourceBytes : 0;
     public double ErrorRate => Files + Errors > 0 ? Errors / (double)(Files + Errors) : 0;
@@ -143,11 +141,12 @@ public sealed class StatsSummary
         static int DistinctFiles(IEnumerable<StatsRecord> rs, string outcome) =>
             rs.Where(r => r.Outcome == outcome).Select(r => r.File).Distinct(StringComparer.OrdinalIgnoreCase).Count();
 
-        StatsBucket Bucket(string key, IEnumerable<StatsRecord> rs)
+        // cleaned: der Gewinn aus Nachbessern zählt mit, wie in der Gesamtsumme.
+        StatsBucket Bucket(string key, IEnumerable<StatsRecord> rs, bool cleaned = false)
         {
             var l = rs.ToList();
             var s = l.Where(r => r.IsSuccess).ToList();
-            return new StatsBucket(key, s.Count, s.Sum(r => r.GainBytes), s.Sum(r => r.SourceBytes), s.Sum(r => r.OutputBytes),
+            return new StatsBucket(key, s.Count, l.Where(r => r.IsSuccess || cleaned && r.Outcome == "Cleaned").Sum(r => r.GainBytes), s.Sum(r => r.SourceBytes), s.Sum(r => r.OutputBytes),
                 s.Sum(r => r.EncodeSeconds), s.Where(r => r.EncodeSeconds > 0).Sum(r => r.DurationSeconds), DistinctFiles(l, "Error"));
         }
 
@@ -160,7 +159,6 @@ public sealed class StatsSummary
         {
             Period = period,
             Grain = grain,
-            From = from,
             Files = real.Count,
             AudioOnly = real.Count(r => r.AudioOnly),
             Cleaned = ok.Count(r => r.Outcome == "Cleaned"),
@@ -172,11 +170,10 @@ public sealed class StatsSummary
             EncodeSeconds = real.Sum(r => r.EncodeSeconds),
             DurationSeconds = real.Sum(r => r.DurationSeconds),
             First = records.Count > 0 ? records.Min(r => r.TimeUtc).ToLocalTime() : null,
-            Last = records.Count > 0 ? records.Max(r => r.TimeUtc).ToLocalTime() : null,
             Buckets = buckets,
             Cumulative = cumulative,
             CumulativeStart = ok.Count > 0 ? (from ?? firstData).Date : null,
-            Machines = records.GroupBy(r => r.Machine, StringComparer.OrdinalIgnoreCase).Select(g => Bucket(g.Key, g)).OrderByDescending(b => b.GainBytes).ToList(),
+            Machines = records.GroupBy(r => r.Machine, StringComparer.OrdinalIgnoreCase).Select(g => Bucket(g.Key, g, cleaned: true)).OrderByDescending(b => b.GainBytes).ToList(),
             Codecs = records.Where(r => !r.AudioOnly).GroupBy(r => LibraryAnalyzer.CodecName(r.SourceCodec), StringComparer.OrdinalIgnoreCase)
                 .Select(g => Bucket(g.Key, g)).Where(b => b.Files > 0).OrderByDescending(b => b.GainBytes).ToList(),
             Resolutions = records.Where(r => !r.AudioOnly).GroupBy(r => LibraryAnalyzer.ResolutionClass(r.SourceHeight))

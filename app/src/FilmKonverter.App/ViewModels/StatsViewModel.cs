@@ -276,7 +276,12 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
             var cStart = s.CumulativeStart ?? s.Cumulative[0].Date;
             CumulativeText = L.T($"{cStart:dd.MM.yyyy} bis heute · zusammen {Fmt.Size(cmax)}", $"{cStart:d} until today · {Fmt.Size(cmax)} in total");
         }
-        else CumulativeText = "";
+        else
+        {
+            CumulativeText = "";
+            CumulativeTicks = [];
+            CumulativeAxisMax = 1;
+        }
 
         // Ergebnisse als Ring: komprimiert (Bild), nur Ton, nachgebessert, übersprungen, Fehler
         ResultSlices.Clear();

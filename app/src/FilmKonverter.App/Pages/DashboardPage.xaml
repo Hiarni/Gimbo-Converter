@@ -127,7 +127,7 @@
                                 ToolTip="{l:T 'Lauf beenden: nach den laufenden Dateien oder sofort', 'End the run: after the current files or right away'}"
                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}">
                                 <ui:DropDownButton.Flyout>
-                                    <ContextMenu MinWidth="250">
+                                    <ContextMenu MinWidth="250" Opened="OnStopMenuOpened">
                                         <MenuItem Click="OnStopAfterCurrent" Header="{l:T 'Nach laufenden Dateien stoppen', 'Stop after current files'}" Icon="{ui:SymbolIcon Stop24}" ToolTip="{l:T 'Die laufenden Dateien noch fertig machen, danach keine neuen beginnen', 'Finish the current files, then start no new ones'}" />
                                         <MenuItem Click="OnCancelRun" Foreground="{DynamicResource Ui.Error}" Header="{l:T 'Sofort abbrechen', 'Cancel now'}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="{l:T 'Lauf sofort abbrechen; angefangene Dateien werden verworfen', 'Cancel the run immediately; unfinished files are discarded'}" />
                                     </ContextMenu>

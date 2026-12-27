@@ -18,7 +18,7 @@ public static class Languages
         ("chi", "zh zho chi cmn yue chinese chinesisch mandarin kantonesisch"),
         ("swe", "sv swe swedish schwedisch"),
         ("dan", "da dan danish daenisch dänisch"),
-        ("nor", "no nor nob nno norwegian norwegisch"),
+        ("nor", "no nb nn nor nob nno norwegian norwegisch"),
         ("fin", "fi fin finnish finnisch"),
         ("cze", "cs ces cze czech tschechisch"),
         ("hun", "hu hun hungarian ungarisch"),

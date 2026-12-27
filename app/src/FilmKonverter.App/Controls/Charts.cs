@@ -31,10 +31,11 @@ public static class ChartMath
         var unit = max >= Gb ? Gb : Mb;
         var name = unit == Gb ? " GB" : " MB";
         var (top, step) = Nice(max / unit, target);
+        // Genug Nachkommastellen für den Schritt (0,25 oder 2,5), sonst passen die Zahlen nicht zu den Linien.
+        var dec = Enumerable.Range(0, 3).FirstOrDefault(d => Math.Abs(Math.Round(step, d) - step) < 1e-9, 3);
         var ticks = new List<ChartTick>();
         for (var v = 0d; v <= top + step / 2; v += step)
         {
-            var dec = step < 1 ? (step < 0.1 ? 2 : 1) : 0;
             ticks.Add(new ChartTick(v * unit, v == 0 ? "0" : v.ToString("N" + dec, Core.Util.Fmt.De) + name));
         }
         return (top * unit, ticks);

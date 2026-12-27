@@ -15,8 +15,8 @@ internal sealed class ShellIcon : IDisposable, IShellIconCalls
     private const int NifMessage = 0x1, NifIcon = 0x2, NifTip = 0x4, NifShowTip = 0x80;
     private const int NotifyIconVersion4 = 4;
 
-    public const int WmMouseMove = 0x0200, WmLButtonUp = 0x0202, WmLButtonDblClk = 0x0203, WmRButtonUp = 0x0205, WmContextMenu = 0x007B;
-    public const int NinSelect = 0x400, NinKeySelect = 0x401, NinPopupOpen = 0x406, NinPopupClose = 0x407;
+    public const int WmMouseMove = 0x0200, WmLButtonUp = 0x0202, WmLButtonDblClk = 0x0203, WmContextMenu = 0x007B;
+    public const int NinKeySelect = 0x401;
 
     private readonly HwndSource _window;
     private readonly int _taskbarCreated;

@@ -68,9 +68,6 @@ public sealed class TrayIcon : IDisposable
         AvailableChanged?.Invoke(now);
     }
 
-    /// <summary>Lage des Symbols in Bildschirmpixeln (für Hinweisfenster), null wenn nicht sichtbar.</summary>
-    public TrayNative.Rect? Bounds() => _visible ? _shell.Bounds() : null;
-
     private static System.Drawing.Icon LoadIcon()
     {
         // Eigenes Symbol (16 bis 32 px pixelgenau): das ganze Logo ist im Infobereich zu klein und mit anderen Gimbo-Programmen zu verwechseln.

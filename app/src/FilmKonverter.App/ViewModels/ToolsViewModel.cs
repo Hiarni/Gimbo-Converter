@@ -53,7 +53,8 @@ public sealed class FileSelection
         ? L.T("1 Datei ausgewählt", "1 file selected")
         : L.T($"{Files.Count} Dateien ausgewählt", $"{Files.Count} files selected");
 
-    public string Names => string.Join(", ", Files.Select(Path.GetFileName));
+    // Begrenzt: ein ganzer Ordner ergäbe eine Textzeile mit über einer Million Zeichen, und das Fenster stockte.
+    public string Names => string.Join(", ", Files.Take(20).Select(Path.GetFileName)) + (Files.Count > 20 ? ", …" : "");
 
     public string Tip
     {
@@ -76,6 +77,7 @@ public sealed partial class ToolsViewModel : ObservableObject
     public ToolsViewModel(AppState app)
     {
         this.app = app;
+        app.Profiles.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(ProfilesViewModel.Selected) or nameof(ProfilesViewModel.Name)) OnPropertyChanged(nameof(ProfileName)); };
         app.Run.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(RunViewModel.IsBusy) || app.Run.IsBusy || _busyNote.Length == 0) return;
