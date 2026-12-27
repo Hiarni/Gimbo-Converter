@@ -871,7 +871,10 @@ public sealed partial class RenameViewModel : ObservableObject
         }
         // Sonst bliebe der vorige Lauf für „Rückgängig“ ausgewählt statt dieses.
         SelectedJournal = null;
+        var gen = _journalsGen;
         await AnalyzeAsync();
+        // Auswahl inzwischen geleert oder nicht erreichbar: die Analyse lädt die Protokolle dann nicht.
+        if (gen == _journalsGen) LoadJournals();
         Message = msg;
     }
 
