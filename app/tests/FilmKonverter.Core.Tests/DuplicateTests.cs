@@ -792,6 +792,14 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.Null(Why(full, full));
         Assert.NotNull(Why(WithAudio(("ger", 6, "ac3"), ("eng", 6, "truehd")), WithAudio(("ger", 6, "truehd"), ("eng", 6, "ac3"))));
         Assert.NotNull(Why(WithAudio(("und", 2, "ac3"), ("eng", 6, "ac3")), full));
+        // Auch wenn die bessere Fassung keine Sprache nennt.
+        var unknown = WithAudio(("und", 6, "ac3"), ("und", 6, "ac3"));
+        Assert.NotNull(Why(WithAudio(("und", 2, "ac3"), ("und", 6, "ac3")), unknown));
+        Assert.NotNull(DuplicateCleaner.WhyNot(weak, unknown, 1_000, 3_000, sameName: true));
+        Assert.NotNull(Why(WithAudio(("und", 2, "ac3"), ("eng", 6, "ac3")), WithAudio(("und", 6, "ac3"), ("eng", 6, "ac3"))));
+        Assert.NotNull(Why(WithAudio(("und", 2, "ac3"), ("eng", 6, "ac3")), WithAudio(("und", 6, "ac3"), ("eng", 2, "ac3"))));
+        Assert.NotNull(Why(WithAudio(("und", 6, "ac3"), ("eng", 6, "truehd")), WithAudio(("und", 6, "truehd"), ("eng", 6, "ac3"))));
+        Assert.Null(Why(unknown, unknown));
     }
 
     [SkippableTheory]
