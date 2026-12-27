@@ -68,8 +68,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     /// <summary>Art des laufenden oder letzten Laufs.</summary>
     public RunKind Kind => _kind;
     private readonly DispatcherTimer _timer;
-    private DateTime _lastStatusWrite;
-    private DateTime _lastPeerRead;
+    // Millisekunden seit dem Windows-Start: eine zurückgestellte Uhr hielte die Takte sonst an.
+    private static long Now => Environment.TickCount64;
+    private long _lastStatusWrite = long.MinValue / 2, _lastPeerRead = long.MinValue / 2, _lastQueueRead = long.MinValue / 2, _lastSpaceCheck = long.MinValue / 2;
 
     public RunViewModel(AppState app)
     {
@@ -1093,12 +1094,13 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         // Die Ablage des Laufs zählt, nicht ein während des Laufs geänderter Schalter.
         if (!FilmKonverter.Core.Library.DataStore.Share || !_app.Settings.ShareStatus || App.ScreenshotFolder is not null || StatusTarget is not { } target) return;
         var idle = BuildStatus(running: false, L.T("Programm beendet.", "Program closed."));
+        var number = Interlocked.Increment(ref _statusNumber);
         try
         {
             Task.Run(() =>
             {
                 lock (_statusWriteLock)
-                    if (StatusBoard.Write(target, idle)) _lastWrittenUtc = idle.UpdatedUtc;
+                    if (StatusBoard.Write(target, idle)) _lastWritten = number;
             }).Wait(TimeSpan.FromSeconds(2));
         }
         catch
@@ -1123,11 +1125,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         // Netzzugriffe sparsam: dicht nur, solange eine Datei läuft und jemand zusieht, sonst ein Lebenszeichen pro Minute (bei anderen PCs 2 min frisch); Zustandsänderungen schreiben sofort.
         var shown = Application.Current?.MainWindow is MainWindow { IsShownToUser: true };
         var working = Slots.Any(x => x.Busy);
-        if (IsRunning && (DateTime.UtcNow - _lastStatusWrite).TotalSeconds >= (working ? 5 : 60)) WriteOwnStatus();
+        if (IsRunning && Now - _lastStatusWrite >= (working ? 5_000 : 60_000)) WriteOwnStatus();
         if (!SameTarget(StatusTarget, _shownTarget)) { RefreshTargetViews(); return; }
-        if ((DateTime.UtcNow - _lastPeerRead).TotalSeconds >= (!shown ? 60 : IsRunning && working ? 10 : 30)) ReadPeers();
-        if ((DateTime.UtcNow - _lastQueueRead).TotalSeconds >= (shown ? 10 : 30)) ReadQueue();
-        if ((DateTime.UtcNow - _lastSpaceCheck).TotalMinutes >= 10) CheckSpace();
+        if (Now - _lastPeerRead >= (!shown ? 60_000 : IsRunning && working ? 10_000 : 30_000)) ReadPeers();
+        if (Now - _lastQueueRead >= (shown ? 10_000 : 30_000)) ReadQueue();
+        if (Now - _lastSpaceCheck >= 600_000) CheckSpace();
     }
 
     private void CheckAutoPause()
@@ -1138,8 +1140,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         var reason = enabled && (IsRunning || conv.IsRunning || _app.Repair.IsRunning)
             ? UserPresence.BusyReason(s.PauseWhenFullscreen, s.PauseWhenUserActive, s.UserIdleMinutes, s.FullscreenIgnore)
             : null;
-        // Nur für die Wartezeit vor dem Fortsetzen: in UTC, sonst verlängerte bzw. übersprang die Zeitumstellung sie um eine Stunde.
-        var now = DateTime.UtcNow;
+        // Nur für die Wartezeit vor dem Fortsetzen: unabhängig von der Uhr, die gestellt werden kann.
+        var now = new DateTime(Now * TimeSpan.TicksPerMillisecond);
         switch (_autoPause.Decide(enabled, IsRunning, IsPaused, reason is not null, now))
         {
             case AutoPauseAction.Pause:
@@ -1217,9 +1219,9 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         if (!FilmKonverter.Core.Library.DataStore.Share || !_app.Settings.ShareStatus || App.ScreenshotFolder is not null) return;
         var target = StatusTarget;
         if (target is null) return;
-        _lastStatusWrite = DateTime.UtcNow;
+        _lastStatusWrite = Now;
         var status = BuildStatus(IsRunning, StatusText);
-        Interlocked.Exchange(ref _pendingStatus, new PendingStatus(target, status));
+        Interlocked.Exchange(ref _pendingStatus, new PendingStatus(target, status, Interlocked.Increment(ref _statusNumber)));
         if (!_statusBusy.TryEnter()) return;
         _ = Task.Run(() =>
         {
@@ -1229,8 +1231,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
                 {
                     lock (_statusWriteLock)
                     {
-                        if (next.Status.UpdatedUtc < _lastWrittenUtc) continue;
-                        if (StatusBoard.Write(next.Target, next.Status)) _lastWrittenUtc = next.Status.UpdatedUtc;
+                        if (next.Number < _lastWritten) continue;
+                        if (StatusBoard.Write(next.Target, next.Status)) _lastWritten = next.Number;
                     }
                 }
                 _statusBusy.Exit();
@@ -1239,15 +1241,12 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         });
     }
 
-    private sealed record PendingStatus(string Target, PeerStatus Status);
+    private sealed record PendingStatus(string Target, PeerStatus Status, long Number);
     private PendingStatus? _pendingStatus;
     private readonly BusyFlag _statusBusy = new(), _queueBusy = new(), _spaceBusy = new(), _peersBusy = new();
 
     private static readonly object _statusWriteLock = new();
-    private static DateTime _lastWrittenUtc;
-
-    private DateTime _lastQueueRead;
-    private DateTime _lastSpaceCheck;
+    private static long _statusNumber, _lastWritten;
 
     private string? _shownTarget;
 
@@ -1273,7 +1272,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     public void ReadQueue()
     {
-        _lastQueueRead = DateTime.UtcNow;
+        _lastQueueRead = Now;
         if (App.ScreenshotFolder is not null) return;
         var target = StatusTarget;
         if (target is null) { ShowQueue(null, []); return; }
@@ -1340,7 +1339,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     public void CheckSpace()
     {
-        _lastSpaceCheck = DateTime.UtcNow;
+        _lastSpaceCheck = Now;
         var p = _runProfile ?? SelectedProfile;
         if (p is null || App.ScreenshotFolder is not null) return;
         if (!_app.Snapshots.TryGetValue(p.Name, out var snap) || !string.Equals(snap.OutputDir, p.OutputDir, StringComparison.OrdinalIgnoreCase))
@@ -1376,7 +1375,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
 
     public void ReadPeers()
     {
-        _lastPeerRead = DateTime.UtcNow;
+        _lastPeerRead = Now;
         var target = StatusTarget;
         if (target is null || App.ScreenshotFolder is not null) return;
         _peersBusy.Run(() =>
