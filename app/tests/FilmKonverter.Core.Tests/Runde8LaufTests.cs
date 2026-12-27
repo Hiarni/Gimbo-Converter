@@ -330,7 +330,8 @@ public sealed class Runde8LaufTests(TestMedia m) : TempDirs
         {
             if (s != "Encoding" || Interlocked.Increment(ref encoding) != 1) return;
             Volatile.Write(ref sleeping, 1);
-            Thread.Sleep(4000);
+            // Bis der andere Platz wartet, nicht nach der Uhr: auf einem ausgelasteten PC braucht seine Datei länger.
+            SpinWait.SpinUntil(() => obs.Statuses.Any(x => x.Contains("Platz im Ziel") || x.Contains("space in the target")), 60_000);
             Volatile.Write(ref sleeping, 0);
         };
         const long reserve = 1024L * 1024 * 1024;

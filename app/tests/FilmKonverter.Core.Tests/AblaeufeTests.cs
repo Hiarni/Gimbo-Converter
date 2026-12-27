@@ -320,6 +320,87 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.False(w.Cancelled);
     }
 
+    // Der letzte Auftrag kam aus der Warteschlange: er steht beim Fensterende noch darin und darf das Ende nicht aufhalten.
+    [Theory]
+    [InlineData(1, false, true)]
+    [InlineData(2, false, true)]
+    [InlineData(1, true, false)]
+    public async Task Nach_dem_letzten_Auftrag_der_Warteschlange_endet_der_Lauf_sofort(int slots, bool queueOnly, bool window)
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipHevc = true;
+        var (first, second) = (Path.Combine(input, "Serie", "S01E01.mkv"), Path.Combine(input, "Serie", "S01E02.mkv"));
+        File.Copy(m.Hevc8, first);
+        if (queueOnly) Assert.Equal(1, WorkQueue.Add(output, input, [first], FileLock.ComputerName));
+        var last = queueOnly ? first : second;
+        var ended = false;
+        LibraryRun? run = null;
+        var from = TimeSpan.FromTicks((DateTime.Now.TimeOfDay + TimeSpan.FromHours(3)).Ticks % TimeSpan.TicksPerDay);
+        var to = TimeSpan.FromTicks((from + TimeSpan.FromHours(1)).Ticks % TimeSpan.TicksPerDay);
+        var w = new Watch
+        {
+            OnStarted = s =>
+            {
+                if (s.FullPath == first && !queueOnly)
+                {
+                    File.Copy(m.Hevc8, second);
+                    Assert.Equal(1, WorkQueue.Add(output, input, [second], FileLock.ComputerName));
+                }
+                if (s.FullPath == second && window) run!.Window = new TimeWindow(from, to);
+            },
+            OnFinished = (s, _) => ended |= s.FullPath == last,
+        };
+        if (!window) p.MinFreeSpaceGb = 1;
+        run = new LibraryRun(p, m.Tools, w)
+        {
+            Parallel = slots, UseQueue = !queueOnly, QueueOnly = queueOnly, Cache = null, WriteStatsLog = false, WindowPollInterval = TimeSpan.FromMilliseconds(20),
+            FreeSpace = _ => ended ? 1 : long.MaxValue / 2,
+        };
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await run.RunAsync(cts.Token);
+        Assert.True(ended);
+        Assert.False(cts.IsCancellationRequested);
+        Assert.False(run.Counters.DiskFull);
+        Assert.False(w.Cancelled);
+        Assert.Empty(WorkQueue.Read(output));
+    }
+
+    // Im Aussetzer der gemeinsamen Ablage wirkt die Warteschlange leer: der Lauf darf sich dann nicht für fertig halten.
+    [Fact]
+    public async Task Bei_ausgefallener_Ablage_gilt_die_Warteschlange_nicht_als_leer()
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipHevc = true;
+        var (first, second) = (Path.Combine(input, "Serie", "S01E01.mkv"), Path.Combine(input, "Serie", "S01E02.mkv"));
+        File.Copy(m.Hevc8, first);
+        LibraryRun? run = null;
+        var from = TimeSpan.FromTicks((DateTime.Now.TimeOfDay + TimeSpan.FromHours(3)).Ticks % TimeSpan.TicksPerDay);
+        var to = TimeSpan.FromTicks((from + TimeSpan.FromHours(1)).Ticks % TimeSpan.TicksPerDay);
+        var w = new Watch
+        {
+            OnStarted = _ =>
+            {
+                if (File.Exists(second)) return;
+                File.Copy(m.Hevc8, second);
+                Assert.Equal(1, WorkQueue.Add(output, input, [second], FileLock.ComputerName));
+                run!.Window = new TimeWindow(from, to);
+                DataStore.OutageForTests(output);
+            },
+        };
+        run = new LibraryRun(p, m.Tools, w) { UseQueue = true, Cache = null, WriteStatsLog = false, WindowPollInterval = TimeSpan.FromMilliseconds(20) };
+        try
+        {
+            var task = run.RunAsync(CancellationToken.None);
+            Assert.NotSame(task, await Task.WhenAny(task, Task.Delay(6000)));
+            DataStore.ResetUsable();
+            run.Window = null;
+            await task.WaitAsync(TimeSpan.FromMinutes(1));
+        }
+        finally { DataStore.ResetUsable(); }
+        Assert.Equal(2, w.Ends.Count);
+        Assert.Empty(WorkQueue.Read(output));
+    }
+
     [Fact]
     public async Task Angehalten_waehrend_der_Pause_endet_der_Lauf()
     {

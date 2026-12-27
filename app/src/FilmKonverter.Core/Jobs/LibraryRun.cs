@@ -199,7 +199,7 @@ public sealed class LibraryRun : IFileSkip
 
             // Alles erledigt: dann weder auf das Zeitfenster warten noch „Speicher voll“ melden, sonst käme das Herunterfahren Stunden später oder nie.
             bool NothingLeft() => Volatile.Read(ref anyTaken) && Volatile.Read(ref next) + 1 >= files.Count
-                && (!UseQueue && !QueueOnly || WorkQueue.TryRead(_p.OutputDir, out var waiting) && !waiting.Any(e => DataStore.IsSource(_p.OutputDir, _p.InputDir, e.Source)));
+                && (!UseQueue && !QueueOnly || QueueFinished());
 
             async Task WorkerLoop(int slot)
             {
@@ -212,7 +212,12 @@ public sealed class LibraryRun : IFileSkip
                         listExhausted = true;
                         return;
                     }
-                    if (!await WaitForWindowAsync(slot, ct).ConfigureAwait(false)) return;
+                    var over = false;
+                    if (!await WaitForWindowAsync(ct, () => over = NothingLeft()).ConfigureAwait(false))
+                    {
+                        if (over) listExhausted = true;
+                        return;
+                    }
                     if (!await WaitWhilePausedAsync(ct).ConfigureAwait(false)) return;
                     if (StopAfterCurrent || _halt || ct.IsCancellationRequested) return;
                     if (!await WaitForRootsAsync(ct).ConfigureAwait(false)) return;
@@ -376,7 +381,7 @@ public sealed class LibraryRun : IFileSkip
                         if (!await WaitForRootsAsync(fct).ConfigureAwait(false))
                             stop = L.T("Angehalten, während auf Quelle oder Ziel gewartet wurde.", "Stopped while waiting for the source or target.");
                         // Das Warten kann Stunden dauern: Zeitfenster und freien Platz vor dem neuen Versuch erneut prüfen.
-                        else if (!WindowOpen() && !await WaitForWindowAsync(slot, fct).ConfigureAwait(false))
+                        else if (!WindowOpen() && !await WaitForWindowAsync(fct).ConfigureAwait(false))
                             stop = L.T("Angehalten, während auf das Zeitfenster gewartet wurde.", "Stopped while waiting for the time window.");
                         // Den Platz prüft der neue Versuch erst beim Reservieren, nachdem er seine eigene liegengebliebene Zwischendatei
                         // weggeräumt hat: sonst hielte der Lauf wegen genau dieser Reste an.
@@ -860,6 +865,28 @@ public sealed class LibraryRun : IFileSkip
         }
     }
 
+    // Kein Eintrag dieser Quelle mehr offen. Fertige werden dabei ausgetragen: das geschähe sonst erst beim nächsten Griff in die Warteschlange.
+    private bool QueueFinished()
+    {
+        // Im Aussetzer der gemeinsamen Ablage ist die lokale Liste leer, die echte nicht.
+        if (QueueOutage() || !WorkQueue.TryRead(_p.OutputDir, out var list) || QueueOutage()) return false;
+        var done = new List<string>();
+        lock (_qLock)
+        {
+            foreach (var e in list.Where(e => DataStore.IsSource(_p.OutputDir, _p.InputDir, e.Source)))
+            {
+                if (_qRemoveLater.Contains(e.Id)) continue;
+                if (_qRetryAt.ContainsKey(e.Id) || _qWaitFor.Contains(e.Id)) return false;
+                if (_qExhausted.Contains(e.Id)) continue;
+                if (_qProgress.GetValueOrDefault(e.Id).Claimed == 0 || !_qFiles.TryGetValue(e.Id, out var files) || !files.All(_claimed.Contains)) return false;
+                _qExhausted.Add(e.Id);
+                if (ShouldRemoveQueueEntry(e.Id)) done.Add(e.Id);
+            }
+        }
+        if (done.Count > 0) RemoveQueueEntries(done);
+        return true;
+    }
+
     private void QueueFileDone(string id)
     {
         bool remove;
@@ -1059,7 +1086,8 @@ public sealed class LibraryRun : IFileSkip
 
     private int _windowWaiters;
 
-    private async Task<bool> WaitForWindowAsync(int slot, CancellationToken ct)
+    // over: während des Wartens hat ein anderer Platz den letzten Auftrag beendet.
+    private async Task<bool> WaitForWindowAsync(CancellationToken ct, Func<bool>? over = null)
     {
         if (Window is not { } w || w.IsOpen(DateTime.Now)) return true;
         if (_halt) return false;
@@ -1075,6 +1103,7 @@ public sealed class LibraryRun : IFileSkip
                 if (StopAfterCurrent || _halt) return false;
                 try { await Task.Delay(WindowPollInterval, ct).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return false; }
+                if (over?.Invoke() == true) return false;
             }
             opened = true;
             return true;
@@ -1159,7 +1188,7 @@ public sealed class LibraryRun : IFileSkip
         while (true)
         {
             // Das Warten auf die anderen Plätze kann Stunden dauern: außerhalb des Zeitfensters nichts Neues beginnen.
-            if (noted && !WindowOpen() && !await WaitForWindowAsync(slot, ct).ConfigureAwait(false)) return false;
+            if (noted && !WindowOpen() && !await WaitForWindowAsync(ct).ConfigureAwait(false)) return false;
             long need;
             lock (_spaceLock)
             {

@@ -518,7 +518,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         while (true)
         {
             foreach (var e in WorkQueue.ReadFor(p.OutputDir, p.InputDir)) seen.Add(e.Id);
-            _library = new LibraryRun(p, tools, this) { Priority = _app.FfmpegPriority, Parallel = Parallel, QueueOnly = true, StopAfterCurrent = StopRequested };
+            _library = new LibraryRun(p, tools, this) { Priority = _app.FfmpegPriority, Window = _passWindow, Parallel = Parallel, QueueOnly = true, StopAfterCurrent = StopRequested };
             if (IsPaused) _library.Pause();
             await _library.RunAsync(ct);
             var left = WorkQueue.ReadFor(p.OutputDir, p.InputDir);
