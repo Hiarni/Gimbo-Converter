@@ -430,6 +430,7 @@ public sealed class LibraryRun : IFileSkip
                     // Ungültige Pfade (Ziel außerhalb, Ausgabe gleich Quelle) bessern sich nicht von selbst: austragen, sonst kämen sie ewig wieder.
                     var final = !tooNew && end.Outcome is not (Outcome.Cancelled or Outcome.OtherPc) && reason != ManualSkipReason
                                 && !(end.Outcome == Outcome.Error && attempt.State.NotTheFile && !attempt.State.Marked && attempt.Paths.Problem is null);
+                    if (final) NoteArrivals();
                     // Nur Erledigtes deckt einen später eingereihten Eintrag ab; sonst bliebe die Datei trotz Eintrag liegen.
                     lock (_qLock) { if (final) _finishedAt[file] = DateTime.UtcNow; else _finishedAt.Remove(file); }
                     // Beim Bearbeiten doch noch zu neu (wird geschrieben) oder die Quelle hat sich beim Kodieren geändert (wächst noch):
@@ -865,9 +866,38 @@ public sealed class LibraryRun : IFileSkip
         // der während des Kodierens dazukam und erst danach gelesen wurde, als später und die Datei käme doppelt dran.
         // AddedUtc nur von diesem PC: die Uhr eines anderen kann nachgehen, dann fiele ein echter neuer Auftrag weg.
         var seen = _qSeenAt.GetValueOrDefault(e.Id, DateTime.UtcNow);
+        if (_qArrived.TryGetValue(e.Id, out var arrived) && arrived < seen) seen = arrived;
         if (e.AddedUtc > DateTime.MinValue && e.AddedUtc < seen && e.AddedBy.Equals(FileLock.ComputerName, StringComparison.OrdinalIgnoreCase))
             seen = e.AddedUtc;
         return done >= seen;
+    }
+
+    // Wann ein Eintrag zum ersten Mal in der Warteschlange stand, auch ohne ihn schon zu übernehmen (dafür _qSeenAt).
+    private readonly Dictionary<string, DateTime> _qArrived = [];
+
+    // Vor dem Ende einer Datei: nur so ist ein Eintrag eines anderen PCs aus dieser Zeit von einem späteren, neuen Auftrag zu unterscheiden.
+    private void NoteArrivals()
+    {
+        if (!UseQueue && !QueueOnly || QueueOutage() || !WorkQueue.TryRead(_p.OutputDir, out var list)) return;
+        var now = DateTime.UtcNow;
+        lock (_qLock) foreach (var e in list) _qArrived.TryAdd(e.Id, now);
+    }
+
+    // Noch nicht aufgelöste Ordner für QueueFinished: null = hat noch Offenes. Gemerkt, damit das Warten den Ordner nicht dauernd durchsucht.
+    private readonly Dictionary<string, List<string>?> _qPeek = [];
+
+    private List<string>? FinishedFolder(QueueEntry e)
+    {
+        bool AllFinished(List<string>? files) => files is not null && files.All(_finishedAt.ContainsKey);
+        lock (_qLock) if (_qPeek.TryGetValue(e.Id, out var known) && !AllFinished(known)) return null;
+        if (!QueueEntry.IsSafeRelative(e.Relative) || !Directory.Exists(Path.Combine(_p.InputDir, e.Relative))) return null;
+        var x = ExpandQueueEntry(e);
+        var files = x.Keep || x.Fresh ? null : x.Files;
+        lock (_qLock)
+        {
+            _qPeek[e.Id] = files;
+            return AllFinished(files) ? files : null;
+        }
     }
 
     // Kein Eintrag dieser Quelle mehr offen. Fertige werden dabei ausgetragen: das geschähe sonst erst beim nächsten Griff in die Warteschlange.
@@ -875,15 +905,22 @@ public sealed class LibraryRun : IFileSkip
     {
         // Im Aussetzer der gemeinsamen Ablage ist die lokale Liste leer, die echte nicht.
         if (QueueOutage() || !WorkQueue.TryRead(_p.OutputDir, out var list) || QueueOutage()) return false;
+        var mine = list.Where(e => DataStore.IsSource(_p.OutputDir, _p.InputDir, e.Source)).ToList();
+        List<QueueEntry> open;
+        lock (_qLock)
+            open = mine.Where(e => e.IsFile != true && !_qFiles.ContainsKey(e.Id) && !_qRemoveLater.Contains(e.Id) && !_qExhausted.Contains(e.Id)
+                                   && !_qRetryAt.ContainsKey(e.Id) && !_qWaitFor.Contains(e.Id)).ToList();
+        var folders = new Dictionary<string, List<string>>();
+        foreach (var e in open) if (FinishedFolder(e) is { } files) folders[e.Id] = files;
         var done = new List<string>();
         lock (_qLock)
         {
-            foreach (var e in list.Where(e => DataStore.IsSource(_p.OutputDir, _p.InputDir, e.Source)))
+            foreach (var e in mine)
             {
                 if (_qRemoveLater.Contains(e.Id)) continue;
                 if (_qRetryAt.ContainsKey(e.Id) || _qWaitFor.Contains(e.Id)) return false;
                 if (_qExhausted.Contains(e.Id)) continue;
-                if (!_qFiles.TryGetValue(e.Id, out var files))
+                if (!_qFiles.TryGetValue(e.Id, out var files) && !folders.TryGetValue(e.Id, out files))
                 {
                     // Noch nicht aufgelöst: nur dann erledigt, wenn er genau eine Datei nennt, die dieser Lauf seither fertig hat.
                     if (!QueueEntry.IsSafeRelative(e.Relative) || e.Relative.Length == 0) return false;
@@ -2605,6 +2642,7 @@ public sealed class LibraryRun : IFileSkip
         SkipReason.PixelFormat => "Pixelformat",
         SkipReason.DolbyVision => "Dolby Vision 5",
         SkipReason.MultiVideo => "mehrere Videospuren",
+        SkipReason.AudioFormat => "Tonformat",
         SkipReason.RateTooLow or SkipReason.RateUnknown => "Datenrate",
         _ => r.ToString(),
     };

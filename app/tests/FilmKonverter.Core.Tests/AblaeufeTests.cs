@@ -392,6 +392,35 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.Empty(WorkQueue.Read(output));
     }
 
+    // Dasselbe, wenn der ganze Ordner eingereiht wird oder ein anderer PC die Datei einreiht.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Ordner_oder_anderer_PC_haelt_das_Ende_nicht_auf(bool folder)
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipHevc = true;
+        var file = Path.Combine(input, "Serie", "S01E01.mkv");
+        File.Copy(m.Hevc8, file);
+        LibraryRun? run = null;
+        var from = TimeSpan.FromTicks((DateTime.Now.TimeOfDay + TimeSpan.FromHours(3)).Ticks % TimeSpan.TicksPerDay);
+        var to = TimeSpan.FromTicks((from + TimeSpan.FromHours(1)).Ticks % TimeSpan.TicksPerDay);
+        var w = new Watch
+        {
+            OnStarted = _ =>
+            {
+                Assert.Equal(1, WorkQueue.Add(output, input, [folder ? Path.Combine(input, "Serie") : file], folder ? FileLock.ComputerName : "PC-ANDERS"));
+                run!.Window = new TimeWindow(from, to);
+            },
+        };
+        run = new LibraryRun(p, m.Tools, w) { UseQueue = true, Cache = null, WriteStatsLog = false, WindowPollInterval = TimeSpan.FromMilliseconds(20) };
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await run.RunAsync(cts.Token);
+        Assert.False(cts.IsCancellationRequested);
+        Assert.Single(w.Ends);
+        Assert.Empty(WorkQueue.Read(output));
+    }
+
     // Ein später eingereihter Ordner verlangt für eine schon fertige Datei einen weiteren Versuch: der Lauf darf ihn nicht als erledigt austragen.
     [Fact]
     public async Task Ordner_mit_schon_fertiger_Datei_bleibt_bis_zum_weiteren_Versuch_in_der_Warteschlange()
