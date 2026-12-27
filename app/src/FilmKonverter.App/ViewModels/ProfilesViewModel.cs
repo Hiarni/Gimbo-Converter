@@ -156,25 +156,10 @@ public sealed partial class ProfilesViewModel : ObservableObject
         set { if (Selected is not null) { Selected.GpuPipeline = value; NotifyVideo(); } }
     }
 
-    public string VideoSummary
-    {
-        get
-        {
-            if (Selected is null) return "";
-            var parts = new List<string> { Selected.LimitsResolution ? $"max. {Selected.MaxWidth}x{Selected.MaxHeight}" : L.T("Originalauflösung", "original resolution") };
-            if (Selected.MaxFps > 0) parts.Add($"max. {Selected.MaxFps} fps");
-            if (Selected.Deinterlace == DeinterlaceMode.Off) parts.Add(L.T("kein Deinterlacing", "no deinterlacing"));
-            if (Selected.TenBit) parts.Add("10 Bit");
-            if (Selected.UsesGpuPipeline) parts.Add(L.T("GPU-Kette", "GPU pipeline"));
-            else if (Selected.HardwareDecode) parts.Add(L.T("GPU-Dekodierung", "GPU decoding"));
-            return string.Join(" · ", parts);
-        }
-    }
-
     private void NotifyVideo()
     {
         foreach (var n in new[] { nameof(Resolution), nameof(IsCustomResolution), nameof(CustomWidth), nameof(CustomHeight), nameof(MaxFps),
-                     nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(SelectedSummary) })
+                     nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(SelectedSummary) })
             OnPropertyChanged(n);
     }
 
@@ -199,7 +184,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice), nameof(QualityLabel), nameof(QualityHint), nameof(Basis), nameof(Order), nameof(ExtensionsText),
         nameof(Quality), nameof(QpI), nameof(QpP), nameof(AqStrength), nameof(Lookahead), nameof(SelectedSummary), nameof(EarlyAbortPercent), nameof(EarlyAbortText), nameof(HdrHint),
         nameof(ForcedMode), nameof(Target), nameof(ForcedHint), nameof(Name), nameof(Resolution), nameof(IsCustomResolution), nameof(CustomWidth),
-        nameof(CustomHeight), nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(SsimMinText), nameof(TargetSsimText),
+        nameof(CustomHeight), nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(SsimMinText), nameof(TargetSsimText),
         nameof(TargetCodec), nameof(CodecHint),
         nameof(InputDir), nameof(OutputDir))]
     private Profile? _selected;
@@ -237,7 +222,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
             Selected.Encoder = value;
             Quality = Selected.Quality; // neu begrenzen: AV1 erlaubt mehr als HEVC (55 bei hevc_nvenc ließe jede Datei scheitern)
             foreach (var n in new[] { nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc), nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice),
-                         nameof(QualityLabel), nameof(QualityHint), nameof(SelectedSummary), nameof(HdrHint), nameof(VideoSummary), nameof(CodecHint) })
+                         nameof(QualityLabel), nameof(QualityHint), nameof(SelectedSummary), nameof(HdrHint), nameof(CodecHint) })
                 OnPropertyChanged(n);
             RefreshListSoon();
             _ = CheckCodecAsync();
@@ -717,7 +702,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         _selected = p;
         OnPropertyChanged(nameof(Selected));
         foreach (var n in new[] { nameof(SelectedSummary), nameof(ExtensionsText), nameof(Quality), nameof(QpI), nameof(QpP), nameof(AqStrength), nameof(Lookahead), nameof(Order), nameof(Basis), nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc), nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice), nameof(QualityLabel), nameof(QualityHint), nameof(ForcedMode), nameof(Target), nameof(Resolution), nameof(IsCustomResolution),
-                     nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(VideoSummary), nameof(InputDir), nameof(OutputDir),
+                     nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(InputDir), nameof(OutputDir),
                      nameof(TargetCodec), nameof(CodecHint), nameof(EarlyAbortPercent), nameof(EarlyAbortText) })
             OnPropertyChanged(n);
         Persist();
