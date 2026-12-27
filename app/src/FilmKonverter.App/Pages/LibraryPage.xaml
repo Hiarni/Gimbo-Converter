@@ -8,6 +8,31 @@
     xmlns:c="clr-namespace:FilmKonverter.App.Controls"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     x:Name="Root">
+    <UserControl.Resources>
+        <!-- Nur sichtbare Einträge aufbauen: bei tausenden hinge das Fenster sonst. -->
+        <Style x:Key="VirtualList" TargetType="ItemsControl">
+            <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+            <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer b:Wheel.ScrollPage="True" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
     <Grid Margin="40,8,40,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -158,21 +183,7 @@
                             Grid.Row="2"
                             Margin="20,0,12,12"
                             ItemsSource="{Binding Groups}"
-                            ScrollViewer.CanContentScroll="True"
-                            VirtualizingPanel.IsVirtualizing="True"
-                            VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
-                            <ItemsControl.Template>
-                                <ControlTemplate TargetType="ItemsControl">
-                                    <ScrollViewer b:Wheel.ScrollPage="True" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                                        <ItemsPresenter />
-                                    </ScrollViewer>
-                                </ControlTemplate>
-                            </ItemsControl.Template>
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <VirtualizingStackPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
+                            Style="{StaticResource VirtualList}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Margin="0,3,14,3" Background="Transparent" ToolTip="{Binding Tooltip}">
@@ -261,11 +272,10 @@
                             <TextBlock Style="{StaticResource EmptyText}" Text="{Binding DuplicatesSummary}" />
                         </StackPanel>
                     </Border>
-                    <ScrollViewer Grid.Row="1" b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto" Visibility="{Binding Duplicates.Count, Converter={StaticResource PosVis}}">
-                        <ItemsControl Margin="0,0,12,0" ItemsSource="{Binding Duplicates}">
+                        <ItemsControl Grid.Row="1" ItemsSource="{Binding Duplicates}" Style="{StaticResource VirtualList}" Visibility="{Binding Duplicates.Count, Converter={StaticResource PosVis}}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Margin="0,0,0,10" Padding="18,14" Style="{StaticResource Panel}">
+                                    <Border Margin="0,0,12,10" Padding="18,14" Style="{StaticResource Panel}">
                                         <StackPanel>
                                             <DockPanel Margin="0,0,0,8">
                                                 <c:UiChip Margin="10,0,0,0" DockPanel.Dock="Right" Text="{Binding Subtitle}" Tone="Purple" />
@@ -302,7 +312,6 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </ScrollViewer>
                 </Grid>
             </TabItem>
 
@@ -322,8 +331,7 @@
                         </StackPanel>
                     </Border>
                     <Border Grid.Row="1" Padding="16,10" VerticalAlignment="Stretch" Visibility="{Binding Missing.Count, Converter={StaticResource PosVis}}" Margin="0" Style="{StaticResource Panel}">
-                        <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl ItemsSource="{Binding Missing}">
+                            <ItemsControl ItemsSource="{Binding Missing}" Style="{StaticResource VirtualList}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Margin="0,5">
@@ -341,7 +349,6 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </ScrollViewer>
                     </Border>
                 </Grid>
             </TabItem>
