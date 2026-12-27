@@ -170,6 +170,16 @@ public sealed class RepairRunTests(TestMedia m)
     }
 
     [Fact]
+    public void Kleine_Tonstoerung_unter_der_Grenze_wird_genannt()
+    {
+        static RunResult R(int n) => new(0, false, "", false, []) { DecodeErrorCount = n };
+        var source = new MediaInfo { DurationSeconds = 3600 };
+        Assert.False(DurationCheck.AudioDamaged(source, R(3)));
+        Assert.NotEqual("", DurationCheck.AudioFlawText(R(3)));
+        Assert.Equal("", DurationCheck.AudioFlawText(R(0)));
+    }
+
+    [Fact]
     public void Verkuerzte_Tonspur_faellt_auf_auch_wenn_das_Video_laenger_ist()
     {
         static StreamInfo A(double s) => new() { CodecType = "audio", DurationSeconds = s };

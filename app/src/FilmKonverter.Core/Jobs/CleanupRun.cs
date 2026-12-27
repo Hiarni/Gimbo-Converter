@@ -564,6 +564,8 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                     else problem = L.T($"Original zu stark beschädigt (Ergebnis hätte {outp} statt {src} Videobilder)", $"original too damaged (result would have {outp} instead of {src} video frames)");
                 }
             }
+            if (problem is null && audio.Tracks.Any(t => t.Convert) && DurationCheck.AudioFlawText(res) is { Length: > 0 } flaw)
+                Info(L.T("Hinweis", "Note"), L.T($"Ton: {flaw}.", $"Audio: {flaw}."), LineKind.Warn);
             if (problem is not null) { FileReplace.TryDeleteOwned(lk, temp); return Plain(new FileEnd(Outcome.Error, L.T($"Verworfen: {problem}. Original bleibt.", $"Discarded: {problem}. The original stays."))); }
 
             var newBytes = new FileInfo(temp).Length;

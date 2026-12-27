@@ -64,6 +64,10 @@ public static class DurationCheck
     public static bool AudioDamaged(MediaInfo source, RunResult run) =>
         Math.Max(run.DecodeErrorCount, run.ErrorLines.Count) > Math.Max(20, source.DurationSeconds / 10);
 
+    /// <summary>Einzelne Störstellen unter der Grenze von <see cref="AudioDamaged"/>: das Ergebnis gilt, der Hinweis nennt sie.</summary>
+    public static string AudioFlawText(RunResult run) => Math.Max(run.DecodeErrorCount, run.ErrorLines.Count) > 0
+        ? L.T("der Ton hatte schon im Original Störstellen, dort sind kurze Aussetzer möglich", "the audio already had faults in the original, short dropouts are possible there") : "";
+
     public static bool AudioCut(MediaInfo source, StreamInfo? from, StreamInfo? to) =>
         from is { DurationSeconds: > 0 } && to is { DurationSeconds: > 0 } && to.DurationSeconds < from.DurationSeconds - StartOffset(source) - 1;
 

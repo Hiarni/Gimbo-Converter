@@ -340,6 +340,7 @@ public sealed class RepairRun(FfmpegTools tools, IRepairObserver observer)
             }
             if (OperatingSystem.IsWindows()) { try { File.SetCreationTimeUtc(file, created); } catch { } }
             try { File.SetLastWriteTimeUtc(file, CleanupRun.TouchedTime(written)); } catch { }
+            if (plan.Audio.Count > 0 && DurationCheck.AudioFlawText(res) is { Length: > 0 } flaw) all += L.T($"; Hinweis: {flaw}", $"; note: {flaw}");
             return new RepairResult(RepairOutcome.Repaired, L.T($"Repariert: {all}", $"Repaired: {all}"), oldBytes, newBytes);
         }
         catch (OperationCanceledException)
