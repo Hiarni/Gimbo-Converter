@@ -331,6 +331,9 @@ public static partial class EpisodeParser
         var tokens = !spaced ? s.Split(new[] { '.', ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
             : s.Split(new[] { ' ', '_' }, StringSplitOptions.RemoveEmptyEntries)
                 .SelectMany(t => t.Contains('.') && t.Split('.').Any(IsReleaseToken) ? t.Split('.', StringSplitOptions.RemoveEmptyEntries) : [t]).ToArray();
+        // „S02E05 - Internal“: ein einzelnes Wort nach einem Trennstrich ist der Titel, keine Release-Angabe.
+        if (!series && tokens.Length == 1 && LoneTitles.Contains(tokens[0]) && char.IsUpper(tokens[0][0]) && tokens[0].Skip(1).All(char.IsLower)
+            && rest.TrimStart() is ['-' or '–' or '—', ' ', ..]) return tokens[0];
         var kept = new List<string>();
         for (var i = 0; i < tokens.Length; i++)
         {
@@ -439,6 +442,9 @@ public static partial class EpisodeParser
 
     // Release-Angaben, die auch als letztes Titelwort vorkommen.
     private static readonly HashSet<string> EndWords = new(StringComparer.OrdinalIgnoreCase) { "web", "complete" };
+
+    // Release-Angaben, die allein nach einem Trennstrich ein Folgentitel sind.
+    private static readonly HashSet<string> LoneTitles = new(StringComparer.OrdinalIgnoreCase) { "web", "complete", "internal", "proper" };
 
     // „DVD-Komplott“, „SD-Karte“: Angabe mit angehängtem Wort, keine Gruppe wie „WEB-DL“ oder „x264-FLUX“.
     private static bool TagCompound(string t)

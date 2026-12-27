@@ -187,6 +187,15 @@ public sealed class NamenErkennungFixTests
     [InlineData("Show.S01E01.SUBFRENCH.1080p.WEB")]
     public void Kuerzel_sind_kein_Folgentitel(string name) => Assert.Equal("", EpisodeParser.Parse(name, null).Title);
 
+    [Theory]
+    [InlineData("Show - S02E05 - Internal", "Internal")]
+    [InlineData("Show - S02E05 - Complete", "Complete")]
+    [InlineData("Show - S02E05 - German", "")]
+    [InlineData("Show - S02E05 - WEBRip", "")]
+    [InlineData("Show.S02E05.Internal", "")]
+    [InlineData("Show - S02E05 - INTERNAL", "")]
+    public void Ein_Wort_nach_dem_Trennstrich_ist_der_Titel(string name, string title) => Assert.Equal(title, EpisodeParser.Parse(name, null).Title);
+
     private static string NameAus(string folder, string file, string nfo, string template)
     {
         var root = Path.Combine(Path.GetTempPath(), "gimbo-namen-" + Guid.NewGuid().ToString("N"));
