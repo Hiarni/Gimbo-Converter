@@ -71,10 +71,13 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
         }
     }
 
+    /// <summary>Kein Fortschritt so lange (NAS weg): ffmpeg beenden, sonst blockierte der Test alle weiteren Läufe.</summary>
+    public TimeSpan StallTimeout { get; init; } = TimeSpan.FromMinutes(15);
+
     // SSIM-Messläufe angemeldet wie die Ausschnitte: Pause hält sie an.
     private async Task<string> MeasureRunAsync(IReadOnlyList<string> args, CancellationToken ct)
     {
-        var res = await RunTrackedAsync(new FfmpegRun(tools.FfmpegPath, args, new RunOptions { Priority = Priority }), null, ct).ConfigureAwait(false);
+        var res = await RunTrackedAsync(new FfmpegRun(tools.FfmpegPath, args, new RunOptions { Priority = Priority, StallTimeout = StallTimeout + TimeSpan.FromSeconds(2 * LibraryRun.TrimStart(args)) }), null, ct).ConfigureAwait(false);
         if (res.Cancelled) throw new OperationCanceledException(ct);
         return string.Join('\n', res.ErrorLines);
     }
@@ -116,7 +119,12 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
             DataStore.CleanTestClips(dir, TimeSpan.FromDays(3));
             double startSec = profile.TestStartSeconds;
             double len = profile.TestLengthSeconds;
-            if (media.DurationSeconds > 0 && startSec + len > media.DurationSeconds) startSec = Math.Floor(media.DurationSeconds / 3);
+            if (media.PlaySeconds > 0 && startSec + len > media.PlaySeconds)
+            {
+                startSec = Math.Floor(media.PlaySeconds / 3);
+                // Mit der eingestellten Länge lägen die Messstellen der Bildqualität hinter dem Ende.
+                len = Math.Min(len, Math.Max(1, Math.Floor(media.PlaySeconds - startSec)));
+            }
             ClipStart = startSec;
             ClipLength = len;
             var ss = startSec.ToString(Fmt.Inv);
@@ -232,14 +240,16 @@ public sealed class TestRun(Profile profile, FfmpegTools tools, IRunObserver obs
         var (preInput, outCut) = _cut ??= await LibraryRun.ProbeCutAsync(tools, source, media, plan.Video.Index, new ProbeClip(startSec, len), ct);
         var args = ArgsBuilder.BuildEncode(enc, plan, source, output, preInput);
         if (outCut.Length > 0) args.InsertRange(args.Count - 1, outCut);
-        var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = len, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps, Priority = Priority });
+        var run = new FfmpegRun(tools.FfmpegPath, args, new RunOptions { DurationSeconds = len, SourceFps = plan.OutputFps > 0 ? plan.OutputFps : media.Fps, Priority = Priority,
+            // Ohne Sprungpunkt dekodiert ffmpeg bis zum Ausschnitt durch, ohne dass sich der Fortschritt bewegt.
+            StallTimeout = preInput.Length == 0 && startSec > 0 ? StallTimeout + TimeSpan.FromSeconds(2 * startSec) : StallTimeout });
         // Anteil der ganzen Datei mitgeben: Ring, Karte und Taskleiste liefen sonst je Ausschnitt von 0 auf 100 % und wieder zurück.
         return await RunTrackedAsync(run, new SyncProgress<ProgressInfo>(pi => observer.Progress(clipName, pi with { FileFraction = RunProgress.ClipFraction(clipIndex, clipCount, pi.Fraction) })), ct);
     }
 
     private async Task<(bool Ok, bool WithAudio)> CutReferenceAsync(string source, string reference, int videoIndex, string ss, string tt, CancellationToken ct)
     {
-        string[] pre = Path.GetExtension(source).ToLowerInvariant() is ".avi" or ".divx" or ".xvid" ? ["-fflags", "+genpts"] : [];
+        string[] pre = ArgsBuilder.NeedsTimestamps(source) ? ["-fflags", "+genpts"] : [];
         // Erst mit Untertiteln, dann ohne (mov_text passt nicht in MKV), zuletzt nur das Video (LPCM, pcm_dvd, s302m passen auch nicht).
         foreach (var (subs, audio) in new[] { (true, true), (false, true), (false, false) })
         {

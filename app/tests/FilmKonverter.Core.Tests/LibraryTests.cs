@@ -232,6 +232,35 @@ public sealed class LibraryTests(TestMedia m)
     }
 
     [Fact]
+    public async Task Testmodus_kuerzt_den_Ausschnitt_auf_das_kurze_Video()
+    {
+        // Voreinstellung 10 min / 2 min, das Video hat 24 s: die Messstellen lägen sonst hinter dem Ende.
+        var (p, input, _) = NewLibrary(("E/Kurz.mkv", m.Long720));
+        p.TestValues = "30";
+        var run = new TestRun(p, m.Tools, new Recorder());
+        var rows = await run.RunAsync(Path.Combine(input, "E", "Kurz.mkv"), CancellationToken.None);
+        Assert.InRange(run.ClipLength, 1, 24 - run.ClipStart);
+        Assert.NotNull(rows.Single(r => r.Clip == "CRF30").Ssim);
+    }
+
+    [SkippableFact]
+    public async Task Testmodus_mit_haengendem_ffmpeg_endet()
+    {
+        var (p, input, output) = NewLibrary(("E/Probe.mkv", m.Long720));
+        p.TestStartSeconds = 5;
+        p.TestLengthSeconds = 4;
+        p.TestValues = "30";
+        var tools = await ScriptFfmpeg.CreateAsync(Path.Combine(output, "wrap"), m.Tools, """
+            case " $* " in *" libx265 "*) sleep 120; exit 1;; esac
+            exec "$REAL" "$@"
+            """);
+        var run = new TestRun(p, tools, new Recorder()) { StallTimeout = TimeSpan.FromSeconds(2) };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Empty(await run.RunAsync(Path.Combine(input, "E", "Probe.mkv"), CancellationToken.None));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(60), sw.Elapsed.ToString());
+    }
+
+    [Fact]
     public async Task Fortschritt_aus_Frames_und_Pause()
     {
         var args = new List<string> { "-hide_banner", "-y", "-i", m.Long720, "-map", "0:v", "-c:v", "libx265", "-preset", "fast",
