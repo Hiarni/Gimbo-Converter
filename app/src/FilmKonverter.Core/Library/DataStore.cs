@@ -935,7 +935,9 @@ public static class DataStore
                 stamp = StampOf(path);
             }
             PendingSeen[local] = (stamp, set);
-            // Nach dem Löschen im selben Aussetzer neu geschrieben: nicht mehr gemeinsam löschen.
+            // Nach dem Löschen im selben Aussetzer neu geschrieben: nicht mehr gemeinsam löschen. Fehlvermerke schon: der Abgleich
+            // führt sie zeilenweise zusammen, die zurückgesetzten Fehlversuche kämen sonst wieder.
+            if (ErrorMarks.TryParseName(file, out _, out _)) return;
             var deleted = CachedDeleted(local);
             if (deleted.Remove(rel))
             {
@@ -1147,14 +1149,15 @@ public static class DataStore
         HashSet<string> pending;
         lock (PendingLock) pending = ReadPending(local);
         var failed = new HashSet<string>(PathCmp);
+        // Zuerst löschen: danach Neugeschriebenes darf nicht mit dem Zurückgesetzten zusammengeführt werden.
+        var deleteFailed = ApplyDeleted(local, shared);
         if (outages.Count > 0 || pending.Count > 0)
         {
             var now = DateTime.UtcNow;
             var windows = outages.Select(o => (o.Since, o.Until ?? now)).ToList();
-            PushNewer(local, MarksName, shared, windows, pending, failed);
-            PushNewer(local, VerifyName, shared, windows, pending, failed);
+            PushNewer(local, MarksName, shared, windows, pending, failed, deleteFailed);
+            PushNewer(local, VerifyName, shared, windows, pending, failed, deleteFailed);
         }
-        var deleteFailed = ApplyDeleted(local, shared);
 
         var due = force || restore || outages.Count > 0 || !LastMirror.TryGetValue(shared, out var last) || DateTime.UtcNow - last >= MirrorEvery;
         // Liess sich der lokale Spiegel beim Zurueckspielen nicht einmal auflisten, ist unbekannt, was fehlt: nicht angleichen.
@@ -1558,7 +1561,7 @@ public static class DataStore
     // geschoben, kaemen dort inzwischen geloeschte Vermerke anderer PCs zurueck. Eine gleich alte oder neuere gemeinsame Datei wird nie
     // ueberschrieben; was nicht klappt, landet in failed (relativ zu local).
     private static void PushNewer(string local, string name, string shared, List<(DateTime Since, DateTime Until)> windows,
-        HashSet<string> pending, HashSet<string> failed)
+        HashSet<string> pending, HashSet<string> failed, HashSet<string> notDeleted)
     {
         var from = Path.Combine(local, name);
         var to = Path.Combine(shared, name);
@@ -1585,6 +1588,8 @@ public static class DataStore
                 var ahead = skew > TimeSpan.Zero ? skew : TimeSpan.Zero;
                 var inOutage = windows.Any(o => w >= o.Since + ahead - slack && w <= o.Until + ahead);
                 if (!inOutage && !pending.Contains(rel)) continue;
+                // Der alte Stand ließ sich noch nicht löschen: beides beim nächsten Abgleich.
+                if (notDeleted.Contains(rel)) { failed.Add(rel); continue; }
                 var t = new FileInfo(Path.Combine(to, Path.GetRelativePath(from, fi.FullName)));
                 // Fehlvermerke zeilenweise zusammenführen statt nach Zeit zu entscheiden: die Schreibzeiten stammen von
                 // zwei Uhren (NAS und PC), und ein im Aussetzer dazugekommener Fehlversuch darf nicht verloren gehen.

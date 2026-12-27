@@ -309,6 +309,27 @@ public sealed class Runde7AblageTests
     }
 
     [Fact]
+    public void Im_Aussetzer_zurueckgesetzt_und_neu_gescheitert_zaehlt_nur_der_neue_Fehlversuch()
+    {
+        var lib = NewLib();
+        DataStore.Sync(lib.Target, force: true);
+        Assert.Equal(1, ErrorMarks.Add(Paths(lib, "Serie", "Folge.mkv"), 1234, "alt"));
+        Assert.Equal(2, ErrorMarks.Add(Paths(lib, "Serie", "Folge.mkv"), 1234, "alt"));
+        DataStore.Sync(lib.Target, force: true);
+
+        var away = Offline(lib);
+        Assert.Equal(1, ErrorMarks.Clear(Paths(lib, "Serie", "Folge.mkv")));
+        Assert.Equal(1, ErrorMarks.Add(Paths(lib, "Serie", "Folge.mkv"), 1234, "neu"));
+        Online(lib, away);
+        DataStore.Sync(lib.Target);
+        DataStore.Sync(lib.Target, force: true);
+
+        var mark = ErrorMarks.Get(Paths(lib, "Serie", "Folge.mkv"), 1234)!;
+        Assert.Equal((1, false, "neu"), (mark.Count, mark.Blocks, mark.Reason));
+        Assert.False(DataStore.HasPending(lib.Target));
+    }
+
+    [Fact]
     public void Im_Aussetzer_geloeschte_Vermerke_werden_an_die_Liste_angehaengt()
     {
         var lib = NewLib();
