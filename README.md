@@ -46,8 +46,8 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 | **Werkzeuge** | Testmodus mit Bildvergleich, Nachbessern, Prüflauf auf beschädigte Dateien |
 | **Explorer und Infobereich** | Rechtsklickmenü für Dateien und Ordner, Fortschrittskarte, Pause, „Danach“ (Standby, Herunterfahren), Benachrichtigungen |
 | **Hintergrund** | Start mit Windows, Dauerbetrieb, Zeitfenster, Pause bei Spielen oder wenn jemand am PC arbeitet, Nachricht aufs Handy (ntfy, Discord) |
-| **Updates** | Gimbo und ffmpeg täglich prüfen, Neuerungen vorab sehen, installieren auf Knopfdruck oder automatisch in Arbeitspausen |
-| **Einstellungen** | Hell, dunkel oder wie Windows, Deutsch oder Englisch, alles in einer Datei sichern und wiederherstellen |
+| **Updates** | Gimbo und ffmpeg täglich prüfen, Neuerungen vorab sehen; Gimbo auf Knopfdruck oder automatisch in Arbeitspausen, ffmpeg immer erst nach Rückfrage |
+| **Einstellungen** | Hell, dunkel oder wie Windows, Seitenleiste mit Beschriftung oder nur mit Symbolen, Deutsch oder Englisch, alles in einer Datei sichern und wiederherstellen |
 
 **Was geht und was nicht:** Läuft unter Windows 10/11 (64 Bit), Quellen auf lokalen Platten oder NAS-Freigaben, Ausgabe als MKV oder MP4. Kein macOS oder Linux, keine kopiergeschützten Medien.
 
