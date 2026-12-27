@@ -365,6 +365,71 @@ public sealed class AblaeufeMediaTests(TestMedia m)
         Assert.Empty(WorkQueue.Read(output));
     }
 
+    // Während die Datei über die normale Liste läuft, wird sie auch noch eingereiht: der Lauf deckt den Eintrag ab und endet.
+    [Fact]
+    public async Task Laufende_Datei_zusaetzlich_eingereiht_haelt_das_Ende_nicht_auf()
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipHevc = true;
+        var file = Path.Combine(input, "Serie", "S01E01.mkv");
+        File.Copy(m.Hevc8, file);
+        LibraryRun? run = null;
+        var from = TimeSpan.FromTicks((DateTime.Now.TimeOfDay + TimeSpan.FromHours(3)).Ticks % TimeSpan.TicksPerDay);
+        var to = TimeSpan.FromTicks((from + TimeSpan.FromHours(1)).Ticks % TimeSpan.TicksPerDay);
+        var w = new Watch
+        {
+            OnStarted = _ =>
+            {
+                Assert.Equal(1, WorkQueue.Add(output, input, [file], FileLock.ComputerName));
+                run!.Window = new TimeWindow(from, to);
+            },
+        };
+        run = new LibraryRun(p, m.Tools, w) { UseQueue = true, Cache = null, WriteStatsLog = false, WindowPollInterval = TimeSpan.FromMilliseconds(20) };
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        await run.RunAsync(cts.Token);
+        Assert.False(cts.IsCancellationRequested);
+        Assert.Single(w.Ends);
+        Assert.Empty(WorkQueue.Read(output));
+    }
+
+    // Ein später eingereihter Ordner verlangt für eine schon fertige Datei einen weiteren Versuch: der Lauf darf ihn nicht als erledigt austragen.
+    [Fact]
+    public async Task Ordner_mit_schon_fertiger_Datei_bleibt_bis_zum_weiteren_Versuch_in_der_Warteschlange()
+    {
+        var p = NewProfile(out var input, out var output);
+        p.SkipHevc = true;
+        var (first, second) = (Path.Combine(input, "Serie", "S01E01.mkv"), Path.Combine(input, "Serie", "S01E02.mkv"));
+        var gate = Path.Combine(input, "Zuletzt", "Z.mkv");
+        Directory.CreateDirectory(Path.GetDirectoryName(gate)!);
+        File.Copy(m.Hevc8, second);
+        File.Copy(m.Hevc8, gate);
+        LibraryRun? run = null;
+        var from = TimeSpan.FromTicks((DateTime.Now.TimeOfDay + TimeSpan.FromHours(3)).Ticks % TimeSpan.TicksPerDay);
+        var to = TimeSpan.FromTicks((from + TimeSpan.FromHours(1)).Ticks % TimeSpan.TicksPerDay);
+        var w = new Watch
+        {
+            OnStarted = s =>
+            {
+                if (s.FullPath == gate)
+                {
+                    File.Copy(m.Hevc8, first);
+                    Assert.Equal(1, WorkQueue.Add(output, input, [Path.Combine(input, "Serie")], FileLock.ComputerName));
+                }
+                else if (s.FullPath == first) run!.Window = new TimeWindow(from, to);
+            },
+        };
+        run = new LibraryRun(p, m.Tools, w) { UseQueue = true, Cache = null, WriteStatsLog = false, WindowPollInterval = TimeSpan.FromMilliseconds(20) };
+        using var cts = new CancellationTokenSource();
+        var task = run.RunAsync(cts.Token);
+        await Task.WhenAny(task, Task.Delay(6000));
+        Assert.False(task.IsCompleted);
+        Assert.Single(WorkQueue.Read(output));
+        run.Window = null;
+        await task.WaitAsync(TimeSpan.FromMinutes(1));
+        Assert.Equal(4, w.Ends.Count); // E02, Z, E01 und E02 noch einmal
+        Assert.Empty(WorkQueue.Read(output));
+    }
+
     // Im Aussetzer der gemeinsamen Ablage wirkt die Warteschlange leer: der Lauf darf sich dann nicht für fertig halten.
     [Fact]
     public async Task Bei_ausgefallener_Ablage_gilt_die_Warteschlange_nicht_als_leer()

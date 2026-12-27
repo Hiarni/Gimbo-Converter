@@ -198,7 +198,7 @@ public sealed class LibraryRun : IFileSkip
             }
 
             // Alles erledigt: dann weder auf das Zeitfenster warten noch „Speicher voll“ melden, sonst käme das Herunterfahren Stunden später oder nie.
-            bool NothingLeft() => Volatile.Read(ref anyTaken) && Volatile.Read(ref next) + 1 >= files.Count
+            bool NothingLeft() => (QueueOnly || Volatile.Read(ref anyTaken)) && Volatile.Read(ref next) + 1 >= files.Count
                 && (!UseQueue && !QueueOnly || QueueFinished());
 
             async Task WorkerLoop(int slot)
@@ -614,23 +614,7 @@ public sealed class LibraryRun : IFileSkip
                         var again = false;
                         if (!_claimed.Add(f))
                         {
-                            // Läuft die Datei gerade noch oder wurde sie erst nach dem Einreihen fertig, deckt dieser Lauf den Eintrag ab.
-                            // Noch in Arbeit: der Eintrag bleibt für den nächsten Lauf stehen. Endet die Datei übersprungen oder am NAS,
-                            // ginge der Vorrang sonst verloren; gelingt sie, trägt der nächste Lauf ihn als „vorhanden“ aus.
-                            // Nur, wenn der Eintrag selbst nichts übernommen hat: seine eigenen Dateien trägt QueueFileDone aus.
-                            if (!_finishedAt.TryGetValue(f, out var done))
-                            {
-                                if (!_qClaimedFiles.Contains(f) || (_qFileEntry.TryGetValue(f, out var via) && via != e.Id && _qEntries.All(x => x.Id != via)))
-                                    _qKeep.Add(e.Id);
-                                continue;
-                            }
-                            // Eingereiht ist der Eintrag spätestens beim ersten Lesen, oft schon früher (AddedUtc): sonst gälte ein Eintrag,
-                            // der während des Kodierens dazukam und erst danach gelesen wurde, als später und die Datei käme doppelt dran.
-                            // AddedUtc nur von diesem PC: die Uhr eines anderen kann nachgehen, dann fiele ein echter neuer Auftrag weg.
-                            var seen = _qSeenAt.GetValueOrDefault(e.Id, DateTime.MinValue);
-                            if (e.AddedUtc > DateTime.MinValue && e.AddedUtc < seen && e.AddedBy.Equals(FileLock.ComputerName, StringComparison.OrdinalIgnoreCase))
-                                seen = e.AddedUtc;
-                            if (done >= seen) continue;
+                            if (CoveredByRun(e, f)) continue;
                             _finishedAt.Remove(f);
                             again = true;
                         }
@@ -865,6 +849,27 @@ public sealed class LibraryRun : IFileSkip
         }
     }
 
+    // Deckt dieser Lauf eine Datei, die er schon übernommen hat, auch für diesen Eintrag ab? Unter _qLock aufrufen.
+    private bool CoveredByRun(QueueEntry e, string f)
+    {
+        // Noch in Arbeit: der Eintrag bleibt für den nächsten Lauf stehen. Endet die Datei übersprungen oder am NAS,
+        // ginge der Vorrang sonst verloren; gelingt sie, trägt der nächste Lauf ihn als „vorhanden“ aus.
+        // Nur, wenn der Eintrag selbst nichts übernommen hat: seine eigenen Dateien trägt QueueFileDone aus.
+        if (!_finishedAt.TryGetValue(f, out var done))
+        {
+            if (!_qClaimedFiles.Contains(f) || (_qFileEntry.TryGetValue(f, out var via) && via != e.Id && _qEntries.All(x => x.Id != via)))
+                _qKeep.Add(e.Id);
+            return true;
+        }
+        // Eingereiht ist der Eintrag spätestens beim ersten Lesen, oft schon früher (AddedUtc): sonst gälte ein Eintrag,
+        // der während des Kodierens dazukam und erst danach gelesen wurde, als später und die Datei käme doppelt dran.
+        // AddedUtc nur von diesem PC: die Uhr eines anderen kann nachgehen, dann fiele ein echter neuer Auftrag weg.
+        var seen = _qSeenAt.GetValueOrDefault(e.Id, DateTime.UtcNow);
+        if (e.AddedUtc > DateTime.MinValue && e.AddedUtc < seen && e.AddedBy.Equals(FileLock.ComputerName, StringComparison.OrdinalIgnoreCase))
+            seen = e.AddedUtc;
+        return done >= seen;
+    }
+
     // Kein Eintrag dieser Quelle mehr offen. Fertige werden dabei ausgetragen: das geschähe sonst erst beim nächsten Griff in die Warteschlange.
     private bool QueueFinished()
     {
@@ -878,7 +883,19 @@ public sealed class LibraryRun : IFileSkip
                 if (_qRemoveLater.Contains(e.Id)) continue;
                 if (_qRetryAt.ContainsKey(e.Id) || _qWaitFor.Contains(e.Id)) return false;
                 if (_qExhausted.Contains(e.Id)) continue;
-                if (_qProgress.GetValueOrDefault(e.Id).Claimed == 0 || !_qFiles.TryGetValue(e.Id, out var files) || !files.All(_claimed.Contains)) return false;
+                if (!_qFiles.TryGetValue(e.Id, out var files))
+                {
+                    // Noch nicht aufgelöst: nur dann erledigt, wenn er genau eine Datei nennt, die dieser Lauf seither fertig hat.
+                    if (!QueueEntry.IsSafeRelative(e.Relative) || e.Relative.Length == 0) return false;
+                    var single = Path.GetFullPath(Path.Combine(_p.InputDir, e.Relative));
+                    if (!_finishedAt.ContainsKey(single)) return false;
+                    files = [single];
+                }
+                foreach (var f in files)
+                {
+                    if (!_claimed.Contains(f)) return false;
+                    if (_qFileEntry.GetValueOrDefault(f) != e.Id && !CoveredByRun(e, f)) return false;
+                }
                 _qExhausted.Add(e.Id);
                 if (ShouldRemoveQueueEntry(e.Id)) done.Add(e.Id);
             }
