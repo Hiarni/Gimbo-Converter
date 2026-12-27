@@ -50,12 +50,18 @@ public sealed class FileLock : IDisposable
 
     private static string? ReadShared(string file) => ReadShared(file, out _);
 
-    private static string? ReadShared(string file, out bool missing)
+    private static string? ReadShared(string file, out bool missing) => ReadShared(file, out missing, out _);
+
+    // Austauschbar, damit Tests einen Netzfehler nachstellen können.
+    private static Func<string, Stream> OpenShared = f => new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    // busy: Datei ist da, aber gerade geöffnet oder gesperrt (Virenscanner), im Unterschied zu einem Netzfehler.
+    private static string? ReadShared(string file, out bool missing, out bool busy)
     {
-        missing = false;
+        missing = busy = false;
         try
         {
-            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var fs = OpenShared(file);
             using var r = new StreamReader(fs);
             return r.ReadToEnd();
         }
@@ -64,8 +70,9 @@ public sealed class FileLock : IDisposable
             missing = true;
             return null;
         }
-        catch
+        catch (Exception ex)
         {
+            busy = Jobs.FileReplace.IsInUse(ex);
             return null;
         }
     }
@@ -75,22 +82,19 @@ public sealed class FileLock : IDisposable
     public LockState Check()
     {
         if (_released) return LockState.Lost;
-        var text = ReadShared(InfoFile(Folder), out var missing);
+        var text = ReadShared(InfoFile(Folder), out var missing, out var busy);
         // Leerer Text: ein Lesen genau zwischen zwei Schreibschritten (aeltere Versionen kuerzen erst, dann schreiben sie).
-        // Einmal kurz warten und nochmal lesen, bevor die Sperre als verloren gilt.
-        if (text is { Length: 0 } && !_released)
+        // Einmal kurz warten und nochmal lesen, bevor die Sperre als verloren gilt. Ebenso nach einem Lesefehler: der erste
+        // Zugriff nach dem Standby scheitert oft, und die Sperre kann inzwischen einem anderen PC gehoeren.
+        if ((text is { Length: 0 } || text is null && !missing) && !_released)
         {
             Thread.Sleep(StillOwnedRetry);
-            text = ReadShared(InfoFile(Folder), out missing);
+            text = ReadShared(InfoFile(Folder), out missing, out busy);
         }
         if (text is not null) return text.Contains(_token, StringComparison.Ordinal) ? LockState.Owned : LockState.Lost;
-        // Nicht lesbar: liegt der Sperrordner sichtbar da (Freigabeverletzung, Virenscanner), gilt sie als gehalten;
-        // ist auch er nicht erreichbar (Netzfehler), ist sie offen, nicht verloren.
-        if (!missing)
-        {
-            try { return Directory.Exists(Folder) ? LockState.Owned : LockState.Unknown; }
-            catch { return LockState.Unknown; }
-        }
+        // Nicht lesbar: nur bei Freigabeverletzung (Virenscanner) und sichtbarem Sperrordner gilt sie als gehalten;
+        // bei einem Netzfehler ist sie offen, nicht verloren.
+        if (!missing) return busy && Directory.Exists(Folder) ? LockState.Owned : LockState.Unknown;
         // info.txt fehlt: nur verloren, wenn der Ordner darueber erreichbar ist. Ist das ganze Ziel weg (NAS, WLAN,
         // Laufwerk getrennt), meldet Windows ebenfalls "nicht gefunden".
         return ParentReachable(Folder) ? LockState.Lost : LockState.Unknown;
@@ -496,15 +500,16 @@ public sealed class FileLock : IDisposable
         _timer.Dispose();
         var until = DateTime.UtcNow + TimeSpan.FromSeconds(5);
         while (Volatile.Read(ref _beating) == 1 && DateTime.UtcNow < until) Thread.Sleep(20);
+        var infoGone = false;
         try
         {
             // Ziel nicht erreichbar: nicht still aufgeben (die Sperre laege sonst bis zur Stundenregel fuer alle PCs da),
             // sondern das Loeschen nachholen, sobald es wieder geht.
-            if (!TryRelease(Folder, _token)) AddPending(Folder, _token);
+            if (!TryRelease(Folder, _token, ref infoGone)) AddPending(Folder, _token, infoGone);
         }
         catch
         {
-            AddPending(Folder, _token);
+            AddPending(Folder, _token, infoGone);
         }
         finally
         {
@@ -517,7 +522,8 @@ public sealed class FileLock : IDisposable
     }
 
     // true: erledigt (geloescht, schon weg oder inzwischen fremd). false: nicht pruefbar oder nicht loeschbar, spaeter erneut.
-    private static bool TryRelease(string folder, string token)
+    // infoGone: die eigene info.txt ist schon geloescht, nur der Ordner blieb liegen. Ohne diesen Merker saehe er wie ein fremder aus.
+    private static bool TryRelease(string folder, string token, ref bool infoGone)
     {
         string? text = null;
         var missing = false;
@@ -527,9 +533,13 @@ public sealed class FileLock : IDisposable
             if (text is not null || missing) break;
             Thread.Sleep(200);
         }
-        if (text is null) return missing && ParentReachable(folder);
+        if (text is null)
+        {
+            if (!missing || !ParentReachable(folder)) return false;
+            if (infoGone) { try { DeleteEmptied(folder); } catch { } }
+            return !infoGone || !Directory.Exists(folder);
+        }
         if (!text.Contains(token, StringComparison.Ordinal)) return true;
-        var deleted = false;
         for (var i = 0; ; i++)
         {
             try
@@ -542,12 +552,10 @@ public sealed class FileLock : IDisposable
                     {
                         if (!new StreamReader(fs).ReadToEnd().Contains(token, StringComparison.Ordinal)) return true;
                         File.Delete(info);
-                        deleted = true;
+                        infoGone = true;
                     }
-                try { Directory.Delete(folder); }
-                // Fremdes im Ordner (.DS_Store, Thumbs.db …): sonst bliebe eine Sperre ohne info.txt, die niemand mehr übernimmt.
-                // Sicher: eine neue Sperre entsteht erst, wenn der Ordner weg ist, und schreibt zuerst ihre info.txt.
-                catch (IOException) when (deleted && !File.Exists(info)) { Directory.Delete(folder, recursive: true); }
+                if (infoGone) DeleteEmptied(folder);
+                else Directory.Delete(folder);
                 return true;
             }
             catch (DirectoryNotFoundException)
@@ -565,9 +573,17 @@ public sealed class FileLock : IDisposable
         }
     }
 
+    private static void DeleteEmptied(string folder)
+    {
+        try { Directory.Delete(folder); }
+        // Fremdes im Ordner (.DS_Store, Thumbs.db …): sonst bliebe eine Sperre ohne info.txt, die niemand mehr übernimmt.
+        // Sicher: eine neue Sperre entsteht erst, wenn der Ordner weg ist, und schreibt zuerst ihre info.txt.
+        catch (IOException) when (!File.Exists(InfoFile(folder))) { Directory.Delete(folder, recursive: true); }
+    }
+
     // Freigaben, die wegen eines Aussetzers nachgeholt werden.
 
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Pending = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Folder, bool InfoGone)> Pending = new(StringComparer.Ordinal);
     private static Timer? _pendingTimer;
     private static int _pendingBusy;
 
@@ -575,9 +591,9 @@ public sealed class FileLock : IDisposable
 
     public static int PendingReleaseCount => Pending.Count;
 
-    private static void AddPending(string folder, string token)
+    private static void AddPending(string folder, string token, bool infoGone)
     {
-        Pending[token] = folder;
+        Pending[token] = (folder, infoGone);
         lock (Pending)
         {
             _pendingTimer ??= new Timer(_ => RetryPendingReleases(), null, PendingRetryInterval, PendingRetryInterval);
@@ -591,12 +607,14 @@ public sealed class FileLock : IDisposable
         if (Pending.IsEmpty || Interlocked.Exchange(ref _pendingBusy, 1) == 1) return;
         try
         {
-            foreach (var (token, folder) in Pending.ToArray())
+            foreach (var (token, (folder, gone)) in Pending.ToArray())
             {
                 bool done;
-                try { done = TryRelease(folder, token); }
+                var infoGone = gone;
+                try { done = TryRelease(folder, token, ref infoGone); }
                 catch { done = false; }
                 if (done) Pending.TryRemove(token, out _);
+                else Pending[token] = (folder, infoGone);
             }
             if (Pending.IsEmpty)
                 lock (Pending)

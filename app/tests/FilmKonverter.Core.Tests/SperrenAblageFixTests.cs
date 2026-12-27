@@ -56,6 +56,46 @@ public sealed class SperrenAblageFixTests
         Assert.False(Directory.Exists(lockDir));
     }
 
+    [SkippableFact]
+    public void Leer_gebliebener_Sperrordner_wird_nachtraeglich_entfernt()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
+        var lockDir = Path.Combine(NewRoot("lock"), "Film.lock");
+        var l = FileLock.TryAcquire(lockDir, 24, out _)!;
+        // info.txt lässt sich löschen, der Ordner nicht (wie beim NAS-Aussetzer dazwischen).
+        var rest = Path.Combine(lockDir, "rest");
+        using (new FileStream(rest, FileMode.Create, FileAccess.Write, FileShare.None)) l.Dispose();
+        Assert.True(Directory.Exists(lockDir));
+        Assert.False(File.Exists(Path.Combine(lockDir, "info.txt")));
+        FileLock.RetryPendingReleases();
+        Assert.False(Directory.Exists(lockDir));
+    }
+
+    // Nach dem Standby scheitert der erste Zugriff oft, die Sperre kann inzwischen einem anderen PC gehören.
+    [Fact]
+    public void Netzfehler_beim_Lesen_heisst_nicht_dass_die_Sperre_noch_gehalten_wird()
+    {
+        var lockDir = Path.Combine(NewRoot("lock"), "Film.lock");
+        using var l = FileLock.TryAcquire(lockDir, 24, out _)!;
+        var info = Path.Combine(lockDir, "info.txt");
+        var field = typeof(FileLock).GetField("OpenShared", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var real = (Func<string, Stream>)field.GetValue(null)!;
+        var fails = 0;
+        try
+        {
+            field.SetValue(null, (Func<string, Stream>)(f => f == info && Interlocked.Decrement(ref fails) >= 0
+                ? throw new IOException("Netzwerkname nicht mehr verfügbar", unchecked((int)0x80070040)) : real(f)));
+            fails = 1;
+            Assert.Equal(LockState.Owned, l.Check());
+            fails = 100;
+            Assert.Equal(LockState.Unknown, l.Check());
+            File.WriteAllText(info, "ANDERER-PC 2026-01-01 12:00 #abcdefabcd");
+            fails = 1;
+            Assert.Equal(LockState.Lost, l.Check());
+        }
+        finally { field.SetValue(null, real); }
+    }
+
     [Fact]
     public void Eigene_liegen_gebliebene_Sperre_wird_uebernommen_und_die_spaete_Freigabe_loescht_die_neue_nicht()
     {

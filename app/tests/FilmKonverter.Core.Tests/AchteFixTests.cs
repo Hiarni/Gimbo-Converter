@@ -54,6 +54,21 @@ public sealed class AchteFixTests
         Assert.Equal(2, WorkQueue.Read(output).Count);
     }
 
+    // Ein wartender PC liest owner.txt, während sie gelöscht wird: der Ordner blieb danach leer stehen.
+    [Fact]
+    public void Halb_geloeschte_Sperre_der_Warteschlange_bleibt_nicht_liegen()
+    {
+        var output = TestTemp.Dir("queue-half-");
+        var lockDir = Path.Combine(WorkQueue.Folder(output), "queue.lock");
+        Assert.True(WorkQueue.Modify(output, l =>
+        {
+            File.Delete(Path.Combine(lockDir, "owner.txt"));
+            l.Add(new QueueEntry { Relative = "a.mkv", IsFile = true });
+        }));
+        Assert.False(Directory.Exists(lockDir));
+        Assert.True(WorkQueue.Modify(output, l => l.Clear()));
+    }
+
     [Fact]
     public void Aufgebrochene_Sperre_ueberschreibt_die_Liste_des_anderen_nicht()
     {

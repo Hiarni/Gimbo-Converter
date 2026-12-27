@@ -221,6 +221,8 @@ public static class WorkQueue
                 var holder = LockContent(lockDir);
                 if (holder.Length > 0 && holder != me) break;
                 if (holder == me) try { Directory.Delete(lockDir, true); } catch { }
+                // Halb gelöscht (ein anderer PC las gerade owner.txt): den leeren Rest entfernen. Nicht rekursiv, falls ihn schon jemand neu belegt.
+                else if (!File.Exists(Path.Combine(lockDir, "owner.txt"))) try { Directory.Delete(lockDir); } catch { }
                 if (!Directory.Exists(lockDir)) break;
                 Thread.Sleep(200);
             }
