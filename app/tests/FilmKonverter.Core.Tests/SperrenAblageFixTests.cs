@@ -163,14 +163,15 @@ public sealed class SperrenAblageFixTests
     }
 
     [Fact]
-    public void Ein_zu_langer_Vermerkname_legt_die_gemeinsame_Ablage_nicht_still()
+    public void Ein_sehr_langer_Name_bekommt_einen_gekuerzten_Vermerk_in_der_gemeinsamen_Ablage()
     {
         var lib = NewLib();
         DataStore.Sync(lib.Target);
         Assert.Equal(SharingState.Shared, DataStore.State(lib.Target));
-        // Kodieren geht noch, aber "<Name>.G95.txt" sprengt die 255 Zeichen je Name: das liegt an der Datei, nicht am NAS.
+        // "<Name>.G95.txt" sprengte die 255 Zeichen je Name: der Vermerk trägt den gekürzten Namen.
         var longName = Paths(lib, "Serie", new string('F', 248) + ".mkv");
-        Assert.False(MarkList.Mark(longName, "G95", "ueber der Grenze", "CQ 27", 95));
+        Assert.True(MarkList.Mark(longName, "G95", "ueber der Grenze", "CQ 27", 95));
+        Assert.True(MarkList.IsMarked(longName, "G95"));
         Assert.Equal(SharingState.Shared, DataStore.State(lib.Target));
         // Andere Vermerke dieses PCs landen weiter gemeinsam, nicht für zwei Minuten nur lokal.
         Assert.True(MarkList.Mark(Paths(lib, "Serie", "Folge.mkv"), "G95", "ueber der Grenze", "CQ 27", 95));
