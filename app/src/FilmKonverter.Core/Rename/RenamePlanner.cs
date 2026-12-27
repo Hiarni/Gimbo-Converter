@@ -961,11 +961,14 @@ public static partial class RenamePlanner
                     foreach (var c in Companions(p.Output, folders)) moves.Add(new FileMove(c, Swap(c)));
                 }
                 if (!marks) continue;
-                foreach (var f in MarkList.OwnMarks(p.MarkDir, oldName)) moves.Add(new FileMove(f, Swap(f)));
+                // Vermerke sehr langer Namen tragen den gekürzten Namen.
+                var (oldMark, newMark) = (MarkList.NameFor(oldName), MarkList.NameFor(newName));
+                string SwapMark(string file) => Path.Combine(Path.GetDirectoryName(file)!, newMark + SuffixAfter(Path.GetFileName(file), oldMark));
+                foreach (var f in MarkList.OwnMarks(p.MarkDir, oldName)) moves.Add(new FileMove(f, SwapMark(f)));
                 var verifyDir = p.RelativeDir.Length == 0
                     ? DataStore.VerifyMarks(p.OutputRoot)
                     : Path.Combine(DataStore.VerifyMarks(p.OutputRoot), p.RelativeDir);
-                foreach (var f in SafeEnum(verifyDir, $"{oldName}.mkv.*.ok")) moves.Add(new FileMove(f, Swap(f)));
+                foreach (var f in SafeEnum(verifyDir, $"{oldMark}.mkv.*.ok")) moves.Add(new FileMove(f, SwapMark(f)));
             }
         }
 

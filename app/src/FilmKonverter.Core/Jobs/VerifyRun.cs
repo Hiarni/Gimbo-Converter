@@ -120,7 +120,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
                             ct.ThrowIfCancellationRequested();
                             var fi = new FileInfo(f);
                             return fi.LastWriteTime >= c || fi.CreationTime >= c
-                                   || sizes!.TryGetValue(Path.GetRelativePath(root, f), out var known) && !known.Contains(fi.Length);
+                                   || sizes!.TryGetValue(MarkList.VerifyKey(Path.GetRelativePath(root, f)), out var known) && !known.Contains(fi.Length);
                         }).ToList();
                     return (s, r);
                 }, ct);

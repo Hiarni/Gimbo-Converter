@@ -71,7 +71,7 @@ public static partial class ProblemFinder
             var source = FindSource(p, relDir, name);
             // Quelle inzwischen ersetzt (Radarr-Upgrade): der Vermerk gilt nicht mehr, Lauf und Analyse übergehen ihn auch.
             if (source is not null && !MarkList.ForThisSource(f, new LibraryPaths(p.InputDir, p.OutputDir, source))) continue;
-            list.Add(new ProblemItem(ProblemKind.SkipList, Path.Combine(relDir, name), reason, File.GetLastWriteTime(f), source, f, machine));
+            list.Add(new ProblemItem(ProblemKind.SkipList, Path.Combine(relDir, source is null ? name : Path.GetFileNameWithoutExtension(source)), reason, File.GetLastWriteTime(f), source, f, machine));
         }
 
         foreach (var g in stats.GroupBy(r => r.File, StringComparer.OrdinalIgnoreCase))
@@ -131,8 +131,9 @@ public static partial class ProblemFinder
             if (!Directory.Exists(dir)) return null;
             var exts = new HashSet<string>(p.Extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
             // Wie die Suche: von gleichnamigen Quellen zählt die größte, sonst passte die Größe im Vermerk nicht und er verschwände.
-            return Directory.EnumerateFiles(dir, name + ".*").Where(f => exts.Contains(Path.GetExtension(f))
-                    && Path.GetFileNameWithoutExtension(f).Equals(name, StringComparison.OrdinalIgnoreCase))
+            return Directory.EnumerateFiles(dir, MarkList.IsShortened(name) ? "*" : name + ".*").Where(f => exts.Contains(Path.GetExtension(f))
+                    && (Path.GetFileNameWithoutExtension(f) is var stem && stem.Equals(name, StringComparison.OrdinalIgnoreCase)
+                        || MarkList.NameFor(stem).Equals(name, StringComparison.OrdinalIgnoreCase)))
                 .OrderByDescending(f => new FileInfo(f).Length).ThenBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
         }
         catch

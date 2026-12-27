@@ -308,7 +308,9 @@ public sealed class FileLock : IDisposable
         owner = OwnerOf(seen);
         if (IsStale(lockFolder, owner, staleHours, seen))
         {
-            var grave = lockFolder + ".alt-" + Guid.NewGuid().ToString("N")[..8];
+            // Sehr lange Namen gekürzt: mit dem Anhang passte der Name auf vielen NAS nicht mehr, und die Sperre ließe sich nie übernehmen.
+            var aside = Path.Combine(Path.GetDirectoryName(lockFolder)!, MarkList.NameFor(Path.GetFileNameWithoutExtension(lockFolder)) + Path.GetExtension(lockFolder) + ".alt-");
+            var grave = aside + Guid.NewGuid().ToString("N")[..8];
             var movedAway = false;
             try
             {
@@ -330,7 +332,7 @@ public sealed class FileLock : IDisposable
                 // Früher übernommene, deren Löschen scheiterte: sonst blieben sie für immer im Medienordner.
                 try
                 {
-                    foreach (var old in Directory.EnumerateDirectories(Path.GetDirectoryName(lockFolder)!, Path.GetFileName(lockFolder) + ".alt-*"))
+                    foreach (var old in Directory.EnumerateDirectories(Path.GetDirectoryName(lockFolder)!, Path.GetFileName(aside) + "*"))
                         if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(old) > TimeSpan.FromDays(1)) try { Directory.Delete(old, recursive: true); } catch { }
                 }
                 catch { }
