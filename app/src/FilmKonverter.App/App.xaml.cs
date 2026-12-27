@@ -71,6 +71,7 @@ public partial class App : Application
             if (!_ranAsMain) return;
             SessionIsEnding = true;
             var s = AppState.Instance;
+            (MainWindow as MainWindow)?.CommitInput();
             try { s.Save(); } catch { }
             // Erst alles abbrechen, dann warten: Windows beendet das Programm beim Abmelden nach wenigen Sekunden.
             // Umbenennen und „Doppelte löschen“ nicht mitten in der Liste abbrechen (Protokoll, Warteschlange) und zuerst abwarten.
@@ -142,10 +143,16 @@ public partial class App : Application
                     MessageBox.Show(L.T("Gimbo Converter läuft schon mit Administratorrechten und lässt sich von hier aus nicht nach vorne holen. Bitte dort weiterarbeiten oder es zuerst beenden.",
                             "Gimbo Converter is already running with administrator rights and cannot be brought to the front from here. Please continue there or close it first."),
                         Title, MessageBoxButton.OK, MessageBoxImage.Information);
-                _instance.SignalFirst();
-                // Holt die laufende Instanz den Auftrag nicht ab, weil sie gerade beendet wird: selbst übernehmen.
-                // 45 s: Beenden kann Läufe bis zu 3 × 10 s abwarten.
-                if (requestFile is null || _instance.OtherIsElevated || !_instance.TakeOverIfFreed(requestFile, TimeSpan.FromSeconds(45)))
+                // Wird die laufende Instanz gerade beendet, selbst übernehmen. 45 s: Beenden kann Läufe bis zu 3 × 10 s abwarten.
+                var wait = TimeSpan.FromSeconds(45);
+                var takenOver = false;
+                if (requestFile is null) takenOver = !_instance.OtherIsElevated && _instance.ShowFirstOrTakeOver(wait);
+                else
+                {
+                    _instance.SignalFirst();
+                    takenOver = !_instance.OtherIsElevated && _instance.TakeOverIfFreed(requestFile, wait);
+                }
+                if (!takenOver)
                 {
                     // Die Instanz mit Adminrechten holt ihn nie ab: sonst liefe er beim nächsten normalen Start ungefragt.
                     if (_instance.OtherIsElevated && requestFile is not null) try { File.Delete(requestFile); } catch { }
@@ -155,7 +162,12 @@ public partial class App : Application
                     return;
                 }
             }
-            _instance.OnShowRequested(() => Dispatcher.BeginInvoke(() => { ShowMainWindow(); ScheduleShellRequests(); }));
+            _instance.OnShowRequested(() => Dispatcher.BeginInvoke(() =>
+            {
+                ShowMainWindow();
+                ScheduleShellRequests();
+                if (MainWindow is not MainWindow { IsClosing: true }) _instance?.ConfirmShown();
+            }));
         }
 
         _ranAsMain = true;

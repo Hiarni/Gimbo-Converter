@@ -345,6 +345,7 @@ public partial class MainWindow
             _hideWhenTray = false;
         }
         if (WindowState == WindowState.Minimized && AppState.Instance.Settings.MinimizeToTray && TrayAvailable) Hide();
+        else if (_ready && IsShownToUser) AppState.Instance.Home.Refresh();
     }
 
     /// <summary>Das Symbol im Infobereich ist erschienen oder verschwunden (Explorer neu gestartet, später angelegt, Einstellung geändert).</summary>
@@ -381,6 +382,8 @@ public partial class MainWindow
         {
             if (IsClosing) return;
             Show();
+            // Freier Platz und Zahlen wurden versteckt nicht aufgefrischt.
+            if (WindowState != WindowState.Minimized) AppState.Instance.Home.Refresh();
         }
         if (WindowState == WindowState.Minimized) WindowState = _lastShownState;
         Activate();
@@ -427,12 +430,20 @@ public partial class MainWindow
         IsClosing = true;
         try
         {
+            CommitInput();
             DecideClosing(e);
         }
         finally
         {
             if (e.Cancel) IsClosing = false;
         }
+    }
+
+    /// <summary>Felder übernehmen ihren Wert erst beim Verlassen: bei Alt+F4 oder „Beenden“ am Symbol ginge der zuletzt getippte verloren.</summary>
+    public void CommitInput()
+    {
+        try { System.Windows.Input.FocusManager.SetFocusedElement(this, null); }
+        catch (Exception ex) { AppState.Instance.WriteLog("Letzte Eingabe nicht übernommen: " + ex.Message); }
     }
 
     private void DecideClosing(CancelEventArgs e)

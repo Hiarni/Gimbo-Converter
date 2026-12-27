@@ -4,9 +4,11 @@ public sealed class SingleInstance : IDisposable
 {
     private const string MutexName = @"Local\GimboKonverter.Instanz";
     private const string EventName = @"Local\GimboKonverter.Anzeigen";
+    private const string ShownName = @"Local\GimboKonverter.Angezeigt";
 
     private readonly Mutex? _mutex;
     private readonly EventWaitHandle? _event;
+    private readonly EventWaitHandle? _shown;
     private bool _owner;
     private RegisteredWaitHandle? _wait;
 
@@ -34,6 +36,7 @@ public sealed class SingleInstance : IDisposable
         try
         {
             _event = new EventWaitHandle(false, EventResetMode.AutoReset, EventName);
+            _shown = new EventWaitHandle(false, EventResetMode.ManualReset, ShownName);
         }
         catch (UnauthorizedAccessException)
         {
@@ -50,6 +53,27 @@ public sealed class SingleInstance : IDisposable
     public void SignalFirst()
     {
         try { _event?.Set(); } catch { }
+    }
+
+    /// <summary>Die laufende Instanz hat ihr Fenster gezeigt.</summary>
+    public void ConfirmShown()
+    {
+        try { _shown?.Set(); } catch { }
+    }
+
+    /// <summary>Holt das Fenster der laufenden Instanz nach vorne (false). Beendet sie sich gerade, wartet dieser Start und übernimmt (true), sonst verpuffte er ohne Fenster.</summary>
+    public bool ShowFirstOrTakeOver(TimeSpan wait)
+    {
+        if (_mutex is null || _shown is null) { SignalFirst(); return false; }
+        try
+        {
+            _shown.Reset();
+            SignalFirst();
+            _owner = WaitHandle.WaitAny([_shown, _mutex], wait) == 1;
+        }
+        catch (AbandonedMutexException) { _owner = true; }
+        catch { return false; }
+        return _owner;
     }
 
     /// <summary>Wartet, bis die laufende Instanz den Auftrag abgeholt hat (false) oder sich beendet (true, diese übernimmt), sonst ginge ein Rechtsklick-Auftrag beim Beenden verloren.</summary>
@@ -77,6 +101,7 @@ public sealed class SingleInstance : IDisposable
     {
         _wait?.Unregister(null);
         _event?.Dispose();
+        _shown?.Dispose();
         if (_owner)
         {
             try { _mutex?.ReleaseMutex(); } catch { }
