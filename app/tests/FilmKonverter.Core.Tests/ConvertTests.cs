@@ -69,6 +69,56 @@ public sealed class ConvertTests(TestMedia m)
     }
 
     [Fact]
+    public async Task DVD_Datei_laesst_sich_verlustfrei_umpacken()
+    {
+        var vob = Path.Combine(NewDir(), "VTS_01_1.vob");
+        await m.Ff(["-f", "lavfi", "-i", "testsrc2=size=720x576:rate=25", "-f", "lavfi", "-i", "sine", "-t", "4",
+            "-c:v", "mpeg2video", "-bf", "2", "-g", "12", "-c:a", "mp2", "-f", "vob", vob]);
+        var (r, o) = await Convert(vob, ConvertTarget.RemuxMkv);
+        Assert.True(r.Outcome == Outcome.Encoded, r.Message);
+        Assert.Equal("mpeg2video", o!.Video!.CodecName);
+    }
+
+    [Fact]
+    public async Task Rohes_AAC_mit_falsch_geschaetzter_Laufzeit_wird_umgewandelt()
+    {
+        var aac = Path.Combine(NewDir(), "Lied.aac");
+        await m.Ff(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo:d=10", "-f", "lavfi", "-i", "anoisesrc=r=48000:d=20:a=0.8",
+            "-filter_complex", "[0][1]concat=n=2:v=0:a=1", "-c:a", "aac", "-q:a", "2", "-f", "adts", aac]);
+        Assert.True((await m.Tools.ProbeAsync(aac))!.DurationSeconds > 60);
+        var (r, o) = await Convert(aac, ConvertTarget.AudioFlac);
+        Assert.True(r.Outcome == Outcome.Encoded, r.Message);
+        Assert.InRange(o!.DurationSeconds, 29, 31);
+    }
+
+    // Virenscanner oder Medienserver hält die fertige Zwischendatei kurz ohne Löschfreigabe offen.
+    [SkippableFact]
+    public async Task Kurz_gesperrte_Zwischendatei_wirft_das_Ergebnis_nicht_weg()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
+        var dir = NewDir();
+        using var stop = new CancellationTokenSource();
+        FileStream? held = null;
+        var holder = Task.Run(async () =>
+        {
+            while (held is null && !stop.IsCancellationRequested)
+            {
+                try { if (Directory.GetFiles(dir, "*.gimbo-tmp").FirstOrDefault() is { } t) held = new FileStream(t, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); }
+                catch (IOException) { }
+                await Task.Delay(5);
+            }
+            await Task.Delay(4000);
+            held?.Dispose();
+        });
+        var (r, _) = await Convert(m.Multi, ConvertTarget.Compatible, dir);
+        stop.Cancel();
+        await holder;
+        Assert.NotNull(held);
+        Assert.True(r.Outcome == Outcome.Encoded, r.Message);
+        Assert.True(File.Exists(r.OutputPath));
+    }
+
+    [Fact]
     public async Task RemuxMkv_FromAvi_Works()
     {
         var avi = Path.Combine(NewDir(), "alt.avi");

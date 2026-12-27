@@ -14,6 +14,10 @@ public static class ArgsBuilder
         "_STATISTICS_WRITING_DATE_UTC", "_STATISTICS_WRITING_DATE_UTC-eng",
     ];
 
+    // AVI und DVD-Dateien haben nicht zu jedem Bild einen Zeitstempel; ohne -fflags +genpts bricht das Kopieren nach MKV ab.
+    public static bool NeedsTimestamps(string file) =>
+        System.IO.Path.GetExtension(file).ToLowerInvariant() is ".avi" or ".divx" or ".xvid" or ".vob" or ".mpg" or ".mpeg";
+
     public static List<string> BuildEncode(Profile p, EncodePlan plan, string input, string output, IEnumerable<string>? preInput = null)
     {
         var a = new List<string> { "-hide_banner", "-y" };
@@ -22,7 +26,7 @@ public static class ArgsBuilder
         if (!plan.VideoCopy && plan.HwFrames == Planner.CudaHwFrames) a.AddRange(CudaInput);
         else if (p.HardwareDecode && !plan.VideoCopy) a.AddRange(["-hwaccel", "auto"]);
         if (preInput is not null) a.AddRange(preInput);
-        if (plan.VideoCopy && System.IO.Path.GetExtension(input).ToLowerInvariant() is ".avi" or ".divx" or ".xvid") a.AddRange(["-fflags", "+genpts"]);
+        if (plan.VideoCopy && NeedsTimestamps(input)) a.AddRange(["-fflags", "+genpts"]);
         a.AddRange(["-i", input]);
 
         a.AddRange(["-map", "0:" + I(plan.Video.Index)]);

@@ -203,8 +203,13 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
                     return fail with { Message = fail.Message + " · " + why };
                 return fail;
             }
-            if (File.Exists(output)) { FileReplace.TryDelete(temp); return new ConvertResult(Outcome.AlreadyOk, L.T("Inzwischen vorhanden, nichts überschrieben.", "Appeared meanwhile, nothing overwritten."), output); }
-            File.Move(temp, output);
+            for (var attempt = 1; ; attempt++)
+            {
+                if (File.Exists(output)) { FileReplace.TryDelete(temp); return new ConvertResult(Outcome.AlreadyOk, L.T("Inzwischen vorhanden, nichts überschrieben.", "Appeared meanwhile, nothing overwritten."), output); }
+                try { File.Move(temp, output); break; }
+                // Virenscanner oder Medienserver hält die fertige Datei kurz offen: warten statt Stunden Arbeit wegzuwerfen.
+                catch (Exception ex) when (attempt < FileReplace.Attempts && FileReplace.IsInUse(ex)) { await Task.Delay(FileReplace.DefaultDelay, ct).ConfigureAwait(false); }
+            }
             var outBytes = new FileInfo(output).Length;
             var message = $"{Fmt.Size(srcBytes)} → {Fmt.Size(outBytes)}";
             if (gpuFailure is not null) message += " · " + FallbackNote(gpuFailure) + string.Concat(newWarnings.Select(w => " · " + w));
@@ -340,7 +345,8 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
         if (plan.HasVideo && o.Video is null) return (L.T("Video fehlt", "video missing"), o);
         if (o.Audio.Count() < plan.AudioCount) return (L.T("Tonspuren fehlen", "audio tracks missing"), o);
         bool? fits = DurationMismatch(source, o, plan) is null ? true
-            : plan.HasVideo ? await DurationCheck.MatchesRealTimeAsync(tools, source.Path, source, o, ct: ct).ConfigureAwait(false) : false;
+            : plan.HasVideo ? await DurationCheck.MatchesRealTimeAsync(tools, source.Path, source, o, ct: ct).ConfigureAwait(false)
+            : await MatchesRealAudioAsync(source, o, ct).ConfigureAwait(false);
         if (fits is null) return (L.T("Quelle gerade nicht lesbar, Laufzeit nicht prüfbar", "source not readable right now, duration cannot be checked"), o);
         if (fits == false)
             return (L.T($"Laufzeit {Fmt.Time(o.DurationSeconds)} statt {Fmt.Time(source.DurationSeconds)}", $"duration {Fmt.Time(o.DurationSeconds)} instead of {Fmt.Time(source.DurationSeconds)}"), o);
@@ -351,6 +357,14 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
                 return (L.T("Dekodierprüfung fehlgeschlagen", "decoding check failed"), o);
         }
         return (null, o);
+    }
+
+    // Rohes AAC und MP3 ohne Kopf nennen keine Laufzeit, ffprobe schätzt sie aus der Bitrate (gemessen: 1613 s statt 80 s).
+    private async Task<bool?> MatchesRealAudioAsync(MediaInfo source, MediaInfo output, CancellationToken ct)
+    {
+        if (source.FormatName is not ("aac" or "mp3")) return false;
+        var real = await tools.RealAudioSecondsAsync(source.Path, ct).ConfigureAwait(false);
+        return real < 0 ? null : Math.Abs(real - output.DurationSeconds) <= Math.Max(1, real * 0.002);
     }
 
     public static string? DurationMismatch(MediaInfo source, MediaInfo output, ConvertPlan plan)

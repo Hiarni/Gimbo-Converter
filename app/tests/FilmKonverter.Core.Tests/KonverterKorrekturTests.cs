@@ -35,6 +35,27 @@ public sealed class KonverterKorrekturTests
     }
 
     [Fact]
+    public void Schon_AV1_wird_nicht_noch_einmal_kodiert_und_alte_Formatnamen_verschwinden()
+    {
+        var v = new StreamInfo { Index = 0, CodecType = "video", CodecName = "av1", PixFmt = "yuv420p10le", Width = 1920, Height = 1080 };
+        var plan = ConvertPlanner.Plan(Media(v, Audio(1, "aac", 2)), ConvertTarget.Av1, new() { Av1 = "libsvtav1" }, "x.mkv");
+        Assert.Equal("copy", After(plan.Output, "-c:v"));
+        Assert.False(plan.Encodes);
+
+        var dts = new StreamInfo { Index = 1, CodecType = "audio", CodecName = "dts", Channels = 8, Tags = new(StringComparer.OrdinalIgnoreCase) { ["title"] = "Deutsch DTS-HD MA 7.1" } };
+        Assert.Contains("title=Deutsch", ConvertPlanner.Plan(Media(Video(), dts), ConvertTarget.Compatible, Cpu, "x.mkv").Output);
+    }
+
+    [Theory]
+    [InlineData("x.vob", true)]
+    [InlineData("x.MPG", true)]
+    [InlineData("x.avi", true)]
+    [InlineData("x.mkv", false)]
+    [InlineData("x.ts", false)]
+    public void Dateien_mit_fehlenden_Zeitstempeln_bekommen_genpts(string file, bool expected) =>
+        Assert.Equal(expected, ConvertPlanner.Plan(Media(Video(), Audio(1, "aac", 2)), ConvertTarget.RemuxMkv, Cpu, file).PreInput.Contains("+genpts"));
+
+    [Fact]
     public void Nicht_dekodierbarer_Ton_wird_nicht_umgewandelt_sondern_weggelassen()
     {
         var m = Media(Video(), Audio(1, "ac4", 6, isDefault: true), Audio(2, "aac", 2), Audio(3, ""));

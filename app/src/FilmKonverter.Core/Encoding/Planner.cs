@@ -290,7 +290,7 @@ public static class Planner
             if (scale) filters.Add(CudaScaleFilter(maxW, maxH, cudaFormat));
             else if (depth != srcDepth) filters.Add("scale_cuda=format=" + cudaFormat);
             if (scale) notes.Add(L.T($"skaliert auf max. {maxW}x{maxH}, Lanczos", $"scaled to max. {maxW}x{maxH}, Lanczos") + onCard);
-            else if (depth != srcDepth) notes.Add(L.T("10 Bit", "10 bit") + onCard);
+            else if (depth > srcDepth) notes.Add(L.T("10 Bit", "10 bit") + onCard);
         }
         else
         {

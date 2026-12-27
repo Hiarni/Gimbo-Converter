@@ -285,8 +285,7 @@ public static class ConvertPlanner
         if (v is null) return ConvertPlan.Fail(L.T("Kein Video gefunden. Für reine Tondateien „Nur Ton“ wählen.", "No video found. For audio-only files choose “Audio only”."));
 
         var pre = new List<string>();
-        var ext = System.IO.Path.GetExtension(sourcePath).ToLowerInvariant();
-        if (ext is ".avi" or ".divx" or ".xvid") pre.AddRange(["-fflags", "+genpts"]);
+        if (ArgsBuilder.NeedsTimestamps(sourcePath)) pre.AddRange(["-fflags", "+genpts"]);
 
         var mp4 = Extension(target) == ".mp4";
         var output = new List<string> { "-map", "0:" + I(v.Index) };
@@ -312,6 +311,10 @@ public static class ConvertPlanner
             case ConvertTarget.Apple when v.CodecName.Equals("hevc", StringComparison.OrdinalIgnoreCase):
                 videoArgs.AddRange(["-c:v", "copy", .. HevcMp4Tag(m)]);
                 changes.Add(L.T("Video kopiert (HEVC)", "video copied (HEVC)"));
+                break;
+            case ConvertTarget.Av1 when v.CodecName.Equals("av1", StringComparison.OrdinalIgnoreCase):
+                videoArgs.AddRange(["-c:v", "copy"]);
+                changes.Add(L.T("Video kopiert (schon AV1)", "video copied (already AV1)"));
                 break;
             case ConvertTarget.Compatible when IsCompatibleH264(m):
                 videoArgs.AddRange(["-c:v", "copy"]);
@@ -425,6 +428,7 @@ public static class ConvertPlanner
                 mappedAudio.Add(a);
                 audioArgs.AddRange([$"-c:a:{I(i)}", "flac"]);
                 converted.Add($"{CodecName(a.CodecName)} → FLAC");
+                CleanTitle(a, "flac", false);
                 i++;
                 continue;
             }
@@ -447,7 +451,13 @@ public static class ConvertPlanner
             converted.Add($"{CodecName(a.CodecName)} → AAC{(ch != a.Channels ? " " + Channels(ch) : "")}"
                           + (!mp4 && AudioPlanner.IsLatm(a) ? L.T(" (LATM ist in MKV nicht standardgemäß)", " (LATM is not standard in MKV)") : ""));
             foreach (var tag in ArgsBuilder.StatsTags) audioArgs.AddRange([$"-metadata:s:a:{I(i)}", tag + "="]);
+            CleanTitle(a, "aac", ch != a.Channels);
             i++;
+        }
+        // Wie im Bibliothekslauf: „Deutsch DTS-HD MA 7.1“ stimmt nach dem Umwandeln nicht mehr.
+        void CleanTitle(StreamInfo a, string codec, bool channelsChanged)
+        {
+            if (TrackTitles.CleanAudio(a.Title, a.CodecName, codec, channelsChanged) is { } title) audioArgs.AddRange([$"-metadata:s:a:{I(i)}", "title=" + title]);
         }
         var audioOut = i;
         // Kennzeichen immer ausdrücklich: ohne jedes -disposition setzt ffmpeg bei zwei und mehr Spuren eines Typs ohne Standard

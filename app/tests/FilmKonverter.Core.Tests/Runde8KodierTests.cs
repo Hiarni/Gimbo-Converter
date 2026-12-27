@@ -174,6 +174,7 @@ public sealed class Runde8KodierTests(TestMedia m) : TempDirs
         var gpu = Planner.Decide(Media("hevc", "yuv420p10le", 1920, 1080), NvGpu(), noTen).Plan!;
         Assert.Equal("cuda", gpu.HwFrames);
         Assert.Equal("scale_cuda=format=nv12", gpu.VideoFilter);
+        Assert.DoesNotContain("10 Bit (Grafikkarte)", gpu.ScaleText);
         Assert.Equal(8, gpu.BitDepth);
     }
 
