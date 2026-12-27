@@ -55,7 +55,7 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
     private async Task ResetAsync()
     {
         var ok = Dialog.Ask(L.T("Statistik zurücksetzen? Die Protokolle aller PCs werden archiviert (nicht gelöscht), die Statistik beginnt bei null. Auch Fehler und Qualitäts-Hinweise in der Problemliste verschwinden.",
-                "Reset statistics? The logs of all PCs are archived (not deleted), statistics start from zero. Errors and quality notes in the problem list disappear too."));
+                "Reset statistics? The logs of all PCs are archived (not deleted), statistics start from zero. Errors and quality notes in the problem list disappear too."), defaultNo: true);
         if (!ok) return;
         IsBusy = true;
         try
@@ -180,18 +180,18 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         GainText = Fmt.Size(s.GainBytes);
         var periodText = Periods.First(x => x.Key == Period).Text;
         GainDetail = s.Period == StatsPeriod.All && s.First is { } f
-            ? L.T($"gewonnen seit {f:dd.MM.yyyy}", $"saved since {f:d}")
-            : L.T($"gewonnen · {periodText}", $"saved · {periodText}");
+            ? L.T($"seit {f:dd.MM.yyyy}", $"since {f:d}")
+            : periodText;
         if (s.Period == StatsPeriod.All && legacy.BytesSaved > s.GainBytes)
             GainDetail += L.T($" · dieser PC insgesamt {Fmt.Size(legacy.BytesSaved)}", $" · this PC in total {Fmt.Size(legacy.BytesSaved)}");
         FilesText = s.Files.ToString("N0", Fmt.De);
-        FilesDetail = L.T($"Dateien komprimiert · davon {s.AudioOnly:N0} nur Ton · {s.Skipped:N0} übersprungen", $"files compressed · {s.AudioOnly:N0} audio only · {s.Skipped:N0} skipped")
+        FilesDetail = L.T($"davon {s.AudioOnly:N0} nur Ton · {s.Skipped:N0} übersprungen", $"{s.AudioOnly:N0} audio only · {s.Skipped:N0} skipped")
                       + (s.Cleaned > 0 ? L.T($" · {s.Cleaned:N0} nachgebessert", $" · {s.Cleaned:N0} touched up") : "");
         RatioText = s.SourceBytes > 0 ? Fmt.Percent(s.Ratio, 0) : "–";
         RatioShare = s.SourceBytes > 0 ? s.Ratio * 100 : double.NaN;
-        RatioDetail = s.SourceBytes > 0 ? L.T($"der Originalgröße bleiben: {Fmt.Size(s.SourceBytes)} » {Fmt.Size(s.OutputBytes)}", $"of the original size remains: {Fmt.Size(s.SourceBytes)} » {Fmt.Size(s.OutputBytes)}") : L.T("Größe nachher / vorher", "size after / before");
+        RatioDetail = s.SourceBytes > 0 ? L.T($"{Fmt.Size(s.SourceBytes)} → {Fmt.Size(s.OutputBytes)}", $"{Fmt.Size(s.SourceBytes)} → {Fmt.Size(s.OutputBytes)}") : L.T("Größe nachher / vorher", "size after / before");
         TimeText = FormatHours(s.EncodeSeconds);
-        TimeDetail = L.T($"Rechenzeit · {s.DurationSeconds / 3600:N0} Stunden Video · Fehlerquote {Fmt.Percent(s.ErrorRate, 1)}", $"encoding time · {s.DurationSeconds / 3600:N0} hours of video · error rate {Fmt.Percent(s.ErrorRate, 1)}");
+        TimeDetail = L.T($"{s.DurationSeconds / 3600:N0} Stunden Video · Fehlerquote {Fmt.Percent(s.ErrorRate, 1)}", $"{s.DurationSeconds / 3600:N0} hours of video · error rate {Fmt.Percent(s.ErrorRate, 1)}");
 
         var open = app.Library.LastOpenBytes;
         // Seit der Analyse Erledigtes abziehen: sonst stünde nach Tagen im Infobereich noch der alte Rest da.
@@ -331,10 +331,10 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         TopSavings.Clear();
         var topMax = Math.Max(1, s.TopSavings.FirstOrDefault()?.GainBytes ?? 1);
         foreach (var r in s.TopSavings)
-            TopSavings.Add(new RankRow(Path.GetFileName(r.File), $"{Fmt.Size(r.SourceBytes)} » {Fmt.Size(r.OutputBytes)} · {r.TimeUtc.ToLocalTime().ToString(L.German ? "dd.MM.yyyy" : "d", L.Culture)} · {r.Machine}", r.GainBytes * 100d / topMax, Fmt.Size(r.GainBytes), Tones.Green));
+            TopSavings.Add(new RankRow(Path.GetFileName(r.File), $"{Fmt.Size(r.SourceBytes)} → {Fmt.Size(r.OutputBytes)} · {r.TimeUtc.ToLocalTime().ToString(L.German ? "dd.MM.yyyy" : "d", L.Culture)} · {r.Machine}", r.GainBytes * 100d / topMax, Fmt.Size(r.GainBytes), Tones.Green));
         WorstRatios.Clear();
         foreach (var r in s.WorstRatios)
-            WorstRatios.Add(new RankRow(Path.GetFileName(r.File), $"{Fmt.Size(r.SourceBytes)} » {Fmt.Size(r.OutputBytes)} · {LibraryCodec(r.SourceCodec)} · {r.Profile}", r.Ratio * 100, Fmt.Percent(r.Ratio, 0), Tones.Amber));
+            WorstRatios.Add(new RankRow(Path.GetFileName(r.File), $"{Fmt.Size(r.SourceBytes)} → {Fmt.Size(r.OutputBytes)} · {LibraryCodec(r.SourceCodec)} · {r.Profile}", r.Ratio * 100, Fmt.Percent(r.Ratio, 0), Tones.Amber));
 
         Footer = HasData
             ? L.T($"{_records.Count:N0} Einträge aus {string.Join(", ", s.Machines.Select(m => m.Key))}. Die Protokolle sind im Datenordner dieses PCs gesichert.",

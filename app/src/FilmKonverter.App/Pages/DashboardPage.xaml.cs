@@ -9,8 +9,18 @@ public partial class DashboardPage
     {
         InitializeComponent();
         DataContext = AppState.Instance.Run;
-        // Gesamtzahlen der Begrüßung (Ersparnis, letzter Lauf) beim Öffnen auffrischen
-        Loaded += (_, _) => { if (App.ScreenshotFolder is null) AppState.Instance.Run.RefreshWelcome(); };
+        // Zahlen ohne Lauf (Ersparnis, Stand der Bibliothek) beim Öffnen auffrischen
+        Loaded += (_, _) =>
+        {
+            if (App.ScreenshotFolder is not null) return;
+            AppState.Instance.Run.RefreshWelcome();
+            AppState.Instance.Home.Refresh();
+        };
+    }
+
+    private void OnQuick(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Primitives.ButtonBase { CommandParameter: Type page }) (Application.Current.MainWindow as MainWindow)?.ShowPage(page);
     }
 
     private static string[] DroppedPaths(DragEventArgs e) =>

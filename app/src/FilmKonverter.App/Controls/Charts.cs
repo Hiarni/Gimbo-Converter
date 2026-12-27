@@ -104,7 +104,7 @@ public abstract class ChartBase : Canvas
 
     protected Brush AccentBrush => Accent ?? Tones.Accent;
 
-    protected static TextBlock Text(string text, double size = 11, string brushKey = "TextFillColorSecondaryBrush")
+    protected static TextBlock Text(string text, double size = 11, string brushKey = "Text2")
     {
         var t = new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.NoWrap };
         t.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
@@ -132,7 +132,7 @@ public abstract class ChartBase : Canvas
         {
             var y = Math.Round(plot.Bottom - tick.Value / max * plot.Height) + 0.5;
             var line = new Line { X1 = plot.Left, X2 = plot.Right, Y1 = y, Y2 = y, StrokeThickness = 1, SnapsToDevicePixels = true, IsHitTestVisible = false };
-            line.SetResourceReference(Shape.StrokeProperty, tick.Value == 0 ? "ControlStrongStrokeColorDefaultBrush" : "DividerStrokeColorDefaultBrush");
+            line.SetResourceReference(Shape.StrokeProperty, tick.Value == 0 ? "Stroke2" : "Stroke");
             if (tick.Value != 0) line.StrokeDashArray = [3, 3];
             Children.Add(line);
             Place(block, left - 10 - block.DesiredSize.Width, y - block.DesiredSize.Height / 2);
@@ -179,6 +179,15 @@ public sealed class BarChart : ChartBase
     public double Average { get => (double)GetValue(AverageProperty); set => SetValue(AverageProperty, value); }
     public string AverageLabel { get => (string)GetValue(AverageLabelProperty); set => SetValue(AverageLabelProperty, value); }
 
+    private static readonly Brush BarFade = Fade();
+
+    private static Brush Fade()
+    {
+        var b = new LinearGradientBrush(Colors.White, Color.FromArgb(115, 255, 255, 255), 90);
+        b.Freeze();
+        return b;
+    }
+
     protected override void Build()
     {
         var bars = Items?.OfType<ChartBar>().ToList() ?? [];
@@ -198,17 +207,17 @@ public sealed class BarChart : ChartBase
             var hit = new Border { Width = slot, Height = plot.Height + 6, Background = Brushes.Transparent, CornerRadius = new CornerRadius(4) };
             var bar = new Border
             {
-                Width = width, Height = h, Background = accent, Opacity = 0.82, IsHitTestVisible = false,
-                CornerRadius = new CornerRadius(Math.Min(4, width / 2), Math.Min(4, width / 2), 0, 0),
+                Width = width, Height = h, Background = accent, OpacityMask = BarFade, Opacity = 0.9, IsHitTestVisible = false,
+                CornerRadius = new CornerRadius(Math.Min(5, width / 2)),
             };
-            hit.MouseEnter += (_, _) => { hit.SetResourceReference(Border.BackgroundProperty, "SubtleFillColorSecondaryBrush"); bar.Opacity = 1; };
-            hit.MouseLeave += (_, _) => { hit.Background = Brushes.Transparent; bar.Opacity = 0.82; };
+            hit.MouseEnter += (_, _) => { hit.SetResourceReference(Border.BackgroundProperty, "Hover"); bar.Opacity = 1; };
+            hit.MouseLeave += (_, _) => { hit.Background = Brushes.Transparent; bar.Opacity = 0.9; };
             Tip(hit, b.Tooltip);
             Place(hit, x, plot.Top - 6);
             Place(bar, x + (slot - width) / 2, plot.Bottom - h);
             if (i == topIndex && h > 0)
             {
-                var label = Text(b.ValueText, 11, "TextFillColorPrimaryBrush");
+                var label = Text(b.ValueText, 11, "Text1");
                 if (label.Text.Length > 0)
                 {
                     label.FontWeight = FontWeights.SemiBold;
@@ -226,9 +235,9 @@ public sealed class BarChart : ChartBase
             Children.Add(line);
             if (AverageLabel.Length > 0)
             {
-                var t = Text(AverageLabel, 11, "TextFillColorPrimaryBrush");
+                var t = Text(AverageLabel, 11, "Text1");
                 var chip = new Border { Child = t, Padding = new Thickness(5, 0, 5, 1), CornerRadius = new CornerRadius(4), IsHitTestVisible = false };
-                chip.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorTertiaryBrush");
+                chip.SetResourceReference(Border.BackgroundProperty, "Bg3");
                 chip.BorderBrush = accent;
                 chip.BorderThickness = new Thickness(1);
                 chip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -271,9 +280,9 @@ public sealed class AreaChart : ChartBase
         Children.Add(new Polyline { Points = line, Stroke = accent, StrokeThickness = 2.2, StrokeLineJoin = PenLineJoin.Round, IsHitTestVisible = false });
 
         var marker = new Ellipse { Width = 10, Height = 10, Fill = accent, StrokeThickness = 2, Visibility = Visibility.Collapsed, IsHitTestVisible = false };
-        marker.SetResourceReference(Shape.StrokeProperty, "CardBackgroundFillColorDefaultBrush");
+        marker.SetResourceReference(Shape.StrokeProperty, "Bg2");
         var guide = new Line { StrokeThickness = 1, StrokeDashArray = [2, 2], Visibility = Visibility.Collapsed, IsHitTestVisible = false };
-        guide.SetResourceReference(Shape.StrokeProperty, "TextFillColorTertiaryBrush");
+        guide.SetResourceReference(Shape.StrokeProperty, "Text3");
         var slot = plot.Width / (pts.Count - 1);
         for (var i = 0; i < pts.Count; i++)
         {

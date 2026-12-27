@@ -8,7 +8,7 @@ public partial class ConvertPage
     {
         InitializeComponent();
         DataContext = AppState.Instance.Convert;
-        if (App.ScreenshotFolder is null) _ = AppState.Instance.Convert.EnsureCapsAsync();
+        Loaded += (_, _) => { if (App.ScreenshotFolder is null) _ = AppState.Instance.Convert.EnsureCapsAsync(); };
     }
 
     // Leerzustand hervorheben, solange Dateien darübergezogen werden.

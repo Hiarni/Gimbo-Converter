@@ -36,6 +36,7 @@
     <Compile Include="..\..\src\FilmKonverter.App\Services\TrayModel.cs" Link="App\TrayModel.cs" />
     <Compile Include="..\..\src\FilmKonverter.App\Services\WindowPlacement.cs" Link="App\WindowPlacement.cs" />
     <Compile Include="..\..\src\FilmKonverter.App\Services\CopyPaths.cs" Link="App\CopyPaths.cs" />
+    <Compile Include="..\..\src\FilmKonverter.App\Services\SidebarLayout.cs" Link="App\SidebarLayout.cs" />
   </ItemGroup>
 
 </Project>

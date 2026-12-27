@@ -131,7 +131,7 @@ public static partial class FileCard
     public static string Size(long srcBytes, long newBytes, long? oldBytes = null)
     {
         var change = srcBytes > 0 ? (newBytes - srcBytes) * 100d / srcBytes : 0;
-        var text = $"{Fmt.Size(srcBytes)} » {Fmt.Size(newBytes)}{Sep}{change.ToString("+0.0;-0.0", Fmt.De)} %";
+        var text = $"{Fmt.Size(srcBytes)} → {Fmt.Size(newBytes)}{Sep}{change.ToString("+0.0;-0.0", Fmt.De)} %";
         if (newBytes < srcBytes) text += Sep + L.T($"{Fmt.Size(srcBytes - newBytes)} gespart", $"{Fmt.Size(srcBytes - newBytes)} saved");
         if (oldBytes is long o) text += Sep + L.T($"vorher {Fmt.Size(o)}", $"before {Fmt.Size(o)}");
         return text;

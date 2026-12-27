@@ -1,8 +1,6 @@
-using System.Windows;
+using System.Runtime.InteropServices;
 using System.Windows.Threading;
-using FilmKonverter.App.Controls;
 using FilmKonverter.Core.Util;
-using Microsoft.Toolkit.Uwp.Notifications;
 
 namespace FilmKonverter.App.Services;
 
@@ -21,12 +19,20 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
     public RunCounts? Counts { get; init; }
     public string Folder { get; init; } = "";
     public bool CanInstallUpdate { get; init; }
+    public string Version { get; init; } = "";
     public DateTime Time { get; init; } = DateTime.Now;
 
-    /// <summary>Gleicher Schlüssel ersetzt den älteren Hinweis im Infocenter; leer: eigener Eintrag.</summary>
+    /// <summary>Gleicher Schlüssel ersetzt den älteren Hinweis; leer: eigene Karte.</summary>
     public string ReplaceKey { get; init; } = "";
 
-    public const string ReplaceFile = "file", ReplaceUpdate = "update";
+    public const string ReplaceFile = "file", ReplaceUpdate = "update", ReplaceFfmpeg = "ffmpeg";
+
+    /// <summary>ffmpeg-Update: der Hinweis fragt selbst, „Installieren“ ist die Zustimmung.</summary>
+    public bool AsksForFfmpeg => ReplaceKey == ReplaceFfmpeg;
+
+    public static Notice Ffmpeg(string version, string installed) =>
+        new(NoticeKind.Update, L.T($"ffmpeg {version} verfügbar", $"ffmpeg {version} available"),
+            (installed.Length > 0 ? L.T($"Installiert ist {installed}. ", $"Installed is {installed}. ") : "") + L.T("Jetzt laden und einsetzen?", "Download and use it now?")) { ReplaceKey = ReplaceFfmpeg, Version = version };
 
     public static Notice From(string title, string text, bool warning)
     {
@@ -42,79 +48,25 @@ public sealed record Notice(NoticeKind Kind, string Title, string Text)
     }
 }
 
-/// <summary>Hinweise als Windows-Benachrichtigung, sonst (Richtlinie, abgeschaltet, Fehler) als eigenes Hinweisfenster; Knöpfe und Klicks kommen als Aktion zurück („open“, „folder“, „update“, „install“), auch wenn Windows das Programm dafür erst startet.</summary>
+/// <summary>Hinweise als eigene Karten unten rechts, höchstens drei übereinander; Knöpfe und Klicks kommen als Aktion zurück.</summary>
 public sealed class Notifier : IDisposable
 {
-    public const string ActionOpen = "open", ActionFolder = "folder", ActionUpdate = "update", ActionInstall = "install";
+    public const string ActionOpen = "open", ActionFolder = "folder", ActionUpdate = "update", ActionInstall = "install",
+        ActionFfmpeg = "ffmpeg", ActionFfmpegLater = "ffmpeg-later", ActionFfmpegView = "ffmpeg-view";
 
     private readonly Action<string, string> _activated;
     private readonly Dispatcher _dispatcher;
-    private bool _registered;
-    private bool _toastBroken;
-    private DateTime _toastPausedUntil;
-    private NoticeWindow? _window;
+    private readonly List<NoticeWindow> _open = [];
+    private readonly List<Notice> _waiting = [];
+    private readonly DispatcherTimer _retry;
     private bool _disposed;
-
-    /// <summary>Wo das Hinweisfenster erscheinen soll (Lage des Symbols im Infobereich), null = unten rechts.</summary>
-    public Func<TrayNative.Rect?>? Anchor { get; set; }
 
     public Notifier(Action<string, string> activated)
     {
         _activated = activated;
         _dispatcher = Dispatcher.CurrentDispatcher;
-    }
-
-    /// <summary>Für Benachrichtigungen anmelden: danach kommen Klicks an, auch wenn Windows das Programm dafür startet.</summary>
-    public void Register()
-    {
-        if (_registered || _toastBroken || App.ScreenshotFolder is not null) return;
-        try
-        {
-            ToastNotificationManagerCompat.OnActivated += OnToastActivated;
-            _registered = true;
-            NameInLanguage();
-        }
-        catch (Exception ex)
-        {
-            _toastBroken = true;
-            Log("Windows-Benachrichtigungen nicht verfügbar: " + ex.Message);
-        }
-    }
-
-    /// <summary>Windows zeigt über jeder Benachrichtigung die Dateibeschreibung der EXE: Name nach Sprache („Gimbo Konverter“ auf Deutsch) und das Symbol aus dem Infobereich statt des EXE-Logos.</summary>
-    private void NameInLanguage()
-    {
-        try
-        {
-            using var ids = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Classes\AppUserModelId");
-            if (ids is null) return;
-            var names = ids.GetSubKeyNames().ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var aumid = typeof(ToastNotificationManagerCompat)
-                .GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)
-                .Where(f => f.FieldType == typeof(string))
-                .Select(f => f.GetValue(null) as string)
-                .FirstOrDefault(v => v is { Length: > 0 } && names.Contains(v));
-            if (aumid is null) return;
-            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Classes\AppUserModelId\" + aumid, writable: true);
-            if (key is null) return;
-            if (key.GetValue("DisplayName") as string != App.Title) key.SetValue("DisplayName", App.Title);
-            var icon = AppLogo(ImageFolder());
-            if (!string.Equals(key.GetValue("IconUri") as string, icon, StringComparison.OrdinalIgnoreCase)) key.SetValue("IconUri", icon);
-        }
-        catch (Exception ex)
-        {
-            Log("Name für Windows-Benachrichtigungen nicht gesetzt: " + ex.Message);
-        }
-    }
-
-    public static bool StartedByToast(IEnumerable<string> args) => args.Contains("-ToastActivated", StringComparer.OrdinalIgnoreCase);
-
-    private void OnToastActivated(ToastNotificationActivatedEventArgsCompat e)
-    {
-        var args = ToastArguments.Parse(e.Argument);
-        var action = args.TryGetValue("action", out var a) ? a : ActionOpen;
-        var path = args.TryGetValue("path", out var p) ? p : "";
-        _dispatcher.BeginInvoke(() => _activated(action, path));
+        _retry = new DispatcherTimer(TimeSpan.FromSeconds(15), DispatcherPriority.Background, (_, _) => ShowWaiting(), _dispatcher);
+        _retry.Stop();
     }
 
     public void Show(Notice n)
@@ -125,173 +77,82 @@ public sealed class Notifier : IDisposable
             return;
         }
         if (_disposed || App.ScreenshotFolder is not null) return;
-        var shown = TryToast(n, out var userDisabled);
-        // Hat der Nutzer die Benachrichtigungen des Programms in Windows abgeschaltet, nur Warnungen trotzdem zeigen.
-        if (!shown && (!userDisabled || n.Kind is NoticeKind.Warning or NoticeKind.Error)) ShowWindow(n);
+        // Vollbild (Film, Spiel, Präsentation): erst danach zeigen, in der Reihenfolge, in der sie kamen.
+        NoticeRules.Make(_waiting, w => w.ReplaceKey, n.ReplaceKey).ForEach(w => _waiting.Remove(w));
+        _waiting.Add(n);
+        _retry.Start();
+        ShowWaiting();
     }
 
-    /// <summary>Knöpfe eines Hinweises (Beschriftung, Aktion). Der erste ist der Hauptknopf.</summary>
+    private void ShowWaiting()
+    {
+        if (_disposed) { _retry.Stop(); return; }
+        if (FullScreen()) return;
+        _retry.Stop();
+        var due = _waiting.ToList();
+        _waiting.Clear();
+        foreach (var n in due) ShowWindow(n);
+    }
+
+    /// <summary>Knöpfe eines Hinweises (Beschriftung, Aktion). Der letzte ist der Hauptknopf.</summary>
     public static List<(string Label, string Action)> Buttons(Notice n)
     {
         var list = new List<(string, string)>();
         switch (n.Kind)
         {
+            case NoticeKind.Update when n.AsksForFfmpeg:
+                list.Add((L.T("Später", "Later"), ActionFfmpegLater));
+                list.Add((L.T("Installieren", "Install"), ActionFfmpeg));
+                break;
             case NoticeKind.Update:
-                if (n.CanInstallUpdate) list.Add((L.T("Jetzt aktualisieren", "Update now"), ActionInstall));
                 list.Add((L.T("Ansehen", "View"), ActionUpdate));
+                if (n.CanInstallUpdate) list.Add((L.T("Aktualisieren", "Update now"), ActionInstall));
                 break;
             case NoticeKind.Done or NoticeKind.Warning or NoticeKind.Error:
-                list.Add((L.T("Öffnen", "Open"), ActionOpen));
                 if (n.Folder.Length > 0) list.Add((L.T("Zielordner", "Target folder"), ActionFolder));
+                list.Add((L.T("Öffnen", "Open"), ActionOpen));
                 break;
         }
         return list;
-    }
-
-    private bool TryToast(Notice n, out bool userDisabled)
-    {
-        userDisabled = false;
-        if (_toastBroken || DateTime.UtcNow < _toastPausedUntil) return false;
-        ToastNotifierCompat notifier;
-        try
-        {
-            Register();
-            if (_toastBroken) return false;
-            notifier = ToastNotificationManagerCompat.CreateToastNotifier();
-            var setting = notifier.Setting;
-            if (setting != Windows.UI.Notifications.NotificationSetting.Enabled)
-            {
-                userDisabled = setting is Windows.UI.Notifications.NotificationSetting.DisabledForApplication or Windows.UI.Notifications.NotificationSetting.DisabledForUser;
-                return false;
-            }
-        }
-        catch (Exception ex)
-        {
-            // Benachrichtiger gerade nicht verfügbar (z. B. Explorer startet neu): eine Stunde das eigene Fenster, dann erneut versuchen; dauerhaft aus nur, wenn schon Register scheitert.
-            _toastPausedUntil = DateTime.UtcNow.AddHours(1);
-            Log("Windows-Benachrichtigungen gerade nicht verfügbar, für eine Stunde eigenes Hinweisfenster: " + ex.Message);
-            return false;
-        }
-        try
-        {
-            Windows.Data.Xml.Dom.XmlDocument xml;
-            try
-            {
-                xml = Content(n, withImages: true);
-            }
-            catch (Exception ex)
-            {
-                // Bild ließ sich nicht anlegen (Ordner gesperrt, Platte voll …): dieselbe Benachrichtigung ohne Bilder.
-                Log("Bild für die Windows-Benachrichtigung fehlgeschlagen, sende ohne Bild: " + ex.Message);
-                xml = Content(n, withImages: false);
-            }
-            var toast = new Windows.UI.Notifications.ToastNotification(xml)
-            {
-                Group = "gimbo",
-                // Gleiches Tag ersetzt den älteren Eintrag im Infocenter: nur bei bewusst ersetzbaren Hinweisen.
-                Tag = NoticeRules.ToastTag(n.ReplaceKey, Guid.NewGuid()),
-                ExpirationTime = DateTimeOffset.Now.AddDays(n.Kind == NoticeKind.Info ? 1 : 3),
-            };
-            notifier.Show(toast);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            // Nur dieser Hinweis scheitert: diesmal das eigene Fenster, beim nächsten Mal wieder Windows versuchen.
-            Log("Windows-Benachrichtigung fehlgeschlagen, zeige eigenes Hinweisfenster: " + ex.Message);
-            return false;
-        }
-    }
-
-    private static Windows.Data.Xml.Dom.XmlDocument Content(Notice n, bool withImages)
-    {
-        var b = new ToastContentBuilder().AddArgument("action", ActionOpen);
-        if (withImages)
-        {
-            var folder = ImageFolder();
-            if (n.Kind == NoticeKind.Info) b.AddAppLogoOverride(new Uri(AppLogo(folder)));
-            else b.AddAppLogoOverride(new Uri(StatusLogo(folder, n.Kind)), ToastGenericAppLogoCrop.Circle);
-            if (n.Counts is { Any: true } c) b.AddInlineImage(new Uri(SummaryImage(folder, c)));
-        }
-        b.AddText(n.Title, hintMaxLines: 1);
-        var lines = n.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (lines.Length > 0) b.AddText(lines[0]);
-        if (lines.Length > 1) b.AddText(string.Join(" · ", lines[1..]));
-        b.AddAttributionText(App.Title);
-        foreach (var (label, action) in Buttons(n))
-        {
-            var button = new ToastButton().SetContent(label).AddArgument("action", action);
-            if (action == ActionFolder) button.AddArgument("path", n.Folder);
-            b.AddButton(button);
-        }
-        return b.GetXml();
-    }
-
-    /// <summary>%LOCALAPPDATA%\GimboKonverter\toast: Bilder der Benachrichtigungen, nach drei Tagen gelöscht (so lange bleiben sie höchstens im Infocenter).</summary>
-    public static string ImageFolder()
-    {
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GimboKonverter", "toast");
-        Directory.CreateDirectory(dir);
-        return dir;
-    }
-
-    /// <summary>Das Symbol aus dem Infobereich als PNG (Logo der Info-Benachrichtigungen, Symbol über jeder Benachrichtigung).</summary>
-    private static string AppLogo(string folder)
-    {
-        // Neuer Dateiname je neuem Symbol, sonst zeigte Windows weiter das zwischengespeicherte alte; ältere Logos löschen.
-        var file = Path.Combine(folder, "symbol-v2.png");
-        if (File.Exists(file)) return file;
-        try { File.Delete(Path.Combine(folder, "app.png")); } catch { }
-        try { File.Delete(Path.Combine(folder, "symbol-v1.png")); } catch { }
-        var info = Application.GetResourceStream(new Uri("pack://application:,,,/GimboKonverter;component/Assets/tray-256.png"));
-        using (var s = info!.Stream)
-        using (var fs = File.Create(file + ".tmp"))
-            s.CopyTo(fs);
-        File.Move(file + ".tmp", file, true);
-        return file;
-    }
-
-    private static string StatusLogo(string folder, NoticeKind kind)
-    {
-        var file = Path.Combine(folder, $"status-{kind.ToString().ToLowerInvariant()}-v1.png");
-        if (!File.Exists(file)) ToastImages.SavePng(ToastImages.StatusLogo(kind), 48, 48, file);
-        return file;
-    }
-
-    public static string SummaryImage(string folder, RunCounts c, bool? light = null)
-    {
-        Cleanup(folder);
-        var file = Path.Combine(folder, $"lauf-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.png");
-        ToastImages.SavePng(ToastImages.Summary(c, light ?? TrayNative.SystemUsesLightTheme()), ToastImages.SummaryWidth, ToastImages.SummaryHeight, file);
-        return file;
-    }
-
-    private static void Cleanup(string folder)
-    {
-        try
-        {
-            foreach (var f in Directory.EnumerateFiles(folder, "lauf-*.png"))
-                if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-3)) File.Delete(f);
-        }
-        catch
-        {
-        }
     }
 
     private void ShowWindow(Notice n)
     {
         try
         {
-            _window?.Close();
-            var w = new NoticeWindow(n, action => { _window?.Close(); _activated(action, n.Folder); });
-            w.Closed += (_, _) => { if (_window == w) _window = null; };
-            _window = w;
-            w.ShowNear(Anchor?.Invoke());
+            foreach (var old in NoticeRules.Make(_open, w => w.Notice.ReplaceKey, n.ReplaceKey)) old.Close();
+            NoticeWindow? w = null;
+            w = new NoticeWindow(n, action => { w!.Close(); _activated(action, n.AsksForFfmpeg ? n.Version : n.Folder); });
+            w.Closed += (_, _) => { _open.Remove(w); Stack(); };
+            w.SizeChanged += (_, _) => Stack();
+            _open.Add(w);
+            w.ShowInCorner();
+            Stack();
         }
         catch (Exception ex)
         {
-            Log("Hinweisfenster fehlgeschlagen: " + ex.Message);
+            Log("Hinweis konnte nicht gezeigt werden: " + ex.Message);
         }
+    }
+
+    // Die älteste Karte liegt unten, jede neue darüber.
+    private void Stack()
+    {
+        double up = 0;
+        foreach (var w in _open.Where(w => w.IsVisible))
+        {
+            w.StackOffset = up;
+            up += w.CardHeight + 10;
+        }
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern int SHQueryUserNotificationState(out int state);
+
+    private static bool FullScreen()
+    {
+        try { return SHQueryUserNotificationState(out var state) == 0 && state is (2 or 3 or 4); }
+        catch { return false; }
     }
 
     /// <summary>Protokoll (das Programm setzt AppState.WriteLog).</summary>
@@ -305,10 +166,7 @@ public sealed class Notifier : IDisposable
     public void Dispose()
     {
         _disposed = true;
-        _window?.Close();
-        if (_registered)
-        {
-            try { ToastNotificationManagerCompat.OnActivated -= OnToastActivated; } catch { }
-        }
+        _retry.Stop();
+        foreach (var w in _open.ToList()) w.Close();
     }
 }

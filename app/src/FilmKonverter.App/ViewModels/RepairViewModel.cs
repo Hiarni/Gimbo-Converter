@@ -526,7 +526,7 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         r.Percent = r.State == RepairRowState.Repaired ? 100 : 0;
         r.ProgressText = "";
         r.ResultText = res.Outcome == RepairOutcome.Repaired
-            ? L.T($"Repariert · {Fmt.Size(res.OldBytes)} » {Fmt.Size(res.NewBytes)}", $"Repaired · {Fmt.Size(res.OldBytes)} » {Fmt.Size(res.NewBytes)}")
+            ? L.T($"Repariert · {Fmt.Size(res.OldBytes)} → {Fmt.Size(res.NewBytes)}", $"Repaired · {Fmt.Size(res.OldBytes)} → {Fmt.Size(res.NewBytes)}")
             : res.Message;
         if (r.State == RepairRowState.Failed) _app.WriteLog($"Reparatur fehlgeschlagen: {r.Source}: {res.Message}");
         if (r.State == RepairRowState.Repaired) _app.WriteLog($"Repariert: {r.Source}: {r.PlanText}");
@@ -559,7 +559,7 @@ public sealed partial class RepairViewModel : ObservableObject, IRepairObserver
         var subs = L.T("4 UT", "4 subs");
         Rows.Add(Row(DemoText.T(@"\\NAS\Filme\Film A (2009)\Film A (2009).mkv"), $"HEVC 2160p · HDR10 · TrueHD 7.1 · {subs} · 02:41:50 · {Fmt.Size(21.4 * gb)}",
             L.T("Video-Level 6.2 → 5.1 (Bild bleibt bit-genau gleich) · Ton 1: TrueHD 7.1 → AC3 5.1 640k", "video level 6.2 → 5.1 (picture stays bit-identical) · audio 1: TrueHD 7.1 → AC3 5.1 640k"), "",
-            RepairRowState.Repaired, L.T($"Repariert · {Fmt.Size(21.4 * gb)} » {Fmt.Size(17.9 * gb)}", $"Repaired · {Fmt.Size(21.4 * gb)} » {Fmt.Size(17.9 * gb)}"), 100));
+            RepairRowState.Repaired, L.T($"Repariert · {Fmt.Size(21.4 * gb)} → {Fmt.Size(17.9 * gb)}", $"Repaired · {Fmt.Size(21.4 * gb)} → {Fmt.Size(17.9 * gb)}"), 100));
         Rows.Add(Row(DemoText.T(@"\\NAS\Serien\Serie A\Staffel 2\Serie A - S02E09 - Der Anruf.mkv"), $"HEVC 1080p · DTS-HD MA 5.1 · AC3 2.0 · 00:47:02 · {Fmt.Size(3.1 * gb)}",
             L.T("Video-Level 6.2 → 4.1 (Bild bleibt bit-genau gleich) · Ton 1: DTS-HD MA 5.1 → AC3 5.1 640k", "video level 6.2 → 4.1 (picture stays bit-identical) · audio 1: DTS-HD MA 5.1 → AC3 5.1 640k"), "",
             RepairRowState.Running, "", 58, "58 % · " + RunTexts.Eta(41) + " · " + RunTexts.Speed(61)));

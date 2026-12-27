@@ -4,9 +4,9 @@ using Wpf.Ui.Controls;
 
 namespace FilmKonverter.App.Controls;
 
+/// <summary>Eine Einstellung als Zeile in einer <see cref="SettingGroup"/>.</summary>
 public sealed class SettingCard : ContentControl
 {
-
     public static readonly DependencyProperty HeaderProperty =
         DependencyProperty.Register(nameof(Header), typeof(string), typeof(SettingCard), new PropertyMetadata(""));
 
@@ -41,7 +41,7 @@ public sealed class SettingCard : ContentControl
         set => SetValue(IconProperty, value);
     }
 
-    /// <summary>Farbe des Symbols (nur mit UiStyles.xaml); Standard grau, eine Farbe nur, wenn das Symbol einen Zustand zeigt.</summary>
+    /// <summary>Farbe des Symbols; Standard grau, eine Farbe nur, wenn das Symbol einen Zustand zeigt.</summary>
     public UiTone Tone
     {
         get => (UiTone)GetValue(ToneProperty);
@@ -59,23 +59,12 @@ public sealed class SettingCard : ContentControl
 
     private void UpdateIconColor() =>
         _icon?.SetResourceReference(IconElement.ForegroundProperty,
-            Tone == UiTone.Neutral ? "TextFillColorSecondaryBrush" : UiTheme.Key(Tone));
+            Tone == UiTone.Neutral ? "Text2" : UiTheme.Key(Tone));
 
     public bool Wide
     {
         get => (bool)GetValue(WideProperty);
         set => SetValue(WideProperty, value);
-    }
-
-    /// <summary>Steht in einer <see cref="SettingGroup"/>: als Zeile mit Trennlinie statt als eigene Karte.</summary>
-    public static readonly DependencyProperty GroupedProperty =
-        SettingGroup.GroupedProperty.AddOwner(typeof(SettingCard),
-            new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
-
-    public bool Grouped
-    {
-        get => (bool)GetValue(GroupedProperty);
-        set => SetValue(GroupedProperty, value);
     }
 
     /// <summary>Hängt von der Einstellung darüber ab: eingerückt unter deren Schrift, ohne Symbol.</summary>

@@ -6,6 +6,6 @@ public partial class SettingsPage
     {
         InitializeComponent();
         DataContext = AppState.Instance.SettingsPage;
-        AppState.Instance.SettingsPage.RefreshStats();
+        Loaded += (_, _) => AppState.Instance.SettingsPage.RefreshStats();
     }
 }

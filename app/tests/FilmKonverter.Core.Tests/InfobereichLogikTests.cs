@@ -361,25 +361,28 @@ public class InfobereichLogikTests
         Assert.Equal(28 * 60, TrayEstimate.Remaining(1000, 990, [(0.07, 28 * 60)], TimeSpan.FromMinutes(5))!.Value, 3);
     }
 
-    [Fact]
-    public void Tag_nur_fuer_ersetzbare_Hinweise_gemeinsam()
+    [Theory]
+    [InlineData(TrayNative.Edge.Top, 1)]
+    [InlineData(TrayNative.Edge.Bottom, -1)]
+    public void Gestapelte_Hinweise_wachsen_von_der_Taskleiste_weg(TrayNative.Edge edge, int sign)
     {
-        var a = NoticeRules.ToastTag("", Guid.NewGuid());
-        var b = NoticeRules.ToastTag("", Guid.NewGuid());
-        Assert.NotEqual(a, b);
-        Assert.True(a.Length <= 64);
-        Assert.Equal("file", NoticeRules.ToastTag("file", Guid.NewGuid()));
-        Assert.Equal(NoticeRules.ToastTag("update", Guid.NewGuid()), NoticeRules.ToastTag("update", Guid.NewGuid()));
-        Assert.Equal(64, NoticeRules.ToastTag(new string('x', 100), Guid.NewGuid()).Length);
+        var work = Screen;
+        if (edge == TrayNative.Edge.Top) work.Top += 48; else work.Bottom -= 48;
+        TrayNative.Point At(int stack) => TrayPlacement.Place(Screen, work, null, null, TrayNative.Point.Of(Screen.Right - 1, Screen.Bottom - 1), true, W, H, M, Gap, stack);
+        Assert.Equal(At(0).Y + sign * 100, At(100).Y);
+        Assert.Equal(At(0).X, At(100).X);
     }
 
-    [Theory]
-    [InlineData(false, false, true)]
-    [InlineData(false, true, true)]
-    [InlineData(true, false, true)]
-    [InlineData(true, true, false)] // läuft sonst ohnehin im Infobereich: bleibt
-    public void Start_nur_fuer_Zielordner_beendet_sich_wieder(bool startWithWindows, bool tray, bool exit) =>
-        Assert.Equal(exit, NoticeRules.ExitAfterToastFolder(startWithWindows, tray));
+    [Fact]
+    public void Hinweise_ersetzen_ihresgleichen_und_bleiben_bei_drei()
+    {
+        static string Key(string x) => x.Split(':')[0];
+        Assert.Empty(NoticeRules.Make(["a:1", "b:1"], Key, "c"));
+        Assert.Equal(["file:1"], NoticeRules.Make(["file:1", "b:1", "c:1"], Key, "file"));
+        Assert.Equal(["a:1"], NoticeRules.Make(["a:1", "b:1", "c:1"], Key, "d"));
+        // Ohne Schlüssel ersetzt nichts, nur die älteste weicht.
+        Assert.Equal([":1"], NoticeRules.Make([":1", ":2", ":3"], Key, ""));
+    }
 
     [Fact]
     public void Linksklick_zeigt_und_schliesst_die_Karte()

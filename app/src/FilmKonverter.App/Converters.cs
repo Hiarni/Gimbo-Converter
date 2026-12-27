@@ -8,19 +8,6 @@ namespace FilmKonverter.App;
 
 internal static class Palette
 {
-    public static SolidColorBrush B(string hex)
-    {
-        var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
-        b.Freeze();
-        return b;
-    }
-
-    // Abzeichen mit weißem Symbol (Hinweisfenster, Benachrichtigungsbild): dunkel genug für 4,5:1 gegen Weiß, unabhängig vom Design.
-    public static readonly SolidColorBrush BadgeGreen = B("#238636");
-    public static readonly SolidColorBrush BadgeBlue = B("#1F6FEB");
-    public static readonly SolidColorBrush BadgeAmber = B("#9E6A03");
-    public static readonly SolidColorBrush BadgeRed = B("#C93C37");
-
     // Textfarben passend zum aktuellen Design (siehe ThemeColors).
     public static SolidColorBrush TextOk => ThemeColors.Ok;
     public static SolidColorBrush TextWarn => ThemeColors.Warn;
@@ -37,7 +24,6 @@ public static class ThemeColors
             foreach (var name in new[] { nameof(Ok), nameof(Warn), nameof(Err), nameof(Info), nameof(Purple), nameof(Neutral), nameof(Accent) })
                 StaticPropertyChanged?.Invoke(null, new System.ComponentModel.PropertyChangedEventArgs(name));
         };
-        Controls.ThemeBrushes.Ensure();
     }
 
     public static event EventHandler<System.ComponentModel.PropertyChangedEventArgs>? StaticPropertyChanged;
@@ -49,7 +35,7 @@ public static class ThemeColors
     public static SolidColorBrush Purple => Controls.ThemeBrushes.Purple;
     public static SolidColorBrush Neutral => Controls.ThemeBrushes.Neutral;
 
-    /// <summary>Akzentfarbe als Schrift (im Hellen dunkleres Türkis statt Akzent-Cyan).</summary>
+    /// <summary>Akzentfarbe als Schrift (neutral).</summary>
     public static SolidColorBrush Accent => Controls.ThemeBrushes.AccentText;
 }
 
@@ -118,14 +104,9 @@ public sealed class InverseBoolConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
 }
 
-public sealed class PercentWidthConverter : IMultiValueConverter
+public sealed class UpperConverter : IValueConverter
 {
-    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
-    {
-        var pct = values.Length > 0 && values[0] is double p ? p : 0;
-        var width = values.Length > 1 && values[1] is double w ? w : 0;
-        return Math.Max(0, Math.Min(width, width * pct / 100d));
-    }
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => (value as string ?? "").ToUpperInvariant();
 
-    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => [];
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }

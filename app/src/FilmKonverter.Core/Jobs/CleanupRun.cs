@@ -602,7 +602,7 @@ public sealed class CleanupRun(Profile profile, FfmpegTools tools, IRunObserver 
                 : null;
             if (relTarget is not null) UpdateMarks(profile, relTarget, oldBytes, newBytes);
             var gain = Math.Max(0, oldBytes - newBytes);
-            Info(L.T("Größe", "Size"), $"{Fmt.Size(oldBytes)} » {Fmt.Size(newBytes)}", newBytes <= oldBytes ? LineKind.Ok : LineKind.Warn);
+            Info(L.T("Größe", "Size"), $"{Fmt.Size(oldBytes)} → {Fmt.Size(newBytes)}", newBytes <= oldBytes ? LineKind.Ok : LineKind.Warn);
             if (WriteStatsLog && relTarget is not null)
             {
                 var parts = relTarget.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);

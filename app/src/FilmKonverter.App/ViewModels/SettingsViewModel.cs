@@ -122,13 +122,14 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         set => Set(S.Theme, value, v => { S.Theme = v; ThemeHelper.Apply(v); });
     }
 
-    public bool SidebarExpanded
+    /// <summary>Seitenleiste mit Namen unter den Symbolen; aus = nur Symbole, schmaler.</summary>
+    public bool SidebarLabels
     {
-        get => S.SidebarExpanded;
-        set => Set(S.SidebarExpanded, value, v =>
+        get => S.SidebarLabels;
+        set => Set(S.SidebarLabels, value, v =>
         {
-            S.SidebarExpanded = v;
-            if (System.Windows.Application.Current?.MainWindow is MainWindow mw && mw.RootNavigation.IsPaneOpen != v) mw.RootNavigation.IsPaneOpen = v;
+            S.SidebarLabels = v;
+            (System.Windows.Application.Current?.MainWindow as MainWindow)?.ApplySidebar(v);
         });
     }
 
@@ -299,8 +300,8 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         }
     }
 
-    private static string PushHint => L.T("ntfy-Adresse (z. B. https://ntfy.sh/ein-langes-geheimes-thema, App „ntfy“ aufs Handy) oder Discord-Webhook. Gesendet wird, was auch als Windows-Hinweis kommt, außer Hinweisen auf neue Versionen.",
-        "ntfy address (e.g. https://ntfy.sh/a-long-secret-topic, app “ntfy” on the phone) or a Discord webhook. Sent is what also appears as a Windows notification, except notices about new versions.");
+    private static string PushHint => L.T("ntfy-Adresse (z. B. https://ntfy.sh/ein-langes-geheimes-thema, App „ntfy“ aufs Handy) oder Discord-Webhook. Gesendet wird, was auch als Benachrichtigung am PC kommt, außer Hinweisen auf neue Versionen.",
+        "ntfy address (e.g. https://ntfy.sh/a-long-secret-topic, app “ntfy” on the phone) or a Discord webhook. Sent is what also appears as a notification on the PC, except notices about new versions.");
 
     [ObservableProperty]
     private string _pushText = PushHint;
@@ -366,9 +367,37 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
     [ObservableProperty] private bool _appUpdating;
     [ObservableProperty] private double _appUpdateProgress;
 
-    public bool CheckForAppUpdates { get => S.CheckForAppUpdates; set => Set(S.CheckForAppUpdates, value, v => S.CheckForAppUpdates = v); }
+    public sealed record UpdateModeChoice(UpdateMode Value, string Text);
 
-    public bool AutoInstallUpdates { get => S.AutoInstallUpdates; set => Set(S.AutoInstallUpdates, value, v => S.AutoInstallUpdates = v); }
+    public IReadOnlyList<UpdateModeChoice> UpdateModes { get; } =
+    [
+        new(Core.Settings.UpdateMode.Automatic, L.T("Automatisch installieren", "Install automatically")),
+        new(Core.Settings.UpdateMode.Notify, L.T("Nur Bescheid geben", "Only notify me")),
+        new(Core.Settings.UpdateMode.Manual, L.T("Nur von Hand", "Only by hand")),
+    ];
+
+    public UpdateMode UpdateMode
+    {
+        get => S.UpdateMode;
+        set
+        {
+            if (S.UpdateMode == value) return;
+            S.UpdateMode = value;
+            app.Save();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(UpdateModeHint));
+            RefreshOfferNotice();
+        }
+    }
+
+    public string UpdateModeHint => UpdateMode switch
+    {
+        UpdateMode.Automatic => L.T("Einmal am Tag gesucht und installiert, sobald nichts bearbeitet wird und keine Liste mehr offen ist. ffmpeg fragt immer vorher.",
+                                    "Checked once a day and installed as soon as nothing is being processed and no list is open. ffmpeg always asks first."),
+        UpdateMode.Notify => L.T("Einmal am Tag gesucht; Hinweis auf der Startseite und unten rechts. Installiert wird erst auf Knopfdruck.",
+                                 "Checked once a day; a note on the start page and at the bottom right. Nothing is installed until you press the button."),
+        _ => L.T("Gesucht wird nur mit „Jetzt suchen“ und auf der Seite ffmpeg.", "Only checked with “Check now” and on the ffmpeg page."),
+    };
 
     public string AppUpdateFolder
     {
@@ -471,16 +500,16 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             await app.Ffmpeg.CheckQuietAsync();
             RetrySoonIfOffline();
 
-            var notes = OfferNotes();
-            if (notes.Count == 0)
+            if (app.Ffmpeg.Offer is { } ff && _notified.Add("ffmpeg " + ff.Version)) Tray?.Notify(Services.Notice.Ffmpeg(ff.Version, ff.Installed));
+            app.Ffmpeg.RefreshOffer();
+            if (_appOffer is null)
             {
                 RefreshOfferNotice();
                 return;
             }
-            ShowOfferNotice(notes);
-            var key = string.Join("|", notes);
-            if (_notified.Add(key))
-                (System.Windows.Application.Current as App)?.Tray?.Notify(App.Title, L.T("Neue Version verfügbar: ", "New version available: ") + string.Join(", ", notes.Select(n => n.Split(" (")[0])));
+            ShowOfferNotice();
+            if (_notified.Add("Gimbo " + _appOffer.VersionText))
+                Tray?.Notify(App.Title, L.T("Neue Version verfügbar: ", "New version available: ") + "Gimbo " + _appOffer.VersionText);
         }
         finally
         {
@@ -489,48 +518,35 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
         await AutoInstallAsync();
     }
 
-    private List<string> OfferNotes()
-    {
-        var notes = new List<string>();
-        if (_appOffer is { } o)
-            notes.Add(L.T($"Gimbo {o.VersionText} (Einstellungen → Daten und Info → Jetzt aktualisieren)", $"Gimbo {o.VersionText} (Settings → Data and info → Update now)"));
-        if (app.Ffmpeg.NoticeVersion is { } ff)
-            notes.Add(L.T($"ffmpeg {ff} (Seite ffmpeg → Aktualisieren)", $"ffmpeg {ff} (page ffmpeg → Update)"));
-        return notes;
-    }
+    private static Services.TrayIcon? Tray => (System.Windows.Application.Current as App)?.Tray;
 
     private string _offerNotice = "";
 
-    private void ShowOfferNotice(List<string> notes) =>
-        app.Run.UpdateNotice = _offerNotice = notes.Count == 0 ? "" : L.T("Neue Version verfügbar: ", "New version available: ") + string.Join(" · ", notes)
-            + (S.AutoInstallUpdates && !(_appOffer is { } failed && FailedRecently(failed.VersionText))
+    private void ShowOfferNotice() =>
+        app.Run.UpdateNotice = _offerNotice = _appOffer is not { } o ? "" : L.T("Neue Version verfügbar: ", "New version available: ")
+            + L.T($"Gimbo {o.VersionText} (Einstellungen → Daten und Info → Jetzt aktualisieren)", $"Gimbo {o.VersionText} (Settings → Data and info → Update now)")
+            + (S.AutoInstallUpdates && !FailedRecently(o.VersionText)
                 ? L.T(". Wird automatisch installiert, sobald nichts bearbeitet wird und keine Liste mehr offen ist.", ". Installed automatically as soon as nothing is being processed and no list is open.")
                 : L.T(". Installiert wird erst auf Knopfdruck.", ". Nothing is installed until you press the button."));
 
     /// <summary>Steht auf der Startseite noch ein Update-Angebot, auf den jetzigen Stand bringen; andere Hinweise dort bleiben.</summary>
     public void RefreshOfferNotice()
     {
-        if (_offerNotice.Length > 0 && app.Run.UpdateNotice == _offerNotice) ShowOfferNotice(OfferNotes());
+        if (_offerNotice.Length > 0 && app.Run.UpdateNotice == _offerNotice) ShowOfferNotice();
     }
 
     private bool _autoBusy;
 
-    /// <summary>Spielt gefundene Updates ein, sobald nichts bearbeitet wird; ffmpeg zuerst (kein Neustart). Dieselbe Version höchstens alle 6 Stunden, damit ein scheiterndes Update keine Neustart-Schleife auslöst.</summary>
+    /// <summary>Spielt Updates ein, sobald nichts bearbeitet wird: ffmpeg nach deiner Zustimmung (zuerst, ohne Neustart), Gimbo bei „Automatisch installieren“. Dieselbe Version höchstens alle 6 Stunden, damit ein scheiterndes Update keine Neustart-Schleife auslöst.</summary>
     public async Task AutoInstallAsync()
     {
-        // Ohne tägliche Suche ist der Schalter in den Einstellungen ausgegraut: dann auch nichts von selbst einspielen.
-        if (App.ScreenshotFolder is not null || !S.AutoInstallUpdates || !S.CheckForAppUpdates || _autoBusy || !app.MayAutoUpdate()) return;
+        if (App.ScreenshotFolder is not null || _autoBusy) return;
         _autoBusy = true;
         try
         {
-            if (app.Ffmpeg.AutoInstallWanted && TryAttempt("ffmpeg"))
-            {
-                if (await app.Ffmpeg.InstallAutomaticallyAsync())
-                    app.Run.UpdateNotice = L.T("ffmpeg wurde automatisch aktualisiert. ", "ffmpeg was updated automatically. ") + app.Ffmpeg.UpdateText;
-                else
-                    app.WriteLog("ffmpeg-Update: automatisch nicht moeglich: " + app.Ffmpeg.UpdateText);
-            }
-            if (_appOffer is { } offer && AppUpdateAvailable && app.MayAutoUpdate() && !app.RestartLosesWork && !FailedRecently(offer.VersionText) && TryAttempt("gimbo-" + offer.VersionText))
+            await app.Ffmpeg.InstallAgreedAsync();
+            app.Ffmpeg.RefreshOffer();
+            if (S.AutoInstallUpdates && S.CheckForAppUpdates && _appOffer is { } offer && AppUpdateAvailable && app.MayAutoUpdate() && !app.RestartLosesWork && !FailedRecently(offer.VersionText) && TryAttempt("gimbo-" + offer.VersionText))
             {
                 app.WriteLog($"Programm-Update: automatisch auf {offer.VersionText}");
                 await InstallAppCoreAsync(auto: true);
@@ -805,7 +821,7 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
             return;
         }
         if (!Dialog.Ask(L.T("Alle Einstellungen und Profile durch die Sicherung ersetzen? Gimbo startet dafür neu. Der bisherige Stand bleibt als „settings.vor-wiederherstellung.json“ im Datenordner.",
-                "Replace all settings and profiles with the backup? Gimbo restarts for this. The previous state stays as “settings.vor-wiederherstellung.json” in the data folder.")))
+                "Replace all settings and profiles with the backup? Gimbo restarts for this. The previous state stays as “settings.vor-wiederherstellung.json” in the data folder."), defaultNo: true))
         {
             // Auch eine früher bereitgelegte, noch nicht übernommene Sicherung verwerfen: Nein heißt nichts ersetzen.
             app.Store.CancelRestore();
@@ -827,34 +843,30 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
 public static class ThemeHelper
 {
+    private static ThemeMode _mode;
+    private static bool _watching;
+
     public static void Apply(ThemeMode mode)
     {
-        // Eigene Farben (Controls.ThemeBrushes) hängen am Designwechsel von WPF-UI und stellen sich danach selbst um.
-        Controls.ThemeBrushes.Ensure();
-        var window = System.Windows.Application.Current?.MainWindow;
-        if (mode == ThemeMode.System)
+        _mode = mode;
+        if (!_watching)
         {
-            if (window is not null) Wpf.Ui.Appearance.SystemThemeWatcher.Watch(window);
-            var sys = Wpf.Ui.Appearance.ApplicationThemeManager.GetSystemTheme();
-            var dark = sys == Wpf.Ui.Appearance.SystemTheme.Dark;
-            ApplyTheme(dark ? Wpf.Ui.Appearance.ApplicationTheme.Dark : Wpf.Ui.Appearance.ApplicationTheme.Light);
-            return;
+            _watching = true;
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, e) =>
+            {
+                if (e.Category != Microsoft.Win32.UserPreferenceCategory.General || _mode != ThemeMode.System) return;
+                System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+                {
+                    if (_mode == ThemeMode.System && Controls.Design.IsLight != SystemIsLight()) Controls.Design.Apply(SystemIsLight());
+                });
+            };
         }
-        if (window is not null) Wpf.Ui.Appearance.SystemThemeWatcher.UnWatch(window);
-        ApplyTheme(mode == ThemeMode.Light
-            ? Wpf.Ui.Appearance.ApplicationTheme.Light
-            : Wpf.Ui.Appearance.ApplicationTheme.Dark);
+        Controls.Design.Apply(mode == ThemeMode.System ? SystemIsLight() : mode == ThemeMode.Light);
     }
 
-    /// <summary>Im Screenshot-Modus immer Gimbo-Türkis (#00B7C3) statt Windows-Akzent, damit die README-Bilder überall gleich aussehen; der Akzent wird vor dem Designwechsel gesetzt, weil ThemeBrushes dabei die Akzentflächen nachbessert.</summary>
-    private static void ApplyTheme(Wpf.Ui.Appearance.ApplicationTheme theme)
+    private static bool SystemIsLight()
     {
-        if (App.ScreenshotFolder is null)
-        {
-            Wpf.Ui.Appearance.ApplicationThemeManager.Apply(theme);
-            return;
-        }
-        Wpf.Ui.Appearance.ApplicationAccentColorManager.Apply(System.Windows.Media.Color.FromRgb(0x00, 0xB7, 0xC3), theme);
-        Wpf.Ui.Appearance.ApplicationThemeManager.Apply(theme, updateAccent: false);
+        try { return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) is 1; }
+        catch { return false; }
     }
 }

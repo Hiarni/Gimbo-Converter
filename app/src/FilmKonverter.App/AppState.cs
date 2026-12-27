@@ -14,6 +14,7 @@ public sealed class AppState
     public FfmpegTools? Tools { get; set; }
 
     public RunViewModel Run { get; }
+    public HomeViewModel Home { get; }
     public ProfilesViewModel Profiles { get; }
     public FfmpegViewModel Ffmpeg { get; }
     public ToolsViewModel ToolsPage { get; }
@@ -78,6 +79,7 @@ public sealed class AppState
         }
         Run = new RunViewModel(this);
         Profiles = new ProfilesViewModel(this);
+        Home = new HomeViewModel(this);
         Ffmpeg = new FfmpegViewModel(this);
         ToolsPage = new ToolsViewModel(this);
         SettingsPage = new SettingsViewModel(this);
@@ -242,9 +244,9 @@ public sealed class AppState
     /// <summary>Listen, die ein Neustart von selbst verwerfen würde: getippte Namen beim Umbenennen, vorbereitete Dateien beim Umwandeln und Reparieren.</summary>
     public bool RestartLosesWork => Rename.IsBusy || Rename.Rows.Any(r => r.Item.Edited) || Convert.HasOpenRows || Repair.HasOpenRows;
 
-    /// <summary>Darf ein Update jetzt von selbst eingespielt werden? <paramref name="ignoreUpdateBusy"/>: das laufende Update ist das eigene.</summary>
-    public bool MayAutoUpdate(bool ignoreUpdateBusy = false) =>
-        Core.Util.AutoUpdatePolicy.MayInstall(Settings.AutoInstallUpdates, !ignoreUpdateBusy && UpdateInProgress, OtherWorkInProgress || Run.AfterRunPending, Run.IsBusy, Run.BetweenPasses);
+    /// <summary>Darf jetzt ein Update eingespielt werden, ohne Arbeit zu stören? <paramref name="ignoreUpdateBusy"/>: das laufende Update ist das eigene; <paramref name="agreed"/>: du hast zugestimmt (ffmpeg), sonst nur bei automatischen Updates.</summary>
+    public bool MayAutoUpdate(bool ignoreUpdateBusy = false, bool agreed = false) =>
+        Core.Util.AutoUpdatePolicy.MayInstall(agreed || Settings.AutoInstallUpdates, !ignoreUpdateBusy && UpdateInProgress, OtherWorkInProgress || Run.AfterRunPending, Run.IsBusy, Run.BetweenPasses);
 
     public async Task SwitchBundledAsync(string updateDir, string previousDir)
     {

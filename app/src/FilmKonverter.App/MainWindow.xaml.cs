@@ -26,6 +26,7 @@ public partial class MainWindow
     {
         InitializeComponent();
         _defaultSize = new Size(Width, Height);
+        InitShell();
         if (App.ScreenshotFolder is null)
         {
             var wa = SystemParameters.WorkArea;
@@ -47,9 +48,9 @@ public partial class MainWindow
         StateChanged += (_, _) => RememberPlace();
         LocationChanged += (_, _) => RememberPlace();
         SizeChanged += (_, _) => RememberPlace();
-        AppState.Instance.ToolsPage.NavigateToDashboard += () => RootNavigation.Navigate(typeof(DashboardPage));
-        AppState.Instance.Library.NavigateToDashboard += () => RootNavigation.Navigate(typeof(DashboardPage));
-        AppState.Instance.Library.NavigateToConvert += () => RootNavigation.Navigate(typeof(ConvertPage));
+        AppState.Instance.ToolsPage.NavigateToDashboard += () => ShowPage(typeof(DashboardPage));
+        AppState.Instance.Library.NavigateToDashboard += () => ShowPage(typeof(DashboardPage));
+        AppState.Instance.Library.NavigateToConvert += () => ShowPage(typeof(ConvertPage));
         AppState.Instance.Run.PropertyChanged += OnRunChanged;
     }
 
@@ -70,17 +71,17 @@ public partial class MainWindow
                         // Liegt in keinem Quellordner eines Profils: über Konvertieren (Ziel frei wählbar).
                         // Erst die Seite zeigen, dann einlesen: bei vielen Dateien sah man sonst lange nichts.
                         var adding = app.Convert.AddSourcesAsync(paths);
-                        RootNavigation.Navigate(typeof(ConvertPage));
+                        ShowPage(typeof(ConvertPage));
                         await adding;
                         break;
                     }
-                    RootNavigation.Navigate(typeof(DashboardPage));
+                    ShowPage(typeof(DashboardPage));
                     await app.Run.StartSelectionAsync(paths);
                     break;
                 case "konvertieren":
                 {
                     var adding = app.Convert.AddSourcesAsync(paths);
-                    RootNavigation.Navigate(typeof(ConvertPage));
+                    ShowPage(typeof(ConvertPage));
                     await adding;
                     break;
                 }
@@ -88,17 +89,17 @@ public partial class MainWindow
                     // Mehrere Aufträge kurz hintereinander (große Auswahl) ergänzen sich, ein späterer ersetzt die Auswahl.
                     app.Rename.AddSources(paths, add: DateTime.UtcNow - _lastRenameShell < TimeSpan.FromSeconds(10));
                     _lastRenameShell = DateTime.UtcNow;
-                    RootNavigation.Navigate(typeof(RenamePage));
+                    ShowPage(typeof(RenamePage));
                     break;
                 case "reparieren":
                 {
                     var adding = app.Repair.AddSourcesAsync(paths);
-                    RootNavigation.Navigate(typeof(RepairPage));
+                    ShowPage(typeof(RepairPage));
                     await adding;
                     break;
                 }
                 case "analysieren":
-                    RootNavigation.Navigate(typeof(LibraryPage));
+                    ShowPage(typeof(LibraryPage));
                     // Läuft schon eine Analyse, nicht den Ordner darunter austauschen: die Anzeige gehörte sonst nicht zum Ergebnis.
                     if (!app.Library.AnalyzeCommand.CanExecute(null))
                     {
@@ -111,15 +112,15 @@ public partial class MainWindow
                         app.Library.Message = L.T($"Analysiert wird ein Ordner auf einmal: {paths[0]}.", $"One folder is analysed at a time: {paths[0]}.");
                     break;
                 case "pruefen":
-                    RootNavigation.Navigate(typeof(ToolsPage));
+                    ShowPage(typeof(ToolsPage));
                     await app.ToolsPage.UseForVerifyAsync(paths);
                     break;
                 case "nachbessern":
-                    RootNavigation.Navigate(typeof(ToolsPage));
+                    ShowPage(typeof(ToolsPage));
                     await app.ToolsPage.UseForCleanupAsync(paths);
                     break;
                 case "testen":
-                    RootNavigation.Navigate(typeof(ToolsPage));
+                    ShowPage(typeof(ToolsPage));
                     app.ToolsPage.UseForTest(paths[0]);
                     if (paths.Count > 1)
                         app.ToolsPage.Message = L.T($"Testkodierung geht mit einer Datei auf einmal: {Path.GetFileName(paths[0])}.", $"Test encoding works on one file at a time: {Path.GetFileName(paths[0])}.");
@@ -134,20 +135,13 @@ public partial class MainWindow
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        ThemeHelper.Apply(AppState.Instance.Settings.Theme);
-        RootNavigation.IsPaneOpen = false;
         if (App.ScreenshotFolder is not null)
         {
             await TakeScreenshotsAsync(App.ScreenshotFolder);
             Application.Current.Shutdown(0);
             return;
         }
-        RootNavigation.IsPaneOpen = AppState.Instance.Settings.SidebarExpanded;
-        RootNavigation.PaneOpened += (_, _) => RememberSidebar(true);
-        RootNavigation.PaneClosed += (_, _) => RememberSidebar(false);
-        RootNavigation.Navigate(typeof(DashboardPage));
-        HideContentFocusFrame();
-        RootNavigation.Navigated += (_, _) => HideContentFocusFrame();
+        ShowPage(typeof(DashboardPage));
         // In den Infobereich nur, wenn das Symbol wirklich da ist; sonst bleibt das Fenster minimiert und versteckt sich, sobald das Symbol erscheint (OnTrayAvailableChanged).
         if (StartHidden)
         {
@@ -169,12 +163,6 @@ public partial class MainWindow
         if (AppState.Instance.Store.RestoreFailed is { } restoreFailed)
             AppState.Instance.Run.SettingsWarning = (AppState.Instance.Run.SettingsWarning is { Length: > 0 } w ? w + "\n\n" : "") + L.T("Die Sicherung der Einstellungen ließ sich nicht übernehmen (Datei gesperrt). Es gelten die bisherigen Einstellungen; bitte das Wiederherstellen wiederholen. ",
                 "The settings backup could not be applied (file locked). The previous settings stay; please restore again. ") + restoreFailed;
-        // Start über eine Benachrichtigung: erst wissen, wofür (nur „Zielordner“ beendet das Programm gleich wieder).
-        if (CurrentApp is { } started)
-        {
-            await started.ToastSettled;
-            if (started.ExitRequested || ClosedForReal) return;
-        }
         await AppState.Instance.EnsureToolsAsync();
         await AppState.Instance.LoadProbeCacheAsync();
         _ = AppState.Instance.SettingsPage.CheckUpdatesDailyAsync(atStart: true);
@@ -191,6 +179,11 @@ public partial class MainWindow
         auto.Tick += async (_, _) => { try { await AppState.Instance.SettingsPage.AutoInstallAsync(); } catch (Exception ex) { AppState.Instance.WriteLog("Automatisches Update: " + ex.Message); } };
         auto.Start();
         AppState.Instance.Run.ReadPeers();
+        // Freier Platz in der Titelleiste und Zahlen der Startseite
+        AppState.Instance.Home.Refresh();
+        var home = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
+        home.Tick += (_, _) => { if (IsShownToUser) AppState.Instance.Home.Refresh(); };
+        home.Start();
 
         var s = AppState.Instance.Settings;
         if (s.AutoStartRun || App.ResumeRun)
@@ -322,7 +315,7 @@ public partial class MainWindow
     private bool _ready;
     private readonly List<Action> _whenReady = [];
 
-    /// <summary>Führt die Aktion aus, sobald das Fenster geladen ist und über das Verstecken beim Start entschieden hat (Klicks auf Benachrichtigungen kommen teils früher an).</summary>
+    /// <summary>Führt die Aktion aus, sobald das Fenster geladen ist und über das Verstecken beim Start entschieden hat (ein Klick auf Symbol oder Hinweis kann früher kommen).</summary>
     public void WhenReady(Action action)
     {
         if (_ready) action();
@@ -394,27 +387,6 @@ public partial class MainWindow
         Topmost = true;
         Topmost = false;
         Focus();
-    }
-
-    private void OnExitClick(object sender, RoutedEventArgs e)
-    {
-        if (CurrentApp is { } app) app.ExitApp();
-        else Close();
-    }
-
-    private static void RememberSidebar(bool open)
-    {
-        var s = AppState.Instance.SettingsPage;
-        if (s.SidebarExpanded != open) s.SidebarExpanded = open;
-    }
-
-    private void HideContentFocusFrame()
-    {
-        if (FindChild<Wpf.Ui.Controls.NavigationViewContentPresenter>(RootNavigation, _ => true) is { } presenter)
-        {
-            presenter.Focusable = false;
-            presenter.FocusVisualStyle = null;
-        }
     }
 
     /// <summary>true, solange OnClosing läuft und nachdem das Schließen nicht abgebrochen wurde; WPF wirft dann bei Close() und Show().</summary>
@@ -506,7 +478,7 @@ public partial class MainWindow
             var answer = Dialog.Ask(L.T("Gerade wird ein Update geladen. Beim Beenden wird es abgebrochen (es wird nichts geändert, es kann später erneut geladen werden)."
                     + (working ? " Die laufende Arbeit wird ebenfalls abgebrochen." : "") + "\n\nTrotzdem beenden?",
                     "An update is being downloaded. Exiting cancels it (nothing is changed, it can be downloaded again later)."
-                    + (working ? " The running work is cancelled as well." : "") + "\n\nExit anyway?"), DialogKind.Warning);
+                    + (working ? " The running work is cancelled as well." : "") + "\n\nExit anyway?"), DialogKind.Warning, defaultNo: true, yes: L.T("Beenden", "Exit"), no: L.T("Weiterarbeiten", "Keep working"));
             if (!answer)
             {
                 e.Cancel = true;
@@ -517,7 +489,7 @@ public partial class MainWindow
         }
         else if ((run.IsBusy || converting || repairing) && s.ConfirmExit && !QuietExit)
         {
-            var answer = Dialog.Ask(L.T("Es wird gerade gearbeitet. Beim Beenden wird die laufende Arbeit abgebrochen (Temp-Dateien werden gelöscht, nichts geht verloren).\n\nTrotzdem beenden?", "Work is in progress. Exiting cancels the running work (temp files are deleted, nothing is lost).\n\nExit anyway?"), DialogKind.Warning);
+            var answer = Dialog.Ask(L.T("Es wird gerade gearbeitet. Beim Beenden wird die laufende Arbeit abgebrochen (Temp-Dateien werden gelöscht, nichts geht verloren).\n\nTrotzdem beenden?", "Work is in progress. Exiting cancels the running work (temp files are deleted, nothing is lost).\n\nExit anyway?"), DialogKind.Warning, defaultNo: true, yes: L.T("Beenden", "Exit"), no: L.T("Weiterarbeiten", "Keep working"));
             if (!answer)
             {
                 e.Cancel = true;
@@ -558,20 +530,9 @@ public partial class MainWindow
             : TaskbarItemProgressState.Normal;
     }
 
-    /// <summary>Navigiert und markiert den Eintrag links: ShowcaseAsync hängt den Fensterinhalt kurz ab, dabei leert die NavigationView ihre Zuordnung Seite → Eintrag, und Navigate markiert sonst nichts mehr.</summary>
-    private void ShowPage(Type page)
-    {
-        RootNavigation.Navigate(page);
-        foreach (var item in RootNavigation.MenuItems.OfType<Wpf.Ui.Controls.NavigationViewItem>()
-                     .Concat(RootNavigation.FooterMenuItems.OfType<Wpf.Ui.Controls.NavigationViewItem>()))
-            item.IsActive = item.TargetPageType == page;
-    }
-
-
     private async Task TakeScreenshotsAsync(string folder)
     {
         Directory.CreateDirectory(folder);
-        SetResourceReference(BackgroundProperty, "ApplicationBackgroundBrush");
         // Nur der temporäre Einstellungsspeicher des Screenshot-Modus (AppState.Store), nie die echten Einstellungen.
         foreach (var p in AppState.Instance.Settings.Profiles)
         {
@@ -582,6 +543,7 @@ public partial class MainWindow
         AppState.Instance.SettingsPage.PushUrl = "https://ntfy.sh/gimbo-demo";
         await AppState.Instance.EnsureToolsAsync();
         AppState.Instance.Run.FillDemo();
+        AppState.Instance.Home.FillDemo();
         AppState.Instance.ToolsPage.FillDemo();
         AppState.Instance.Rename.FillDemo();
         AppState.Instance.Library.FillDemo();
@@ -609,7 +571,7 @@ public partial class MainWindow
             if (page == typeof(FfmpegPage)) await ShowDemoFfmpegAsync();
             SavePng(this, Path.Combine(folder, name + ".png"));
 
-            if (FindChild<TabControl>(RootNavigation, _ => true) is { } tabs)
+            if (FindChild<TabControl>(Host, _ => true) is { } tabs)
             {
                 for (var i = 0; i < tabs.Items.Count; i++)
                 {
@@ -621,9 +583,9 @@ public partial class MainWindow
                 continue;
             }
 
-            if (FindChild<ScrollViewer>(RootNavigation, sv => Behaviors.Wheel.GetScrollPage(sv) && sv.ScrollableHeight > 0) is { } scroll)
+            if (FindChild<ScrollViewer>(Host, sv => Behaviors.Wheel.GetScrollPage(sv) && sv.ScrollableHeight > 0) is { } scroll)
             {
-                foreach (var ex in FindChildren<Wpf.Ui.Controls.CardExpander>(scroll)) ex.IsExpanded = true;
+                foreach (var ex in FindChildren<Expander>(scroll)) ex.IsExpanded = true;
                 await Task.Delay(800);
                 if (scroll.Content is FrameworkElement content)
                     SavePng(content, Path.Combine(folder, name + "-ganz.png"));
@@ -700,7 +662,7 @@ public partial class MainWindow
     {
         Directory.CreateDirectory(folder);
         AppState.Instance.Rename.FillDemo();
-        var shots = new (Type Page, string Name, int Tab, double Height, bool AlsoOpen)[]
+        var shots = new (Type Page, string Name, int Tab, double Height, bool AlsoSlim)[]
         {
             (typeof(DashboardPage), "01-start", -1, 900, true),
             (typeof(LibraryPage), "02-bibliothek", 0, 960, true),
@@ -720,10 +682,10 @@ public partial class MainWindow
             (typeof(SettingsPage), "20-einstellungen-hinweise", 2, 900, false),
             (typeof(FfmpegPage), "13-ffmpeg", -1, 760, false),
         };
-        foreach (var (page, name, tab, height, alsoOpen) in shots)
+        foreach (var (page, name, tab, height, alsoSlim) in shots)
         {
             await ShowcaseAsync(folder, page, name, tab, height, false);
-            if (alsoOpen) await ShowcaseAsync(folder, page, name + "-seitenleiste", tab, height, true);
+            if (alsoSlim) await ShowcaseAsync(folder, page, name + "-nur-symbole", tab, height, true);
         }
         AppState.Instance.Rename.FillMovieDemo();
         await ShowcaseAsync(folder, typeof(RenamePage), "10-umbenennen-filme", -1, 860, false);
@@ -732,25 +694,25 @@ public partial class MainWindow
         await ShowcaseAsync(folder, typeof(DashboardPage), "14-start-hell", -1, 900, false);
         await ShowcaseAsync(folder, typeof(StatsPage), "15-statistik-hell", -1, 900, false);
         ThemeHelper.Apply(Core.Settings.ThemeMode.Dark);
-        RootNavigation.IsPaneOpen = false;
+        ApplySidebar(true);
         await ShowcaseTrayAsync(folder);
     }
 
-    private async Task ShowcaseAsync(string folder, Type page, string name, int tab, double minHeight, bool paneOpen, double width = 1440, bool grow = true)
+    private async Task ShowcaseAsync(string folder, Type page, string name, int tab, double minHeight, bool slim, double width = 1440, bool grow = true)
     {
         const double scale = 1.5;
-        RootNavigation.IsPaneOpen = paneOpen;
+        ApplySidebar(!slim);
         ShowPage(page);
         await Task.Delay(1200);
         if (page == typeof(FfmpegPage)) await ShowDemoFfmpegAsync();
-        if (tab >= 0 && FindChild<TabControl>(RootNavigation, _ => true) is { } tabs && tab < tabs.Items.Count)
+        if (tab >= 0 && FindChild<TabControl>(Host, _ => true) is { } tabs && tab < tabs.Items.Count)
         {
             tabs.SelectedIndex = tab;
             await Task.Delay(700);
         }
         if (Content is not FrameworkElement root) return;
 
-        var bg = TryFindResource("ApplicationBackgroundBrush") as Brush ?? Brushes.Black;
+        var bg = Controls.Design.Brush("Bg0");
         Content = null;
         var host = new Border { Background = bg, Child = root };
         try
@@ -828,7 +790,7 @@ public partial class MainWindow
         var dv = new DrawingVisual();
         using (var dc = dv.RenderOpen())
         {
-            var bg = TryFindResource("ApplicationBackgroundBrush") as Brush ?? Brushes.Black;
+            var bg = Controls.Design.Brush("Bg0");
             dc.DrawRectangle(bg, null, new Rect(0, 0, w, h));
             dc.DrawRectangle(new VisualBrush(element) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, w, h));
         }

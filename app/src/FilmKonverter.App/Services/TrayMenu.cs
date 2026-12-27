@@ -9,7 +9,7 @@ using TextBlock = System.Windows.Controls.TextBlock;
 
 namespace FilmKonverter.App.Services;
 
-/// <summary>Rechtsklick-Menü am Infobereich im Stil des Programms (WPF-UI).</summary>
+/// <summary>Rechtsklick-Menü am Infobereich im Stil des Programms.</summary>
 internal static class TrayMenu
 {
     public static readonly (AfterRunAction Value, string De, string En)[] AfterRunTexts =
@@ -29,7 +29,7 @@ internal static class TrayMenu
 
     public static ContextMenu Build(TrayState s, ITrayHost host)
     {
-        var menu = new ContextMenu { MinWidth = 280 };
+        var menu = new ContextMenu { MinWidth = 288 };
         menu.Items.Add(StatusItem(s));
         menu.Items.Add(new Separator());
 
@@ -102,11 +102,11 @@ internal static class TrayMenu
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var status = TrayUi.Text(s.MenuStatus, 12, s.Active ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush", s.Active ? FontWeights.SemiBold : FontWeights.Normal);
+        var status = TrayUi.Text(s.MenuStatus, 13, s.Active ? "Text1" : "Text2", s.Active ? FontWeights.SemiBold : FontWeights.Normal);
         row.Children.Add(status);
         if (s.Active)
         {
-            var pct = TrayUi.Text(Math.Floor(Math.Clamp(s.ListPercent, 0, 100)).ToString("0", L.Culture) + "\u00A0%", 12, "TextFillColorSecondaryBrush");
+            var pct = TrayUi.Styled(Math.Floor(Math.Clamp(s.ListPercent, 0, 100)).ToString("0", L.Culture) + "\u00A0%", "Num", 13);
             pct.Margin = new Thickness(8, 0, 0, 0);
             Grid.SetColumn(pct, 1);
             row.Children.Add(pct);
@@ -114,7 +114,7 @@ internal static class TrayMenu
         panel.Children.Add(row);
         if (s.Active)
         {
-            var bar = TrayUi.Bar(s.ListPercent, false, 4);
+            var bar = TrayUi.Bar(s.ListPercent, false, 3);
             bar.Margin = new Thickness(0, 6, 0, 2);
             panel.Children.Add(bar);
         }

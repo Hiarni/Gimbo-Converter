@@ -43,7 +43,7 @@ public partial class MainWindow
         public void Exit() { }
     }
 
-    /// <summary>Bilder von Karte, Menü und Hinweisfenstern (dunkel und hell) sowie das Bild der Benachrichtigung „Lauf fertig“; die Benachrichtigung selbst zeichnet Windows.</summary>
+    /// <summary>Bilder von Karte, Menü und Benachrichtigungen (dunkel und hell).</summary>
     private static async Task ShowcaseTrayAsync(string folder)
     {
         Directory.CreateDirectory(folder);
@@ -85,6 +85,8 @@ public partial class MainWindow
             Time = now,
         };
 
+        var ffmpeg = Notice.Ffmpeg("9.1.1", "9.1") with { Time = now };
+
         foreach (var light in new[] { false, true })
         {
             ThemeHelper.Apply(light ? Core.Settings.ThemeMode.Light : Core.Settings.ThemeMode.Dark);
@@ -97,8 +99,7 @@ public partial class MainWindow
             await SaveTrayShotAsync(NoticeCard.Build(done, _ => { }, () => { }), Path.Combine(folder, $"23-hinweis-fertig{suffix}.png"), light);
             await SaveTrayShotAsync(NoticeCard.Build(warn, _ => { }, () => { }), Path.Combine(folder, $"23-hinweis-warnung{suffix}.png"), light);
             await SaveTrayShotAsync(NoticeCard.Build(error, _ => { }, () => { }), Path.Combine(folder, $"23-hinweis-fehler{suffix}.png"), light);
-            var counts = new RunCounts(57, 91, 22, 1, gain);
-            ToastImages.SavePng(ToastImages.Summary(counts, light), ToastImages.SummaryWidth, ToastImages.SummaryHeight, Path.Combine(folder, $"24-toast-bild{suffix}.png"));
+            await SaveTrayShotAsync(NoticeCard.Build(ffmpeg, _ => { }, () => { }), Path.Combine(folder, $"23-hinweis-ffmpeg{suffix}.png"), light);
         }
         ThemeHelper.Apply(Core.Settings.ThemeMode.Dark);
         await Task.Delay(200);

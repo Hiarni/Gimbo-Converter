@@ -6,7 +6,10 @@ public partial class FfmpegPage
     {
         InitializeComponent();
         DataContext = AppState.Instance.Ffmpeg;
-        AppState.Instance.Ffmpeg.Refresh();
-        Loaded += async (_, _) => await AppState.Instance.Ffmpeg.CheckOnOpenAsync();
+        Loaded += async (_, _) =>
+        {
+            AppState.Instance.Ffmpeg.Refresh();
+            await AppState.Instance.Ffmpeg.CheckOnOpenAsync();
+        };
     }
 }

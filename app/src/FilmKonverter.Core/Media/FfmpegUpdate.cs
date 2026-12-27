@@ -89,6 +89,17 @@ public static class FfmpegUpdate
     public static bool IsNewer(FfmpegRelease release, string? current) =>
         release.Parsed is { } r && (FfmpegLocator.ParseVersion(current) is not { } c || r > c || (r == c && !IsFullBuild(current)));
 
+    public static readonly TimeSpan LaterFor = TimeSpan.FromDays(7);
+
+    /// <summary>Soll nach diesem Update gefragt werden? Nicht bei der Version, von der zurückgestellt oder die übersprungen wurde (erst eine neuere), und nicht vor Ablauf von „Später“.</summary>
+    public static bool ShouldAsk(FfmpegRelease release, string rolledBack, string skipped, DateTime laterUntilUtc, DateTime nowUtc)
+    {
+        bool Left(string version) => version.Length > 0 && !(release.Parsed is { } r && FfmpegLocator.ParseVersion(version) is { } v && r > v);
+        if (Left(rolledBack) || Left(skipped)) return false;
+        // Stand die Uhr einmal in der Zukunft, liegt das Ende weiter weg als „Später“ je reicht: dann doch fragen.
+        return laterUntilUtc <= nowUtc || laterUntilUtc - nowUtc > LaterFor;
+    }
+
     /// <summary>Das Angebot bringt den vollen Build, die aktive Fassung ist keiner (z. B. das bisher eingebettete Essentials).</summary>
     public static bool IsUpgradeToFull(FfmpegRelease release, string? current) =>
         IsNewer(release, current) && !IsFullBuild(current);

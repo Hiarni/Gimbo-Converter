@@ -206,7 +206,7 @@ public sealed class FileConverter(FfmpegTools tools, ConvertCaps caps)
             if (File.Exists(output)) { FileReplace.TryDelete(temp); return new ConvertResult(Outcome.AlreadyOk, L.T("Inzwischen vorhanden, nichts überschrieben.", "Appeared meanwhile, nothing overwritten."), output); }
             File.Move(temp, output);
             var outBytes = new FileInfo(output).Length;
-            var message = $"{Fmt.Size(srcBytes)} » {Fmt.Size(outBytes)}";
+            var message = $"{Fmt.Size(srcBytes)} → {Fmt.Size(outBytes)}";
             if (gpuFailure is not null) message += " · " + FallbackNote(gpuFailure) + string.Concat(newWarnings.Select(w => " · " + w));
             extraWarnings.AddRange(notes);
             message += string.Concat(extraWarnings.Select(w => " · " + w));

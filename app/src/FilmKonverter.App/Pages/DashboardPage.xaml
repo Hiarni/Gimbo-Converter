@@ -1,541 +1,516 @@
-<Page
+<UserControl
     x:Class="FilmKonverter.App.Pages.DashboardPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:l="clr-namespace:FilmKonverter.App"
-    xmlns:b="clr-namespace:FilmKonverter.App.Behaviors"
     xmlns:app="clr-namespace:FilmKonverter.App"
+    xmlns:b="clr-namespace:FilmKonverter.App.Behaviors"
     xmlns:c="clr-namespace:FilmKonverter.App.Controls"
+    xmlns:l="clr-namespace:FilmKonverter.App"
+    xmlns:pages="clr-namespace:FilmKonverter.App.Pages"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-    Title="Start"
     AllowDrop="True"
+    Background="Transparent"
     DragEnter="OnDragOver"
     DragLeave="OnDragLeave"
     DragOver="OnDragOver"
-    Drop="OnDrop"
-    ScrollViewer.CanContentScroll="False">
-    <Page.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/Controls/Visuals.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
-    </Page.Resources>
+    Drop="OnDrop">
     <Grid>
-    <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-    <Grid Margin="24,8,24,20" MaxWidth="{StaticResource PageWide}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+        <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
+            <StackPanel MaxWidth="{StaticResource PageWide}" Margin="40,8,40,40">
 
-        <StackPanel Grid.Row="0" Margin="0,0,0,16">
-            <TextBlock Style="{StaticResource PageTitle}" Text="{Binding RunTitle}" TextTrimming="CharacterEllipsis" />
-            <TextBlock
-                Height="36"
-                Margin="0,4,0,8"
-                LineHeight="18"
-                LineStackingStrategy="BlockLineHeight"
-                Style="{StaticResource Muted}"
-                Text="{Binding StatusText}"
-                TextTrimming="CharacterEllipsis"
-                TextWrapping="Wrap"
-                ToolTip="{Binding StatusText}" />
-            <WrapPanel>
-                <!-- Im Lauf steht das Profil schon im Titel: Auswahl nur, solange nichts läuft -->
-                <ComboBox
-                    Width="230"
-                    Margin="0,0,12,8"
-                    DisplayMemberPath="Name"
-                    ItemsSource="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.Items}"
-                    SelectedItem="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.Selected}"
-                    Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}, ConverterParameter=invert}" />
-                <!-- Ein Knopf: Start, solange nichts läuft, sonst Pause/Fortsetzen -->
-                <ui:Button
-                    Margin="0,0,8,8"
-                    Appearance="Primary"
-                    Command="{Binding StartCommand}"
-                    Content="Start"
-                    Icon="{ui:SymbolIcon Play24}"
-                    ToolTip="{l:T 'Lauf mit dem gewählten Profil starten', 'Start a run with the selected profile'}"
-                    Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}, ConverterParameter=invert}" />
-                <ui:Button
-                    Margin="0,0,8,8"
-                    Appearance="Primary"
-                    Command="{Binding PauseCommand}"
-                    Content="{Binding IsPaused, Converter={StaticResource BoolText}, ConverterParameter={l:T 'Fortsetzen|Pause', 'Resume|Pause'}}"
-                    ToolTip="{l:T 'Laufende Kodierung anhalten oder fortsetzen', 'Pause or resume the running encode'}"
-                    Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}">
-                    <ui:Button.Style>
-                        <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
-                            <Setter Property="Icon" Value="{ui:SymbolIcon Pause24}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsPaused}" Value="True">
-                                    <Setter Property="Icon" Value="{ui:SymbolIcon Play24}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ui:Button.Style>
-                </ui:Button>
-                <!-- Stoppen als Menü: nach den laufenden Dateien oder sofort -->
-                <ui:DropDownButton
-                    Margin="0,0,8,8"
-                    AutomationProperties.Name="{l:T 'Stoppen', 'Stop'}"
-                    Content="{l:T 'Stoppen', 'Stop'}"
-                    Icon="{ui:SymbolIcon Stop24}"
-                    ToolTip="{l:T 'Lauf beenden: nach den laufenden Dateien oder sofort', 'End the run: after the current files or right away'}"
-                    Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}">
-                    <ui:DropDownButton.Flyout>
-                        <ContextMenu MinWidth="240">
-                            <MenuItem Click="OnStopAfterCurrent" Header="{l:T 'Nach laufenden Dateien stoppen', 'Stop after current files'}" ToolTip="{l:T 'Die laufenden Dateien noch fertig machen, danach keine neuen beginnen', 'Finish the current files, then start no new ones'}">
-                                <MenuItem.Icon>
-                                    <ui:SymbolIcon Symbol="Stop24" />
-                                </MenuItem.Icon>
-                            </MenuItem>
-                            <MenuItem Click="OnCancelRun" Foreground="{Binding Path=(l:ThemeColors.Err)}" Header="{l:T 'Sofort abbrechen', 'Cancel now'}" ToolTip="{l:T 'Lauf sofort abbrechen; angefangene Dateien werden verworfen', 'Cancel the run immediately; unfinished files are discarded'}">
-                                <MenuItem.Icon>
-                                    <ui:SymbolIcon Foreground="{Binding Path=(l:ThemeColors.Err)}" Symbol="Dismiss24" />
-                                </MenuItem.Icon>
-                            </MenuItem>
-                        </ContextMenu>
-                    </ui:DropDownButton.Flyout>
-                </ui:DropDownButton>
-                <ui:DropDownButton
-                    x:Name="PickButton"
-                    Margin="0,0,8,8"
-                    AutomationProperties.Name="{l:T 'Vorziehen', 'Prioritise'}"
-                    Content="{l:T 'Vorziehen', 'Prioritise'}"
-                    Icon="{ui:SymbolIcon FolderArrowUp24}"
-                    ToolTip="{l:T 'Bestimmte Serien, Staffeln oder einzelne Folgen vorziehen: sie kommen in die Warteschlange. Ordner und Dateien lassen sich auch einfach hierher ziehen.', 'Prioritise certain series, seasons or single episodes: they go into the queue. Folders and files can also simply be dragged here.'}">
-                    <ui:DropDownButton.Flyout>
-                        <ContextMenu x:Name="PickMenu" MinWidth="200">
-                            <MenuItem Click="OnPickSelection" Header="{l:T 'Ordner …', 'Folders …'}" ToolTip="{l:T 'Serien- oder Staffelordner wählen (mehrere mit Strg)', 'Choose series or season folders (several with Ctrl)'}">
-                                <MenuItem.Icon>
-                                    <ui:SymbolIcon Symbol="FolderAdd24" />
-                                </MenuItem.Icon>
-                            </MenuItem>
-                            <MenuItem Click="OnPickFiles" Header="{l:T 'Dateien …', 'Files …'}" ToolTip="{l:T 'Einzelne Folgen oder Filme wählen (mehrere mit Strg)', 'Choose single episodes or movies (several with Ctrl)'}">
-                                <MenuItem.Icon>
-                                    <ui:SymbolIcon Symbol="DocumentAdd24" />
-                                </MenuItem.Icon>
-                            </MenuItem>
-                        </ContextMenu>
-                    </ui:DropDownButton.Flyout>
-                </ui:DropDownButton>
-            </WrapPanel>
-            <TextBlock
-                Margin="2,2,0,0"
-                Style="{StaticResource Muted}"
-                Text="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.SelectedSummary}"
-                TextTrimming="CharacterEllipsis"
-                TextWrapping="NoWrap" />
-        </StackPanel>
-
-        <StackPanel Grid.Row="1">
-            <c:UiInfoBar Margin="0,0,0,12" Symbol="ArrowDownload24" Text="{Binding UpdateNotice}" Tone="Info" />
-            <c:UiInfoBar Margin="0,0,0,12" Text="{Binding SettingsWarning}" Tone="Error" />
-            <c:UiInfoBar Margin="0,0,0,12" Text="{Binding ErrorText}" Tone="Error" />
-            <c:UiInfoBar Margin="0,0,0,12" Text="{Binding SpaceWarning}" Tone="Warn" />
-            <c:UiInfoBar Margin="0,0,0,12" Symbol="Info24" Text="{Binding FfmpegNotice}" Tone="Warn" />
-            <c:UiInfoBar Margin="0,0,0,12" Symbol="Clock24" Text="{Binding BannerText}" Tone="Info">
-                <ui:Button
-                    Command="{Binding CancelPendingCommand}"
-                    Content="{l:T 'Abbrechen', 'Cancel'}"
-                    Icon="{ui:SymbolIcon Dismiss24}"
-                    Visibility="{Binding BannerCancelable, Converter={StaticResource BoolVis}}" />
-            </c:UiInfoBar>
-        </StackPanel>
-
-        <StackPanel Grid.Row="2">
-            <Border Padding="28,30,28,26" Style="{StaticResource Panel}" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}}">
-                <StackPanel>
-                    <Grid Width="76" Height="76" HorizontalAlignment="Center">
-                        <Ellipse Fill="{Binding Path=(c:Tones.Accent), Converter={StaticResource Tint}, ConverterParameter=0.16}" />
-                        <Ellipse Margin="10" Fill="{Binding Path=(c:Tones.Accent), Converter={StaticResource Tint}, ConverterParameter=0.18}" />
-                        <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="32" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="VideoClip24" />
-                    </Grid>
-                    <TextBlock Margin="0,16,0,6" Style="{StaticResource EmptyTitle}" FontSize="20" Text="{l:T 'Bereit zum Komprimieren', 'Ready to compress'}" />
-                    <TextBlock Style="{StaticResource EmptyText}" MaxWidth="560" Text="{l:T 'Profil wählen und Start drücken: Gimbo geht den Quellordner Folge für Folge durch, kodiert nach HEVC und behält nur, was wirklich kleiner wird. Serien- oder Staffelordner und einzelne Folgen lassen sich auch einfach hierher ziehen, dann kommen sie zuerst dran.', 'Choose a profile and press Start: Gimbo works through the source folder episode by episode, encodes to HEVC and only keeps what really gets smaller. Series or season folders and single episodes can also simply be dragged here, then they come first.'}" />
-                    <WrapPanel Margin="0,18,0,0" HorizontalAlignment="Center">
-                        <ui:Button
-                            MinWidth="150"
-                            Margin="4,0,4,8"
-                            Padding="18,9"
-                            Appearance="Primary"
-                            Command="{Binding StartCommand}"
-                            Content="{l:T 'Jetzt starten', 'Start now'}"
-                            FontSize="15"
-                            Icon="{ui:SymbolIcon Play24}" />
-                        <ui:Button
-                            Margin="4,0,4,8"
-                            Padding="14,9"
-                            Click="OnPickSelection"
-                            Content="{l:T 'Ordner vorziehen …', 'Prioritise folders …'}"
-                            FontSize="15"
-                            Icon="{ui:SymbolIcon FolderAdd24}"
-                            ToolTip="{l:T 'Bestimmte Serien oder Staffeln vorziehen: sie kommen in die Warteschlange.', 'Prioritise certain series or seasons: they go into the queue.'}" />
-                        <ui:Button
-                            Margin="4,0,4,8"
-                            Padding="14,9"
-                            Click="OnPickFiles"
-                            Content="{l:T 'Dateien vorziehen …', 'Prioritise files …'}"
-                            FontSize="15"
-                            Icon="{ui:SymbolIcon DocumentAdd24}"
-                            ToolTip="{l:T 'Einzelne Folgen oder Filme vorziehen: sie kommen in die Warteschlange.', 'Prioritise single episodes or movies: they go into the queue.'}" />
-                    </WrapPanel>
-                    <c:AdaptiveGrid MaxWidth="720" Margin="0,18,0,0" Gap="10" MinItemWidth="180">
-                        <c:KpiCard Caption="{l:T 'Insgesamt gewonnen', 'Saved in total'}" Symbol="Savings24" Tone="{Binding Path=(l:ThemeColors.Info)}" Value="{Binding TotalSavedText}" />
-                        <c:KpiCard Caption="{l:T 'Dateien komprimiert', 'Files compressed'}" Symbol="CheckmarkCircle24" Tone="{Binding Path=(l:ThemeColors.Ok)}" Value="{Binding TotalFilesText}" />
-                        <c:KpiCard Caption="{l:T 'Letzter Lauf', 'Last run'}" Symbol="History24" Tone="{Binding Path=(c:Tones.Purple)}" Value="{Binding LastRunText}" />
-                    </c:AdaptiveGrid>
-                </StackPanel>
-            </Border>
-
-            <Border Padding="20,16" Style="{StaticResource Panel}" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
-                <Grid>
+                <!-- ohne Lauf: Stand der Bibliothek und Start -->
+                <Grid Margin="0,4,0,24" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Grid Width="116" Height="116" Margin="0,0,22,0" VerticalAlignment="Center" ToolTip="{l:T 'Erledigte Dateien der Liste', 'Finished files of the list'}">
-                        <c:RingGauge Brush="{Binding Path=(c:Tones.Accent)}" Thickness="11" Value="{Binding ListPercent}" />
+                    <Grid Width="280" Height="280" Margin="0,0,44,0" DataContext="{Binding Source={x:Static app:AppState.Instance}, Path=Home}" ToolTip="{l:T 'Fertige Dateien laut letzter Analyse der Bibliothek', 'Finished files according to the last library analysis'}">
+                        <c:RingGauge Thickness="16" Value="{Binding Percent}" />
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock HorizontalAlignment="Center" FontSize="24" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding ListPercentText}" />
-                            <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding DoneText}" />
+                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource Caps}" Text="{l:T 'BIBLIOTHEK FERTIG', 'LIBRARY DONE'}" />
+                            <TextBlock HorizontalAlignment="Center" FontSize="56" Style="{StaticResource Num}" Text="{Binding PercentText}" />
+                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource Muted}" Text="{Binding FilesText}" />
                         </StackPanel>
                     </Grid>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'In diesem Lauf gewonnen', 'Saved in this run'}" />
-                        <TextBlock Margin="0,0,0,6" FontSize="30" FontWeight="SemiBold" Foreground="{Binding Path=(l:ThemeColors.Info)}" Text="{Binding GainText}" TextTrimming="CharacterEllipsis" />
-                        <StackPanel Margin="0,2,0,0" Orientation="Horizontal" Visibility="{Binding OverallEtaText, Converter={StaticResource TextVis}}">
-                            <ui:SymbolIcon Margin="0,0,8,0" VerticalAlignment="Center" FontSize="18" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="Clock24" />
-                            <TextBlock VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding OverallEtaText}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <TextBlock Margin="0,4,0,0" FontSize="12" Style="{StaticResource Muted}" Text="{Binding SinceStartText}" Visibility="{Binding SinceStartText, Converter={StaticResource TextVis}}" />
+                        <TextBlock Style="{StaticResource Caps}" Text="{l:T 'BIBLIOTHEK KOMPRIMIEREN', 'COMPRESS THE LIBRARY'}" />
+                        <TextBlock Margin="0,4,0,0" FontSize="38" Style="{StaticResource PageTitle}" Text="{l:T 'Bereit zum Komprimieren', 'Ready to compress'}" TextWrapping="Wrap" />
+                        <TextBlock MaxWidth="640" Margin="0,10,0,0" HorizontalAlignment="Left" FontSize="14" Style="{StaticResource Muted}" Text="{l:T 'Geht den Quellordner Folge für Folge durch und behält nur, was wirklich kleiner wird. Ordner und Dateien lassen sich hierher ziehen, dann kommen sie zuerst dran.', 'Works through the source folder episode by episode and only keeps what really gets smaller. Folders and files can be dragged here, then they come first.'}" />
+                        <WrapPanel Margin="0,16,0,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
+                                <ComboBox Width="230" Margin="0,0,12,6" AutomationProperties.Name="{l:T 'Profil', 'Profile'}" DisplayMemberPath="Name" ItemsSource="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.Items}" SelectedItem="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.Selected}" />
+                                <TextBlock Margin="0,0,0,6" VerticalAlignment="Center" Style="{StaticResource Faint}" Text="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.SelectedSummary}" />
+                            </WrapPanel>
+                        <WrapPanel Margin="0,16,0,0">
+                            <ui:Button Margin="0,0,12,10" Padding="28,0" Appearance="Primary" Command="{Binding StartCommand}" Content="{l:T 'Jetzt starten', 'Start now'}" CornerRadius="26" FontSize="15" Icon="{ui:SymbolIcon Play24, Filled=True}" MinHeight="52" ToolTip="{l:T 'Lauf mit dem gewählten Profil starten', 'Start a run with the selected profile'}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}, ConverterParameter=invert}" />
+                            <ui:DropDownButton
+                                    Margin="0,0,12,10"
+                                    Padding="22,0"
+                                    AutomationProperties.Name="{l:T 'Vorziehen', 'Prioritise'}"
+                                    Content="{l:T 'Vorziehen', 'Prioritise'}"
+                                    CornerRadius="26"
+                                    FontSize="14"
+                                    Icon="{ui:SymbolIcon FolderArrowUp24}"
+                                    MinHeight="52"
+                                    ToolTip="{l:T 'Bestimmte Serien, Staffeln oder einzelne Folgen vorziehen: sie kommen in die Warteschlange. Ordner und Dateien lassen sich auch einfach hierher ziehen.', 'Prioritise certain series, seasons or single episodes: they go into the queue. Folders and files can also simply be dragged here.'}">
+                                    <ui:DropDownButton.Flyout>
+                                        <ContextMenu>
+                                            <MenuItem Click="OnPickSelection" Header="{l:T 'Ordner …', 'Folders …'}" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="{l:T 'Serien- oder Staffelordner wählen (mehrere mit Strg)', 'Choose series or season folders (several with Ctrl)'}" />
+                                            <MenuItem Click="OnPickFiles" Header="{l:T 'Dateien …', 'Files …'}" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'Einzelne Folgen oder Filme wählen (mehrere mit Strg)', 'Choose single episodes or movies (several with Ctrl)'}" />
+                                        </ContextMenu>
+                                    </ui:DropDownButton.Flyout>
+                                </ui:DropDownButton>
+                        </WrapPanel>
                     </StackPanel>
                 </Grid>
-            </Border>
 
-            <ItemsControl Focusable="False" ItemsSource="{Binding Slots}" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Padding="20,14,20,16" Style="{StaticResource Panel}" Visibility="{Binding Shown, Converter={StaticResource BoolVis}}">
+                <!-- Lauf: Fortschritt, Ersparnis, Restzeit, Knöpfe -->
+                <Grid Margin="0,0,0,20" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Width="260" Height="260" Margin="0,0,44,0" ToolTip="{l:T 'Erledigte Dateien der Liste', 'Finished files of the list'}">
+                        <c:RingGauge Value="{Binding ListPercent}" />
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource Caps}" Text="{l:T 'FORTSCHRITT', 'PROGRESS'}" />
+                            <TextBlock HorizontalAlignment="Center" FontSize="50" Style="{StaticResource Num}" Text="{Binding ListPercentText}" />
+                            <TextBlock HorizontalAlignment="Center" Style="{StaticResource Muted}" Text="{Binding DoneText}" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Caps}" Text="{Binding RunTitle, Converter={StaticResource Upper}}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Margin="0,4,0,0" Style="{StaticResource PageTitle}" TextTrimming="CharacterEllipsis">
+                            <Run FontSize="38" Text="{Binding GainText, Mode=OneWay}" />
+                            <Run FontSize="38" Text="{l:T 'gewonnen', 'saved'}" />
+                        </TextBlock>
+                        <TextBlock Margin="0,8,0,0" FontSize="14" Style="{StaticResource Muted}" Text="{Binding StatusText}" />
+                        <TextBlock Margin="0,4,0,0" FontSize="14" Foreground="{DynamicResource Text1}" Style="{StaticResource Muted}" Text="{Binding OverallEtaText}" Visibility="{Binding OverallEtaText, Converter={StaticResource TextVis}}" />
+                        <TextBlock Margin="0,4,0,0" Style="{StaticResource Faint}" Text="{Binding SinceStartText}" Visibility="{Binding SinceStartText, Converter={StaticResource TextVis}}" />
+                        <TextBlock Margin="0,4,0,0" Style="{StaticResource Faint}" Text="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.SelectedSummary}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}" />
+                        <WrapPanel Margin="0,16,0,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
+                                <ComboBox Width="230" Margin="0,0,12,6" AutomationProperties.Name="{l:T 'Profil', 'Profile'}" DisplayMemberPath="Name" ItemsSource="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.Items}" SelectedItem="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.Selected}" />
+                                <TextBlock Margin="0,0,0,6" VerticalAlignment="Center" Style="{StaticResource Faint}" Text="{Binding Source={x:Static app:AppState.Instance}, Path=Profiles.SelectedSummary}" />
+                            </WrapPanel>
+                        <WrapPanel Margin="0,20,0,0">
+                            <ui:Button Margin="0,0,12,10" Padding="28,0" Appearance="Primary" Command="{Binding StartCommand}" Content="{l:T 'Jetzt starten', 'Start now'}" CornerRadius="26" FontSize="15" Icon="{ui:SymbolIcon Play24, Filled=True}" MinHeight="52" ToolTip="{l:T 'Lauf mit dem gewählten Profil starten', 'Start a run with the selected profile'}" Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}, ConverterParameter=invert}" />
+                            <ui:Button
+                                MinHeight="52"
+                                Margin="0,0,12,10"
+                                Padding="28,0"
+                                Appearance="Primary"
+                                Command="{Binding PauseCommand}"
+                                Content="{Binding IsPaused, Converter={StaticResource BoolText}, ConverterParameter={l:T 'Fortsetzen|Pause', 'Resume|Pause'}}"
+                                CornerRadius="26"
+                                FontSize="15"
+                                ToolTip="{l:T 'Laufende Kodierung anhalten oder fortsetzen', 'Pause or resume the running encode'}"
+                                Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}">
+                                <ui:Button.Style>
+                                    <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
+                                        <Setter Property="Icon" Value="{ui:SymbolIcon Pause24, Filled=True}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                                <Setter Property="Icon" Value="{ui:SymbolIcon Play24, Filled=True}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:Button.Style>
+                            </ui:Button>
+                            <ui:DropDownButton
+                                MinHeight="52"
+                                Margin="0,0,12,10"
+                                Padding="22,0"
+                                AutomationProperties.Name="{l:T 'Stoppen', 'Stop'}"
+                                Content="{l:T 'Stoppen', 'Stop'}"
+                                CornerRadius="26"
+                                FontSize="14"
+                                Icon="{ui:SymbolIcon Stop24}"
+                                ToolTip="{l:T 'Lauf beenden: nach den laufenden Dateien oder sofort', 'End the run: after the current files or right away'}"
+                                Visibility="{Binding IsBusy, Converter={StaticResource BoolVis}}">
+                                <ui:DropDownButton.Flyout>
+                                    <ContextMenu MinWidth="250">
+                                        <MenuItem Click="OnStopAfterCurrent" Header="{l:T 'Nach laufenden Dateien stoppen', 'Stop after current files'}" Icon="{ui:SymbolIcon Stop24}" ToolTip="{l:T 'Die laufenden Dateien noch fertig machen, danach keine neuen beginnen', 'Finish the current files, then start no new ones'}" />
+                                        <MenuItem Click="OnCancelRun" Foreground="{DynamicResource Ui.Error}" Header="{l:T 'Sofort abbrechen', 'Cancel now'}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="{l:T 'Lauf sofort abbrechen; angefangene Dateien werden verworfen', 'Cancel the run immediately; unfinished files are discarded'}" />
+                                    </ContextMenu>
+                                </ui:DropDownButton.Flyout>
+                            </ui:DropDownButton>
+                            <ui:DropDownButton
+                                    x:Name="PickButton"
+                                    Margin="0,0,12,10"
+                                    Padding="22,0"
+                                    AutomationProperties.Name="{l:T 'Vorziehen', 'Prioritise'}"
+                                    Content="{l:T 'Vorziehen', 'Prioritise'}"
+                                    CornerRadius="26"
+                                    FontSize="14"
+                                    Icon="{ui:SymbolIcon FolderArrowUp24}"
+                                    MinHeight="52"
+                                    ToolTip="{l:T 'Bestimmte Serien, Staffeln oder einzelne Folgen vorziehen: sie kommen in die Warteschlange. Ordner und Dateien lassen sich auch einfach hierher ziehen.', 'Prioritise certain series, seasons or single episodes: they go into the queue. Folders and files can also simply be dragged here.'}">
+                                    <ui:DropDownButton.Flyout>
+                                        <ContextMenu>
+                                            <MenuItem Click="OnPickSelection" Header="{l:T 'Ordner …', 'Folders …'}" Icon="{ui:SymbolIcon FolderAdd24}" ToolTip="{l:T 'Serien- oder Staffelordner wählen (mehrere mit Strg)', 'Choose series or season folders (several with Ctrl)'}" />
+                                            <MenuItem Click="OnPickFiles" Header="{l:T 'Dateien …', 'Files …'}" Icon="{ui:SymbolIcon DocumentAdd24}" ToolTip="{l:T 'Einzelne Folgen oder Filme wählen (mehrere mit Strg)', 'Choose single episodes or movies (several with Ctrl)'}" />
+                                        </ContextMenu>
+                                    </ui:DropDownButton.Flyout>
+                                </ui:DropDownButton>
+                        </WrapPanel>
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel>
+                    <StackPanel.Resources>
+                        <Style TargetType="c:UiInfoBar">
+                            <Setter Property="Margin" Value="0,0,0,14" />
+                        </Style>
+                    </StackPanel.Resources>
+                    <c:UiInfoBar Symbol="ArrowDownload24" Text="{Binding UpdateNotice}" Tone="Info" />
+                    <c:UiInfoBar Text="{Binding SettingsWarning}" Tone="Error" />
+                    <c:UiInfoBar Text="{Binding ErrorText}" Tone="Error" />
+                    <c:UiInfoBar Text="{Binding SpaceWarning}" Tone="Warn" />
+                    <c:UiInfoBar Symbol="Info24" Text="{Binding FfmpegNotice}" Tone="Warn" />
+                    <c:UiInfoBar Symbol="Clock24" Text="{Binding BannerText}" Tone="Info">
+                        <ui:Button Command="{Binding CancelPendingCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Dismiss24}" Visibility="{Binding BannerCancelable, Converter={StaticResource BoolVis}}" />
+                    </c:UiInfoBar>
+                    <!-- neues ffmpeg: wird erst nach Zustimmung geladen -->
+                    <c:UiInfoBar DataContext="{Binding Source={x:Static app:AppState.Instance}, Path=Ffmpeg}" Symbol="ArrowDownload24" Text="{Binding OfferText}" Tone="Info">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:Button Margin="0,0,8,0" Command="{Binding LaterCommand}" Content="{l:T 'Später', 'Later'}" ToolTip="{l:T 'In einer Woche wieder erinnern', 'Remind me again in a week'}" />
+                            <ui:Button Appearance="Primary" Command="{Binding AskUpdateCommand}" Content="{l:T 'Installieren …', 'Install …'}" />
+                        </StackPanel>
+                    </c:UiInfoBar>
+                </StackPanel>
+
+                <!-- ohne Lauf: Kennzahlen, Schnellzugriff, letzte Tage -->
+                <StackPanel Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}}">
+                    <c:AdaptiveGrid MinItemWidth="200">
+                        <c:KpiCard Caption="{l:T 'Insgesamt gewonnen', 'Saved in total'}" Detail="{Binding LastRunText, StringFormat={l:T 'Letzter Lauf {0}', 'Last run {0}'}}" Tone="{Binding Path=(c:Tones.Accent)}" Value="{Binding TotalSavedText}" />
+                        <c:KpiCard Caption="{l:T 'Dateien komprimiert', 'Files compressed'}" Detail="{l:T 'auf diesem PC', 'on this PC'}" Tone="{Binding Path=(c:Tones.Green)}" Value="{Binding TotalFilesText}" />
+                        <c:KpiCard Caption="{l:T 'Noch offen', 'Still open'}" DataContext="{Binding Source={x:Static app:AppState.Instance}, Path=Home}" Detail="{Binding OpenDetail}" Share="{Binding OpenShare}" Tone="{Binding Path=(c:Tones.Amber)}" Value="{Binding OpenText}" />
+                        <c:KpiCard Caption="{l:T 'Noch zu gewinnen', 'Still to gain'}" DataContext="{Binding Source={x:Static app:AppState.Instance}, Path=Home}" Detail="{Binding ExpectedDetail}" Tone="{Binding Path=(c:Tones.Purple)}" Value="{Binding ExpectedText}" />
+                    </c:AdaptiveGrid>
+                    <c:AdaptiveGrid Margin="0,14,0,0" MinItemWidth="380">
+                        <Border Margin="0" Style="{StaticResource Panel}">
                             <StackPanel>
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid Width="32" Height="32" Margin="0,0,12,0" VerticalAlignment="Center">
-                                        <Ellipse Fill="{Binding Path=(c:Tones.Accent), Converter={StaticResource Tint}, ConverterParameter=0.18}" />
-                                        <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="17" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="Video24" />
-                                    </Grid>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" ToolTip="{Binding CurrentName}">
-                                        <TextBlock FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding FileTitle}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding FolderText}" TextTrimming="CharacterEllipsis" Visibility="{Binding FolderText, Converter={StaticResource TextVis}}" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" Margin="16,0,0,0" VerticalAlignment="Center" Orientation="Horizontal">
-                                        <c:Chip Margin="0,0,8,0" Content="{l:T 'Angehalten', 'Paused'}" Symbol="Pause24" Tone="{Binding Path=(l:ThemeColors.Warn)}" Visibility="{Binding Paused, Converter={StaticResource BoolVis}}" />
-                                        <c:Chip Content="{Binding CurrentPosition}" FontWeight="Normal" Tone="{Binding Path=(c:Tones.Neutral)}" Visibility="{Binding CurrentPosition, Converter={StaticResource TextVis}}" />
-                                        <StackPanel Margin="8,0,0,0" Orientation="Horizontal" Visibility="{Binding Busy, Converter={StaticResource BoolVis}}">
-                                            <ui:Button
-                                                Margin="4,0,0,0"
-                                                Padding="10,4"
-                                                AutomationProperties.Name="{l:T 'Diese Datei anhalten oder fortsetzen', 'Pause or resume this file'}"
-                                                Command="{Binding DataContext.PauseFileCommand, RelativeSource={RelativeSource AncestorType=Page}}"
-                                                CommandParameter="{Binding}"
-                                                Content="{Binding Paused, Converter={StaticResource BoolText}, ConverterParameter={l:T 'Fortsetzen|Anhalten', 'Resume|Pause'}}"
-                                                ToolTip="{l:T 'Nur diese Datei anhalten oder fortsetzen; die anderen laufen weiter', 'Pause or resume only this file; the others carry on'}"
-                                                Visibility="{Binding CanPause, Converter={StaticResource BoolVis}}">
-                                                <ui:Button.Style>
-                                                    <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
-                                                        <Setter Property="Icon" Value="{ui:SymbolIcon Pause24}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Paused}" Value="True">
-                                                                <Setter Property="Icon" Value="{ui:SymbolIcon Play24}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </ui:Button.Style>
-                                            </ui:Button>
-                                            <ui:Button
-                                                Margin="4,0,0,0"
-                                                Padding="10,4"
-                                                AutomationProperties.Name="{l:T 'Diese Datei überspringen', 'Skip this file'}"
-                                                Command="{Binding DataContext.SkipFileCommand, RelativeSource={RelativeSource AncestorType=Page}}"
-                                                CommandParameter="{Binding}"
-                                                Content="{l:T 'Überspringen', 'Skip'}"
-                                                Icon="{ui:SymbolIcon Next24}"
-                                                IsEnabled="{Binding Skipping, Converter={StaticResource Not}}"
-                                                ToolTip="{l:T 'Diese Datei abbrechen (bleibt unverändert, kommt im nächsten Lauf wieder) und mit der nächsten weitermachen', 'Cancel this file (stays unchanged, comes up again next run) and carry on with the next one'}"
-                                                Visibility="{Binding CanSkip, Converter={StaticResource BoolVis}}" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Grid>
-
-                                <!-- Quelle, Ziel und Warnungen immer; Datenrate, Ton, Untertitel aufklappbar -->
-                                <ItemsControl Margin="44,10,0,0" Focusable="False" ItemsSource="{Binding MainLines}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,2">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="96" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding Label}" />
-                                                <TextBlock Grid.Column="1" Foreground="{Binding Kind, Converter={StaticResource LineKindBrush}}" Text="{Binding Text}" TextWrapping="Wrap" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <ItemsControl Margin="44,0,0,0" Focusable="False" ItemsSource="{Binding MoreLines}" Visibility="{Binding ShowDetails, Converter={StaticResource BoolVis}}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,2">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="96" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding Label}" />
-                                                <TextBlock Grid.Column="1" Foreground="{Binding Kind, Converter={StaticResource LineKindBrush}}" Text="{Binding Text}" TextWrapping="Wrap" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <ToggleButton
-                                    Margin="40,2,0,0"
-                                    Padding="4,2"
-                                    HorizontalAlignment="Left"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    Cursor="Hand"
-                                    IsChecked="{Binding ShowDetails}"
-                                    ToolTip="{l:T 'Weitere Angaben zur Datei ein- oder ausblenden', 'Show or hide more details about the file'}"
-                                    Visibility="{Binding HasMore, Converter={StaticResource BoolVis}}">
-                                    <ToggleButton.Template>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border Padding="{TemplateBinding Padding}" Background="Transparent">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <ui:SymbolIcon x:Name="Chevron" Margin="0,0,6,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Symbol="ChevronDown24" />
-                                                    <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding MoreText}" />
-                                                </StackPanel>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Chevron" Property="Symbol" Value="ChevronUp24" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </ToggleButton.Template>
-                                </ToggleButton>
-
-                                <StackPanel Margin="44,12,0,0" Visibility="{Binding HasStage, Converter={StaticResource BoolVis}}">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <c:Chip MinWidth="84" Margin="0,0,12,0" Content="{Binding StageName}" Tone="{Binding Path=(c:Tones.Accent)}" />
-                                        <ProgressBar Grid.Column="1" Height="8" VerticalAlignment="Center" IsIndeterminate="{Binding StageIndeterminate}" Maximum="100" Value="{Binding StagePercent}" />
-                                        <TextBlock Grid.Column="2" MinWidth="70" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding PercentText}" TextAlignment="Right" />
-                                    </Grid>
-                                    <!-- Wichtig: Rest und Erwartet deutlich; die übrigen Werte dezent in einer Zeile -->
-                                    <WrapPanel Margin="0,10,0,0">
-                                        <StackPanel Margin="0,0,24,4" Orientation="Horizontal">
-                                            <ui:SymbolIcon Margin="0,0,6,0" VerticalAlignment="Center" FontSize="16" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="Clock24" />
-                                            <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Rest', 'Left'}" />
-                                            <TextBlock VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding EtaText}" />
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,24,4" Orientation="Horizontal" Visibility="{Binding EstimateText, Converter={StaticResource TextVis}}">
-                                            <ui:SymbolIcon Margin="0,0,6,0" VerticalAlignment="Center" FontSize="16" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="Savings24" />
-                                            <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Erwartet', 'Expected'}" />
-                                            <TextBlock VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{Binding EstimateWarn, Converter={StaticResource WarnBrush}}" Text="{Binding EstimateText}" />
-                                        </StackPanel>
-                                    </WrapPanel>
-                                    <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding StatsText}" TextWrapping="Wrap" Visibility="{Binding StatsText, Converter={StaticResource TextVis}}" />
+                                <c:PanelHeader Subtitle="{l:T 'Jedes Werkzeug hat seine eigene Seite.', 'Every tool has its own page.'}" Title="{l:T 'Schnell zu', 'Quick access'}" />
+                                <c:AdaptiveGrid Gap="10" MinItemWidth="190">
+                            <ui:Button MinHeight="44" HorizontalAlignment="Stretch" CommandParameter="{x:Type pages:LibraryPage}" Click="OnQuick" CornerRadius="22">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Margin="0,1,10,0" VerticalAlignment="Center" Fill="{Binding Path=(c:Tones.Accent)}" />
+                                    <TextBlock Text="{l:T 'Bibliothek analysieren', 'Analyse the library'}" />
                                 </StackPanel>
+                            </ui:Button>
+                            <ui:Button MinHeight="44" HorizontalAlignment="Stretch" CommandParameter="{x:Type pages:ConvertPage}" Click="OnQuick" CornerRadius="22">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Margin="0,1,10,0" VerticalAlignment="Center" Fill="{Binding Path=(c:Tones.Purple)}" />
+                                    <TextBlock Text="{l:T 'Dateien konvertieren', 'Convert files'}" />
+                                </StackPanel>
+                            </ui:Button>
+                            <ui:Button MinHeight="44" HorizontalAlignment="Stretch" CommandParameter="{x:Type pages:RepairPage}" Click="OnQuick" CornerRadius="22">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Margin="0,1,10,0" VerticalAlignment="Center" Fill="{Binding Path=(c:Tones.Teal)}" />
+                                    <TextBlock Text="{l:T 'Dateien reparieren', 'Repair files'}" />
+                                </StackPanel>
+                            </ui:Button>
+                            <ui:Button MinHeight="44" HorizontalAlignment="Stretch" CommandParameter="{x:Type pages:RenamePage}" Click="OnQuick" CornerRadius="22">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Margin="0,1,10,0" VerticalAlignment="Center" Fill="{Binding Path=(c:Tones.Amber)}" />
+                                    <TextBlock Text="{l:T 'Folgen umbenennen', 'Rename episodes'}" />
+                                </StackPanel>
+                            </ui:Button>
+                                </c:AdaptiveGrid>
                             </StackPanel>
                         </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </StackPanel>
+                        <Border Margin="0" DataContext="{Binding Source={x:Static app:AppState.Instance}, Path=Home}" Style="{StaticResource Panel}">
+                            <StackPanel>
+                                <c:PanelHeader Subtitle="{l:T 'Alle PCs dieses Ziels zusammen', 'All PCs of this target together'}" Title="{l:T 'Letzte Läufe', 'Recent runs'}">
+                                    <ui:Button Click="OnQuick" CommandParameter="{x:Type pages:StatsPage}" Content="{l:T 'Statistik', 'Statistics'}" />
+                                </c:PanelHeader>
+                                <TextBlock Style="{StaticResource Muted}" Text="{l:T 'Noch nichts gelaufen.', 'Nothing has run yet.'}" Visibility="{Binding HasRecent, Converter={StaticResource BoolVis}, ConverterParameter=invert}" />
+                                <ItemsControl Focusable="False" ItemsSource="{Binding Recent}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Padding="0,8" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="150" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock VerticalAlignment="Center" Text="{Binding When}" />
+                                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{Binding Files}" />
+                                                    <TextBlock Grid.Column="2" FontSize="16" Style="{StaticResource Num}" Text="{Binding Gain}" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </c:AdaptiveGrid>
+                </StackPanel>
 
-        <StackPanel Grid.Row="3">
-            <c:AdaptiveGrid Margin="0,0,0,12" MinItemWidth="160" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
-                <c:KpiCard Caption="{Binding CaptionNew}" Share="{Binding ShareNew}" Symbol="CheckmarkCircle24" Tone="{Binding Path=(l:ThemeColors.Ok)}" Value="{Binding CountNew}" />
-                <c:KpiCard Caption="{Binding CaptionOk}" Share="{Binding ShareOk}" Symbol="DocumentCheckmark24" Tone="{Binding Path=(c:Tones.Neutral)}" ToolTip="{Binding TipOk}" Value="{Binding CountOk}" />
-                <c:KpiCard Caption="{Binding CaptionSkipped}" Share="{Binding ShareSkipped}" Symbol="Next24" Tone="{Binding Path=(l:ThemeColors.Warn)}" Value="{Binding CountSkipped}" />
-                <c:KpiCard Caption="{l:T 'auf anderen PCs', 'on other PCs'}" Share="{Binding ShareOther}" Symbol="Desktop24" Tone="{Binding Path=(c:Tones.Purple)}" ToolTip="{l:T 'Gerade von einem anderen PC bearbeitet', 'Currently being processed by another PC'}" Value="{Binding CountOther}" />
-                <c:KpiCard Caption="{l:T 'Fehler', 'errors'}" Share="{Binding ShareErrors}" Symbol="ErrorCircle24" Tone="{Binding Path=(l:ThemeColors.Err)}" Value="{Binding CountErrors}" />
-            </c:AdaptiveGrid>
-            <!-- Andere PCs und Warteschlange nebeneinander, wenn Platz ist; eine allein nimmt die ganze Breite -->
-            <UniformGrid Margin="-6,0" Rows="1">
-            <Border Margin="6,0,6,12" Style="{StaticResource Panel}" Visibility="{Binding HasPeers, Converter={StaticResource BoolVis}}">
-                <StackPanel>
-                <c:PanelHeader Margin="0,0,0,8" Symbol="Desktop24" Title="{l:T 'Andere PCs', 'Other PCs'}" Tone="{Binding Path=(c:Tones.Purple)}" />
-                <ItemsControl Focusable="False" ItemsSource="{Binding Peers}">
+                <!-- Dateien in Arbeit -->
+                <ItemsControl Focusable="False" ItemsSource="{Binding Slots}" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Grid Margin="0,3">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Ellipse Width="10" Height="10" Margin="10,5,14,0" VerticalAlignment="Top" Fill="{Binding Active, Converter={StaticResource WarnBrush}, ConverterParameter=peer}" />
-                                <!-- Name und Zustand in einer Zeile, Angaben darunter: passt auch in die halbe Breite -->
-                                <StackPanel Grid.Column="1" Grid.ColumnSpan="2">
-                                    <TextBlock TextTrimming="CharacterEllipsis">
-                                        <Run FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Machine, Mode=OneWay}" />
-                                        <Run FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Headline, Mode=OneWay, StringFormat='  {0}'}" />
-                                    </TextBlock>
-                                    <TextBlock Margin="0,2,0,0" FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Detail}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Grid>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-                </StackPanel>
-            </Border>
-            <Border Margin="6,0,6,12" Style="{StaticResource Panel}" Visibility="{Binding HasQueue, Converter={StaticResource BoolVis}}">
-                <StackPanel>
-                    <c:PanelHeader Margin="0,0,0,8" Subtitle="{l:T 'Kommt vor der normalen Reihenfolge dran, für alle PCs', 'Comes before the normal order, for all PCs'}" Symbol="TextBulletListSquare24" Title="{l:T 'Warteschlange', 'Queue'}" Tone="{Binding Path=(c:Tones.Amber)}">
-                        <ui:Button Padding="8,4" Appearance="Transparent" Command="{Binding QueueClearCommand}" Content="{l:T 'Leeren', 'Clear'}" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Alle Einträge aus der Warteschlange nehmen (die Dateien bleiben unberührt)', 'Remove all entries from the queue (the files stay untouched)'}" />
-                    </c:PanelHeader>
-                    <ItemsControl Focusable="False" ItemsSource="{Binding Queue}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="42,1,0,1">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <DockPanel VerticalAlignment="Center" LastChildFill="True" ToolTip="{Binding FullName}">
-                                        <ui:SymbolIcon Margin="0,0,8,0" VerticalAlignment="Center" DockPanel.Dock="Left" FontSize="15" Foreground="{Binding Path=(c:Tones.Amber)}">
-                                            <ui:SymbolIcon.Style>
-                                                <Style TargetType="ui:SymbolIcon">
-                                                    <Setter Property="Symbol" Value="Folder24" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsFile}" Value="True">
-                                                            <Setter Property="Symbol" Value="Video24" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </ui:SymbolIcon.Style>
-                                        </ui:SymbolIcon>
-                                        <TextBlock VerticalAlignment="Center" DockPanel.Dock="Left" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Where}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Visibility="{Binding Where, Converter={StaticResource TextVis}}" />
+                            <Border Style="{StaticResource Panel}" Visibility="{Binding Shown, Converter={StaticResource BoolVis}}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <StackPanel Margin="16,0,0,0" VerticalAlignment="Top" DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <c:UiChip Margin="0,0,10,0" Text="{l:T 'Angehalten', 'Paused'}" Tone="Warn" Visibility="{Binding Paused, Converter={StaticResource BoolVis}}" />
+                                            <TextBlock Margin="0,0,4,0" VerticalAlignment="Center" Style="{StaticResource Faint}" Text="{Binding CurrentPosition}" />
+                                            <StackPanel Orientation="Horizontal" Visibility="{Binding Busy, Converter={StaticResource BoolVis}}">
+                                                <ui:Button
+                                                    Margin="8,0,0,0"
+                                                    AutomationProperties.Name="{l:T 'Diese Datei anhalten oder fortsetzen', 'Pause or resume this file'}"
+                                                    Command="{Binding DataContext.PauseFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Content="{Binding Paused, Converter={StaticResource BoolText}, ConverterParameter={l:T 'Fortsetzen|Anhalten', 'Resume|Pause'}}"
+                                                    ToolTip="{l:T 'Nur diese Datei anhalten oder fortsetzen; die anderen laufen weiter', 'Pause or resume only this file; the others carry on'}"
+                                                    Visibility="{Binding CanPause, Converter={StaticResource BoolVis}}">
+                                                    <ui:Button.Style>
+                                                        <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
+                                                            <Setter Property="Icon" Value="{ui:SymbolIcon Pause24}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Paused}" Value="True">
+                                                                    <Setter Property="Icon" Value="{ui:SymbolIcon Play24}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ui:Button.Style>
+                                                </ui:Button>
+                                                <ui:Button
+                                                    Margin="8,0,0,0"
+                                                    AutomationProperties.Name="{l:T 'Diese Datei überspringen', 'Skip this file'}"
+                                                    Command="{Binding DataContext.SkipFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}"
+                                                    Content="{l:T 'Überspringen', 'Skip'}"
+                                                    Icon="{ui:SymbolIcon Next24}"
+                                                    IsEnabled="{Binding Skipping, Converter={StaticResource Not}}"
+                                                    ToolTip="{l:T 'Diese Datei abbrechen (bleibt unverändert, kommt im nächsten Lauf wieder) und mit der nächsten weitermachen', 'Cancel this file (stays unchanged, comes up again next run) and carry on with the next one'}"
+                                                    Visibility="{Binding CanSkip, Converter={StaticResource BoolVis}}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center" ToolTip="{Binding CurrentName}">
+                                            <TextBlock Style="{StaticResource H2}" Text="{Binding FileTitle}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Margin="0,1,0,0" Style="{StaticResource Faint}" Text="{Binding FolderText}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Visibility="{Binding FolderText, Converter={StaticResource TextVis}}" />
+                                        </StackPanel>
                                     </DockPanel>
-                                    <TextBlock Grid.Column="1" Margin="12,0" VerticalAlignment="Center" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Detail}" />
-                                    <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                        <ui:Button Padding="6" AutomationProperties.Name="{l:T 'In der Warteschlange nach vorn', 'Move up in the queue'}" Appearance="Transparent" Command="{Binding DataContext.QueueUpCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon ArrowUp24}" ToolTip="{l:T 'In der Warteschlange nach vorn (kommt früher dran)', 'Move up in the queue (comes earlier)'}" />
-                                        <ui:Button Padding="6" AutomationProperties.Name="{l:T 'In der Warteschlange nach hinten', 'Move down in the queue'}" Appearance="Transparent" Command="{Binding DataContext.QueueDownCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon ArrowDown24}" ToolTip="{l:T 'In der Warteschlange nach hinten (kommt später dran)', 'Move down in the queue (comes later)'}" />
-                                        <ui:Button Padding="6" AutomationProperties.Name="{l:T 'Aus der Warteschlange nehmen', 'Remove from the queue'}" Appearance="Transparent" Command="{Binding DataContext.QueueRemoveCommand, RelativeSource={RelativeSource AncestorType=Page}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="{Binding RemoveTip}" />
-                                    </StackPanel>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-            </UniformGrid>
-        </StackPanel>
 
-        <Border Grid.Row="4" Margin="0" Padding="0" Style="{StaticResource Panel}" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <c:PanelHeader Margin="18,14,18,8" Subtitle="{l:T 'Zuletzt bearbeitete Dateien, neueste oben', 'Recently processed files, newest first'}" Symbol="History24" Title="{l:T 'Verlauf', 'History'}" Tone="{Binding Path=(c:Tones.Teal)}" />
-                <ItemsControl
-                    Grid.Row="1"
-                    MaxHeight="340"
-                    Margin="12,0,12,10"
-                    ItemsSource="{Binding History}"
-                    ScrollViewer.CanContentScroll="True"
-                    VirtualizingPanel.IsVirtualizing="True"
-                    VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
-                    <ItemsControl.Template>
-                        <ControlTemplate TargetType="ItemsControl">
-                            <ScrollViewer b:Wheel.ScrollPage="True" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-                                <ItemsPresenter />
-                            </ScrollViewer>
-                        </ControlTemplate>
-                    </ItemsControl.Template>
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <VirtualizingStackPanel />
-                        </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Margin="6,3">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="64" />
-                                    <ColumnDefinition Width="126" />
-                                    <ColumnDefinition Width="2*" />
-                                    <ColumnDefinition Width="3*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorTertiaryBrush}" Text="{Binding TimeText}" />
-                                <c:Chip
-                                    Grid.Column="1"
-                                    Margin="0,0,10,0"
-                                    Padding="7,1,8,2"
-                                    Content="{Binding Badge}"
-                                    FontSize="11">
-                                    <c:Chip.Tone>
-                                        <MultiBinding Converter="{StaticResource OutcomeTone}">
-                                            <Binding Path="Outcome" />
-                                            <Binding Path="(c:Tones.Accent)" />
-                                        </MultiBinding>
-                                    </c:Chip.Tone>
-                                </c:Chip>
-                                <TextBlock
-                                    Grid.Column="2"
-                                    VerticalAlignment="Center"
-                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                    Text="{Binding Name}"
-                                    TextTrimming="CharacterEllipsis"
-                                    ToolTip="{Binding Name}" />
-                                <TextBlock
-                                    Grid.Column="3"
-                                    Margin="12,0,0,0"
-                                    VerticalAlignment="Center"
-                                    Style="{StaticResource Muted}"
-                                    Text="{Binding Message}"
-                                    TextTrimming="CharacterEllipsis"
-                                    TextWrapping="NoWrap"
-                                    ToolTip="{Binding ToolTipText}" />
-                            </Grid>
+                                    <!-- Quelle, Ziel und Warnungen immer; Datenrate, Ton, Untertitel aufklappbar -->
+                                    <ItemsControl Margin="0,14,0,0" Focusable="False" ItemsSource="{Binding MainLines}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <c:AdaptiveGrid Gap="10" MinItemWidth="330" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                                    <Border Style="{StaticResource Inset}">
+                                                        <StackPanel>
+                                                            <TextBlock Style="{StaticResource Caps}" Text="{Binding Label, Converter={StaticResource Upper}}" />
+                                                            <TextBlock Margin="0,4,0,0" Foreground="{Binding Kind, Converter={StaticResource LineKindBrush}}" Text="{Binding Text}" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                    <ItemsControl Margin="0,10,0,0" Focusable="False" ItemsSource="{Binding MoreLines}" Visibility="{Binding ShowDetails, Converter={StaticResource BoolVis}}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <c:AdaptiveGrid Gap="10" MinItemWidth="330" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                                    <Border Style="{StaticResource Inset}">
+                                                        <StackPanel>
+                                                            <TextBlock Style="{StaticResource Caps}" Text="{Binding Label, Converter={StaticResource Upper}}" />
+                                                            <TextBlock Margin="0,4,0,0" Foreground="{Binding Kind, Converter={StaticResource LineKindBrush}}" Text="{Binding Text}" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                    <StackPanel Margin="0,14,0,0" Visibility="{Binding HasStage, Converter={StaticResource BoolVis}}">
+                                        <DockPanel>
+                                            <TextBlock MinWidth="66" Margin="0,0,10,0" VerticalAlignment="Center" DockPanel.Dock="Left" Style="{StaticResource Muted}" Text="{Binding StageName}" />
+                                            <TextBlock MinWidth="84" VerticalAlignment="Center" DockPanel.Dock="Right" FontSize="20" Style="{StaticResource Num}" Text="{Binding PercentText}" TextAlignment="Right" />
+                                            <ProgressBar VerticalAlignment="Center" IsIndeterminate="{Binding StageIndeterminate}" Value="{Binding StagePercent}" />
+                                        </DockPanel>
+                                        <WrapPanel Margin="0,6,0,0">
+                                            <TextBlock Margin="0,0,22,2" Style="{StaticResource Muted}">
+                                                <Run Text="{l:T 'Rest', 'Left'}" />
+                                                <Run FontFamily="{StaticResource NumFont}" FontWeight="SemiBold" Foreground="{DynamicResource Text1}" Text="{Binding EtaText, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Margin="0,0,22,2" Style="{StaticResource Muted}" Visibility="{Binding EstimateText, Converter={StaticResource TextVis}}">
+                                                <Run Text="{l:T 'Erwartet', 'Expected'}" />
+                                                <Run FontWeight="SemiBold" Foreground="{Binding EstimateWarn, Converter={StaticResource WarnBrush}}" Text="{Binding EstimateText, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Margin="0,0,22,2" VerticalAlignment="Center" Style="{StaticResource Faint}" Text="{Binding StatsText}" Visibility="{Binding StatsText, Converter={StaticResource TextVis}}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    <ToggleButton
+                                        Margin="0,6,0,0"
+                                        HorizontalAlignment="Left"
+                                        Cursor="Hand"
+                                        IsChecked="{Binding ShowDetails}"
+                                        ToolTip="{l:T 'Weitere Angaben zur Datei ein- oder ausblenden', 'Show or hide more details about the file'}"
+                                        Visibility="{Binding HasMore, Converter={StaticResource BoolVis}}">
+                                        <ToggleButton.Template>
+                                            <ControlTemplate TargetType="ToggleButton">
+                                                <StackPanel Background="Transparent" Orientation="Horizontal">
+                                                    <TextBlock Style="{StaticResource Faint}" Text="{Binding MoreText}" />
+                                                    <TextBlock x:Name="Chevron" Margin="7,1,0,0" VerticalAlignment="Center" FontFamily="{StaticResource IconFont}" FontSize="9" Foreground="{DynamicResource Text3}" Text="&#xE70D;" />
+                                                </StackPanel>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsChecked" Value="True">
+                                                        <Setter TargetName="Chevron" Property="Text" Value="&#xE70E;" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </ToggleButton.Template>
+                                    </ToggleButton>
+                                </StackPanel>
+                            </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </Grid>
+
+                <c:AdaptiveGrid Margin="0,0,0,14" MinItemWidth="170" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
+                    <c:KpiCard Caption="{Binding CaptionNew}" Share="{Binding ShareNew}" Tone="{Binding Path=(c:Tones.Green)}" Value="{Binding CountNew}" />
+                    <c:KpiCard Caption="{Binding CaptionOk}" Share="{Binding ShareOk}" Tone="{Binding Path=(c:Tones.Accent)}" ToolTip="{Binding TipOk}" Value="{Binding CountOk}" />
+                    <c:KpiCard Caption="{Binding CaptionSkipped}" Share="{Binding ShareSkipped}" Tone="{Binding Path=(c:Tones.Amber)}" Value="{Binding CountSkipped}" />
+                    <c:KpiCard Caption="{l:T 'auf anderen PCs', 'on other PCs'}" Share="{Binding ShareOther}" Tone="{Binding Path=(c:Tones.Purple)}" ToolTip="{l:T 'Gerade von einem anderen PC bearbeitet', 'Currently being processed by another PC'}" Value="{Binding CountOther}" />
+                    <c:KpiCard Caption="{l:T 'Fehler', 'errors'}" Share="{Binding ShareErrors}" Tone="{Binding Path=(c:Tones.Red)}" Value="{Binding CountErrors}" />
+                </c:AdaptiveGrid>
+
+                <!-- Andere PCs und Warteschlange nebeneinander, wenn Platz ist; eine allein nimmt die ganze Breite -->
+                <c:AdaptiveGrid MinItemWidth="440">
+                    <c:AdaptiveGrid.Style>
+                        <Style TargetType="c:AdaptiveGrid">
+                            <Setter Property="Margin" Value="0,14,0,0" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowWelcome}" Value="False">
+                                    <Setter Property="Margin" Value="0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </c:AdaptiveGrid.Style>
+                    <Border Margin="0" Style="{StaticResource Panel}" Visibility="{Binding HasPeers, Converter={StaticResource BoolVis}}">
+                        <StackPanel>
+                            <c:PanelHeader Title="{l:T 'Andere PCs', 'Other PCs'}" />
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Peers}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,3">
+                                            <Ellipse Width="8" Height="8" Margin="0,6,12,0" VerticalAlignment="Top" DockPanel.Dock="Left" Fill="{Binding Active, Converter={StaticResource WarnBrush}, ConverterParameter=peer}" />
+                                            <StackPanel>
+                                                <TextBlock TextTrimming="CharacterEllipsis">
+                                                    <Run FontWeight="SemiBold" Text="{Binding Machine, Mode=OneWay}" />
+                                                    <Run Foreground="{DynamicResource Text2}" Text="{Binding Headline, Mode=OneWay, StringFormat=' {0}'}" />
+                                                </TextBlock>
+                                                <TextBlock Margin="0,3,0,0" LineHeight="19" Style="{StaticResource Muted}" Text="{Binding Detail}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <Border Margin="0" Style="{StaticResource Panel}" Visibility="{Binding HasQueue, Converter={StaticResource BoolVis}}">
+                        <StackPanel>
+                            <c:PanelHeader Subtitle="{l:T 'Kommt vor der normalen Reihenfolge dran, für alle PCs', 'Comes before the normal order, for all PCs'}" Title="{l:T 'Warteschlange', 'Queue'}">
+                                <ui:Button Command="{Binding QueueClearCommand}" Content="{l:T 'Leeren', 'Clear'}" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Alle Einträge aus der Warteschlange nehmen (die Dateien bleiben unberührt)', 'Remove all entries from the queue (the files stay untouched)'}" />
+                            </c:PanelHeader>
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Queue}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Padding="0,4" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <DockPanel VerticalAlignment="Center" ToolTip="{Binding FullName}">
+                                                    <c:UiIcon Margin="0,0,10,0" DockPanel.Dock="Left" Size="16" Symbol="{Binding IsFile, Converter={x:Static c:UiConverters.BoolSymbol}, ConverterParameter=Video24|Folder24}" />
+                                                    <TextBlock VerticalAlignment="Center" DockPanel.Dock="Left" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Style="{StaticResource Faint}" Text="{Binding Where}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Visibility="{Binding Where, Converter={StaticResource TextVis}}" />
+                                                </DockPanel>
+                                                <TextBlock Grid.Column="1" Margin="12,0" VerticalAlignment="Center" Style="{StaticResource Faint}" Text="{Binding Detail}" />
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                                    <ui:Button Appearance="Transparent" AutomationProperties.Name="{l:T 'In der Warteschlange nach vorn', 'Move up in the queue'}" Command="{Binding DataContext.QueueUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon ArrowUp24}" ToolTip="{l:T 'In der Warteschlange nach vorn (kommt früher dran)', 'Move up in the queue (comes earlier)'}" />
+                                                    <ui:Button Appearance="Transparent" AutomationProperties.Name="{l:T 'In der Warteschlange nach hinten', 'Move down in the queue'}" Command="{Binding DataContext.QueueDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon ArrowDown24}" ToolTip="{l:T 'In der Warteschlange nach hinten (kommt später dran)', 'Move down in the queue (comes later)'}" />
+                                                    <ui:Button Appearance="Transparent" AutomationProperties.Name="{l:T 'Aus der Warteschlange nehmen', 'Remove from the queue'}" Command="{Binding DataContext.QueueRemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Icon="{ui:SymbolIcon Dismiss24}" ToolTip="{Binding RemoveTip}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </c:AdaptiveGrid>
+
+                <Border Margin="0,14,0,0" Padding="20,20,12,14" Style="{StaticResource Panel}" Visibility="{Binding ShowWelcome, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
+                    <StackPanel>
+                        <c:PanelHeader Subtitle="{l:T 'Zuletzt bearbeitete Dateien, neueste oben', 'Recently processed files, newest first'}" Title="{l:T 'Verlauf', 'History'}" />
+                        <ItemsControl
+                            MaxHeight="340"
+                            ItemsSource="{Binding History}"
+                            ScrollViewer.CanContentScroll="True"
+                            VirtualizingPanel.IsVirtualizing="True"
+                            VirtualizingPanel.ScrollUnit="Pixel"
+                            VirtualizingPanel.VirtualizationMode="Recycling">
+                            <ItemsControl.Template>
+                                <ControlTemplate TargetType="ItemsControl">
+                                    <ScrollViewer b:Wheel.ScrollPage="True" CanContentScroll="True" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </ControlTemplate>
+                            </ItemsControl.Template>
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <VirtualizingStackPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border MinHeight="36" Padding="0,5,8,5" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="68" />
+                                                <ColumnDefinition Width="138" />
+                                                <ColumnDefinition Width="3*" />
+                                                <ColumnDefinition Width="2*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{DynamicResource Text3}" Style="{StaticResource Num}" Text="{Binding TimeText}" />
+                                            <c:UiChip Grid.Column="1" Margin="0,0,10,0" Text="{Binding Badge}" Tone="{Binding Outcome, Converter={x:Static c:UiConverters.Tone}}" />
+                                            <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                            <TextBlock Grid.Column="3" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource Muted}" Text="{Binding Message}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding ToolTipText}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <Border
+            x:Name="DropHint"
+            Margin="16"
+            Background="{DynamicResource Ui.Overlay}"
+            BorderBrush="{DynamicResource AccentHi}"
+            BorderThickness="2"
+            CornerRadius="16"
+            IsHitTestVisible="False"
+            Visibility="Collapsed">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <ui:SymbolIcon HorizontalAlignment="Center" FontSize="48" Foreground="{DynamicResource Text1}" Symbol="ArrowDownload24" />
+                <TextBlock Margin="0,12,0,0" HorizontalAlignment="Center" FontSize="18" Style="{StaticResource H2}" Text="{l:T 'Loslassen: in die Warteschlange, kommt als Nächstes dran', 'Drop: into the queue, comes next'}" />
+                <TextBlock Margin="0,6,0,0" HorizontalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Serien-, Staffelordner oder einzelne Folgen aus dem Quellordner eines Profils', 'Series or season folders or single episodes from a profile source folder'}" />
+            </StackPanel>
         </Border>
     </Grid>
-    </ScrollViewer>
-    <Border
-        x:Name="DropHint"
-        Margin="16"
-        Background="{DynamicResource Ui.Overlay}"
-        BorderBrush="{DynamicResource AccentFillColorDefaultBrush}"
-        BorderThickness="2"
-        CornerRadius="10"
-        IsHitTestVisible="False"
-        Visibility="Collapsed">
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <ui:SymbolIcon HorizontalAlignment="Center" FontSize="48" Foreground="{DynamicResource Ui.Accent}" Symbol="ArrowDownload24" />
-            <TextBlock Margin="0,12,0,0" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource Ui.OverlayText}" Text="{l:T 'Loslassen: in die Warteschlange, kommt als Nächstes dran', 'Drop: into the queue, comes next'}" />
-            <TextBlock Margin="0,6,0,0" HorizontalAlignment="Center" Foreground="{DynamicResource Ui.OverlaySubtext}" Text="{l:T 'Serien-, Staffelordner oder einzelne Folgen aus dem Quellordner eines Profils', 'Series or season folders or single episodes from a profile source folder'}" />
-        </StackPanel>
-    </Border>
-    </Grid>
-</Page>
+</UserControl>

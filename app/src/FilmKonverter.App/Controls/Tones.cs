@@ -14,7 +14,6 @@ public static class Tones
                 StaticPropertyChanged?.Invoke(null, new PropertyChangedEventArgs(name));
             Changed?.Invoke();
         };
-        ThemeBrushes.Ensure();
     }
 
     public static event EventHandler<PropertyChangedEventArgs>? StaticPropertyChanged;
@@ -22,9 +21,7 @@ public static class Tones
     /// <summary>Für Steuerelemente, die ihre Formen selbst zeichnen und beim Designwechsel neu aufbauen.</summary>
     public static event Action? Changed;
 
-    public static bool IsLight => ThemeBrushes.IsLight;
-
-    /// <summary>Akzentfarbe der App (folgt Design und Windows-Akzent), als Fläche/Symbol mindestens 3:1.</summary>
+    /// <summary>Hauptfarbe für Balken und Diagramme (Blau), als Fläche/Symbol mindestens 3:1.</summary>
     public static SolidColorBrush Accent => ThemeBrushes.Series[0];
 
     public static SolidColorBrush Purple => ThemeBrushes.Series[1];
@@ -44,7 +41,4 @@ public static class Tones
         var n = ThemeBrushes.Series.Length;
         return ThemeBrushes.Series[((index % n) + n) % n];
     }
-
-    /// <summary>Gleiche Farbe mit geringerer Deckkraft (für getönte Hintergründe), folgt dem Design.</summary>
-    public static SolidColorBrush Tint(Brush? brush, double opacity) => ThemeBrushes.Tint(brush, opacity);
 }

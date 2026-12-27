@@ -212,6 +212,11 @@ public sealed partial class FfmpegViewModel : ObservableObject
 
     [ObservableProperty] private string _updateText = L.T("Noch nicht gesucht.", "Not checked yet.");
     [ObservableProperty] private bool _updateAvailable;
+
+    /// <summary>Frage auf der Startseite; leer, wenn gerade nicht zu fragen ist.</summary>
+    [ObservableProperty] private string _offerText = "";
+
+    private string? _installed;
     [ObservableProperty] private bool _updating;
     [ObservableProperty] private double _updateProgress;
 
@@ -219,7 +224,13 @@ public sealed partial class FfmpegViewModel : ObservableObject
 
     public bool CanRollback => !string.IsNullOrWhiteSpace(_app.Settings.FfmpegUpdateDir) && !Updating;
 
-    partial void OnUpdatingChanged(bool value) => OnPropertyChanged(nameof(CanRollback));
+    partial void OnUpdatingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanRollback));
+        RefreshOffer();
+    }
+
+    partial void OnUpdateAvailableChanged(bool value) => RefreshOffer();
 
     public async Task CheckOnOpenAsync()
     {
@@ -238,15 +249,24 @@ public sealed partial class FfmpegViewModel : ObservableObject
         return t;
     }
 
-    private static string OfferText(FfmpegRelease offer, string? current) =>
+    private static string DescribeOffer(FfmpegRelease offer, string? current) =>
         FfmpegUpdate.IsUpgradeToFull(offer, current) && FfmpegLocator.ParseVersion(current) is { } c && offer.Parsed == c
             ? L.T($"Update auf den vollen Build {offer.Version} verfügbar (AV1 über den Prozessor, HDR → SDR auf der Grafikkarte). Vor dem Umstellen wird geprüft, ob er alles kann, was Gimbo braucht.",
                   $"Update to the full build {offer.Version} available (AV1 on the processor, HDR → SDR on the graphics card). Before switching, it is checked that it can do everything Gimbo needs.")
             : L.T($"Neue Version {offer.Version} verfügbar. Vor dem Umstellen wird geprüft, ob sie alles kann, was Gimbo braucht.",
                   $"New version {offer.Version} available. Before switching, it is checked that it can do everything Gimbo needs.");
 
-    /// <summary>Gefundenes Update, das gemeldet werden soll (nicht die Version, von der bewusst zurückgegangen wurde).</summary>
-    public string? NoticeVersion => AutoInstallWanted ? _offer!.Version : null;
+    /// <summary>Gefundenes Update, nach dem gefragt werden soll, samt installierter Version.</summary>
+    public (string Version, string Installed)? Offer => _offer is { } o && UpdateAvailable && !Updating && _agreed != o.Version
+        && FfmpegUpdate.ShouldAsk(o, _app.Settings.FfmpegRolledBack, _app.Settings.FfmpegSkipped, _app.Settings.FfmpegLaterUntilUtc, DateTime.UtcNow)
+        ? (o.Version, _installed ?? "") : null;
+
+    /// <summary>Den Hinweis auf der Startseite auf den jetzigen Stand bringen.</summary>
+    public void RefreshOffer() => OfferText = Offer is { } o
+        ? L.T($"ffmpeg {o.Version} ist verfügbar", $"ffmpeg {o.Version} is available") + (o.Installed.Length > 0 ? L.T($", installiert ist {o.Installed}.", $", installed is {o.Installed}.") : ".")
+        : "";
+
+    private static string Short(string? version) => FfmpegLocator.ParseVersion(version)?.ToString() ?? version ?? "";
 
     /// <summary>Die letzte stille Suche kam nicht durch.</summary>
     public bool QuietCheckFailed { get; private set; }
@@ -262,8 +282,10 @@ public sealed partial class FfmpegViewModel : ObservableObject
             var offer = await FfmpegUpdate.CheckAsync(http);
             if (offer is null || !FfmpegUpdate.IsNewer(offer, current?.Version)) return;
             _offer = offer;
+            _installed = Short(current?.Version);
             UpdateAvailable = true;
-            UpdateText = _offerText = OfferText(offer, current?.Version);
+            RefreshOffer();
+            UpdateText = _describeText = DescribeOffer(offer, current?.Version);
         }
         catch (Exception ex)
         {
@@ -278,7 +300,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
         if (Updating) return;
         // Ohne Netz sagt die Suche nichts über die schon gefundene Version: das Angebot bleibt.
         var known = UpdateAvailable ? _offer : null;
-        var knownText = known is null ? "" : " " + _offerText;
+        var knownText = known is null ? "" : " " + _describeText;
         UpdateAvailable = false;
         UpdateText = L.T("Suche …", "Checking …");
         try
@@ -287,9 +309,10 @@ public sealed partial class FfmpegViewModel : ObservableObject
             using var http = FfmpegUpdate.CreateClient();
             _offer = await FfmpegUpdate.CheckAsync(http);
             if (_offer is null) { UpdateText = L.T("Die Update-Quelle bietet gerade kein passendes ffmpeg-Paket an.", "The update source currently offers no suitable ffmpeg package."); return; }
+            _installed = Short(current?.Version);
             UpdateAvailable = FfmpegUpdate.IsNewer(_offer, current?.Version);
             UpdateText = UpdateAvailable
-                ? _offerText = OfferText(_offer, current?.Version)
+                ? _describeText = DescribeOffer(_offer, current?.Version)
                 : L.T($"Aktuell (neueste stabile Version: {_offer.Version}).", $"Up to date (newest stable version: {_offer.Version}).");
         }
         catch (Exception ex) when (ex is System.Net.Http.HttpRequestException or TaskCanceledException or InvalidOperationException)
@@ -307,39 +330,85 @@ public sealed partial class FfmpegViewModel : ObservableObject
         }
     }
 
+    private string _describeText = "";
+
+    /// <summary>Vor jedem ffmpeg-Update fragen: überspringen, später oder installieren.</summary>
     [RelayCommand]
-    private Task InstallUpdateAsync() => InstallCoreAsync(auto: false);
-
-    private string _offerText = "";
-
-    /// <summary>Ein gefundenes Update ohne Knopfdruck einspielen; im Dauerbetrieb zwischen zwei Durchläufen erlaubt, der Lauf arbeitet mit dem bisherigen ffmpeg weiter.</summary>
-    public async Task<bool> InstallAutomaticallyAsync()
+    private void AskUpdate()
     {
-        if (!AutoInstallWanted || _offer is null || Updating || !_app.MayAutoUpdate()) return false;
-        _app.WriteLog($"ffmpeg-Update: automatisch auf {_offer.Version}");
-        await InstallCoreAsync(auto: true);
-        return !UpdateAvailable;
+        if (_offer is not { } offer || Updating) return;
+        var installed = _installed is { Length: > 0 } v ? L.T($"Installiert ist {v}. ", $"Installed is {v}. ") : "";
+        var choice = Dialog.Choose(L.T($"ffmpeg {offer.Version} installieren?\n\n{installed}Geladen wird der volle Windows-Build von Gyan Doshi über GitHub. Die Prüfsumme wird kontrolliert, die bisherige Version bleibt als Rückweg erhalten.",
+                $"Install ffmpeg {offer.Version}?\n\n{installed}The full Windows build by Gyan Doshi is downloaded via GitHub. The checksum is verified and the previous version is kept as a way back."),
+            DialogKind.Question, cancel: 1, L.T("Diese Version überspringen", "Skip this version"), L.T("Später", "Later"), L.T("Installieren", "Install"));
+        if (choice == 2) Approve(offer.Version);
+        else if (choice == 0) Skip(offer);
+        else Later();
     }
 
-    // Von dieser Version bist du zurückgegangen: nicht still wieder einspielen, erst eine neuere (von Hand geht es immer).
-    public bool AutoInstallWanted => _offer is { } offer && UpdateAvailable
-        && !(_app.Settings.FfmpegRolledBack is { Length: > 0 } left && !FfmpegUpdate.IsNewer(offer, left));
+    private void Skip(FfmpegRelease offer)
+    {
+        _agreed = null;
+        _app.Settings.FfmpegSkipped = offer.Version;
+        _app.Save();
+        _app.WriteLog($"ffmpeg-Update: {offer.Version} übersprungen");
+        RefreshOffer();
+    }
 
-    private bool Blocked(bool auto) => auto ? !_app.MayAutoUpdate(ignoreUpdateBusy: true) : _app.WorkInProgress;
+    [RelayCommand]
+    private void Later()
+    {
+        _agreed = null;
+        _app.Settings.FfmpegLaterUntilUtc = DateTime.UtcNow + FfmpegUpdate.LaterFor;
+        _app.Save();
+        RefreshOffer();
+    }
+
+    // Version, der zugestimmt wurde: installiert wird sofort oder, wenn gerade gearbeitet wird, sobald nichts mehr läuft. Eine andere Version wird neu erfragt.
+    private string? _agreed;
+
+    public async void Approve(string version)
+    {
+        if (_offer is not { } offer || !UpdateAvailable || Updating) return;
+        if (offer.Version != version) { AskUpdate(); return; }
+        _agreed = version;
+        RefreshOffer();
+        try
+        {
+            if (!await InstallAgreedAsync())
+                Tell(UpdateText = L.T($"ffmpeg {offer.Version} wird installiert, sobald nichts mehr bearbeitet wird.", $"ffmpeg {offer.Version} is installed as soon as nothing is being processed."), Controls.UiTone.Info);
+        }
+        catch (Exception ex)
+        {
+            _app.WriteLog("ffmpeg-Update fehlgeschlagen: " + ex.Message);
+        }
+    }
+
+    private static void Tell(string text, Controls.UiTone tone) => (System.Windows.Application.Current?.MainWindow as MainWindow)?.ShowMessage(text, tone);
+
+    /// <summary>Spielt das Update ein, dem zugestimmt wurde; im Dauerbetrieb auch zwischen zwei Durchläufen, der Lauf arbeitet mit dem bisherigen ffmpeg weiter. false: gerade nicht möglich, die Zustimmung bleibt.</summary>
+    public async Task<bool> InstallAgreedAsync()
+    {
+        if (_offer is not { } offer || _agreed != offer.Version || !UpdateAvailable || Updating || !_app.MayAutoUpdate(agreed: true)) return false;
+        _app.WriteLog($"ffmpeg-Update: auf {offer.Version}, zugestimmt");
+        if (!await InstallCoreAsync()) return false;
+        _agreed = null;
+        RefreshOffer();
+        Tell(UpdateAvailable ? UpdateText : L.T($"ffmpeg {offer.Version} ist aktiv.", $"ffmpeg {offer.Version} is active."), UpdateAvailable ? Controls.UiTone.Warn : Controls.UiTone.Ok);
+        return true;
+    }
+
+    private bool Blocked() => !_app.MayAutoUpdate(ignoreUpdateBusy: true, agreed: true);
 
     private CancellationTokenSource? _updateCts;
 
     // Beim Beenden: nur das Laden abbrechen, das Umstellen danach dauert Sekunden und bleibt ganz.
     public void CancelUpdate() => _updateCts?.Cancel();
 
-    private async Task InstallCoreAsync(bool auto)
+    /// <summary>false: Es wird gerade gearbeitet, später noch einmal.</summary>
+    private async Task<bool> InstallCoreAsync()
     {
-        if (_offer is null || Updating) return;
-        if (Blocked(auto))
-        {
-            UpdateText = L.T("Gerade wird gearbeitet. Bitte nach dem laufenden Vorgang aktualisieren.", "Work is in progress. Please update after the current task.");
-            return;
-        }
+        if (_offer is null || Updating || Blocked()) return false;
         Updating = true;
         UpdateProgress = 0;
         var loading = L.T($"Lade ffmpeg {_offer.Version} von {_offer.Source} …", $"Downloading ffmpeg {_offer.Version} from {_offer.Source} …");
@@ -354,12 +423,11 @@ public sealed partial class FfmpegViewModel : ObservableObject
             var detail = new Progress<string>(d => UpdateText = loading + " " + d);
             var folder = await FfmpegUpdate.InstallAsync(http, _offer, AppState.FfmpegUpdateRoot, reference, progress, cts.Token, detail);
             _updateCts = null;
-            if (Blocked(auto))
+            if (Blocked())
             {
                 try { Directory.Delete(folder, recursive: true); } catch { }
-                UpdateText = L.T("Inzwischen wurde ein Vorgang gestartet. Bitte danach noch einmal „Aktualisieren“.",
-                                 "A task was started in the meantime. Please press “Update” again afterwards.");
-                return;
+                UpdateText = L.T("Inzwischen wurde ein Vorgang gestartet, installiert wird danach.", "A task was started in the meantime, installing afterwards.");
+                return false;
             }
             // Erst prüfen, dann umstellen: das Umstellen räumt die vorletzte Fassung weg, die für „Zurück“ bleiben soll.
             if (await FfmpegTools.TryLoadAsync(folder) is null)
@@ -368,7 +436,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
                 UpdateText = L.T($"Die neue Version {_offer.Version} ließ sich nicht starten, die bisherige läuft weiter.",
                                  $"The new version {_offer.Version} could not be started, the previous one keeps running.");
                 _app.WriteLog($"ffmpeg-Update: {_offer.Version} nicht ladbar, bisherige Fassung bleibt");
-                return;
+                return true;
             }
             var oldUpdate = _app.Settings.FfmpegUpdateDir;
             await _app.SwitchBundledAsync(folder, oldUpdate);
@@ -381,14 +449,13 @@ public sealed partial class FfmpegViewModel : ObservableObject
                                  $"The new version {_offer.Version} could not be started, the previous one keeps running.");
                 _app.WriteLog($"ffmpeg-Update: {_offer.Version} nicht ladbar, bisherige Fassung bleibt");
                 Refresh();
-                return;
+                return true;
             }
             _app.WriteLog($"ffmpeg-Update: integriertes ffmpeg ist jetzt {_offer.Version} ({folder})");
             UpdateAvailable = false;
             await BundledToolsAsync();
             UpdateText = L.T($"Aktualisiert auf {_offer.Version}. Die bisherige Version bleibt für „Zurück zur vorherigen“.",
                              $"Updated to {_offer.Version}. The previous version is kept for “Back to previous”.");
-            _app.SettingsPage.RefreshOfferNotice();
             Refresh();
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
@@ -406,6 +473,7 @@ public sealed partial class FfmpegViewModel : ObservableObject
             Updating = false;
             OnPropertyChanged(nameof(CanRollback));
         }
+        return true;
     }
 
     [RelayCommand]
@@ -428,8 +496,8 @@ public sealed partial class FfmpegViewModel : ObservableObject
             _app.WriteLog($"ffmpeg-Update: zurueck zur vorherigen Version {t?.Version}");
             UpdateText = L.T($"Zurück auf {t?.Version}.", $"Back to {t?.Version}.");
             _offer = null;
+            _agreed = null;
             UpdateAvailable = false;
-            _app.SettingsPage.RefreshOfferNotice();
             Refresh();
         }
         finally

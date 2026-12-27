@@ -386,7 +386,9 @@ public sealed partial class ToolsViewModel : ObservableObject
         var tools = await app.EnsureToolsAsync();
         if (tools is null) return;
         var (start, len) = app.Run.LastTestClip;
-        new CompareWindow(tools, source, row.File, start, len) { Owner = System.Windows.Application.Current.MainWindow }.Show();
+        var rows = TestRows.Where(r => r.CanCompare && (r == row || File.Exists(r.File))).ToList();
+        new CompareWindow(tools, source, rows.Select(r => new CompareClip(r.Clip, r.File, r.Ssim)).ToList(), Math.Max(0, rows.IndexOf(row)), start, len)
+            { Owner = System.Windows.Application.Current.MainWindow }.Show();
     }
 
     private bool CanOpenTestFolder() => TestFolder.Length > 0;

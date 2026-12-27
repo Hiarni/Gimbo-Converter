@@ -1,19 +1,14 @@
-<Page
+<UserControl
     x:Class="FilmKonverter.App.Pages.ProfilesPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:b="clr-namespace:FilmKonverter.App.Behaviors"
     xmlns:c="clr-namespace:FilmKonverter.App.Controls"
     xmlns:l="clr-namespace:FilmKonverter.App"
-    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-    Title="{l:T 'Profile', 'Profiles'}"
-    ScrollViewer.CanContentScroll="False">
-    <Page.Resources>
-        <c:UiStyles />
-    </Page.Resources>
-    <Grid Margin="24,8,24,12" MaxWidth="{StaticResource PageMedium}">
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Grid Margin="40,8,40,24" MaxWidth="{StaticResource PageMedium}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="240" />
+            <ColumnDefinition Width="270" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
@@ -21,34 +16,33 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <c:UiPageHeader
+        <c:UiPageHeader Kicker="{l:T 'KODIEREN', 'ENCODING'}"
             Grid.ColumnSpan="2"
             Subtitle="{l:T 'Ein Profil pro PC bzw. Bibliothek, gewählt wird es auf der Startseite.', 'One profile per PC or library, chosen on the start page.'}"
-            Symbol="Options24"
-            Title="{l:T 'Profile', 'Profiles'}" />
+            Title="{l:T 'Profile', 'Profiles'}">
+            <WrapPanel>
+                <ui:DropDownButton Margin="0,0,8,0" Content="{l:T 'Neu aus Vorlage', 'New from template'}" Icon="{ui:SymbolIcon Add24}" ToolTip="{l:T 'Neues Profil mit den empfohlenen Werten für einen Encoder anlegen', 'Create a new profile with the recommended values for an encoder'}">
+                    <ui:DropDownButton.Flyout>
+                        <ContextMenu Opened="CommitPendingInput">
+                            <MenuItem Command="{Binding AddPresetCommand}" CommandParameter="nvidia" Header="NVIDIA" />
+                            <MenuItem Command="{Binding AddPresetCommand}" CommandParameter="amd" Header="AMD" />
+                            <MenuItem Command="{Binding AddPresetCommand}" CommandParameter="intel" Header="Intel" />
+                            <MenuItem Command="{Binding AddPresetCommand}" CommandParameter="cpu" Header="{l:T 'Prozessor', 'Processor'}" />
+                            <Separator />
+                            <MenuItem Command="{Binding AddPresetCommand}" CommandParameter="leer" Header="{l:T 'Leeres Profil', 'Empty profile'}" />
+                        </ContextMenu>
+                    </ui:DropDownButton.Flyout>
+                </ui:DropDownButton>
+                <ui:Button Margin="0,0,8,0" Command="{Binding ImportCommand}" Content="Import" Icon="{ui:SymbolIcon ArrowImport24}" ToolTip="{l:T 'Profile aus einer Datei laden', 'Load profiles from a file'}" />
+                <ui:Button Command="{Binding ExportCommand}" Content="Export" Icon="{ui:SymbolIcon ArrowExportLtr24}" ToolTip="{l:T 'Alle Profile in eine Datei sichern', 'Save all profiles to a file'}" />
+            </WrapPanel>
+        </c:UiPageHeader>
 
         <DockPanel Grid.Row="1" Margin="0,0,20,0">
-            <StackPanel Margin="0,12,0,0" DockPanel.Dock="Bottom">
-                <Menu Margin="0,0,0,8" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-                    <MenuItem Header="{l:T 'Neu aus Vorlage', 'New from template'}" SubmenuOpened="CommitPendingInput" ToolTip="{l:T 'Neues Profil mit den empfohlenen Werten für einen Encoder anlegen', 'Create a new profile with the recommended values for an encoder'}">
-                        <MenuItem.Icon>
-                            <ui:SymbolIcon Symbol="Add24" />
-                        </MenuItem.Icon>
-                        <MenuItem Command="{Binding AddPresetCommand}" CommandParameter="nvidia" Header="NVIDIA" />
-                        <MenuItem Command="{Binding AddPresetCommand}" CommandParameter="amd" Header="AMD" />
-                        <MenuItem Command="{Binding AddPresetCommand}" CommandParameter="intel" Header="Intel" />
-                        <MenuItem Command="{Binding AddPresetCommand}" CommandParameter="cpu" Header="{l:T 'Prozessor', 'Processor'}" />
-                        <Separator />
-                        <MenuItem Command="{Binding AddPresetCommand}" CommandParameter="leer" Header="{l:T 'Leeres Profil', 'Empty profile'}" />
-                    </MenuItem>
-                </Menu>
-                <UniformGrid Columns="2">
-                    <ui:Button Margin="0,0,4,8" HorizontalAlignment="Stretch" Command="{Binding DuplicateCommand}" Content="{l:T 'Kopieren', 'Copy'}" Icon="{ui:SymbolIcon Copy24}" ToolTip="{l:T 'Gewähltes Profil als neues Profil kopieren', 'Copy the selected profile as a new profile'}" />
-                    <ui:Button Margin="4,0,0,8" HorizontalAlignment="Stretch" Command="{Binding DeleteCommand}" Content="{l:T 'Löschen', 'Delete'}" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Gewähltes Profil löschen', 'Delete the selected profile'}" />
-                    <ui:Button Margin="0,0,4,0" HorizontalAlignment="Stretch" Command="{Binding ImportCommand}" Content="Import" Icon="{ui:SymbolIcon ArrowImport24}" ToolTip="{l:T 'Profile aus einer Datei laden', 'Load profiles from a file'}" />
-                    <ui:Button Margin="4,0,0,0" HorizontalAlignment="Stretch" Command="{Binding ExportCommand}" Content="Export" Icon="{ui:SymbolIcon ArrowExportLtr24}" ToolTip="{l:T 'Alle Profile in eine Datei sichern', 'Save all profiles to a file'}" />
-                </UniformGrid>
-            </StackPanel>
+            <UniformGrid Margin="0,10,0,0" Columns="2" DockPanel.Dock="Bottom">
+                <ui:Button Margin="0,0,4,0" HorizontalAlignment="Stretch" Command="{Binding DuplicateCommand}" Content="{l:T 'Kopieren', 'Copy'}" Icon="{ui:SymbolIcon Copy24}" ToolTip="{l:T 'Gewähltes Profil als neues Profil kopieren', 'Copy the selected profile as a new profile'}" />
+                <ui:Button Margin="4,0,0,0" HorizontalAlignment="Stretch" Command="{Binding DeleteCommand}" Content="{l:T 'Löschen', 'Delete'}" Icon="{ui:SymbolIcon Delete24}" ToolTip="{l:T 'Gewähltes Profil löschen', 'Delete the selected profile'}" />
+            </UniformGrid>
             <ListBox
                 AutomationProperties.Name="{l:T 'Profile', 'Profiles'}"
                 Background="Transparent"
@@ -65,13 +59,12 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,8,0">
-                                <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding QualityText}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource Text1}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Margin="0,2,0,0" FontSize="12" Foreground="{DynamicResource Text2}" Text="{Binding QualityText}" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                             <c:UiChip
                                 Grid.Column="1"
                                 VerticalAlignment="Top"
-                                ShowDot="False"
                                 Text="{Binding Encoder, Converter={x:Static c:UiConverters.Text}}"
                                 Tone="{Binding Encoder, Converter={x:Static c:UiConverters.Tone}}" />
                         </Grid>
@@ -87,10 +80,11 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <c:UiInfoBar Margin="0,0,0,8" Text="{Binding Warnings}" Tone="Warn" />
-            <TabControl Grid.Row="1" Style="{StaticResource PageTabs}">
+            <Border Grid.Row="1" Margin="0" Padding="24,8,12,0" Style="{StaticResource Panel}">
+            <TabControl Padding="0,0,12,0" Style="{StaticResource PageTabs}">
                 <TabItem Header="{l:T 'Allgemein', 'General'}">
                     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="0,4,12,24">
+                    <StackPanel Margin="0,0,12,24">
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Profil', 'Profile'}" />
                         <c:SettingGroup>
                             <c:SettingCard Header="{l:T 'Name', 'Name'}" Icon="Tag24" Wide="True">
@@ -119,7 +113,7 @@
                 </TabItem>
                 <TabItem Header="{l:T 'Qualität', 'Quality'}">
                     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="0,4,12,24">
+                    <StackPanel Margin="0,0,12,24">
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Encoder', 'Encoder'}" />
                         <c:SettingGroup>
                             <c:SettingCard Header="{l:T 'Encoder', 'Encoder'}" Description="{Binding SelectedSummary}" Icon="DeveloperBoard24">
@@ -177,13 +171,13 @@
                         <c:SettingGroup>
                             <c:SettingCard Header="{l:T 'Anpassung je Auflösung', 'Adjustment per resolution'}" Description="{l:T 'Wird zum Qualitätswert addiert. Negativ = bessere Qualität und größere Dateien. Faustregel: SD −2 bis −4 (wird am Fernseher stark vergrößert, Fehler fallen auf), 4K-Quellen, die auf 1080p verkleinert werden, vertragen +1 bis +2', 'Added to the quality value. Negative = better quality and larger files. Rule of thumb: SD −2 to −4 (heavily enlarged on the TV, flaws show), 4K sources scaled down to 1080p tolerate +1 to +2'}" Icon="ResizeLarge24" Wide="True">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="SD" />
+                                    <TextBlock Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="SD" />
                                     <TextBox Width="52" Text="{Binding Selected.QualityAdjustSd, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="12,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="720p" />
+                                    <TextBlock Margin="12,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="720p" />
                                     <TextBox Width="52" Text="{Binding Selected.QualityAdjust720, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="12,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="1080p" />
+                                    <TextBlock Margin="12,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="1080p" />
                                     <TextBox Width="52" Text="{Binding Selected.QualityAdjust1080, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="12,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="4K" />
+                                    <TextBlock Margin="12,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="4K" />
                                     <TextBox Width="52" Text="{Binding Selected.QualityAdjust4K, UpdateSourceTrigger=LostFocus}" />
                                 </StackPanel>
                             </c:SettingCard>
@@ -193,7 +187,7 @@
                 </TabItem>
                 <TabItem Header="{l:T 'Video', 'Video'}">
                     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="0,4,12,24">
+                    <StackPanel Margin="0,0,12,24">
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Bild', 'Picture'}" />
                         <c:SettingGroup>
                             <c:SettingCard Header="{l:T 'Maximale Auflösung', 'Maximum resolution'}" Description="{l:T 'Größere Quellen werden mit Lanczos verkleinert, nie vergrößert. 4K → 1080p spart oft 60–75 %.', 'Larger sources are downscaled with Lanczos, never upscaled. 4K → 1080p often saves 60–75 %.'}" Icon="ResizeLarge24">
@@ -202,7 +196,7 @@
                             <c:SettingCard Header="{l:T 'Eigene Auflösung', 'Custom resolution'}" Description="{l:T 'Breite × Höhe', 'Width × height'}" Icon="ResizeLarge24" Visibility="{Binding IsCustomResolution, Converter={StaticResource BoolVis}}">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Width="90" Text="{Binding CustomWidth, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="10,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="×" />
+                                    <TextBlock Margin="10,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="×" />
                                     <TextBox Width="90" Text="{Binding CustomHeight, UpdateSourceTrigger=LostFocus}" />
                                 </StackPanel>
                             </c:SettingCard>
@@ -230,7 +224,7 @@
                 </TabItem>
                 <TabItem Header="{l:T 'Ton', 'Audio'}">
                     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="0,4,12,24">
+                    <StackPanel Margin="0,0,12,24">
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Spuren', 'Tracks'}" />
                         <c:SettingGroup>
                             <c:SettingCard Header="{l:T 'Nur diese Sprachen behalten', 'Only keep these languages'}" Description="{l:T 'z.B. de, en · leer = alle · Spuren ohne Sprachangabe bleiben immer, mindestens eine Spur bleibt immer', 'e.g. de, en · empty = all · tracks without a language tag always stay, at least one track always stays'}" Icon="Translate24" Wide="True">
@@ -260,7 +254,7 @@
                             <c:SettingCard Header="{l:T 'Bitrate für 5.1', 'Bitrate for 5.1'}" Description="{l:T 'Stereo 256, Mono 128', 'Stereo 256, mono 128'}" Icon="Settings24">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Width="100" Text="{Binding Selected.AudioBitrateKbit, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="kbit/s" />
+                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="kbit/s" />
                                 </StackPanel>
                             </c:SettingCard>
                         </c:SettingGroup>
@@ -269,7 +263,7 @@
                 </TabItem>
                 <TabItem Header="{l:T 'Untertitel', 'Subtitles'}">
                     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="0,4,12,24">
+                    <StackPanel Margin="0,0,12,24">
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Spuren', 'Tracks'}" />
                         <c:SettingGroup>
                             <c:SettingCard Header="{l:T 'Nur diese Sprachen behalten', 'Only keep these languages'}" Description="{l:T 'z.B. de, en · leer = alle · Spuren ohne Sprachangabe bleiben immer', 'e.g. de, en · empty = all · tracks without a language tag always stay'}" Icon="Translate24" Wide="True">
@@ -296,7 +290,7 @@
                 </TabItem>
                 <TabItem Header="{l:T 'Auswahl', 'Selection'}">
                     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="0,4,12,24">
+                    <StackPanel Margin="0,0,12,24">
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Dateien', 'Files'}" />
                         <c:SettingGroup>
                             <c:SettingCard Header="{l:T 'Dateitypen', 'File types'}" Icon="DocumentCopy24" Wide="True">
@@ -308,13 +302,13 @@
                             <c:SettingCard Header="{l:T 'Mindestgröße', 'Minimum size'}" Description="{l:T '0 = alle', '0 = all'}" Icon="DataUsage24">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Width="100" Text="{Binding Selected.MinSizeMb, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="MB" />
+                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="MB" />
                                 </StackPanel>
                             </c:SettingCard>
                             <c:SettingCard Header="{l:T 'Neue Dateien abwarten', 'Wait for new files'}" Description="{l:T 'Jüngere Dateien werden ausgelassen, sie werden evtl. noch kopiert', 'Newer files are skipped, they may still be being copied'}" Icon="Clock24">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Width="100" Text="{Binding Selected.SkipNewerThanMinutes, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="min" />
+                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="min" />
                                 </StackPanel>
                             </c:SettingCard>
                             <c:SettingCard Header="{l:T 'Reihenfolge', 'Order'}" Icon="ArrowSort24">
@@ -350,19 +344,19 @@
                 </TabItem>
                 <TabItem Header="{l:T 'Erweitert', 'Advanced'}">
                     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="0,4,12,24">
+                    <StackPanel Margin="0,0,12,24">
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Größe', 'Size'}" />
                         <c:SettingGroup>
                             <c:SettingCard Header="{l:T 'Grenze', 'Limit'}" Description="{Binding EarlyAbortText}" Icon="TopSpeed24">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Width="80" Text="{Binding EarlyAbortPercent, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="%" />
+                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="%" />
                                 </StackPanel>
                             </c:SettingCard>
                             <c:SettingCard Header="{l:T 'Prognose prüfen ab', 'Check forecast from'}" Description="{l:T 'Fortschritt, ab dem der Frühabbruch greift', 'Progress from which early abort applies'}" Icon="Clock24">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Width="80" Text="{Binding Selected.EarlyAbortFromPercent, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="%" />
+                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="%" />
                                 </StackPanel>
                             </c:SettingCard>
                         </c:SettingGroup>
@@ -407,13 +401,13 @@
                             <c:SettingCard Header="{l:T 'Mindestens frei im Ziel', 'Minimum free in the target'}" Description="{l:T 'Sonst hält der Lauf an', 'Otherwise the run stops'}" Icon="DataUsage24">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Width="80" Text="{Binding Selected.MinFreeSpaceGb, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="GB" />
+                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="GB" />
                                 </StackPanel>
                             </c:SettingCard>
                             <c:SettingCard Header="{l:T 'Fremde Sperren verwaist nach', 'Locks of other programs expire after'}" Description="{l:T 'Gilt für Sperren ohne Lebenszeichen, die nicht von diesem Programm stammen. Sperren dieses Programms erneuern sich alle 10 Minuten und gelten nach einer Stunde Stille als verwaist.', 'Applies to locks without a sign of life that were not made by this program. Locks of this program renew every 10 minutes and count as abandoned after one hour of silence.'}" Icon="LockClosed24">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Width="80" Text="{Binding Selected.LockStaleHours, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="h" />
+                                    <TextBlock Margin="8,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="h" />
                                 </StackPanel>
                             </c:SettingCard>
                         </c:SettingGroup>
@@ -422,7 +416,7 @@
                             <c:SettingCard Header="{l:T 'Ausschnitt', 'Clip'}" Description="{l:T 'Start und Länge in Sekunden', 'Start and length in seconds'}" Icon="Beaker24">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBox Width="80" Text="{Binding Selected.TestStartSeconds, UpdateSourceTrigger=LostFocus}" />
-                                    <TextBlock Margin="10,0" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="/" />
+                                    <TextBlock Margin="10,0" VerticalAlignment="Center" Foreground="{DynamicResource Text2}" Text="/" />
                                     <TextBox Width="80" Text="{Binding Selected.TestLengthSeconds, UpdateSourceTrigger=LostFocus}" />
                                 </StackPanel>
                             </c:SettingCard>
@@ -434,6 +428,7 @@
                     </ScrollViewer>
                 </TabItem>
             </TabControl>
+            </Border>
             <DockPanel Grid.Row="2" Margin="0,10,0,0">
                 <ui:Button Appearance="Primary" Command="{Binding SaveCommand}" Content="{l:T 'Speichern', 'Save'}" DockPanel.Dock="Left" Icon="{ui:SymbolIcon Save24}" />
                 <ui:Button Margin="8,0,0,0" Command="{Binding ResetToPresetCommand}" Content="{l:T 'Auf Vorlage zurücksetzen', 'Reset to template'}" DockPanel.Dock="Left" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="{l:T 'Alle Werte dieses Profils auf die empfohlenen Werte seines Encoders zurücksetzen', 'Reset all values of this profile to the recommended values of its encoder'}" />
@@ -441,4 +436,4 @@
             </DockPanel>
         </Grid>
     </Grid>
-</Page>
+</UserControl>

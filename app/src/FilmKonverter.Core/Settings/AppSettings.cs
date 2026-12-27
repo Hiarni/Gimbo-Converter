@@ -25,6 +25,14 @@ public enum AfterRunAction
     CloseApp,
 }
 
+/// <summary>Umgang mit neuen Gimbo-Versionen.</summary>
+public enum UpdateMode
+{
+    Automatic,
+    Notify,
+    Manual,
+}
+
 public sealed class AppSettings
 {
     public int SchemaVersion { get; set; }
@@ -39,11 +47,19 @@ public sealed class AppSettings
 
     public bool CheckForAppUpdates { get; set; } = true;
 
+    /// <summary>Beide Schalter als eine Wahl; gespeichert bleiben die Schalter, so gelten alte Einstellungen weiter.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public UpdateMode UpdateMode
+    {
+        get => !CheckForAppUpdates ? UpdateMode.Manual : AutoInstallUpdates ? UpdateMode.Automatic : UpdateMode.Notify;
+        set => (CheckForAppUpdates, AutoInstallUpdates) = (value != UpdateMode.Manual, value == UpdateMode.Automatic);
+    }
+
     public string AppUpdateFolder { get; set; } = "";
 
     public DateTime LastAppUpdateCheckUtc { get; set; }
 
-    /// <summary>Gefundene Updates (Gimbo und ffmpeg) ohne Knopfdruck einspielen, sobald nichts bearbeitet wird.</summary>
+    /// <summary>Gefundene Gimbo-Updates ohne Knopfdruck einspielen, sobald nichts bearbeitet wird; ffmpeg fragt immer.</summary>
     public bool AutoInstallUpdates { get; set; }
 
     /// <summary>Automatisch versuchte Updates („ffmpeg“, „gimbo-X.Y.Z“) und wann: jedes höchstens alle 6 Stunden. Je Art gemerkt,
@@ -55,8 +71,14 @@ public sealed class AppSettings
 
     public DateTime FailedAppVersionUtc { get; set; }
 
-    /// <summary>ffmpeg-Version, von der zurückgestellt wurde: wird nicht mehr automatisch eingespielt, nur eine neuere.</summary>
+    /// <summary>ffmpeg-Version, von der zurückgestellt wurde: wird nicht mehr angeboten, nur eine neuere.</summary>
     public string FfmpegRolledBack { get; set; } = "";
+
+    /// <summary>Übersprungene ffmpeg-Version: wird nicht mehr angeboten, erst eine neuere.</summary>
+    public string FfmpegSkipped { get; set; } = "";
+
+    /// <summary>„Später“ beim ffmpeg-Update: bis dahin nicht erinnern.</summary>
+    public DateTime FfmpegLaterUntilUtc { get; set; }
 
     public List<Profile> Profiles { get; set; } = [];
 
@@ -64,7 +86,8 @@ public sealed class AppSettings
 
     public ThemeMode Theme { get; set; } = ThemeMode.Dark;
 
-    public bool SidebarExpanded { get; set; }
+    /// <summary>Seitenleiste mit Namen unter den Symbolen.</summary>
+    public bool SidebarLabels { get; set; } = true;
 
     public WindowPlace? Window { get; set; }
 

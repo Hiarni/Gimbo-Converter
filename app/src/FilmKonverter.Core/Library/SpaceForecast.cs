@@ -9,6 +9,9 @@ public sealed class AnalysisSnapshot
     public string Profile { get; set; } = "";
     public string OutputDir { get; set; } = "";
     public DateTime CreatedUtc { get; set; }
+    /// <summary>Alle und fertige Dateien der Analyse; 0 in Ständen vor 4.3.0.</summary>
+    public int Files { get; set; }
+    public int DoneFiles { get; set; }
     public int OpenFiles { get; set; }
     public long OpenBytes { get; set; }
     public long EstimatedOutputBytes { get; set; }
@@ -23,6 +26,8 @@ public sealed class AnalysisSnapshot
             Profile = profile,
             OutputDir = outputDir,
             CreatedUtc = DateTime.UtcNow,
+            Files = a.Files.Count,
+            DoneFiles = a.Files.Count(f => f.State == AnalysisState.Done),
             OpenFiles = open.Count,
             OpenBytes = open.Sum(f => f.SourceBytes),
             EstimatedOutputBytes = open.Sum(f => f.EstimatedBytes),

@@ -3,117 +3,150 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using FilmKonverter.App.Controls;
 using FilmKonverter.Core.Media;
 using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.App;
 
+/// <summary>Ein Ausschnitt zum Vergleichen: Name (z. B. „CQ 27“), Datei, gemessene Ähnlichkeit.</summary>
+public sealed record CompareClip(string Name, string File, string Ssim)
+{
+    public override string ToString() => Name;
+}
+
 public sealed class CompareWindow : Window
 {
     private readonly FfmpegTools _tools;
     private readonly string _source;
-    private readonly string _clip;
     private readonly double _clipStart;
-    private readonly double _clipLength;
-    private readonly string _clipName;
+    private CompareClip _clip;
 
     private readonly Image _under = new() { Stretch = Stretch.Uniform };
     private readonly Image _over = new() { Stretch = Stretch.Uniform };
-    private readonly Grid _stage = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent };
+    private readonly Grid _stage = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent, Visibility = Visibility.Hidden };
     private readonly Border _line = new() { Width = 2, Background = Brushes.White, HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, Opacity = 0.9 };
+    private readonly Border _grip = new() { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
     private readonly ScrollViewer _scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Slider _time = new() { Width = 260, Minimum = 0, VerticalAlignment = VerticalAlignment.Center, IsMoveToPointEnabled = true };
-    private readonly TextBlock _timeText = new() { Margin = new Thickness(10, 0, 0, 0), MinWidth = 64, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold, FontFamily = new FontFamily("Consolas") };
-    private readonly TextBlock _status = new() { Margin = new Thickness(16, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center };
-    private readonly Wpf.Ui.Controls.ToggleSwitch _oneToOne = new() { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Content = new TextBlock { Text = L.T("Originalgröße 1:1", "Actual size 1:1") } };
+    private readonly TextBlock _timeText = TrayUi.Styled("", "Num", 13);
+    private readonly TextBlock _status = TrayUi.Text("", 12.5, "Text2");
+    private readonly TextBlock _title = TrayUi.Styled("", "H2", 18);
+    private readonly TextBlock _ssim = TrayUi.Styled("", "Num", 13);
+    private readonly TextBlock _right = new() { Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 12 };
+    private readonly Wpf.Ui.Controls.ToggleSwitch _oneToOne = new() { VerticalAlignment = VerticalAlignment.Center, Content = L.T("Originalgröße 1:1", "Actual size 1:1") };
     private double _split = 0.5;
     private int _w, _h;
     private CancellationTokenSource? _cts;
     private readonly string _id = Guid.NewGuid().ToString("N")[..8];
 
     public CompareWindow(FfmpegTools tools, string source, string clip, double clipStart, double clipLength)
+        : this(tools, source, [new CompareClip(Path.GetFileNameWithoutExtension(clip), clip, "")], 0, clipStart, clipLength)
+    {
+    }
+
+    public CompareWindow(FfmpegTools tools, string source, IReadOnlyList<CompareClip> clips, int selected, double clipStart, double clipLength)
     {
         _tools = tools;
         _source = source;
-        _clip = clip;
+        _clip = clips[selected];
         _clipStart = clipStart;
-        _clipLength = Math.Max(1, clipLength);
-        _clipName = Path.GetFileNameWithoutExtension(clip);
-        Title = L.T($"Bildvergleich · Original ↔ {_clipName}", $"Picture comparison · original ↔ {_clipName}");
+        clipLength = Math.Max(1, clipLength);
         Width = 1280;
         Height = 820;
+        MinWidth = 760;
+        MinHeight = 460;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        SetResourceReference(BackgroundProperty, "ApplicationBackgroundBrush");
-        SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
+        UseLayoutRounding = true;
+        FontSize = 13;
+        SetResourceReference(BackgroundProperty, "Bg1");
+        SetResourceReference(ForegroundProperty, "Text1");
+        SetResourceReference(FontFamilyProperty, "UiFont");
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this, new System.Windows.Shell.WindowChrome { CaptionHeight = 58, CornerRadius = new CornerRadius(0), GlassFrameThickness = new Thickness(0, 0, 0, 1), ResizeBorderThickness = new Thickness(6), UseAeroCaptionButtons = false });
 
         // Ganz am Ende des Ausschnitts gibt es kein Bild mehr (der letzte Frame endet davor): einen halben Takt Abstand halten.
-        _time.Maximum = Math.Max(0, _clipLength - 0.5);
-        _time.Value = _clipLength / 2;
+        _time.Maximum = Math.Max(0, clipLength - 0.5);
+        _time.Value = clipLength / 2;
         _time.SmallChange = 1;
         _time.LargeChange = 5;
 
-        Controls.UiTheme.Ensure();
-        _status.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
-        _timeText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
-
-        var head = new DockPanel { Margin = new Thickness(20, 16, 20, 12) };
-        var badge = new Controls.UiIconBadge { Size = 40, Square = true, Symbol = Wpf.Ui.Controls.SymbolRegular.ImageMultiple24, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center };
-        DockPanel.SetDock(badge, Dock.Left);
-        head.Children.Add(badge);
+        var head = TrayUi.Columns(TrayUi.Star, GridLength.Auto, GridLength.Auto);
+        head.Margin = new Thickness(20, 12, 6, 12);
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        var title = new TextBlock { Text = L.T("Bildvergleich", "Picture comparison"), FontSize = 18, FontWeight = FontWeights.SemiBold };
-        title.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush");
-        titles.Children.Add(title);
-        var sides = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
-        sides.Children.Add(new Controls.UiChip { Text = L.T("links: Original", "left: original"), Tone = Controls.UiTone.Neutral });
-        var arrow = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.ArrowSwap24, FontSize = 14, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-        arrow.SetResourceReference(Control.ForegroundProperty, "TextFillColorTertiaryBrush");
-        sides.Children.Add(arrow);
-        sides.Children.Add(new Controls.UiChip { Text = L.T($"rechts: {_clipName}", $"right: {_clipName}"), Tone = Controls.UiTone.Accent });
-        titles.Children.Add(sides);
+        titles.Children.Add(TrayUi.Styled(L.T("BILDVERGLEICH", "PICTURE COMPARISON"), "Caps"));
+        _title.TextTrimming = TextTrimming.CharacterEllipsis;
+        titles.Children.Add(_title);
         head.Children.Add(titles);
+        if (clips.Count > 1)
+        {
+            var list = new ListBox { ItemsSource = clips, SelectedIndex = selected, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 16, 0) };
+            list.SetResourceReference(StyleProperty, "SegmentList");
+            System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(list, true);
+            System.Windows.Automation.AutomationProperties.SetName(list, L.T("Ausschnitt", "Clip"));
+            list.SelectionChanged += async (_, _) =>
+            {
+                if (list.SelectedItem is not CompareClip c || c == _clip) return;
+                _clip = c;
+                _w = 0;
+                ShowNames();
+                await LoadAsync();
+            };
+            head.Children.Add(TrayUi.At(list, 1));
+        }
+        var caption = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+        Button Cap(string glyph, string name, string style, Action click)
+        {
+            var b = new Button { Content = glyph, ToolTip = name };
+            b.SetResourceReference(StyleProperty, style);
+            System.Windows.Automation.AutomationProperties.SetName(b, name);
+            b.Click += (_, _) => click();
+            caption.Children.Add(b);
+            return b;
+        }
+        Cap("\uE921", L.T("Minimieren", "Minimize"), "Caption", () => WindowState = WindowState.Minimized);
+        var max = Cap("\uE922", L.T("Maximieren", "Maximize"), "Caption", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized);
+        Cap("\uE8BB", L.T("Schließen", "Close"), "CaptionClose", Close);
+        head.Children.Add(TrayUi.At(caption, 2));
 
-        var bar = new WrapPanel();
-        var label = new TextBlock { Text = L.T("Stelle im Ausschnitt", "Position in the clip"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-        label.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         var load = new Wpf.Ui.Controls.Button
         {
             Content = L.T("Bild laden", "Load frame"),
             Icon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Image24 },
             Appearance = Wpf.Ui.Controls.ControlAppearance.Primary,
-            Margin = new Thickness(14, 0, 0, 0),
             ToolTip = L.T("Beide Bilder an dieser Stelle laden (auch mit den Pfeiltasten ← →)", "Load both frames at this position (also with the arrow keys ← →)"),
         };
         load.Click += async (_, _) => await LoadAsync();
         _oneToOne.ToolTip = L.T("Bildpunkte 1:1 statt eingepasst; zum Verschieben scrollen", "Pixels 1:1 instead of fitted; scroll to move");
-        foreach (var e in new FrameworkElement[] { label, _time, _timeText, load, _oneToOne }) { e.Margin = new Thickness(e.Margin.Left, 3, e.Margin.Right, 3); bar.Children.Add(e); }
-        bar.Children.Add(_status);
-        var barCard = new Border { Margin = new Thickness(16, 0, 16, 10), Padding = new Thickness(16, 10, 16, 10), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Child = bar };
-        barCard.SetResourceReference(Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
-        barCard.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
+        var bar = new WrapPanel();
+        foreach (var e in new FrameworkElement[] { TrayUi.Text(L.T("Stelle im Ausschnitt", "Position in the clip"), 12.5, "Text2"), _time, _timeText, load, _oneToOne, _status })
+        {
+            e.Margin = new Thickness(0, 4, 14, 4);
+            bar.Children.Add(e);
+        }
+        var foot = TrayUi.Columns(TrayUi.Star, GridLength.Auto);
+        foot.Margin = new Thickness(20, 10, 20, 12);
+        var left = new StackPanel();
+        left.Children.Add(bar);
+        var hint = TrayUi.Styled(L.T("Die Trennlinie folgt der Maus. Am besten dunkle Flächen, Gesichter und feine Strukturen ansehen. Pfeiltasten: eine Sekunde vor oder zurück.",
+            "The dividing line follows the mouse. Best look at dark areas, faces and fine textures. Arrow keys: one second forward or back."), "Faint");
+        hint.Margin = new Thickness(0, 4, 0, 0);
+        left.Children.Add(hint);
+        foot.Children.Add(left);
+        _ssim.Margin = new Thickness(16, 0, 0, 0);
+        foot.Children.Add(TrayUi.At(_ssim, 1));
         _time.ValueChanged += (_, _) => _timeText.Text = Fmt.Time(_clipStart + _time.Value);
         _timeText.Text = Fmt.Time(_clipStart + _time.Value);
 
-        var hintIcon = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.Info24, FontSize = 14, Margin = new Thickness(0, 1, 6, 0), VerticalAlignment = VerticalAlignment.Top };
-        hintIcon.SetResourceReference(Control.ForegroundProperty, Controls.UiTheme.Key(Controls.UiTone.Info));
-        var hintText = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap,
-            FontSize = 12,
-            Text = L.T("Die Trennlinie folgt der Maus. Am besten dunkle Flächen, Gesichter und feine Strukturen ansehen. Pfeiltasten: eine Sekunde vor oder zurück.",
-                       "The dividing line follows the mouse. Best look at dark areas, faces and fine textures. Arrow keys: one second forward or back."),
-        };
-        hintText.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
-        var hint = new DockPanel { Margin = new Thickness(20, 0, 20, 10) };
-        DockPanel.SetDock(hintIcon, Dock.Left);
-        hint.Children.Add(hintIcon);
-        hint.Children.Add(hintText);
-
+        _grip.SetResourceReference(Border.BackgroundProperty, "GoFill");
+        var arrows = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.ArrowSwap24, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        arrows.SetResourceReference(Control.ForegroundProperty, "GoText");
+        _grip.Child = arrows;
         _stage.Children.Add(_under);
         _stage.Children.Add(_over);
         _stage.Children.Add(_line);
-        _stage.Children.Add(Label(L.T("Original", "Original"), HorizontalAlignment.Left));
-        _stage.Children.Add(Label(_clipName, HorizontalAlignment.Right));
+        _stage.Children.Add(_grip);
+        _stage.Children.Add(Label(new TextBlock { Text = "ORIGINAL", Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 12 }, HorizontalAlignment.Left));
+        _stage.Children.Add(Label(_right, HorizontalAlignment.Right));
         _stage.MouseMove += (_, e) => { var x = e.GetPosition(_stage).X; if (_stage.ActualWidth > 0) { _split = Math.Clamp(x / _stage.ActualWidth, 0, 1); UpdateClip(); } };
         _stage.SizeChanged += (_, _) => UpdateClip();
         _scroll.Content = _stage;
@@ -122,13 +155,18 @@ public sealed class CompareWindow : Window
 
         var root = new DockPanel();
         DockPanel.SetDock(head, Dock.Top);
-        DockPanel.SetDock(barCard, Dock.Top);
-        DockPanel.SetDock(hint, Dock.Top);
+        DockPanel.SetDock(foot, Dock.Bottom);
         root.Children.Add(head);
-        root.Children.Add(barCard);
-        root.Children.Add(hint);
-        root.Children.Add(new Border { Margin = new Thickness(16, 0, 16, 16), Background = Brushes.Black, CornerRadius = new CornerRadius(8), ClipToBounds = true, Child = _scroll });
+        root.Children.Add(foot);
+        root.Children.Add(new Border { Background = Brushes.Black, ClipToBounds = true, Child = _scroll });
         Content = root;
+        // Mit eigener Titelleiste ragt das maximierte Fenster über den Bildschirmrand: Rand ausgleichen.
+        StateChanged += (_, _) =>
+        {
+            root.Margin = new Thickness(WindowState == WindowState.Maximized ? 7 : 0);
+            max.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+        };
+        ShowNames();
 
         Loaded += async (_, _) => await LoadAsync();
         Closed += (_, _) => { try { _cts?.Cancel(); } catch (ObjectDisposedException) { } };
@@ -145,16 +183,24 @@ public sealed class CompareWindow : Window
         };
     }
 
-    private static Border Label(string text, HorizontalAlignment side) => new()
+    private void ShowNames()
+    {
+        Title = L.T($"Bildvergleich · Original ↔ {_clip.Name}", $"Picture comparison · original ↔ {_clip.Name}");
+        _title.Text = $"Original ↔ {_clip.Name}";
+        _right.Text = _clip.Name;
+        _ssim.Text = _clip.Ssim.Length > 0 ? "SSIM " + _clip.Ssim : "";
+    }
+
+    private static Border Label(TextBlock text, HorizontalAlignment side) => new()
     {
         HorizontalAlignment = side,
         VerticalAlignment = VerticalAlignment.Top,
-        Margin = new Thickness(12),
+        Margin = new Thickness(14),
         Padding = new Thickness(10, 4, 10, 5),
         CornerRadius = new CornerRadius(12),
-        Background = new SolidColorBrush(Color.FromArgb(0xB8, 0, 0, 0)),
+        Background = new SolidColorBrush(Color.FromArgb(0xA8, 0, 0, 0)),
         IsHitTestVisible = false,
-        Child = new TextBlock { Text = text, Foreground = Brushes.White, FontWeight = FontWeights.SemiBold },
+        Child = text,
     };
 
     private void ApplyZoom()
@@ -178,6 +224,7 @@ public sealed class CompareWindow : Window
         _over.Clip = new RectangleGeometry(new Rect(x, 0, Math.Max(0, w - x), h));
         _line.Margin = new Thickness(Math.Max(0, x - 1), 0, 0, 0);
         _line.Height = h;
+        _grip.Margin = new Thickness(Math.Clamp(x - 16, 0, Math.Max(0, w - 32)), 0, 0, 0);
         _line.VerticalAlignment = VerticalAlignment.Top;
     }
 
@@ -191,6 +238,7 @@ public sealed class CompareWindow : Window
         var cts = new CancellationTokenSource();
         _cts = cts;
         var ct = cts.Token;
+        var clip = _clip.File;
         var previous = _loading;
         var done = new TaskCompletionSource();
         _loading = done.Task;
@@ -202,7 +250,7 @@ public sealed class CompareWindow : Window
             ct.ThrowIfCancellationRequested();
             if (_w == 0)
             {
-                var info = await _tools.ProbeAsync(_clip, ct);
+                var info = await _tools.ProbeAsync(clip, ct);
                 var v = info?.Video;
                 _w = v is null ? 0 : v.DisplayWidth;
                 _h = v is null ? 0 : v.DisplayHeight;
@@ -216,11 +264,12 @@ public sealed class CompareWindow : Window
             a = Path.Combine(dir, $"original-{no}.png");
             b = Path.Combine(dir, $"clip-{no}.png");
             var okA = await QualityCheck.ExtractFrameAsync(_tools, _source, _clipStart + t, _w, _h, a, ct);
-            var okB = await QualityCheck.ExtractFrameAsync(_tools, _clip, t, _w, _h, b, ct);
+            var okB = await QualityCheck.ExtractFrameAsync(_tools, clip, t, _w, _h, b, ct);
             ct.ThrowIfCancellationRequested();
             if (!okA || !okB) { _status.Text = L.T("Bild konnte nicht gelesen werden.", "Frame could not be read."); return; }
             _under.Source = Load(a);
             _over.Source = Load(b);
+            _stage.Visibility = Visibility.Visible;
             _status.Text = L.T($"{Fmt.Time(_clipStart + t)} in der Quelle · {_w}x{_h}", $"{Fmt.Time(_clipStart + t)} in the source · {_w}x{_h}");
             UpdateLayout();
             UpdateClip();

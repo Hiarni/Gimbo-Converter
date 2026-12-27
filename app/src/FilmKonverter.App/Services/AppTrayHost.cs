@@ -82,7 +82,7 @@ internal sealed class AppTrayHost : ITrayHost
             Counts = new RunCounts(run.CountNew, run.CountOk, run.CountSkipped, run.CountErrors, run.GainText, compress),
             Status = status,
             LastRun = last,
-            Update = ShortUpdate(run.UpdateNotice),
+            Update = run.UpdateNotice.Length > 0 ? ShortUpdate(run.UpdateNotice) : app.Ffmpeg.OfferText.TrimEnd('.'),
             OtherWork = other,
             CanStart = run.StartCommand.CanExecute(null),
             CanPause = run.PauseCommand.CanExecute(null),

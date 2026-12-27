@@ -575,7 +575,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
     private void Delete()
     {
         if (Selected is null || Items.Count <= 1) return;
-        var answer = Dialog.Ask(L.T($"Profil \"{Selected.Name}\" löschen?", $"Delete profile \"{Selected.Name}\"?"));
+        var answer = Dialog.Ask(L.T($"Profil \"{Selected.Name}\" löschen?", $"Delete profile \"{Selected.Name}\"?"), defaultNo: true, yes: L.T("Löschen", "Delete"), no: L.T("Abbrechen", "Cancel"));
         if (!answer) return;
         var i = Items.IndexOf(Selected);
         _app.RemoveSnapshot(Selected.Name);

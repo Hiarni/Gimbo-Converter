@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Windows.Data;
 using FilmKonverter.App.ViewModels;
 using FilmKonverter.Core.Converting;
+using FilmKonverter.Core.Jobs;
+using FilmKonverter.Core.Library;
 using FilmKonverter.Core.Rename;
 using FilmKonverter.Core.Settings;
 using FilmKonverter.Core.Util;
@@ -31,7 +33,7 @@ public static class UiConverters
     public static UiTone ToneOf(object? value, string? parameter = null) => value switch
     {
         EncoderKind.Nvenc => UiTone.Ok,
-        EncoderKind.Amf => UiTone.Error,
+        EncoderKind.Amf => UiTone.Orange,
         EncoderKind.Qsv => UiTone.Info,
         EncoderKind.Cpu => UiTone.Neutral,
         RenameStatus.Ready => UiTone.Ok,
@@ -50,6 +52,15 @@ public static class UiConverters
         RepairRowState.Repaired or RepairRowState.Fine => UiTone.Ok,
         RepairRowState.Failed => UiTone.Error,
         RepairRowState => UiTone.Neutral,
+        // Verlauf eines Laufs und Probleme der Bibliothek
+        Outcome.Encoded => UiTone.Ok,
+        Outcome.Replaced => UiTone.Info,
+        Outcome.Skipped => UiTone.Warn,
+        Outcome.Error => UiTone.Error,
+        Outcome.OtherPc => UiTone.Purple,
+        ProblemKind.SkipList => UiTone.Warn,
+        ProblemKind.Error => UiTone.Error,
+        ProblemKind.Quality => UiTone.Purple,
         // Filter auf der Seite Umbenennen
         "changes" => UiTone.Accent,
         "check" => UiTone.Warn,

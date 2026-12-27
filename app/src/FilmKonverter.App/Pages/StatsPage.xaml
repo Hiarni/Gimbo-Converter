@@ -1,18 +1,13 @@
-<Page
+<UserControl
     x:Class="FilmKonverter.App.Pages.StatsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:l="clr-namespace:FilmKonverter.App"
     xmlns:b="clr-namespace:FilmKonverter.App.Behaviors"
     xmlns:c="clr-namespace:FilmKonverter.App.Controls"
-    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-    Title="{l:T 'Statistik', 'Statistics'}"
-    ScrollViewer.CanContentScroll="False">
-    <Page.Resources>
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <UserControl.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/Controls/Visuals.xaml" />
-            </ResourceDictionary.MergedDictionaries>
 
             <DataTemplate x:Key="RankRowTemplate">
                 <Grid Margin="0,5" Background="Transparent" ToolTip="{Binding Text}">
@@ -25,75 +20,52 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock TextTrimming="CharacterEllipsis">
-                        <Run Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Name, Mode=OneWay}" />
+                        <Run Foreground="{DynamicResource Text1}" Text="{Binding Name, Mode=OneWay}" />
                         <Run Text="  " />
-                        <Run FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Text, Mode=OneWay}" />
+                        <Run FontSize="12" Foreground="{DynamicResource Text2}" Text="{Binding Text, Mode=OneWay}" />
                     </TextBlock>
-                    <TextBlock Grid.Column="1" Margin="12,0,0,0" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Value}" />
-                    <Grid x:Name="Track" Grid.Row="1" Grid.ColumnSpan="2" Height="6" Margin="0,5,0,0">
-                        <Border Background="{Binding Brush, Converter={StaticResource Tint}, ConverterParameter=0.16}" CornerRadius="3" />
-                        <Border HorizontalAlignment="Left" Background="{Binding Brush}" CornerRadius="3">
-                            <Border.Width>
-                                <MultiBinding Converter="{StaticResource VPercentWidth}">
-                                    <Binding Path="Percent" />
-                                    <Binding ElementName="Track" Path="ActualWidth" />
-                                </MultiBinding>
-                            </Border.Width>
-                        </Border>
-                    </Grid>
+                    <TextBlock Grid.Column="1" Margin="12,0,0,0" FontWeight="SemiBold" Foreground="{DynamicResource Text1}" Text="{Binding Value}" />
+                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Margin="0,5,0,0" Foreground="{Binding Brush}" Value="{Binding Percent, Mode=OneWay}" />
                 </Grid>
             </DataTemplate>
 
         </ResourceDictionary>
-    </Page.Resources>
+    </UserControl.Resources>
     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="24,8,24,20" MaxWidth="{StaticResource PageWide}">
-            <DockPanel Margin="0,0,0,14">
-                <WrapPanel Margin="12,0,0,0" VerticalAlignment="Top" DockPanel.Dock="Right" Orientation="Horizontal">
+        <StackPanel Margin="40,8,40,40" MaxWidth="{StaticResource PageWide}">
+            <c:UiPageHeader Kicker="{l:T 'ERSPARNIS UND VERLAUF', 'SAVINGS AND HISTORY'}" Subtitle="{l:T 'Alles, was die PCs gemeinsam geschafft haben. Jeder PC schreibt sein Protokoll in die gemeinsame Ablage (Ordner .gimbo im Quellordner).', 'Everything the PCs have achieved together. Each PC writes its log to the shared storage (folder .gimbo in the source folder).'}" Title="{l:T 'Statistik', 'Statistics'}">
+                <WrapPanel>
                     <ComboBox Width="190" Margin="0,0,8,6" DisplayMemberPath="Text" ItemsSource="{Binding Periods}" SelectedValue="{Binding Period}" SelectedValuePath="Key" ToolTip="{l:T 'Zeitraum für die ganze Seite', 'Period for the whole page'}" />
                     <ui:Button Margin="0,0,8,6" Command="{Binding RefreshCommand}" Content="{l:T 'Aktualisieren', 'Refresh'}" Icon="{ui:SymbolIcon ArrowClockwise24}" ToolTip="{l:T 'Protokolle aller PCs neu einlesen', 'Read the logs of all PCs again'}" />
                     <ui:Button Margin="0,0,0,6" Command="{Binding ResetCommand}" Content="{l:T 'Zurücksetzen …', 'Reset …'}" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="{l:T 'Statistik neu beginnen (Protokolle werden archiviert, nicht gelöscht)', 'Start the statistics from zero (logs are archived, not deleted)'}" />
                 </WrapPanel>
-                <StackPanel>
-                    <TextBlock Style="{StaticResource PageTitle}" Text="{l:T 'Statistik', 'Statistics'}" />
-                    <TextBlock Margin="0,4,0,0" Style="{StaticResource Muted}" Text="{l:T 'Alles, was die PCs gemeinsam geschafft haben. Jeder PC schreibt sein Protokoll in die gemeinsame Ablage (Ordner .gimbo im Quellordner).', 'Everything the PCs have achieved together. Each PC writes its log to the shared storage (folder .gimbo in the source folder).'}" TextWrapping="Wrap" />
-                </StackPanel>
-            </DockPanel>
+            </c:UiPageHeader>
 
             <TextBlock Margin="0,0,0,8" Foreground="{Binding Path=(l:ThemeColors.Err)}" Text="{Binding Message}" TextWrapping="Wrap" Visibility="{Binding Message, Converter={StaticResource TextVis}}" />
-            <TextBlock Margin="0,0,0,8" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Text="{Binding InfoText}" TextWrapping="Wrap" Visibility="{Binding InfoText, Converter={StaticResource TextVis}}" />
+            <TextBlock Margin="0,0,0,8" Foreground="{DynamicResource AccentHi}" Text="{Binding InfoText}" TextWrapping="Wrap" Visibility="{Binding InfoText, Converter={StaticResource TextVis}}" />
 
-            <c:AdaptiveGrid Margin="0,0,0,12" MinItemWidth="200">
-                <c:KpiCard Caption="{l:T 'Gewonnen', 'Saved'}" Detail="{Binding GainDetail}" Symbol="Savings24" Tone="{Binding Path=(l:ThemeColors.Info)}" Value="{Binding GainText}" />
-                <c:KpiCard Caption="{l:T 'Dateien komprimiert', 'Files compressed'}" Detail="{Binding FilesDetail}" Symbol="CheckmarkCircle24" Tone="{Binding Path=(l:ThemeColors.Ok)}" Value="{Binding FilesText}" />
-                <c:KpiCard Caption="{l:T 'Größe bleibt', 'Size remains'}" Detail="{Binding RatioDetail}" Share="{Binding RatioShare}" Symbol="ArrowMinimize24" Tone="{Binding Path=(c:Tones.Purple)}" Value="{Binding RatioText}" />
-                <c:KpiCard Caption="{l:T 'Rechenzeit', 'Encoding time'}" Detail="{Binding TimeDetail}" Symbol="Timer24" Tone="{Binding Path=(l:ThemeColors.Warn)}" Value="{Binding TimeText}" />
+            <c:AdaptiveGrid Margin="0,0,0,14" MinItemWidth="200">
+                <c:KpiCard Caption="{l:T 'Gewonnen', 'Saved'}" Detail="{Binding GainDetail}" Tone="{Binding Path=(l:ThemeColors.Info)}" Value="{Binding GainText}" />
+                <c:KpiCard Caption="{l:T 'Dateien komprimiert', 'Files compressed'}" Detail="{Binding FilesDetail}" Tone="{Binding Path=(l:ThemeColors.Ok)}" Value="{Binding FilesText}" />
+                <c:KpiCard Caption="{l:T 'Größe bleibt', 'Size remains'}" Detail="{Binding RatioDetail}" Share="{Binding RatioShare}" Tone="{Binding Path=(c:Tones.Purple)}" Value="{Binding RatioText}" />
+                <c:KpiCard Caption="{l:T 'Rechenzeit', 'Encoding time'}" Detail="{Binding TimeDetail}" Tone="{Binding Path=(l:ThemeColors.Warn)}" Value="{Binding TimeText}" />
             </c:AdaptiveGrid>
 
-            <Border Style="{StaticResource Panel}" Padding="18,12">
-                <DockPanel>
-                    <Grid Width="30" Height="30" Margin="0,0,12,0" VerticalAlignment="Center">
-                        <Ellipse Fill="{Binding Path=(c:Tones.Accent), Converter={StaticResource Tint}, ConverterParameter=0.18}" />
-                        <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="16" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="ArrowTrending24" />
-                    </Grid>
-                    <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Forecast}" TextWrapping="Wrap" />
-                </DockPanel>
+            <Border Padding="20,14" Style="{StaticResource Panel}">
+                <TextBlock VerticalAlignment="Center" Foreground="{DynamicResource Text1}" Text="{Binding Forecast}" TextWrapping="Wrap" />
             </Border>
 
             <Border Padding="24,28" Style="{StaticResource Panel}" Visibility="{Binding HasData, Converter={StaticResource BoolVis}, ConverterParameter=invert}">
                 <StackPanel HorizontalAlignment="Center">
-                    <Grid Width="64" Height="64" HorizontalAlignment="Center">
-                        <Ellipse Fill="{Binding Path=(c:Tones.Accent), Converter={StaticResource Tint}, ConverterParameter=0.16}" />
-                        <ui:SymbolIcon HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="30" Foreground="{Binding Path=(c:Tones.Accent)}" Symbol="DataBarVertical24" />
-                    </Grid>
-                    <TextBlock Margin="0,14,0,4" HorizontalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{l:T 'Noch keine Statistik', 'No statistics yet'}" />
+                    <c:UiIcon Margin="0,0,0,12" HorizontalAlignment="Center" Size="36" Symbol="DataBarVertical24" Tone="Accent" />
+                    <TextBlock Style="{StaticResource EmptyTitle}" Text="{l:T 'Noch keine Statistik', 'No statistics yet'}" />
                     <TextBlock MaxWidth="460" HorizontalAlignment="Center" Style="{StaticResource Muted}" Text="{l:T 'Sobald die ersten Dateien komprimiert sind, erscheinen hier Diagramme zu Ersparnis, Codecs und PCs.', 'As soon as the first files are compressed, charts about savings, codecs and PCs appear here.'}" TextAlignment="Center" />
                 </StackPanel>
             </Border>
 
             <Border Style="{StaticResource Panel}" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
                 <StackPanel>
-                    <c:PanelHeader Subtitle="{Binding ChartSubtitle}" Symbol="DataBarVertical24" Title="{Binding ChartTitle}" Tone="{Binding Path=(c:Tones.Accent)}" />
+                    <c:PanelHeader Subtitle="{Binding ChartSubtitle}" Title="{Binding ChartTitle}" />
                     <c:BarChart
                         Height="230"
                         Margin="0,4,0,0"
@@ -107,10 +79,10 @@
                 </StackPanel>
             </Border>
 
-            <c:AdaptiveGrid Margin="0,0,0,12" Gap="12" MinItemWidth="380" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
+            <c:AdaptiveGrid Margin="0,0,0,14" MinItemWidth="380" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
                 <Border Margin="0" Style="{StaticResource Panel}">
                     <StackPanel>
-                        <c:PanelHeader Subtitle="{Binding CumulativeText}" Symbol="ArrowTrendingLines24" Title="{l:T 'Ersparnis kumuliert', 'Cumulative saving'}" Tone="{Binding Path=(c:Tones.Accent)}" />
+                        <c:PanelHeader Subtitle="{Binding CumulativeText}" Title="{l:T 'Ersparnis kumuliert', 'Cumulative saving'}" />
                         <c:AreaChart
                             Height="180"
                             Accent="{Binding Path=(c:Tones.Accent)}"
@@ -122,7 +94,7 @@
                 </Border>
                 <Border Margin="0" Style="{StaticResource Panel}">
                     <StackPanel>
-                        <c:PanelHeader Subtitle="{l:T 'Was mit den Dateien passiert ist', 'What happened to the files'}" Symbol="DataPie24" Title="{l:T 'Ergebnisse', 'Results'}" Tone="{Binding Path=(c:Tones.Green)}" />
+                        <c:PanelHeader Subtitle="{l:T 'Was mit den Dateien passiert ist', 'What happened to the files'}" Title="{l:T 'Ergebnisse', 'Results'}" />
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -131,8 +103,8 @@
                             <Grid Width="160" Height="160" Margin="0,0,20,0" VerticalAlignment="Center">
                                 <c:DonutChart AutomationProperties.Name="{l:T 'Ergebnisse', 'Results'}" Slices="{Binding ResultSlices}" Thickness="20" />
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                                    <TextBlock HorizontalAlignment="Center" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding ResultTotal}" />
-                                    <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Dateien', 'files'}" />
+                                    <TextBlock HorizontalAlignment="Center" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Text1}" Text="{Binding ResultTotal}" />
+                                    <TextBlock HorizontalAlignment="Center" FontSize="12" Foreground="{DynamicResource Text2}" Text="{l:T 'Dateien', 'files'}" />
                                 </StackPanel>
                             </Grid>
                             <ItemsControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" ItemTemplate="{StaticResource LegendTemplate}" ItemsSource="{Binding ResultLegend}" />
@@ -141,10 +113,10 @@
                 </Border>
             </c:AdaptiveGrid>
 
-            <c:AdaptiveGrid Margin="0,0,0,12" Gap="12" MinItemWidth="380" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
+            <c:AdaptiveGrid Margin="0,0,0,14" MinItemWidth="380" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
                 <Border Margin="0" Style="{StaticResource Panel}">
                     <StackPanel>
-                        <c:PanelHeader Subtitle="{l:T 'Gewonnener Speicher je Codec der Quelle', 'Space saved per source codec'}" Symbol="VideoClip24" Title="{l:T 'Nach Quellcodec', 'By source codec'}" Tone="{Binding Path=(c:Tones.Purple)}" />
+                        <c:PanelHeader Subtitle="{l:T 'Gewonnener Speicher je Codec der Quelle', 'Space saved per source codec'}" Title="{l:T 'Nach Quellcodec', 'By source codec'}" />
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -153,8 +125,8 @@
                             <Grid Width="140" Height="140" Margin="0,0,20,0" VerticalAlignment="Top">
                                 <c:DonutChart AutomationProperties.Name="{l:T 'Nach Quellcodec', 'By source codec'}" Slices="{Binding CodecSlices}" Thickness="18" />
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                                    <TextBlock HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding CodecTotal}" />
-                                    <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'gewonnen', 'saved'}" />
+                                    <TextBlock HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Text1}" Text="{Binding CodecTotal}" />
+                                    <TextBlock HorizontalAlignment="Center" FontSize="11" Foreground="{DynamicResource Text2}" Text="{l:T 'gewonnen', 'saved'}" />
                                 </StackPanel>
                             </Grid>
                             <ItemsControl Grid.Column="1" VerticalAlignment="Center" Focusable="False" ItemTemplate="{StaticResource LegendTemplate}" ItemsSource="{Binding CodecLegend}" />
@@ -163,7 +135,7 @@
                 </Border>
                 <Border Margin="0" Style="{StaticResource Panel}">
                     <StackPanel>
-                        <c:PanelHeader Subtitle="{l:T 'Gewonnener Speicher je Auflösung der Quelle', 'Space saved per source resolution'}" Symbol="ResizeVideo24" Title="{l:T 'Nach Auflösung der Quelle', 'By source resolution'}" Tone="{Binding Path=(c:Tones.Amber)}" />
+                        <c:PanelHeader Subtitle="{l:T 'Gewonnener Speicher je Auflösung der Quelle', 'Space saved per source resolution'}" Title="{l:T 'Nach Auflösung der Quelle', 'By source resolution'}" />
                         <ItemsControl Focusable="False" ItemTemplate="{StaticResource RankRowTemplate}" ItemsSource="{Binding Resolutions}" />
                     </StackPanel>
                 </Border>
@@ -171,7 +143,7 @@
 
             <Border Style="{StaticResource Panel}" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
                 <StackPanel>
-                    <c:PanelHeader Subtitle="{l:T 'Beitrag jedes PCs im Zeitraum', 'Contribution of each PC in the period'}" Symbol="Desktop24" Title="{l:T 'PC-Vergleich', 'PC comparison'}" Tone="{Binding Path=(c:Tones.Teal)}" />
+                    <c:PanelHeader Subtitle="{l:T 'Beitrag jedes PCs im Zeitraum', 'Contribution of each PC in the period'}" Title="{l:T 'PC-Vergleich', 'PC comparison'}" />
                     <Grid Margin="0,0,0,4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="2.4*" />
@@ -182,13 +154,13 @@
                             <ColumnDefinition Width="1.1*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="PC" />
-                        <TextBlock Grid.Column="1" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Dateien', 'Files'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Gewonnen', 'Saved'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="3" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Bleiben', 'Remains'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="4" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Tempo', 'Speed'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip="{l:T 'Vielfaches der Echtzeit beim Kodieren', 'Multiple of real time while encoding'}" />
-                        <TextBlock Grid.Column="5" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Rechenzeit', 'Time'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="6" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{l:T 'Fehler', 'Errors'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="0" Style="{StaticResource Caps}" Text="PC" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource Caps}" Text="{l:T 'DATEIEN', 'FILES'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Style="{StaticResource Caps}" Text="{l:T 'GEWONNEN', 'SAVED'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="3" Style="{StaticResource Caps}" Text="{l:T 'BLEIBEN', 'REMAINS'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="4" Style="{StaticResource Caps}" Text="{l:T 'TEMPO', 'SPEED'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip="{l:T 'Vielfaches der Echtzeit beim Kodieren', 'Multiple of real time while encoding'}" />
+                        <TextBlock Grid.Column="5" Style="{StaticResource Caps}" Text="{l:T 'RECHENZEIT', 'TIME'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="6" Style="{StaticResource Caps}" Text="{l:T 'FEHLER', 'ERRORS'}" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
                     </Grid>
                     <ItemsControl Focusable="False" ItemsSource="{Binding Machines}">
                         <ItemsControl.ItemTemplate>
@@ -210,26 +182,16 @@
                                         </Grid.RowDefinitions>
                                         <StackPanel Orientation="Horizontal">
                                             <Ellipse Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{Binding Brush}" />
-                                            <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Machine}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource Text1}" Text="{Binding Machine}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
-                                        <Grid x:Name="Track" Grid.Row="1" Height="5" Margin="17,5,0,0">
-                                            <Border Background="{Binding Brush, Converter={StaticResource Tint}, ConverterParameter=0.16}" CornerRadius="2.5" />
-                                            <Border HorizontalAlignment="Left" Background="{Binding Brush}" CornerRadius="2.5">
-                                                <Border.Width>
-                                                    <MultiBinding Converter="{StaticResource VPercentWidth}">
-                                                        <Binding Path="Share" />
-                                                        <Binding ElementName="Track" Path="ActualWidth" />
-                                                    </MultiBinding>
-                                                </Border.Width>
-                                            </Border>
-                                        </Grid>
+                                        <ProgressBar Grid.Row="1" Height="5" Margin="17,5,0,0" Foreground="{Binding Brush}" Value="{Binding Share, Mode=OneWay}" />
                                     </Grid>
-                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Files}" TextAlignment="Right" />
+                                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{DynamicResource Text1}" Text="{Binding Files}" TextAlignment="Right" />
                                     <TextBlock Grid.Column="2" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{Binding Path=(l:ThemeColors.Info)}" Text="{Binding Gain}" TextAlignment="Right" />
-                                    <TextBlock Grid.Column="3" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Ratio}" TextAlignment="Right" />
-                                    <TextBlock Grid.Column="4" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Speed}" TextAlignment="Right" />
-                                    <TextBlock Grid.Column="5" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Time}" TextAlignment="Right" />
-                                    <TextBlock Grid.Column="6" VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Errors}" TextAlignment="Right" />
+                                    <TextBlock Grid.Column="3" VerticalAlignment="Center" Foreground="{DynamicResource Text1}" Text="{Binding Ratio}" TextAlignment="Right" />
+                                    <TextBlock Grid.Column="4" VerticalAlignment="Center" Foreground="{DynamicResource Text1}" Text="{Binding Speed}" TextAlignment="Right" />
+                                    <TextBlock Grid.Column="5" VerticalAlignment="Center" Foreground="{DynamicResource Text1}" Text="{Binding Time}" TextAlignment="Right" />
+                                    <TextBlock Grid.Column="6" VerticalAlignment="Center" Foreground="{DynamicResource Text1}" Text="{Binding Errors}" TextAlignment="Right" />
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -239,27 +201,27 @@
 
             <Border Style="{StaticResource Panel}" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
                 <StackPanel>
-                    <c:PanelHeader Subtitle="{l:T 'Die zwölf Serien und Filme, die am meisten Platz gebracht haben', 'The twelve series and movies that saved the most space'}" Symbol="Trophy24" Title="{l:T 'Serien und Filme mit der größten Ersparnis', 'Series and movies with the largest saving'}" Tone="{Binding Path=(c:Tones.Accent)}" />
+                    <c:PanelHeader Subtitle="{l:T 'Die zwölf Serien und Filme, die am meisten Platz gebracht haben', 'The twelve series and movies that saved the most space'}" Title="{l:T 'Serien und Filme mit der größten Ersparnis', 'Series and movies with the largest saving'}" />
                     <ItemsControl Focusable="False" ItemTemplate="{StaticResource RankRowTemplate}" ItemsSource="{Binding Groups}" />
                 </StackPanel>
             </Border>
 
-            <c:AdaptiveGrid Margin="0,0,0,12" Gap="12" MinItemWidth="380" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
+            <c:AdaptiveGrid Margin="0,0,0,14" MinItemWidth="380" Visibility="{Binding HasData, Converter={StaticResource BoolVis}}">
                 <Border Margin="0" Style="{StaticResource Panel}">
                     <StackPanel>
-                        <c:PanelHeader Subtitle="{l:T 'Einzelne Dateien mit dem größten Gewinn', 'Single files with the largest gain'}" Symbol="Sparkle24" Title="{l:T 'Größte Einzelersparnis', 'Largest single saving'}" Tone="{Binding Path=(c:Tones.Green)}" />
+                        <c:PanelHeader Subtitle="{l:T 'Einzelne Dateien mit dem größten Gewinn', 'Single files with the largest gain'}" Title="{l:T 'Größte Einzelersparnis', 'Largest single saving'}" />
                         <ItemsControl Focusable="False" ItemTemplate="{StaticResource RankRowTemplate}" ItemsSource="{Binding TopSavings}" />
                     </StackPanel>
                 </Border>
                 <Border Margin="0" Style="{StaticResource Panel}">
                     <StackPanel>
-                        <c:PanelHeader Subtitle="{l:T 'Kandidaten für eine andere Qualitätsstufe oder die Ausnahmeliste', 'Candidates for another quality level or the skip list'}" Symbol="Warning24" Title="{l:T 'Am wenigsten geschrumpft', 'Shrunk the least'}" Tone="{Binding Path=(c:Tones.Amber)}" />
+                        <c:PanelHeader Subtitle="{l:T 'Kandidaten für eine andere Qualitätsstufe oder die Ausnahmeliste', 'Candidates for another quality level or the skip list'}" Title="{l:T 'Am wenigsten geschrumpft', 'Shrunk the least'}" />
                         <ItemsControl Focusable="False" ItemTemplate="{StaticResource RankRowTemplate}" ItemsSource="{Binding WorstRatios}" />
                     </StackPanel>
                 </Border>
             </c:AdaptiveGrid>
 
-            <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{Binding Footer}" TextWrapping="Wrap" />
+            <TextBlock Style="{StaticResource Faint}" Text="{Binding Footer}" TextWrapping="Wrap" />
         </StackPanel>
     </ScrollViewer>
-</Page>
+</UserControl>

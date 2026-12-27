@@ -1300,7 +1300,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         var target = _queueTarget;
         if (string.IsNullOrEmpty(target)) return Task.CompletedTask;
         var ok = Dialog.Ask(L.T($"Die Warteschlange im Zielordner {target} gilt für alle PCs, die dorthin arbeiten. Wirklich alle Einträge entfernen?",
-                $"The queue in the target folder {target} applies to all PCs working into it. Really remove all entries?"));
+                $"The queue in the target folder {target} applies to all PCs working into it. Really remove all entries?"), defaultNo: true);
         return ok ? ChangeQueueAsync(target, WorkQueue.Clear) : Task.CompletedTask;
     }
 

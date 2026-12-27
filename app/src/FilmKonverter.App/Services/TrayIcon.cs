@@ -36,7 +36,6 @@ public sealed class TrayIcon : IDisposable
         _watch.Tick += (_, _) => Watch();
         _tip = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _tip.Tick += (_, _) => UpdateTip();
-        _notices.Anchor = () => _visible ? _shell.Bounds() : null;
     }
 
     /// <summary>Ob das Symbol nach Wunsch des Nutzers sichtbar ist. Ob es wirklich da ist: <see cref="Available"/>.</summary>
@@ -132,7 +131,7 @@ public sealed class TrayIcon : IDisposable
                 _card.MouseLeftButtonUp += (_, _) => { HideCard(); _host.Open(); };
                 _card.Closed += (_, _) => _card = null;
             }
-            _card.SetCard(TrayCard.Build(_host.State(), DateTime.Now));
+            _card.SetCard(BuildCard());
             _card.ShowAt(_shell.Bounds() ?? IconRect(), corner: false);
             _ticks = 0;
             TrayNative.MouseButtonPressed(); // Klick, der die Karte geöffnet hat, nicht als Klick daneben werten
@@ -165,12 +164,15 @@ public sealed class TrayIcon : IDisposable
             // Klick aufs Symbol entscheidet OnMessage (Karte zu bzw. Doppelklick).
             if (!OverIcon(4) && !card.CardRect().Contains(p, 6)) { HideCard(); return; }
         }
-        if (++_ticks % 20 == 0)
+        // Nicht neu aufbauen, während ein Knopf gedrückt ist: der Klick ginge verloren.
+        if (++_ticks % 20 == 0 && System.Windows.Input.Mouse.LeftButton != System.Windows.Input.MouseButtonState.Pressed)
         {
-            try { card.SetCard(TrayCard.Build(_host.State(), DateTime.Now)); }
+            try { card.SetCard(BuildCard()); }
             catch { HideCard(); }
         }
     }
+
+    private System.Windows.FrameworkElement BuildCard() => TrayCard.Build(_host.State(), DateTime.Now, _host, action => { HideCard(); action(); });
 
     private void ShowMenu()
     {

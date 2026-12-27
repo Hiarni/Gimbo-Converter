@@ -11,7 +11,7 @@ public partial class RenamePage
     {
         InitializeComponent();
         DataContext = AppState.Instance.Rename;
-        if (AppState.Instance.Rename.Rows.Count == 0) AppState.Instance.Rename.LoadJournals();
+        Loaded += (_, _) => { if (AppState.Instance.Rename.Rows.Count == 0) AppState.Instance.Rename.LoadJournals(); };
     }
 
     // Mindesthoehe der Liste, darunter scrollt die Seite statt die Liste zu zerdruecken.

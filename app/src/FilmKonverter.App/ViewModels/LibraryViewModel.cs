@@ -339,15 +339,15 @@ public sealed partial class LibraryViewModel : ObservableObject
         TotalDetail = L.T($"{files:N0} Dateien · {a.DurationSeconds / 3600:N0} Stunden · {a.Groups.Count:N0} Serien/Filme", $"{files:N0} files · {a.DurationSeconds / 3600:N0} hours · {a.Groups.Count:N0} series/movies");
         var done = a.Count(AnalysisState.Done);
         DoneText = Fmt.Size(a.SavedBytes);
-        DoneDetail = L.T($"gewonnen · {done:N0} von {files:N0} Dateien fertig ({(files > 0 ? done * 100d / files : 0):N0} %)", $"saved · {done:N0} of {files:N0} files done ({(files > 0 ? done * 100d / files : 0):N0} %)");
+        DoneDetail = L.T($"{done:N0} von {files:N0} Dateien fertig ({(files > 0 ? done * 100d / files : 0):N0} %)", $"{done:N0} of {files:N0} files done ({(files > 0 ? done * 100d / files : 0):N0} %)");
         var open = a.Count(AnalysisState.Open);
         OpenText = Fmt.Size(a.OpenBytes);
         var skip = a.Count(AnalysisState.Skip);
         OpenDetail = L.T($"{open:N0} Dateien offen · {skip:N0} werden übersprungen", $"{open:N0} files open · {skip:N0} will be skipped");
         SavingText = "~" + Fmt.Size(a.EstimatedSaving);
         SavingDetail = a.CalibrationSamples >= 5
-            ? L.T($"noch zu gewinnen · geschätzt, gelernt aus {a.CalibrationSamples:N0} fertigen Dateien", $"still to be saved · estimated, learned from {a.CalibrationSamples:N0} finished files")
-            : L.T("noch zu gewinnen · grob geschätzt (wird genauer, sobald Dateien fertig sind)", "still to be saved · rough estimate (gets better once files are finished)");
+            ? L.T($"geschätzt, gelernt aus {a.CalibrationSamples:N0} fertigen Dateien", $"estimated, learned from {a.CalibrationSamples:N0} finished files")
+            : L.T("grob geschätzt (wird genauer, sobald Dateien fertig sind)", "rough estimate (gets better once files are finished)");
 
         var total = Math.Max(1, a.SourceBytes);
         DoneShare = files > 0 ? done * 100d / files : double.NaN;
@@ -738,7 +738,7 @@ public sealed partial class LibraryViewModel : ObservableObject
                 + "This cannot be undone: the files do not go to the recycle bin.\n\n"
                 + "Only what the check found superfluous is deleted: a short excerpt (sample) next to its original, an incomplete copy or the larger of two equivalent versions. Every affected file is shown with its folder and the reason in the list (“Will be deleted: …”).\n\n"
                 + "Affected folders:\n" + folderLines
-                + (withTarget ? "\n\nIf a deleted file already has a compressed version in the target folder, that one is deleted too. The kept file and its compressed version stay untouched." : "")), DialogKind.Warning, defaultNo: true);
+                + (withTarget ? "\n\nIf a deleted file already has a compressed version in the target folder, that one is deleted too. The kept file and its compressed version stay untouched." : "")), DialogKind.Warning, defaultNo: true, yes: L.T("Löschen", "Delete"), no: L.T("Abbrechen", "Cancel"));
         if (!ok) return;
         if (_app.Run.IsBusy) { Message = L.T(runBusy, "Please clean up after the running job has finished."); return; }
         if (_app.Rename.IsExecuting) { Message = L.T("Gerade wird umbenannt. Bitte danach bereinigen.", "Renaming is in progress. Please clean up afterwards."); return; }

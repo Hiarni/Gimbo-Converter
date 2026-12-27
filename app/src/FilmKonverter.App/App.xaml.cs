@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using FilmKonverter.App.Services;
+using FilmKonverter.App.ViewModels;
 using FilmKonverter.Core.Util;
 
 namespace FilmKonverter.App;
@@ -179,13 +180,13 @@ public partial class App : Application
         // Installierte Fassung: nach einem Update aus dem Programm die Version unter „Apps“ nachziehen.
         if (ScreenshotFolder is null) _ = Task.Run(() => InstallInfo.RefreshVersion(ExePath, VersionText));
 
+        ThemeHelper.Apply(AppState.Instance.Settings.Theme);
         var window = new MainWindow();
         MainWindow = window;
 
-        var toastStart = ScreenshotFolder is null && Notifier.StartedByToast(e.Args);
         if (ScreenshotFolder is null)
         {
-            // Hinweise als Windows-Benachrichtigung (Rückfall: eigenes Hinweisfenster), nie im Screenshot-Modus.
+            // Hinweise als eigene Karten unten rechts, nie im Screenshot-Modus.
             Notices = new Notifier(OnNoticeAction) { LogSink = app.WriteLog };
             var host = new AppTrayHost(this, app);
             _trayHost = host;
@@ -197,9 +198,7 @@ public partial class App : Application
             // Erst anmelden, dann zeigen: kommt das Symbol später (Explorer antwortet beim Windows-Start nicht), versteckt sich das Fenster erst dann.
             Tray.AvailableChanged += window.OnTrayAvailableChanged;
             Tray.Visible = s.ShowTrayIcon;
-            // Anmelden (Klicks auf Benachrichtigungen kommen an) erst, wenn das Fenster steht; nach Start per Benachrichtigung gleich.
-            if (toastStart) Notices.Register();
-            else Dispatcher.BeginInvoke(() => Notices?.Register(), DispatcherPriority.ApplicationIdle);
+            _ = Task.Run(() => { try { OldToasts.Remove(Environment.ProcessPath); } catch { } });
             void Deliver(Notice notice, string title, string text, bool warn)
             {
                 Tray?.Notify(notice);
@@ -226,17 +225,15 @@ public partial class App : Application
         // Neustart nach einem automatischen Update: war das Fenster versteckt (Infobereich) oder in der Taskleiste minimiert, bleibt es so.
         var keepHidden = e.Args.Contains("--versteckt");
         var keepMinimized = e.Args.Contains("--minimiert");
-        var hidden = shellRequest is null && ((StartedByAutostart && s.AutostartMinimized) || s.StartMinimized || toastStart || keepHidden || keepMinimized);
+        var hidden = shellRequest is null && ((StartedByAutostart && s.AutostartMinimized) || s.StartMinimized || keepHidden || keepMinimized);
         window.Loaded += (_, _) => ScheduleShellRequests();
         if (hidden && ScreenshotFolder is null)
         {
-            // Ganz in den Infobereich nur beim Windows-Start mit „nur im Infobereich“ oder wenn Minimieren dorthin führt, sonst minimiert; bei Start per Benachrichtigung entscheidet die Aktion.
+            // Ganz in den Infobereich nur beim Windows-Start mit „nur im Infobereich“ oder wenn Minimieren dorthin führt, sonst minimiert.
             // Versteckt wird erst, wenn das Symbol wirklich da ist (MainWindow.OnLoaded), sonst bleibt es in der Taskleiste.
-            window.StartHidden = s.ShowTrayIcon && ((StartedByAutostart && s.AutostartMinimized) || s.MinimizeToTray || toastStart || keepHidden);
+            window.StartHidden = s.ShowTrayIcon && ((StartedByAutostart && s.AutostartMinimized) || s.MinimizeToTray || keepHidden);
             window.WindowState = WindowState.Minimized;
         }
-        if (toastStart) BeginToastLaunch(s);
-        else _toastSettled.TrySetResult();
         window.Show();
         // Erst nach gelungenem Start: bis dahin bleibt die alte Version als .old für die Rücknahme liegen (siehe OnStartup).
         if (ScreenshotFolder is null && Environment.ProcessPath is { } exe)
@@ -284,43 +281,11 @@ public partial class App : Application
         _shellTimer.Start();
     }
 
-    private readonly TaskCompletionSource _toastSettled = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private bool _toastLaunchPending;
-    private bool _exitAfterToastFolder;
-    private DispatcherTimer? _toastLaunchTimer;
-
-    /// <summary>Fertig, sobald klar ist, wofür Windows das Programm über eine Benachrichtigung gestartet hat: bis dahin wartet der Start mit Arbeit, damit ein Start nur für „Zielordner“ nichts anstößt.</summary>
-    public Task ToastSettled => _toastSettled.Task;
-
-    private void BeginToastLaunch(Core.Settings.AppSettings s)
-    {
-        _toastLaunchPending = true;
-        _exitAfterToastFolder = NoticeRules.ExitAfterToastFolder(s.StartWithWindows, s.ShowTrayIcon);
-        // Kommt die Aktion nicht an, nicht unsichtbar weiterlaufen, wenn das Programm sonst nicht im Hintergrund liefe.
-        _toastLaunchTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
-        _toastLaunchTimer.Tick += (_, _) =>
-        {
-            if (!_toastLaunchPending) return;
-            EndToastLaunch();
-            try { AppState.Instance.WriteLog("Start über Benachrichtigung: keine Aktion angekommen."); } catch { }
-            if (_exitAfterToastFolder) ShowMainWindow();
-        };
-        _toastLaunchTimer.Start();
-    }
-
-    private void EndToastLaunch()
-    {
-        _toastLaunchPending = false;
-        _toastLaunchTimer?.Stop();
-        _toastLaunchTimer = null;
-        _toastSettled.TrySetResult();
-    }
-
     public Notifier? Notices { get; private set; }
 
     private AppTrayHost? _trayHost;
 
-    /// <summary>Klick auf einen Hinweis oder einen seiner Knöpfe (Windows-Benachrichtigung oder eigenes Hinweisfenster).</summary>
+    /// <summary>Klick auf einen Hinweis oder einen seiner Knöpfe .</summary>
     private void OnNoticeAction(string action, string path)
     {
         if (MainWindow is not MainWindow w)
@@ -328,25 +293,28 @@ public partial class App : Application
             HandleNoticeAction(action, path);
             return;
         }
-        // Alles außer „Zielordner“ zeigt das Fenster; ausgeführt wird erst nach dem Laden (beim Start über eine Benachrichtigung meldet Windows den Klick schon vorher).
-        if (action != Notifier.ActionFolder) w.StartHidden = false;
+        // Alles außer „Zielordner“ zeigt das Fenster; ausgeführt wird erst nach dem Laden.
+        if (action is not (Notifier.ActionFolder or Notifier.ActionFfmpegLater)) w.StartHidden = false;
         w.WhenReady(() => HandleNoticeAction(action, path));
     }
 
     private void HandleNoticeAction(string action, string path)
     {
-        var launch = _toastLaunchPending;
-        if (launch) EndToastLaunch();
         switch (action)
         {
             case Notifier.ActionFolder:
                 AppTrayHost.OpenFolder(path.Length > 0 ? path : _trayHost?.TargetFolder() ?? "");
-                // Nur für den Ordner gestartet und das Fenster nie gezeigt: wieder beenden (siehe NoticeRules.ExitAfterToastFolder).
-                if (launch && _exitAfterToastFolder && MainWindow is MainWindow mw && !mw.IsShownToUser)
-                {
-                    try { AppState.Instance.WriteLog("Start über Benachrichtigung nur für den Zielordner: beende wieder."); } catch { }
-                    ExitApp();
-                }
+                break;
+            case Notifier.ActionFfmpegLater:
+                AppState.Instance.Ffmpeg.LaterCommand.Execute(null);
+                break;
+            case Notifier.ActionFfmpeg:
+                // Die Karte hat schon gefragt: „Installieren“ ist die Zustimmung.
+                (MainWindow as MainWindow)?.ShowPageFromTray(typeof(Pages.FfmpegPage));
+                AppState.Instance.Ffmpeg.Approve(path);
+                break;
+            case Notifier.ActionFfmpegView:
+                (MainWindow as MainWindow)?.ShowPageFromTray(typeof(Pages.FfmpegPage));
                 break;
             case Notifier.ActionUpdate:
             case Notifier.ActionInstall:

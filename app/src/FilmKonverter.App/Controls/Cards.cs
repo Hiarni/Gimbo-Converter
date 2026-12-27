@@ -3,22 +3,18 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
-using FilmKonverter.Core.Jobs;
-using Wpf.Ui.Controls;
 
 namespace FilmKonverter.App.Controls;
 
-/// <summary>Kennzahlkarte; Aussehen in Controls/Visuals.xaml.</summary>
+/// <summary>Kennzahlkarte; Aussehen in Controls/Styles.xaml.</summary>
 public sealed class KpiCard : Control
 {
-    public static readonly DependencyProperty SymbolProperty = DependencyProperty.Register(nameof(Symbol), typeof(SymbolRegular), typeof(KpiCard), new PropertyMetadata(SymbolRegular.Empty));
     public static readonly DependencyProperty ToneProperty = DependencyProperty.Register(nameof(Tone), typeof(Brush), typeof(KpiCard), new PropertyMetadata(null));
     public static readonly DependencyProperty ValueProperty = DependencyProperty.Register(nameof(Value), typeof(string), typeof(KpiCard), new PropertyMetadata(""));
     public static readonly DependencyProperty CaptionProperty = DependencyProperty.Register(nameof(Caption), typeof(string), typeof(KpiCard), new PropertyMetadata(""));
     public static readonly DependencyProperty DetailProperty = DependencyProperty.Register(nameof(Detail), typeof(string), typeof(KpiCard), new PropertyMetadata(""));
     public static readonly DependencyProperty ShareProperty = DependencyProperty.Register(nameof(Share), typeof(double), typeof(KpiCard), new PropertyMetadata(double.NaN));
 
-    public SymbolRegular Symbol { get => (SymbolRegular)GetValue(SymbolProperty); set => SetValue(SymbolProperty, value); }
     public Brush? Tone { get => (Brush?)GetValue(ToneProperty); set => SetValue(ToneProperty, value); }
     public string Value { get => (string)GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
     public string Caption { get => (string)GetValue(CaptionProperty); set => SetValue(CaptionProperty, value); }
@@ -28,25 +24,12 @@ public sealed class KpiCard : Control
     public double Share { get => (double)GetValue(ShareProperty); set => SetValue(ShareProperty, value); }
 }
 
-public sealed class Chip : ContentControl
-{
-    public static readonly DependencyProperty ToneProperty = DependencyProperty.Register(nameof(Tone), typeof(Brush), typeof(Chip), new PropertyMetadata(null));
-    public static readonly DependencyProperty SymbolProperty = DependencyProperty.Register(nameof(Symbol), typeof(SymbolRegular), typeof(Chip), new PropertyMetadata(SymbolRegular.Empty));
-
-    public Brush? Tone { get => (Brush?)GetValue(ToneProperty); set => SetValue(ToneProperty, value); }
-    public SymbolRegular Symbol { get => (SymbolRegular)GetValue(SymbolProperty); set => SetValue(SymbolProperty, value); }
-}
-
 /// <summary>Kopf einer Karte; Content steht rechts (z. B. Knöpfe).</summary>
 public sealed class PanelHeader : ContentControl
 {
-    public static readonly DependencyProperty SymbolProperty = DependencyProperty.Register(nameof(Symbol), typeof(SymbolRegular), typeof(PanelHeader), new PropertyMetadata(SymbolRegular.Empty));
-    public static readonly DependencyProperty ToneProperty = DependencyProperty.Register(nameof(Tone), typeof(Brush), typeof(PanelHeader), new PropertyMetadata(null));
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(nameof(Title), typeof(string), typeof(PanelHeader), new PropertyMetadata(""));
     public static readonly DependencyProperty SubtitleProperty = DependencyProperty.Register(nameof(Subtitle), typeof(string), typeof(PanelHeader), new PropertyMetadata(""));
 
-    public SymbolRegular Symbol { get => (SymbolRegular)GetValue(SymbolProperty); set => SetValue(SymbolProperty, value); }
-    public Brush? Tone { get => (Brush?)GetValue(ToneProperty); set => SetValue(ToneProperty, value); }
     public string Title { get => (string)GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
     public string Subtitle { get => (string)GetValue(SubtitleProperty); set => SetValue(SubtitleProperty, value); }
 }
@@ -55,7 +38,7 @@ public sealed class PanelHeader : ContentControl
 public sealed class AdaptiveGrid : Panel
 {
     public static readonly DependencyProperty MinItemWidthProperty = DependencyProperty.Register(nameof(MinItemWidth), typeof(double), typeof(AdaptiveGrid), new FrameworkPropertyMetadata(170d, FrameworkPropertyMetadataOptions.AffectsMeasure));
-    public static readonly DependencyProperty GapProperty = DependencyProperty.Register(nameof(Gap), typeof(double), typeof(AdaptiveGrid), new FrameworkPropertyMetadata(8d, FrameworkPropertyMetadataOptions.AffectsMeasure));
+    public static readonly DependencyProperty GapProperty = DependencyProperty.Register(nameof(Gap), typeof(double), typeof(AdaptiveGrid), new FrameworkPropertyMetadata(14d, FrameworkPropertyMetadataOptions.AffectsMeasure));
 
     public double MinItemWidth { get => (double)GetValue(MinItemWidthProperty); set => SetValue(MinItemWidthProperty, value); }
     public double Gap { get => (double)GetValue(GapProperty); set => SetValue(GapProperty, value); }
@@ -129,57 +112,45 @@ public sealed class AdaptiveGrid : Panel
     }
 }
 
-/// <summary>Brush → gleiche Farbe mit Deckkraft aus dem Parameter (Standard 0,16), für getönte Flächen.</summary>
-public sealed class TintConverter : IValueConverter
+/// <summary>Titel links, zweites Kind rechts daneben; reicht die Breite nicht, steht es darunter.</summary>
+public sealed class HeadPanel : Panel
 {
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    private const double MinTitle = 260, Gap = 12;
+
+    private bool _below;
+
+    protected override Size MeasureOverride(Size available)
     {
-        var o = double.TryParse(parameter as string, NumberStyles.Float, CultureInfo.InvariantCulture, out var p) ? p : 0.16;
-        return Tones.Tint(value as Brush, o);
+        if (InternalChildren.Count < 2) return new Size();
+        UIElement title = InternalChildren[0], rest = InternalChildren[1];
+        rest.Measure(available);
+        title.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var want = Math.Min(title.DesiredSize.Width, Math.Max(MinTitle, available.Width * 0.5));
+        _below = rest.DesiredSize.Width > 0 && !double.IsInfinity(available.Width) && want + rest.DesiredSize.Width > available.Width;
+        title.Measure(new Size(_below ? available.Width : Math.Max(0, available.Width - rest.DesiredSize.Width), double.PositiveInfinity));
+        var width = double.IsInfinity(available.Width) ? title.DesiredSize.Width + rest.DesiredSize.Width : available.Width;
+        return _below
+            ? new Size(width, title.DesiredSize.Height + Gap + rest.DesiredSize.Height)
+            : new Size(width, Math.Max(title.DesiredSize.Height, rest.DesiredSize.Height));
     }
 
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
-}
-
-/// <summary>Brush → Schrift derselben Farbe, die auf ihrer Tönung (Parameter, Standard 0,16; 0 = ohne) mindestens 4,5:1 erreicht; mit „graphic:0.18“ für Symbole 3:1.</summary>
-public sealed class ReadableConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    protected override Size ArrangeOverride(Size final)
     {
-        var p = parameter as string ?? "";
-        var graphic = p.StartsWith("graphic", StringComparison.Ordinal);
-        if (graphic) p = p.Contains(':') ? p[(p.IndexOf(':') + 1)..] : "";
-        var o = double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? x : graphic ? 0.18 : 0.16;
-        return graphic ? ThemeBrushes.ReadableGraphic(value as Brush, o) : ThemeBrushes.ReadableText(value as Brush, o);
+        if (InternalChildren.Count < 2) return final;
+        UIElement title = InternalChildren[0], rest = InternalChildren[1];
+        if (_below)
+        {
+            title.Arrange(new Rect(0, 0, final.Width, title.DesiredSize.Height));
+            rest.Arrange(new Rect(0, title.DesiredSize.Height + Gap, Math.Min(final.Width, rest.DesiredSize.Width), rest.DesiredSize.Height));
+        }
+        else
+        {
+            var w = Math.Min(final.Width, rest.DesiredSize.Width);
+            title.Arrange(new Rect(0, 0, final.Width - w, final.Height));
+            rest.Arrange(new Rect(final.Width - w, 0, w, final.Height));
+        }
+        return final;
     }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
-}
-
-/// <summary>Ergebnis oder Problemart → Textfarbe des Designs; als MultiBinding mit (c:Tones.Accent) als zweitem Wert, damit die Farbe beim Designwechsel neu berechnet wird.</summary>
-public sealed class OutcomeToneConverter : IMultiValueConverter, IValueConverter
-{
-    public static Brush For(object? value) => value switch
-    {
-        Core.Library.ProblemKind.SkipList => ThemeColors.Warn,
-        Core.Library.ProblemKind.Error => ThemeColors.Err,
-        Core.Library.ProblemKind.Quality => ThemeColors.Purple,
-        Core.Library.ProblemKind.Broken => Tones.Neutral,
-        Outcome.Encoded => ThemeColors.Ok,
-        Outcome.Replaced => ThemeColors.Info,
-        Outcome.Skipped => ThemeColors.Warn,
-        Outcome.Error => ThemeColors.Err,
-        Outcome.OtherPc => ThemeColors.Purple,
-        _ => Tones.Neutral,
-    };
-
-    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture) => For(values.Length > 0 ? values[0] : null);
-
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => For(value);
-
-    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) => [];
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
 /// <summary>Zahl &gt; 0 → sichtbar; Parameter "number": jede Zahl außer NaN; "invert" kehrt um.</summary>

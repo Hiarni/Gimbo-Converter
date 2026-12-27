@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using Microsoft.Toolkit.Uwp.Notifications;
 using Microsoft.Win32;
 
 namespace FilmKonverter.App.Services;
@@ -65,8 +64,7 @@ public static class InstallInfo
         if (string.IsNullOrEmpty(dir)) return;
         try { Autostart.RemoveIfIn(dir); } catch { }
         try { ExplorerMenu.RemoveIfIn(dir); } catch { }
-        // Anmeldung für Benachrichtigungen (AppUserModelId, COM-Eintrag) entfernen, sonst blieben Einträge auf eine gelöschte EXE; die Kennung hängt am Pfad, eine portable Kopie behält ihre.
-        try { ToastNotificationManagerCompat.Uninstall(); } catch { }
+        try { OldToasts.Remove(exePath); } catch { }
     }
 
     /// <summary>Läuft diese Installation noch, sie wie Windows beim Abmelden beenden (WM_QUERYENDSESSION): Gimbo speichert und bricht sauber ab. Schließen (taskkill ohne /F) reichte nicht, es ginge nur in den Infobereich.

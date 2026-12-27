@@ -1,23 +1,16 @@
-<Page
+<UserControl
     x:Class="FilmKonverter.App.Pages.FfmpegPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:b="clr-namespace:FilmKonverter.App.Behaviors"
     xmlns:c="clr-namespace:FilmKonverter.App.Controls"
     xmlns:l="clr-namespace:FilmKonverter.App"
-    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
-    Title="ffmpeg"
-    ScrollViewer.CanContentScroll="False">
-    <Page.Resources>
-        <c:UiStyles />
-    </Page.Resources>
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
     <ScrollViewer b:Wheel.ScrollPage="True" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="24,8,24,24" MaxWidth="{StaticResource PageNarrow}">
-            <c:UiPageHeader
+        <StackPanel Margin="40,8,40,40" MaxWidth="{StaticResource PageNarrow}">
+            <c:UiPageHeader Kicker="{l:T 'WERKZEUG', 'TOOL'}"
                 Subtitle="{l:T 'ffmpeg ist im Programm enthalten. Ist auf dem PC eine neuere Version installiert, wird automatisch diese verwendet, sofern sie den Encoder des gewählten Profils kennt.', 'ffmpeg is built into the program. If a newer version is installed on the PC, it is used automatically, provided it knows the encoder of the selected profile.'}"
-                Symbol="Video24"
-                Title="ffmpeg"
-                Tone="Info" />
+                Title="ffmpeg" />
 
             <TextBlock Margin="2,4,0,8" Style="{StaticResource GroupTitle}" Text="{l:T 'Aktiv', 'Active'}" />
             <c:SettingGroup>
@@ -32,15 +25,15 @@
                 <c:SettingCard Description="{Binding UpdateText}" Header="{Binding BundledVersionText}" Icon="ArrowDownload24">
                     <WrapPanel>
                         <ui:Button Margin="0,2,0,2" Command="{Binding CheckUpdateCommand}" Content="{l:T 'Suchen', 'Check'}" Icon="{ui:SymbolIcon ArrowClockwise24}" IsEnabled="{Binding Updating, Converter={StaticResource Not}}" ToolTip="{l:T 'Nach einer neueren ffmpeg-Version suchen', 'Check for a newer ffmpeg version'}" />
-                        <ui:Button Margin="8,2,0,2" Appearance="Primary" Command="{Binding InstallUpdateCommand}" Content="{l:T 'Aktualisieren', 'Update'}" Icon="{ui:SymbolIcon ArrowDownload24}" IsEnabled="{Binding Updating, Converter={StaticResource Not}}" Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolVis}}" />
+                        <ui:Button Margin="8,2,0,2" Appearance="Primary" Command="{Binding AskUpdateCommand}" Content="{l:T 'Installieren …', 'Install …'}" Icon="{ui:SymbolIcon ArrowDownload24}" IsEnabled="{Binding Updating, Converter={StaticResource Not}}" Visibility="{Binding UpdateAvailable, Converter={StaticResource BoolVis}}" />
                         <ui:Button Margin="8,2,0,2" Command="{Binding RollbackCommand}" Content="{l:T 'Zurück zur vorherigen', 'Back to previous'}" Icon="{ui:SymbolIcon ArrowUndo24}" ToolTip="{l:T 'Wieder die vorher verwendete ffmpeg-Version nehmen', 'Go back to the previously used ffmpeg version'}" Visibility="{Binding CanRollback, Converter={StaticResource BoolVis}}" />
                     </WrapPanel>
                 </c:SettingCard>
             </c:SettingGroup>
-            <ProgressBar Height="4" Margin="2,0,2,8" Maximum="100" Value="{Binding UpdateProgress}" Visibility="{Binding Updating, Converter={StaticResource BoolVis}}" />
+            <ProgressBar Margin="2,0,2,8" Maximum="100" Value="{Binding UpdateProgress}" Visibility="{Binding Updating, Converter={StaticResource BoolVis}}" />
             <DockPanel Margin="2,4,0,4">
                 <ui:SymbolIcon Margin="0,0,6,0" VerticalAlignment="Top" DockPanel.Dock="Left" FontSize="14" Foreground="{DynamicResource Ui.Info}" Symbol="Info24" />
-                <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{l:T 'Geladen wird der volle Windows-Build von Gyan Doshi (über GitHub, mit Prüfsumme), dieselbe Variante wie die eingebaute: auf Knopfdruck, oder von selbst, wenn automatische Updates eingeschaltet sind. Jeder PC aktualisiert für sich.', 'The full Windows build by Gyan Doshi is downloaded (via GitHub, with checksum), the same variant as the built-in one: on request, or by itself when automatic updates are switched on. Each PC updates on its own.'}" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Faint}" Text="{l:T 'Geladen wird der volle Windows-Build von Gyan Doshi (über GitHub, mit Prüfsumme), dieselbe Variante wie die eingebaute: immer erst nach Zustimmung, auch wenn Gimbo sich selbst automatisch aktualisiert. Die bisherige Version bleibt als Rückweg. Jeder PC aktualisiert für sich.', 'The full Windows build by Gyan Doshi is downloaded (via GitHub, with checksum), the same variant as the built-in one: always only after you agree, even if Gimbo updates itself automatically. The previous version stays as a way back. Each PC updates on its own.'}" TextWrapping="Wrap" />
             </DockPanel>
 
             <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Auswahl', 'Selection'}" />
@@ -62,21 +55,21 @@
             <ItemsControl Focusable="False" ItemsSource="{Binding Installations}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Margin="0,0,0,4" Padding="14,10,16,10" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                        <Border Margin="0,0,0,8" Padding="16,12" Style="{StaticResource Panel}">
                             <DockPanel>
                                 <ui:Button
                                     Margin="12,0,0,0"
                                     VerticalAlignment="Center"
-                                    Command="{Binding DataContext.UseInstallationCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                    Command="{Binding DataContext.UseInstallationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"
                                     Content="{l:T 'Verwenden', 'Use'}"
                                     DockPanel.Dock="Right"
                                     ToolTip="{l:T 'Diese Version ab jetzt verwenden', 'Use this version from now on'}" />
-                                <c:UiChip Margin="12,0,0,0" DockPanel.Dock="Right" Symbol="Checkmark24" Text="{Binding State}" Tone="Ok" />
-                                <c:UiIconBadge Margin="0,0,14,0" VerticalAlignment="Center" DockPanel.Dock="Left" Size="34" Symbol="{Binding Bundled, Converter={x:Static c:UiConverters.BoolSymbol}, ConverterParameter=Box24|Folder24}" Tone="{Binding Bundled, Converter={x:Static c:UiConverters.Tone}, ConverterParameter=Accent|Neutral}" />
+                                <c:UiChip Margin="12,0,0,0" DockPanel.Dock="Right" Text="{Binding State}" Tone="Ok" />
+                                <c:UiIcon Margin="0,0,14,0" VerticalAlignment="Center" DockPanel.Dock="Left" Size="20" Symbol="{Binding Bundled, Converter={x:Static c:UiConverters.BoolSymbol}, ConverterParameter=Box24|Folder24}" Tone="{Binding Bundled, Converter={x:Static c:UiConverters.Tone}, ConverterParameter=Accent|Neutral}" />
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Title}" />
-                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding Folder}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}" />
+                                    <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource Text1}" Text="{Binding Title}" />
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource Text2}" Text="{Binding Folder}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Folder}" />
                                 </StackPanel>
                             </DockPanel>
                         </Border>
@@ -87,12 +80,12 @@
             <TextBlock Style="{StaticResource GroupTitle}" Text="Encoder" />
             <DockPanel Margin="2,0,0,8">
                 <ui:SymbolIcon Margin="0,0,6,0" VerticalAlignment="Top" DockPanel.Dock="Left" FontSize="14" Foreground="{DynamicResource Ui.Info}" Symbol="Info24" />
-                <TextBlock FontSize="12" Style="{StaticResource Muted}" Text="{l:T '&quot;Vorhanden&quot; heißt nur, dass ffmpeg den Encoder kennt. Ob die Grafikkarte ihn wirklich kann, zeigt &quot;Testen&quot;.', '&quot;Available&quot; only means ffmpeg knows the encoder. &quot;Test&quot; shows whether the graphics card can really use it.'}" />
+                <TextBlock Style="{StaticResource Faint}" Text="{l:T '&quot;Vorhanden&quot; heißt nur, dass ffmpeg den Encoder kennt. Ob die Grafikkarte ihn wirklich kann, zeigt &quot;Testen&quot;.', '&quot;Available&quot; only means ffmpeg knows the encoder. &quot;Test&quot; shows whether the graphics card can really use it.'}" />
             </DockPanel>
             <ItemsControl Focusable="False" ItemsSource="{Binding Encoders}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Border Margin="0,0,0,4" Padding="14,10,16,10" Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                        <Border Margin="0,0,0,8" Padding="16,12" Style="{StaticResource Panel}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -102,17 +95,16 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <c:UiIconBadge Margin="0,0,14,0" Size="34" Symbol="DeveloperBoard24" Tone="{Binding Kind, Converter={x:Static c:UiConverters.Tone}}" />
-                                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="2" VerticalAlignment="Center" FontFamily="Consolas" FontSize="12" Style="{StaticResource Muted}" Text="{Binding Name}" />
+                                <c:UiIcon Margin="0,0,14,0" Size="20" Symbol="DeveloperBoard24" Tone="{Binding Kind, Converter={x:Static c:UiConverters.Tone}}" />
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{DynamicResource Text1}" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="2" VerticalAlignment="Center" FontFamily="Consolas" Style="{StaticResource Faint}" Text="{Binding Name}" />
                                 <c:UiChip
                                     Grid.Column="3"
-                                    Symbol="{Binding Available, Converter={x:Static c:UiConverters.BoolSymbol}, ConverterParameter=Checkmark24|Dismiss24}"
                                     Text="{Binding Available, Converter={StaticResource BoolText}, ConverterParameter={l:T 'vorhanden|fehlt', 'available|missing'}}"
                                     Tone="{Binding Available, Converter={x:Static c:UiConverters.Tone}, ConverterParameter=Ok|Error}" />
                                 <ui:Button
                                     Grid.Column="4"
-                                    Command="{Binding DataContext.TestCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                    Command="{Binding DataContext.TestCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"
                                     Content="{l:T 'Testen', 'Test'}"
                                     Icon="{ui:SymbolIcon Beaker24}"
@@ -120,7 +112,7 @@
                                 <TextBlock Grid.Column="5" Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding TestResult}" TextTrimming="CharacterEllipsis" ToolTip="{Binding TestResult}">
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Text2}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding TestOk}" Value="True">
                                                     <Setter Property="Foreground" Value="{DynamicResource Ui.Ok}" />
@@ -137,4 +129,4 @@
             </ItemsControl>
         </StackPanel>
     </ScrollViewer>
-</Page>
+</UserControl>
