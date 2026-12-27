@@ -457,30 +457,31 @@ public sealed partial class FfmpegTools
         }
     }
 
+    // Keine festen Ordner direkt unter C:\ (C:\ffmpeg\bin): die kann jedes andere Windows-Konto anlegen. Nur über PATH.
+    public static IEnumerable<string> SearchFolders(string? path)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            yield return Path.Combine(pf, "Jellyfin", "Server");
+            yield return Path.Combine(pf, "ffmpeg", "bin");
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var winget = Path.Combine(local, "Microsoft", "WinGet", "Packages");
+            if (Directory.Exists(winget))
+            {
+                foreach (var pkg in SafeDirs(winget).Where(d => System.IO.Path.GetFileName(d).StartsWith("Gyan.FFmpeg", StringComparison.OrdinalIgnoreCase)))
+                    foreach (var sub in SafeDirs(pkg))
+                        yield return Path.Combine(sub, "bin");
+            }
+        }
+        foreach (var p in (path ?? "").Split(System.IO.Path.PathSeparator))
+            if (!string.IsNullOrWhiteSpace(p)) yield return p.Trim();
+    }
+
     public static IEnumerable<string> FindCandidateFolders()
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        IEnumerable<string> Raw()
-        {
-            if (OperatingSystem.IsWindows())
-            {
-                var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-                yield return Path.Combine(pf, "Jellyfin", "Server");
-                yield return Path.Combine(pf, "ffmpeg", "bin");
-                yield return @"C:\ffmpeg\bin";
-                var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                var winget = Path.Combine(local, "Microsoft", "WinGet", "Packages");
-                if (Directory.Exists(winget))
-                {
-                    foreach (var pkg in SafeDirs(winget).Where(d => System.IO.Path.GetFileName(d).StartsWith("Gyan.FFmpeg", StringComparison.OrdinalIgnoreCase)))
-                        foreach (var sub in SafeDirs(pkg))
-                            yield return Path.Combine(sub, "bin");
-                }
-            }
-            foreach (var p in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(System.IO.Path.PathSeparator))
-                if (!string.IsNullOrWhiteSpace(p)) yield return p.Trim();
-        }
-        foreach (var d in Raw())
+        foreach (var d in SearchFolders(Environment.GetEnvironmentVariable("PATH")))
         {
             if (!seen.Add(d)) continue;
             if (File.Exists(Path.Combine(d, ExeName("ffmpeg"))) && File.Exists(Path.Combine(d, ExeName("ffprobe"))))
