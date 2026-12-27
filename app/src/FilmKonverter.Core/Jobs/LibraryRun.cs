@@ -198,7 +198,7 @@ public sealed class LibraryRun : IFileSkip
             }
 
             // Alles erledigt: dann weder auf das Zeitfenster warten noch „Speicher voll“ melden, sonst käme das Herunterfahren Stunden später oder nie.
-            bool NothingLeft() => (QueueOnly || Volatile.Read(ref anyTaken)) && Volatile.Read(ref next) + 1 >= files.Count
+            bool NothingLeft() => (Volatile.Read(ref anyTaken) || QueueOnly && DataStore.State(_p.OutputDir) != SharingState.NotWritable) && Volatile.Read(ref next) + 1 >= files.Count
                 && (!UseQueue && !QueueOnly || QueueFinished());
 
             async Task WorkerLoop(int slot)
