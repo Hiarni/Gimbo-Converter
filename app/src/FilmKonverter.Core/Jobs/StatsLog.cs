@@ -157,7 +157,8 @@ public static class StatsLog
                     var fi = new FileInfo(f);
                     // Dateizeit kommt von der NAS-Uhr, after von diesem PC: mit Spielraum, sonst fehlen frische Einträge.
                     if (after is { } a && fi.LastWriteTimeUtc < a - ResetSlack) continue;
-                    if (!seenFiles.Add($"{fi.Name}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}")) continue;
+                    // Mit Archiv entscheiden die Zeilen: alte und neue Datei können gleich heißen, gleich lang und gleich alt sein.
+                    if (after is null && !seenFiles.Add($"{fi.Name}|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}")) continue;
                     using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                     using var sr = new StreamReader(fs);
                     while (sr.ReadLine() is { } line)
