@@ -91,6 +91,7 @@ public static class DuplicateCleaner
     {
         var result = new List<DuplicateDecision>();
         var present = new List<Item>();
+        var linked = false;
         foreach (var f in files)
         {
             if (known.TryGetValue(f.Path, out var seen)) { present.Add(seen); continue; }
@@ -101,6 +102,12 @@ public static class DuplicateCleaner
                 if (!fi.Exists)
                 {
                     result.Add(Stay(set, f.Path, f.SourceBytes, L.T("gibt es nicht mehr", "no longer exists")) with { Gone = true });
+                    continue;
+                }
+                if (fi.LinkTarget is not null)
+                {
+                    result.Add(Stay(set, f.Path, f.SourceBytes, LinkText()));
+                    linked = true;
                     continue;
                 }
                 item = new Item(f, fi.Length, fi.LastWriteTimeUtc) { Fresh = Scanner.IsFresh(fi, skipNewerThan) };
@@ -115,7 +122,8 @@ public static class DuplicateCleaner
         if (present.Count < 2)
         {
             foreach (var x in present)
-                result.Add(Stay(set, x.Path, x.Size, L.T("die andere Fassung gibt es nicht mehr", "the other version no longer exists")));
+                result.Add(Stay(set, x.Path, x.Size, linked ? L.T("die andere Fassung ist nur eine Verknüpfung", "the other version is only a link")
+                    : L.T("die andere Fassung gibt es nicht mehr", "the other version no longer exists")));
             return result;
         }
 
@@ -154,6 +162,12 @@ public static class DuplicateCleaner
         {
             if (ReferenceEquals(x, keep)) continue;
             ct.ThrowIfCancellationRequested();
+            // Harter Link oder vom NAS aufgelöste Verknüpfung: das Löschen des einen Namens träfe womöglich die einzige Datei.
+            if (Native.SameFile(keep.Path, x.Path))
+            {
+                result.Add(Stay(set, x.Path, x.Size, L.T("dieselbe Datei unter zwei Namen", "the same file under two names"), keep.Path, keep.Size));
+                continue;
+            }
             var sameName = names[x.Path] == names[keep.Path];
             var (delete, stay) = await JudgeAsync(tools, keep, x, tol, sameName, ct).ConfigureAwait(false);
             if (delete is not null)
@@ -175,6 +189,8 @@ public static class DuplicateCleaner
 
     private static string Unreadable() => L.T("nicht lesbar (wird vielleicht gerade kopiert, oder das Laufwerk war kurz weg), bitte selbst prüfen",
         "not readable (maybe still being copied, or the drive was briefly away), please check yourself");
+
+    private static string LinkText() => L.T("ist eine Verknüpfung, keine eigene Datei", "is a link, not a file of its own");
 
     private static string EndUnreadable() => L.T("Ende nicht lesbar, bitte selbst prüfen", "end not readable, please check yourself");
 
@@ -270,6 +286,22 @@ public static class DuplicateCleaner
             var text = string.Join(", ", missing.Select(l => Languages.Display(l) is { Length: > 0 } n ? n : l));
             return L.T($"andere Sprache ({text} fehlt in der kleineren Fassung)", $"different language ({text} is missing in the smaller version)");
         }
+        // Je Sprache: sonst verdeckte englischer 5.1-Ton in der kleineren Fassung, dass ihr deutscher nur noch Stereo ist.
+        foreach (var l in others)
+        {
+            var theirs = AudioIn(other, l);
+            if (theirs.Count == 0) continue;
+            var mine = AudioIn(keep, l);
+            // Behaltene ohne Sprachangabe: welche Spur gemeint ist, ist offen, also zählt die schwächste.
+            var known = mine.Count > 0;
+            if (!known) mine = keep.Audio.ToList();
+            int mc = mine.Select(a => a.Channels).DefaultIfEmpty().Max(), tc = theirs.Max(a => a.Channels);
+            if (!known) mc = mine.Select(a => a.Channels).DefaultIfEmpty().Min();
+            var name = Languages.Display(l) is { Length: > 0 } n ? n : l;
+            if (mc < tc) return L.T($"hat in {name} mehr Tonkanäle als die kleinere Fassung ({tc} statt {mc})", $"has more audio channels in {name} than the smaller version ({tc} instead of {mc})");
+            if (theirs.Any(Encoding.AudioPlanner.IsLossless) && !(known ? mine.Any(Encoding.AudioPlanner.IsLossless) : mine.All(Encoding.AudioPlanner.IsLossless)))
+                return L.T($"hat verlustfreien Ton in {name}, die kleinere Fassung nicht", $"has lossless audio in {name}, the smaller version does not");
+        }
         // Die behaltene ist z. B. deutsch, die andere nennt nichts: sie kann das englische Original sein. Eine Kopie heißt gleich.
         if (!sameName && have.Count > 0 && others.Count == 0)
             return L.T("Sprache unbekannt, die kleinere Fassung nennt eine: bitte selbst prüfen", "language unknown, the smaller version names one: please check yourself");
@@ -282,6 +314,9 @@ public static class DuplicateCleaner
         }
         return null;
     }
+
+    private static List<StreamInfo> AudioIn(MediaInfo m, string language) =>
+        m.Audio.Where(a => !Languages.IsUnknown(a.Language) && Languages.Normalize(a.Language) == language).ToList();
 
     // Ohne Rückfall auf den Dateinamen: der nennt die Tonsprache, nicht die Untertitel.
     private static HashSet<string> SubtitleLanguagesOf(MediaInfo m) =>
@@ -390,7 +425,8 @@ public static class DuplicateCleaner
         var stem = Path.GetFileNameWithoutExtension(file);
         foreach (var s in new[] { stem, DuplicateNames.CleanName(file) }.Distinct(StringComparer.OrdinalIgnoreCase))
             if (Exists(Path.Combine(dir, s + ".lock")) || Exists(Path.Combine(dir, s + ".reparatur.lock"))) return true;
-        if (File.Exists(Path.Combine(dir, stem + ".part.mkv")) || Jobs.CleanupRun.FreshTemp(Jobs.CleanupRun.TempFor(file))) return true;
+        // Eine alte .part.mkv (Absturz, Quelle inzwischen gelöscht) heißt nicht „in Arbeit“; wer gerade kodiert, hält zusätzlich die Sperre.
+        if (Jobs.CleanupRun.FreshTemp(Path.Combine(dir, stem + ".part.mkv")) || Jobs.CleanupRun.FreshTemp(Jobs.CleanupRun.TempFor(file))) return true;
         if (File.Exists(file) && OpenElsewhere(file)) return true;
         try
         {
@@ -402,7 +438,7 @@ public static class DuplicateCleaner
         }
         if (string.IsNullOrWhiteSpace(inputRoot) || string.IsNullOrWhiteSpace(outputRoot) || !Scanner.IsInside(file, inputRoot)) return false;
         var p = new LibraryPaths(inputRoot, outputRoot, file);
-        return Exists(p.Lock) || File.Exists(p.Temp) || Jobs.CleanupRun.FreshTemp(Jobs.CleanupRun.TempFor(p.Output));
+        return Exists(p.Lock) || Jobs.CleanupRun.FreshTemp(p.Temp) || Jobs.CleanupRun.FreshTemp(Jobs.CleanupRun.TempFor(p.Output));
     }
 
     public static DuplicateResult Execute(IEnumerable<DuplicateDecision> plan, string? inputRoot, string? outputRoot, IEnumerable<string>? extensions = null)
@@ -427,6 +463,7 @@ public static class DuplicateCleaner
                 if (IsBusy(d.File, inputRoot, outputRoot) || IsBusy(d.Keep, inputRoot, outputRoot))
                     throw new IOException(L.T("wird inzwischen kodiert, nachgebessert oder umgewandelt, nicht gelöscht", "is being encoded, touched up or converted meanwhile, not deleted"));
                 var keepNow = new FileInfo(d.Keep);
+                if (now.LinkTarget is not null || keepNow.LinkTarget is not null || Native.SameFile(d.File, d.Keep)) throw new IOException(LinkText());
                 if (now.Length != d.Bytes || (d.KeepBytes >= 0 && keepNow.Length != d.KeepBytes)
                     || (d.Changed is { } t && now.LastWriteTimeUtc != t) || (d.KeepChanged is { } kt && keepNow.LastWriteTimeUtc != kt))
                     throw new IOException(L.T("hat sich seit der Prüfung geändert, nicht gelöscht", "changed since the check, not deleted"));

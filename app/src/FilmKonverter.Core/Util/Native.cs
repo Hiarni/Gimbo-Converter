@@ -36,6 +36,34 @@ public static partial class Native
     [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     private static partial int mkdir(string path, int mode);
 
+    // Aufbau wie BY_HANDLE_FILE_INFORMATION: 13 DWORDs (4: Datenträger, 8/9: Datei-ID).
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, [Out] uint[] info);
+
+    /// <summary>Zwei Namen derselben Datei (harter Link, vom NAS aufgelöste Verknüpfung). Nicht feststellbar: false.</summary>
+    public static bool SameFile(string a, string b)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        return Id(a) is { } x && Id(b) is { } y && x == y;
+
+        static (uint Volume, ulong File)? Id(string path)
+        {
+            try
+            {
+                using var h = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var info = new uint[13];
+                if (!GetFileInformationByHandle(h, info)) return null;
+                var id = (ulong)info[11] << 32 | info[12];
+                return id is 0 or ulong.MaxValue ? null : (info[7], id);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
     [LibraryImport("ntdll.dll")]
     private static partial int NtSuspendProcess(IntPtr processHandle);
 

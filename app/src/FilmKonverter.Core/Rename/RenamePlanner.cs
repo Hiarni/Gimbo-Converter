@@ -1102,7 +1102,7 @@ public static partial class RenamePlanner
             var stem = Path.GetFileNameWithoutExtension(source);
             foreach (var s in new[] { stem, DuplicateNames.CleanName(source) })
                 if (names.Contains(s + ".lock") || names.Contains(s + ".reparatur.lock")) return true;
-            return names.Contains(stem + ".part.mkv")
+            return names.Contains(stem + ".part.mkv") && CleanupRun.FreshTemp(Path.Combine(dir, stem + ".part.mkv"))
                    || names.Any(n => n.EndsWith(".gimbo-tmp", StringComparison.OrdinalIgnoreCase) && n.StartsWith(stem + ".", StringComparison.OrdinalIgnoreCase)
                                      && CleanupRun.FreshTemp(Path.Combine(dir, n)));
         }
@@ -1538,7 +1538,7 @@ public static partial class RenamePlanner
         {
             var dir = Path.GetDirectoryName(m.To) ?? "";
             var stem = Path.GetFileNameWithoutExtension(m.To);
-            if (File.Exists(Path.Combine(dir, stem + ".part.mkv"))) return Busy(m.To);
+            if (CleanupRun.FreshTemp(Path.Combine(dir, stem + ".part.mkv"))) return Busy(m.To);
             var lockDir = Path.Combine(dir, stem + ".lock");
             if (!Directory.Exists(lockDir) || !held.Add(lockDir)) continue;
             if (FileLock.TryAcquire(lockDir, 24, out _, "Umbenennen") is not { } lk) return Busy(m.To);

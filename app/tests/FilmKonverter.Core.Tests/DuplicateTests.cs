@@ -770,6 +770,65 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.Null(DuplicateCleaner.WhyNot(unknown, Info(2700, audio: [""], path: "Show.S01E01.720p.avi"), 1_000, 3_000, sameName: false));
     }
 
+    private static MediaInfo WithAudio(params (string Lang, int Channels, string Codec)[] audio) => new()
+    {
+        Path = "x.mkv",
+        DurationSeconds = 2700,
+        Streams =
+        [
+            new StreamInfo { Index = 0, CodecType = "video", CodecName = "hevc", Width = 1920, Height = 1080 },
+            .. audio.Select((a, i) => new StreamInfo { Index = 1 + i, CodecType = "audio", CodecName = a.Codec, Channels = a.Channels, Tags = new(StringComparer.OrdinalIgnoreCase) { ["language"] = a.Lang } }),
+        ],
+    };
+
+    [Fact]
+    public void Besserer_Ton_in_einer_Sprache_zaehlt_auch_wenn_ihn_eine_andere_verdeckt()
+    {
+        static string? Why(MediaInfo keep, MediaInfo other) => DuplicateCleaner.WhyNot(keep, other, 1_000, 3_000);
+        var full = WithAudio(("ger", 6, "ac3"), ("eng", 6, "ac3"));
+        var weak = WithAudio(("ger", 2, "ac3"), ("eng", 6, "ac3"));
+        Assert.NotNull(Why(weak, full));
+        Assert.Null(Why(full, weak));
+        Assert.Null(Why(full, full));
+        Assert.NotNull(Why(WithAudio(("ger", 6, "ac3"), ("eng", 6, "truehd")), WithAudio(("ger", 6, "truehd"), ("eng", 6, "ac3"))));
+        Assert.NotNull(Why(WithAudio(("und", 2, "ac3"), ("eng", 6, "ac3")), full));
+    }
+
+    [SkippableTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Verknuepfung_neben_dem_Original_loescht_es_nicht(bool hard)
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Nur unter Windows.");
+        const string real = "Show/Show.S01E01.German.1080p.mkv", link = "Show/Show.S01E01.mkv";
+        var lib = NewLibrary((real, m.Original));
+        try
+        {
+            if (hard) Assert.True(CreateHardLinkW(lib.Source(link), lib.Source(real), IntPtr.Zero));
+            else File.CreateSymbolicLink(lib.Source(link), lib.Source(real));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Skip.If(true, "Symlinks brauchen Entwicklermodus oder Adminrechte."); }
+        var (_, plan, result) = await Clean(lib);
+        Assert.DoesNotContain(plan, d => d.WillDelete);
+        Assert.Empty(result.Deleted);
+        AssertAllThere(lib, real, link);
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern bool CreateHardLinkW(string link, string existing, IntPtr security);
+
+    [Fact]
+    public async Task Alte_part_Datei_blockiert_die_Doppelten_nicht()
+    {
+        const string big = "Show/Show.S01E06.German.1080p.mkv", small = "Show/Show.S01E06.German.x265.mkv";
+        var lib = NewLibrary((big, m.Original), (small, m.Reencoded));
+        var part = Path.Combine(lib.Source("Show"), "Show.S01E06.German.1080p.part.mkv");
+        File.WriteAllBytes(part, [1]);
+        File.SetLastWriteTimeUtc(part, DateTime.UtcNow.AddHours(-3));
+        var plan = await Plan(lib, await Analyse(lib));
+        Assert.True(Of(plan, lib.Source(big)).WillDelete, Describe(plan));
+    }
+
     [Fact]
     public void Gleichwertig_nur_wenn_die_behaltene_nichts_weniger_hat()
     {
