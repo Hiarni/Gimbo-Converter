@@ -36,7 +36,7 @@ public static partial class Native
     [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
     private static partial int mkdir(string path, int mode);
 
-    // Aufbau wie BY_HANDLE_FILE_INFORMATION: 13 DWORDs (4: Datenträger, 8/9: Datei-ID).
+    // Aufbau wie BY_HANDLE_FILE_INFORMATION: 13 DWORDs (7: Datenträger, 11/12: Datei-ID).
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, [Out] uint[] info);
