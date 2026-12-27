@@ -483,9 +483,19 @@
                                 </LinearGradientBrush>
                             </Border.OpacityMask>
                         </Border>
+                        <!-- unsichtbar: seine Deckkraft läuft von 0 bis 1 und ist der Weg über die ganze Breite -->
+                        <Border x:Name="Way" Opacity="0" Visibility="Hidden" />
                         <Border x:Name="Run" Width="90" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="3" Visibility="Collapsed">
                             <Border.RenderTransform>
-                                <TranslateTransform x:Name="Slide" X="-90" />
+                                <TranslateTransform>
+                                    <TranslateTransform.X>
+                                        <MultiBinding Converter="{x:Static c:UiConverters.Slide}">
+                                            <Binding ElementName="Way" Path="Opacity" />
+                                            <Binding ElementName="PART_Track" Path="ActualWidth" />
+                                            <Binding ElementName="Run" Path="Width" />
+                                        </MultiBinding>
+                                    </TranslateTransform.X>
+                                </TranslateTransform>
                             </Border.RenderTransform>
                         </Border>
                     </Grid>
@@ -502,7 +512,7 @@
                             <MultiTrigger.EnterActions>
                                 <BeginStoryboard x:Name="Go">
                                     <Storyboard RepeatBehavior="Forever">
-                                        <DoubleAnimation Storyboard.TargetName="Slide" Storyboard.TargetProperty="X" From="-90" To="900" Duration="0:0:2.4" />
+                                        <DoubleAnimation Storyboard.TargetName="Way" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:2.4" />
                                     </Storyboard>
                                 </BeginStoryboard>
                             </MultiTrigger.EnterActions>

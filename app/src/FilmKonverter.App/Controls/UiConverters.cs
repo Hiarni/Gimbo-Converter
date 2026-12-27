@@ -30,6 +30,17 @@ public static class UiConverters
     /// <summary>Sichtbar bei 0 (z. B. Hinweis „noch nichts da“ über einer leeren Liste), sonst ausgeblendet.</summary>
     public static readonly IValueConverter ZeroVisible = new Fn((v, _) => v is 0 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed);
 
+    /// <summary>Lage des wandernden Balkens: Fortschritt 0 bis 1, Breite der Bahn, Breite des Balkens.</summary>
+    public static readonly IMultiValueConverter Slide = new SlideConverter();
+
+    private sealed class SlideConverter : IMultiValueConverter
+    {
+        public object Convert(object[] v, Type targetType, object? parameter, CultureInfo culture) =>
+            v is [double way, double lane, double width] ? way * (lane + width) - width : 0d;
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) => [];
+    }
+
     public static UiTone ToneOf(object? value, string? parameter = null) => value switch
     {
         EncoderKind.Nvenc => UiTone.Ok,
