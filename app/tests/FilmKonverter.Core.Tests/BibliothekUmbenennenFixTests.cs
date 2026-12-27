@@ -335,12 +335,12 @@ public class UmbenennenSperrenFixTests
         var src = Touch(Path.Combine(input, "Insel", "Staffel 1", "Insel.S01E04.German.DL.720p.mkv"));
         var target = Path.Combine(output, "Insel", "Staffel 1");
         Directory.CreateDirectory(target);
-        var opt = new RenameOptions();
-        var items = RenamePlanner.Analyze(input, opt, output);
+        var opt = new RenameOptions { LocalJournalDir = Path.Combine(root, "Protokolle") };
+        var items = RenameTestHelp.Analyze(input, opt, output);
         Assert.Equal("S01E04", Assert.Single(items).NewName);
         items[0].Selected = true;
         Assert.Equal(1, RenamePlanner.Execute(items, opt).Renamed);
-        var journal = Assert.Single(RenamePlanner.Journals(output, input)).File;
+        var journal = Assert.Single(RenamePlanner.Journals([opt.LocalJournalDir])).File;
 
         // Im Zielordner kodiert gerade jemand unter dem jetzigen Namen (noch keine Ausgabe da).
         var busy = Path.Combine(target, "S01E04.lock");

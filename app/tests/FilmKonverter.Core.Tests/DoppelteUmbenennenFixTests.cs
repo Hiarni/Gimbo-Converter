@@ -197,7 +197,7 @@ public sealed class DoppelteUmbenennenFixTests
         Assert.False(Directory.Exists(output));
 
         var opt = new RenameOptions { LocalJournalDir = Path.Combine(root, "_lokal") };
-        var it = Assert.Single(RenamePlanner.Analyze(input, opt, output));
+        var it = Assert.Single(RenameTestHelp.Analyze(input, opt, output));
         Assert.True(it.CanRename, string.Join(" | ", it.Notes));
         it.Selected = true;
         var r = RenamePlanner.Execute([it], opt);
@@ -219,7 +219,7 @@ public sealed class DoppelteUmbenennenFixTests
         var outDir = Path.Combine(output, "Insel", "Staffel 1");
         Touch(Path.Combine(outDir, "Insel.S01E04.German.DL.720p.mkv"), "komprimiert");
         var opt = new RenameOptions { LocalJournalDir = Path.Combine(root, "_lokal") };
-        var it = Assert.Single(RenamePlanner.Analyze(input, opt, output));
+        var it = Assert.Single(RenameTestHelp.Analyze(input, opt, output));
         it.Selected = true;
 
         // Haelt ein anderer (lebender) Prozess die Sperre des neuen Namens, wird nichts verschoben.
@@ -253,7 +253,7 @@ public sealed class DoppelteUmbenennenFixTests
         var input = Path.Combine(Tmp(), "Serien");
         var src = Touch(Path.Combine(input, "Insel", "Staffel 1", "Insel.S01E04.German.DL.720p.mkv"));
         var opt = new RenameOptions { LocalJournalDir = Path.Combine(Path.GetDirectoryName(input)!, "_lokal") };
-        var it = Assert.Single(RenamePlanner.Analyze(input, opt, output));
+        var it = Assert.Single(RenameTestHelp.Analyze(input, opt, output));
         Assert.Equal(RenameStatus.Conflict, it.Status);
         Assert.Contains(it.Notes, n => n.Contains(output));
 
@@ -271,7 +271,7 @@ public sealed class DoppelteUmbenennenFixTests
         var root = Tmp();
         var input = Path.Combine(root, "Serien");
         Touch(Path.Combine(input, "Insel", "Staffel 1", "Insel.S01E04.German.DL.720p.mkv"));
-        var it = Assert.Single(RenamePlanner.Analyze(input, new RenameOptions { LocalJournalDir = Path.Combine(root, "_lokal") }, Path.Combine(root, "Komprimiert")));
+        var it = Assert.Single(RenameTestHelp.Analyze(input, new RenameOptions { LocalJournalDir = Path.Combine(root, "_lokal") }, Path.Combine(root, "Komprimiert")));
         Assert.True(it.CanRename, string.Join(" | ", it.Notes));
         Assert.NotNull(it.Library);
     }
@@ -315,7 +315,7 @@ public sealed class DoppelteUmbenennenFixTests
         var src = Touch(Path.Combine(input, "Insel", "Staffel 1", "Insel.S01E04.German.DL.720p.mkv"));
         var opt = new RenameOptions { LocalJournalDir = Path.Combine(root, "_lokal") };
         Directory.CreateDirectory(Path.Combine(output, "Insel", "Staffel 1", "S01E04.lock"));
-        var it = Assert.Single(RenamePlanner.Analyze(input, opt, output));
+        var it = Assert.Single(RenameTestHelp.Analyze(input, opt, output));
         it.Selected = true;
         var r = RenamePlanner.Execute([it], opt);
         Assert.Equal(1, r.Failed);

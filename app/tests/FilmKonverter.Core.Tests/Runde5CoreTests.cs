@@ -203,8 +203,8 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         File.WriteAllText(src, "x");
         Directory.CreateDirectory(output);
         Assert.Equal(2, WorkQueue.Add(output, input, [src, Path.Combine(input, "Insel")], "PC1"));
-        var opt = new RenameOptions();
-        var items = RenamePlanner.Analyze(input, opt, output);
+        var opt = new RenameOptions { LocalJournalDir = Path.Combine(root, "Protokolle") };
+        var items = RenameTestHelp.Analyze(input, opt, output);
         var item = Assert.Single(items);
         Assert.Equal("S01E04", item.NewName);
         item.Selected = true;
@@ -214,7 +214,7 @@ public sealed class Runde5CoreTests(TestMedia m) : TempDirs
         Assert.Contains("Insel", rels);
         Assert.DoesNotContain(rels, r => r.Contains("German"));
 
-        var journal = Assert.Single(RenamePlanner.Journals(output, input)).File;
+        var journal = Assert.Single(RenamePlanner.Journals([opt.LocalJournalDir])).File;
         Assert.Equal(1, RenamePlanner.Undo(journal).Renamed);
         Assert.Contains(Path.Combine("Insel", "Staffel 1", "Insel.S01E04.German.DL.720p.mkv"), WorkQueue.Read(output).Select(e => e.Relative));
     }

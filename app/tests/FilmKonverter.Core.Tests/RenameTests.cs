@@ -82,8 +82,8 @@ public sealed class RenameTests
         Touch(Path.Combine(DataStore.Marks(output), "Gute Chemie", "Staffel 4", "Folge 10 (Prost!).ok_G95_5_5.txt"));
         Touch(Path.Combine(DataStore.VerifyMarks(output), "Gute Chemie", "Staffel 4", "Folge 10 (Prost!).mkv.5.ok"));
 
-        var opt = new RenameOptions();
-        var items = RenamePlanner.Analyze(input, opt, output);
+        var opt = new RenameOptions { LocalJournalDir = Path.Combine(root, "Protokolle") };
+        var items = RenameTestHelp.Analyze(input, opt, output);
         var it = items.Single(i => i.Source == src);
         Assert.Equal("S04E10 - Zum Wohl", it.NewName);
         Assert.Equal(RenameStatus.Ready, it.Status);
@@ -106,9 +106,9 @@ public sealed class RenameTests
         Assert.True(Directory.Exists(Path.Combine(show, "Staffel 4")));
         Assert.False(Directory.Exists(Path.Combine(outDir, "Folge 10 (Prost!).lock")));
 
-        Assert.All(RenamePlanner.Analyze(input, opt, output), i => Assert.Equal(RenameStatus.Unchanged, i.Status));
+        Assert.All(RenameTestHelp.Analyze(input, opt, output), i => Assert.Equal(RenameStatus.Unchanged, i.Status));
 
-        var journal = Assert.Single(RenamePlanner.Journals(output, input));
+        var journal = Assert.Single(RenamePlanner.Journals([opt.LocalJournalDir]));
         var u = RenamePlanner.Undo(journal.File);
         Assert.Equal(0, u.Failed);
         Assert.True(File.Exists(src));
@@ -116,7 +116,7 @@ public sealed class RenameTests
         Assert.True(File.Exists(other));
         Assert.True(File.Exists(Path.Combine(outDir, "Folge 10 (Prost!).mkv")));
         Assert.True(File.Exists(Path.Combine(DataStore.VerifyMarks(output), "Gute Chemie", "Staffel 4", "Folge 10 (Prost!).mkv.5.ok")));
-        Assert.True(Assert.Single(RenamePlanner.Journals(output, input)).Undone);
+        Assert.True(Assert.Single(RenamePlanner.Journals([opt.LocalJournalDir])).Undone);
     }
 
     [Fact]
@@ -129,12 +129,13 @@ public sealed class RenameTests
         var lockDir = Path.Combine(output, "Insel", "Staffel 1", "Insel.S01E04.German.DL.720p.lock");
         Directory.CreateDirectory(lockDir);
         File.WriteAllText(Path.Combine(lockDir, "info.txt"), "ANDERERPC 2026-01-01 10:00");
-        var items = RenamePlanner.Analyze(input, new RenameOptions(), output);
+        var opt = new RenameOptions { LocalJournalDir = Path.Combine(root, "Protokolle") };
+        var items = RenameTestHelp.Analyze(input, opt, output);
         Assert.Equal(RenameStatus.Conflict, Assert.Single(items).Status);
         items[0].Selected = true;
-        Assert.Equal(0, RenamePlanner.Execute(items, new RenameOptions()).Renamed);
+        Assert.Equal(0, RenamePlanner.Execute(items, opt).Renamed);
         items[0].Status = RenameStatus.Ready;
-        var r = RenamePlanner.Execute(items, new RenameOptions());
+        var r = RenamePlanner.Execute(items, opt);
         Assert.Equal(1, r.Failed);
         Assert.Contains("ANDERERPC", r.Errors[0]);
         Assert.True(File.Exists(src));
@@ -146,7 +147,7 @@ public sealed class RenameTests
         var root = NewRoot();
         var a = Touch(Path.Combine(root, "Show", "Staffel 1", "Show.S01E01.German.720p.mkv"));
         var b = Touch(Path.Combine(root, "Show", "Staffel 1", "Show.S01E01.German.1080p.mkv"));
-        var items = RenamePlanner.Analyze(root, new RenameOptions());
+        var items = RenameTestHelp.Analyze(root, new RenameOptions());
         Assert.All(items, i => Assert.Equal(RenameStatus.Conflict, i.Status));
         Assert.All(items, i => Assert.False(i.Selected));
     }

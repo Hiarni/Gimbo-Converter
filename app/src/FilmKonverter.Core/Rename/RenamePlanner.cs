@@ -177,16 +177,6 @@ public static partial class RenamePlanner
         return (dir, null);
     }
 
-    public static List<RenameItem> Analyze(string root, RenameOptions opt, string? outputRoot = null, CancellationToken ct = default)
-    {
-        var o = outputRoot is null ? opt : new RenameOptions
-        {
-            Kind = opt.Kind, Template = opt.Template, UseNfo = opt.UseNfo, IncludeTarget = opt.IncludeTarget, SeriesFilter = opt.SeriesFilter,
-            Extensions = opt.Extensions, LocalJournalDir = opt.LocalJournalDir, Libraries = [.. opt.Libraries, new RenameLibrary(root, outputRoot)],
-        };
-        return Analyze([root], o, ct);
-    }
-
     public static List<RenameItem> Analyze(IEnumerable<string> sources, RenameOptions opt, CancellationToken ct = default)
     {
         var chosen = sources as IReadOnlyCollection<string> ?? sources.ToList();
@@ -1223,15 +1213,6 @@ public static partial class RenamePlanner
         public List<(string From, string To)> Moved { get; init; } = [];
     }
 
-    public static string JournalDirFor(IEnumerable<RenameItem> items, RenameOptions opt)
-    {
-        if (!string.IsNullOrEmpty(opt.LocalJournalDir)) return opt.LocalJournalDir;
-        if (items.Select(i => i.Library).FirstOrDefault(l => l is not null && Directory.Exists(l.OutputRoot)) is { } lib)
-            return Path.Combine(lib.OutputRoot, JournalFolder);
-        var first = items.FirstOrDefault();
-        return Path.Combine(first is null ? Path.GetTempPath() : ResolveFolders(first.Source).SeriesDir, JournalFolder);
-    }
-
     private static string? OtherVideoNamed(RenameItem item, FolderFiles folders)
     {
         if (string.Equals(item.NewName, item.OldName, StringComparison.OrdinalIgnoreCase)) return null;
@@ -1246,7 +1227,7 @@ public static partial class RenamePlanner
         var list = items.Where(i => i.Selected && i.CanRename).ToList();
         if (list.Count == 0) return new RenameResult(0, 0, 0, [], null);
         var folders = new FolderFiles();
-        var journalDir = JournalDirFor(list, opt);
+        var journalDir = opt.LocalJournalDir is { Length: > 0 } local ? local : throw new ArgumentException("LocalJournalDir fehlt", nameof(opt));
         Directory.CreateDirectory(journalDir);
         // Sekundengenauer Name plus Kurzkennung und CreateNew: ein zweiter Lauf in derselben Sekunde (oder von einem
         // gleichnamigen PC) ueberschreibt nie das Protokoll eines anderen.
@@ -1539,9 +1520,6 @@ public static partial class RenamePlanner
         }
         return n;
     }
-
-    public static List<JournalEntry> Journals(string? outputRoot, string inputRoot) =>
-        Journals([outputRoot is null ? null : Path.Combine(outputRoot, JournalFolder), Path.Combine(inputRoot, JournalFolder)]);
 
     public static RenameResult Undo(string journalFile, CancellationToken ct = default)
     {
