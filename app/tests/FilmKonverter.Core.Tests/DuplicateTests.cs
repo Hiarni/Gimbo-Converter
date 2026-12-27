@@ -800,6 +800,15 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.NotNull(Why(WithAudio(("und", 2, "ac3"), ("eng", 6, "ac3")), WithAudio(("und", 6, "ac3"), ("eng", 2, "ac3"))));
         Assert.NotNull(Why(WithAudio(("und", 6, "ac3"), ("eng", 6, "truehd")), WithAudio(("und", 6, "truehd"), ("eng", 6, "ac3"))));
         Assert.Null(Why(unknown, unknown));
+        // Bekannte und unbekannte Spuren gemischt: die unbekannte kann die fehlende Sprache sein.
+        Assert.NotNull(Why(WithAudio(("ger", 6, "ac3"), ("ger", 2, "ac3")), WithAudio(("ger", 6, "ac3"), ("und", 2, "ac3"))));
+        Assert.NotNull(Why(WithAudio(("ger", 6, "ac3"), ("eng", 2, "ac3")), WithAudio(("ger", 2, "ac3"), ("und", 6, "ac3"))));
+        Assert.NotNull(Why(WithAudio(("ger", 6, "truehd"), ("eng", 6, "ac3")), WithAudio(("ger", 6, "ac3"), ("und", 6, "truehd"))));
+        // Echte Kopien und Kopien mit verlorener Sprachangabe bleiben löschbar.
+        var mixed = WithAudio(("ger", 6, "ac3"), ("und", 6, "ac3"), ("und", 2, "ac3"));
+        Assert.Null(Why(mixed, mixed));
+        Assert.Null(DuplicateCleaner.WhyNot(weak, WithAudio(("und", 2, "ac3"), ("und", 6, "ac3")), 1_000, 3_000, sameName: true));
+        Assert.Null(Why(full, WithAudio(("ger", 6, "ac3"), ("und", 6, "ac3"))));
     }
 
     [SkippableTheory]

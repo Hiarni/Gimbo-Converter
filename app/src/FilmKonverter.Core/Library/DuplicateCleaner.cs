@@ -302,16 +302,20 @@ public static class DuplicateCleaner
             if (theirs.Any(Encoding.AudioPlanner.IsLossless) && !(known ? mine.Any(Encoding.AudioPlanner.IsLossless) : mine.All(Encoding.AudioPlanner.IsLossless)))
                 return L.T($"hat verlustfreien Ton in {name}, die kleinere Fassung nicht", $"has lossless audio in {name}, the smaller version does not");
         }
-        // Spuren ohne Sprachangabe: welcher sie entsprechen, ist offen. Also Spur für Spur nach Kanälen und die unbekannten für sich vergleichen.
+        // Spuren ohne Sprachangabe können nur denen entsprechen, deren Sprache die andere Datei nicht nennt.
         var otherUnknown = other.Audio.Where(a => Languages.IsUnknown(a.Language)).ToList();
         if (otherUnknown.Count > 0)
         {
-            static List<int> Sorted(MediaInfo m) => [.. m.Audio.Select(a => a.Channels).OrderDescending()];
-            var keepUnknown = keep.Audio.Where(a => Languages.IsUnknown(a.Language)).ToList();
-            if (Sorted(keep).Zip(Sorted(other)).Any(p => p.First < p.Second)
-                || keepUnknown.Count > 0 && keepUnknown.Max(a => a.Channels) < otherUnknown.Max(a => a.Channels))
+            var named = other.Audio.Where(a => !Languages.IsUnknown(a.Language)).Select(a => Languages.Normalize(a.Language)).ToHashSet();
+            var candidates = keep.Audio.Where(a => Languages.IsUnknown(a.Language) || !named.Contains(Languages.Normalize(a.Language))).ToList();
+            // Beide ohne Angabe (oder die andere ganz ohne): Kopien haben dieselbe Reihenfolge. Sonst ist die Zuordnung offen, und die schwächste zählt.
+            var inOrder = named.Count == 0 || candidates.All(a => Languages.IsUnknown(a.Language));
+            if (candidates.Count < otherUnknown.Count)
+                return L.T("hat eine Tonspur ohne Sprachangabe, die in der kleineren Fassung fehlen könnte", "has an audio track without language that may be missing in the smaller version");
+            if (inOrder ? candidates.Zip(otherUnknown).Any(p => p.First.Channels < p.Second.Channels) : candidates.Min(a => a.Channels) < otherUnknown.Max(a => a.Channels))
                 return L.T("hat in einer Tonspur ohne Sprachangabe mehr Kanäle als die kleinere Fassung", "has more channels in an audio track without language than the smaller version");
-            if (keepUnknown.Count > 0 && otherUnknown.Any(Encoding.AudioPlanner.IsLossless) && !keepUnknown.Any(Encoding.AudioPlanner.IsLossless))
+            if (inOrder ? candidates.Zip(otherUnknown).Any(p => Encoding.AudioPlanner.IsLossless(p.Second) && !Encoding.AudioPlanner.IsLossless(p.First))
+                    : otherUnknown.Any(Encoding.AudioPlanner.IsLossless) && !candidates.All(Encoding.AudioPlanner.IsLossless))
                 return L.T("hat verlustfreien Ton ohne Sprachangabe, die kleinere Fassung nicht", "has lossless audio without language, the smaller version does not");
         }
         // Die behaltene ist z. B. deutsch, die andere nennt nichts: sie kann das englische Original sein. Eine Kopie heißt gleich.
