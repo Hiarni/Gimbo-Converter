@@ -12,6 +12,88 @@
 
 </div>
 
+## 4.3.0
+
+- New interface in the style of Gimbo Bench, light and dark: progress ring and key figures on the start page, run, savings and free space in the title bar
+- Sidebar with labels or icons only, switchable in the bar and in the settings
+- Notifications appear as Gimbo's own cards at the bottom right
+- Updates automatically, with notice only or by hand; ffmpeg is only updated after you confirm
+- Prompts before exiting, resetting and clearing: Enter chooses No
+- Thorough review: 62 bugs fixed, mainly in duplicates, renaming and at the end of a run
+- If several PCs work together, please update all of them
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-62.svg" alt="62 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Files queued right at the end of a run are still processed |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | The warning before sleep or shutdown also appears in full screen |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Several notification cards no longer extend beyond the screen |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | An automatic update no longer lifts a pause set by hand |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | If Windows refuses to shut down, this is reported |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Ctrl+click no longer deselects a profile |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Exiting during an analysis keeps the files already read |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A very long log retention no longer prevents the program from starting |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A faulty backup does not block startup, and a briefly locked backup copy is not overwritten with defaults |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Backup and export no longer destroy the existing file when interrupted |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | The profile of a running job cannot be deleted |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Statistics: axes labelled correctly, PC comparison includes touch-ups |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Tools show the right profile after switching |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Test mode: a hanging ffmpeg is stopped, short videos get a quality measurement |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A finished run no longer waits for the next time window or wrongly reports a full disk; shutdown follows right away |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A restore file that is briefly locked at startup is waited for |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | ffmpeg in C:\ffmpeg is only used when the folder is in PATH |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A built-in ffmpeg damaged by a power failure is unpacked again |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | A selection that cannot be queued (name ends with a dot or space) is reported |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Uninstalling also removes the unpacked ffmpeg (about 235 MB) |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | The last typed value is kept on Alt+F4 and when exiting from the tray icon |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Starting Gimbo while it is still closing opens it afterwards |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | Free space and figures are current when opened from the tray |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | The menu opened with the keyboard appears at the tray icon |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | The progress bar without a percentage runs across the full width |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Duplicates: the version with better audio in one language is no longer deleted as equal |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Duplicates: links next to the original no longer cause the original to be deleted |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Duplicates: an old temporary file no longer blocks the group |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Repair and touch-up: badly damaged or cut audio no longer replaces the original |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Repair: cancelling during the replacement no longer deletes the only remaining version |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A target file placed during encoding is not overwritten, and a rewritten source is noticed |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A finished result is no longer lost when another program has the file open |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Truncated TS and M2TS videos are detected |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The time window applies again after waiting for disk space |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Space forecast and estimate include what finished during the analysis |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The problems list forgets old errors once the source was replaced and reports entries that cannot be removed |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A folder from another profile is matched to that profile during analysis |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Norwegian tracks tagged nb or nn are kept |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Duplicates: an audio track without a language is no longer deleted when it may be a language the other version lacks |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Files with AC-4 or MPEG-H audio are skipped with a reason instead of failing |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Repair and touch-up mention small faults in the audio |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | A run ends right away even when a folder or another PC queued the last file |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The forecast no longer counts files that could not be made smaller as remaining |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | The space forecast no longer misses entries after the statistics were reset |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Thousands of duplicate or missing episodes no longer freeze the window |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Locks on the NAS: network errors and empty lock folders no longer block other PCs |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Reset failures no longer return after the NAS was briefly away |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Very long file names: notes and taking over old locks also work on the NAS |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | Notes about files that are long gone are removed after six months |
+| <picture><img src="https://img.shields.io/badge/Multiple_PCs-0EA5E9?style=flat-square" alt="Multiple PCs"></picture> | The status for other PCs keeps updating when the clock is set back |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Renaming in the target folder warns while the source still has the old name |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Movies in collection folders such as “New (2024)” no longer count as reliably recognised |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Series starting with a number (“2 Broke Girls Episode 3”) get the right episode |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Names typed by hand also apply to unrecognised files |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | The undo list stays visible when the NAS is off |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Folders with thousands of movies and companion files are checked much faster |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Renaming works when two profiles write to the same target folder |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | An episode title made of a single word such as “Internal” is kept |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Raw AAC files and MP3 with a wrong length are no longer discarded after converting |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | DVD files (VOB, MPG) can be remuxed to MKV |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | Target AV1 copies existing AV1 instead of encoding it again |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | A briefly locked result is renamed again instead of deleted |
+
+</details>
+
 ## 4.2.3
 
 - Several profiles with different sources and the same target no longer get in each other's way in the queue

@@ -12,6 +12,88 @@
 
 </div>
 
+## 4.3.0
+
+- Neue Oberfläche im Stil von Gimbo Bench, hell und dunkel: Fortschrittsring und Kennzahlen auf der Startseite, Lauf, Gewinn und freier Platz in der Titelleiste
+- Seitenleiste mit Beschriftung oder nur mit Symbolen, umschaltbar in der Leiste und in den Einstellungen
+- Hinweise erscheinen als eigene Karten unten rechts
+- Updates automatisch, nur mit Bescheid oder von Hand; ffmpeg wird immer erst nach Rückfrage aktualisiert
+- Rückfragen vor Beenden, Zurücksetzen und Leeren: die Eingabetaste wählt Nein
+- Gründliche Prüfung: 62 Fehler behoben, vor allem bei Doppelten, beim Umbenennen und am Ende eines Laufs
+- Arbeiten mehrere PCs zusammen, bitte alle aktualisieren
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-62.svg" alt="62 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Dateien, die genau am Ende eines Laufs eingereiht werden, kommen noch dran |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Die Warnung vor Standby oder Herunterfahren erscheint auch bei Vollbild |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Mehrere Hinweiskarten ragen nicht mehr über den Bildschirmrand |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein automatisches Update hebt eine von Hand gesetzte Pause nicht mehr auf |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Lehnt Windows das Herunterfahren ab, wird das gemeldet |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Strg+Klick hebt die Auswahl eines Profils nicht mehr auf |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Beenden während einer Analyse behält die schon gelesenen Dateien |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Eine sehr große Aufbewahrungszeit für Protokolle verhindert den Programmstart nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Eine fehlerhafte Sicherung blockiert den Start nicht, eine kurz gesperrte Sicherungskopie wird nicht mit Standardwerten überschrieben |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Sichern und Exportieren zerstören bei einem Abbruch die vorhandene Datei nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Das Profil eines laufenden Laufs lässt sich nicht löschen |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Statistik: Achsen richtig beschriftet, PC-Vergleich mit Nachbessern |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Werkzeuge zeigen nach einem Profilwechsel das richtige Profil |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Testmodus: Ein hängendes ffmpeg wird beendet, kurze Videos bekommen eine Qualitätsmessung |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein fertiger Lauf wartet nicht mehr auf das nächste Zeitfenster und meldet nicht mehr fälschlich „Speicher voll“, das Herunterfahren kommt sofort |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Eine beim Start kurz gesperrte Wiederherstellung wird abgewartet |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | ffmpeg wird unter C:\ffmpeg nur noch verwendet, wenn der Ordner im PATH steht |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein nach einem Stromausfall beschädigtes integriertes ffmpeg wird neu entpackt |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Eine Auswahl, die nicht in die Warteschlange kann (Punkt oder Leerzeichen am Namensende), wird genannt |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Deinstallieren entfernt auch das entpackte ffmpeg (rund 235 MB) |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Der zuletzt getippte Wert bleibt bei Alt+F4 und beim Beenden über das Symbol erhalten |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Ein Start, während Gimbo sich gerade beendet, öffnet es danach |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Freier Platz und Zahlen sind beim Öffnen aus dem Infobereich aktuell |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Das mit der Tastatur geöffnete Menü erscheint am Symbol im Infobereich |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Der Fortschrittsbalken ohne Prozentwert läuft über die ganze Breite |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Doppelte: Die Fassung mit dem besseren Ton in einer Sprache wird nicht mehr als gleichwertig gelöscht |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Doppelte: Verknüpfungen neben dem Original führen nicht mehr dazu, dass das Original gelöscht wird |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Doppelte: Eine alte Zwischendatei blockiert die Gruppe nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Reparieren und Nachbessern: Stark beschädigter oder abgeschnittener Ton ersetzt das Original nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Reparieren: Ein Abbruch mitten im Ersetzen löscht nicht mehr die einzige verbliebene Fassung |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Eine während des Kodierens abgelegte Zieldatei wird nicht überschrieben, eine neu geschriebene Quelle erkannt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein fertiges Ergebnis geht nicht mehr verloren, wenn ein anderes Programm die Datei gerade offen hat |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Abgeschnittene TS- und M2TS-Videos fallen auf |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Nach dem Warten auf Speicherplatz gilt das Zeitfenster wieder |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Platzvorschau und Prognose zählen mit, was während der Analyse fertig wurde |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Die Problemliste vergisst alte Fehler, wenn die Quelle ausgetauscht wurde, und meldet, wenn sich ein Eintrag nicht entfernen lässt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ein Ordner aus einem anderen Profil wird bei der Analyse diesem Profil zugeordnet |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Norwegische Spuren mit den Kürzeln nb und nn bleiben erhalten |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Doppelte: Eine Tonspur ohne Sprachangabe wird nicht mehr mitgelöscht, wenn sie eine Sprache sein kann, die der anderen Fassung fehlt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Dateien mit AC-4- oder MPEG-H-Ton werden mit Grund übersprungen statt zu scheitern |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Reparieren und Nachbessern nennen kleine Störstellen im Ton |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Der Lauf endet sofort, auch wenn ein Ordner oder ein anderer PC die letzte Datei eingereiht hat |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Die Prognose zählt erfolglos versuchte Dateien nicht mehr als Rest |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Die Platzvorschau übersieht nach dem Zurücksetzen der Statistik keine Einträge mehr |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Tausende doppelte oder fehlende Folgen lassen das Fenster nicht mehr hängen |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Sperren auf dem NAS: Netzfehler und leere Sperrordner blockieren andere PCs nicht mehr |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Zurückgesetzte Fehlversuche kommen nach einem Aussetzer des NAS nicht wieder |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Sehr lange Dateinamen: Vermerke und die Übernahme alter Sperren klappen auch auf dem NAS |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Vermerke längst verschwundener Dateien werden nach sechs Monaten entfernt |
+| <picture><img src="https://img.shields.io/badge/Mehrere_PCs-0EA5E9?style=flat-square" alt="Mehrere PCs"></picture> | Der Status für andere PCs läuft weiter, wenn die Uhr zurückgestellt wird |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Im Zielordner warnt das Umbenennen, solange die Quelle noch den alten Namen hat |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Filme aus Sammelordnern wie „Neuzugänge (2024)“ gelten nicht mehr als sicher erkannt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Serien mit Zahl am Anfang („2 Broke Girls Folge 3“) bekommen die richtige Folge |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Von Hand eingegebene Namen gelten auch bei nicht erkannten Dateien |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Die Rückgängig-Liste bleibt sichtbar, wenn das NAS aus ist |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ordner mit Tausenden Filmen und Begleitdateien werden viel schneller geprüft |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Umbenennen klappt auch, wenn zwei Profile in denselben Zielordner schreiben |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ein Folgentitel aus einem einzigen Wort wie „Internal“ bleibt erhalten |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Rohe AAC-Dateien und MP3 mit falscher Längenangabe werden nach dem Umwandeln nicht mehr verworfen |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | DVD-Dateien (VOB, MPG) lassen sich nach MKV umpacken |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Ziel AV1 kopiert vorhandenes AV1, statt es neu zu kodieren |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | Ein kurz gesperrtes Ergebnis wird erneut umbenannt statt gelöscht |
+
+</details>
+
 ## 4.2.3
 
 - Mehrere Profile mit verschiedenen Quellen und demselben Ziel kommen sich in der Warteschlange nicht mehr in die Quere
