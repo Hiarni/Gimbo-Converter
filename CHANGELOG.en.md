@@ -12,6 +12,11 @@
 
 </div>
 
+## 4.4.0
+
+- New theme “Warm”: a light background in linen and brown, for windows, notices and the tray card
+- Pick the theme side by side: Automatic · Light · Warm · Dark (“Automatic” used to be “Like Windows”)
+
 ## 4.3.0
 
 - New interface in the style of Gimbo Bench, light and dark: progress ring and key figures on the start page, run, savings and free space in the title bar

@@ -12,6 +12,11 @@
 
 </div>
 
+## 4.4.0
+
+- Neues Design „Warm“: heller Grund in Leinen und Braun, für Fenster, Hinweise und die Karte im Infobereich
+- Design direkt nebeneinander wählbar: Automatisch · Hell · Warm · Dunkel („Automatisch“ hieß bisher „Wie Windows“)
+
 ## 4.3.0
 
 - Neue Oberfläche im Stil von Gimbo Bench, hell und dunkel: Fortschrittsring und Kennzahlen auf der Startseite, Lauf, Gewinn und freier Platz in der Titelleiste
