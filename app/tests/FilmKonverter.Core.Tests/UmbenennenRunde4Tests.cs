@@ -53,6 +53,43 @@ public sealed class UmbenennenRunde4Tests
         Assert.True(File.Exists(Path.Combine(root, "Serie (2019)", "S01E01 - Pilot.mkv")));
     }
 
+    [Theory]
+    [InlineData("Digger.2026.GERMAN.DL.2160p.WEB.H265-MGE/digger.2026.german.dl.2160p.web.h265-mge.mkv")]
+    [InlineData("Digger.2026.GERMAN.DL.2160p.WEB.H265-MGE/mge-digger.mkv")]
+    [InlineData("Digger (2026)/Digger.mkv")]
+    public void Ein_Film_mit_Sample_im_Modus_Serien_ergibt_den_Hinweis_auf_Filme(string film)
+    {
+        var root = NewDir();
+        var file = Path.Combine(root, film.Replace('/', Path.DirectorySeparatorChar));
+        Touch(file);
+        Touch(Path.Combine(Path.GetDirectoryName(file)!, "Sample", "digger-sample.mkv"));
+        var items = RenamePlanner.Analyze([root], Opt(RenameKind.Series, root));
+        Assert.Equal(2, items.Count);
+        Assert.Equal(RenameKind.Movies, RenamePlanner.SuggestedKind(items, RenameKind.Series));
+    }
+
+    [Fact]
+    public void Folge_mit_Sample_im_Modus_Filme_ergibt_den_Hinweis_auf_Serien()
+    {
+        var root = NewDir();
+        Touch(Path.Combine(root, "Show.S01E01.German.1080p-GRP", "show.s01e01.german.1080p-grp.mkv"));
+        Touch(Path.Combine(root, "Show.S01E01.German.1080p-GRP", "Sample", "grp-sample.mkv"));
+        var items = RenamePlanner.Analyze([root], Opt(RenameKind.Movies, root));
+        Assert.Equal(RenameKind.Series, RenamePlanner.SuggestedKind(items, RenameKind.Movies));
+    }
+
+    [Fact]
+    public void Unerkannte_Dateien_einer_Serie_mit_Jahr_ergeben_keinen_Hinweis_auf_Filme()
+    {
+        var root = NewDir();
+        Touch(Path.Combine(root, "Serie (2019)", "Staffel 1", "Making-of.mkv"));
+        Touch(Path.Combine(root, "Serie (2019)", "Pilot.mkv"));
+        Touch(Path.Combine(root, "Serie (2019)", "Finale.mkv"));
+        Touch(Path.Combine(root, "Serie (2020)", "tvshow.nfo"), "<tvshow><title>Serie</title></tvshow>");
+        Touch(Path.Combine(root, "Serie (2020)", "Pilot.mkv"));
+        Assert.Null(RenamePlanner.SuggestedKind(RenamePlanner.Analyze([root], Opt(RenameKind.Series, root)), RenameKind.Series));
+    }
+
     [Fact]
     public void Filme_im_Modus_Serien_ergeben_den_Hinweis_auf_Filme()
     {

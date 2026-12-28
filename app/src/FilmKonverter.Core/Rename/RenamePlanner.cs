@@ -52,6 +52,9 @@ public sealed class RenameItem
     // Sieht nach der anderen Art aus (im Modus Filme eine Serienfolge, im Modus Serien ein Film mit Jahr).
     public bool OtherKind { get; set; }
 
+    // Sample oder Trailer: sagt nichts über die Art.
+    public bool Sample { get; set; }
+
     // Serie aus dem Dateinamen statt aus dem Ordner (der Ordner heißt anders, z. B. "Downloads").
     public bool SeriesFromName { get; set; }
 
@@ -73,7 +76,7 @@ public sealed class RenameItem
         {
             Source = Source, RelativeSource = RelativeSource, Info = Info, Library = Library, SameSource = SameSource,
             NewName = NewName, Edited = Edited, Status = Status, Selected = Selected,
-            OtherKind = OtherKind, SeriesFromName = SeriesFromName, MixedSeries = MixedSeries, MovableOrphans = MovableOrphans,
+            OtherKind = OtherKind, Sample = Sample, SeriesFromName = SeriesFromName, MixedSeries = MixedSeries, MovableOrphans = MovableOrphans,
         };
         c.AnalysisNotes.AddRange(AnalysisNotes);
         c.Notes.AddRange(Notes);
@@ -204,7 +207,7 @@ public static partial class RenamePlanner
                 var sampleLib = opt.IncludeTarget ? LibraryFor(f, opt.Libraries) : null;
                 var sampleItem = new RenameItem
                 {
-                    Source = f, Info = info with { Season = null, Episode = null }, Library = sampleLib, SameSource = SameSourceAs(sampleLib, opt.Libraries),
+                    Source = f, Sample = true, Info = info with { Season = null, Episode = null }, Library = sampleLib, SameSource = SameSourceAs(sampleLib, opt.Libraries),
                     RelativeSource = Path.GetRelativePath(Path.GetDirectoryName(seriesDir) is { Length: > 0 } sp ? sp : seriesDir, f),
                 };
                 sampleItem.AnalysisNotes.Add(SampleText);
@@ -272,14 +275,16 @@ public static partial class RenamePlanner
         }
         SinglePartsAsTitle(items);
         MarkMixedSeries(items);
+        var movieFolders = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in items)
         {
             var info = item.Info;
-            if (item.AnalysisNotes.Contains(SampleText)) continue;
+            if (item.Sample) continue;
             if (info.Season is null || info.Episode is null)
             {
                 item.AnalysisNotes.Add(L.T("Staffel/Folge nicht erkennbar", "Season/episode not recognised"));
-                if (EpisodeParser.EpisodeMarker(item.OldName).Length == 0 && EpisodeParser.ParseMovie(item.OldName) is { Year.Length: > 0, Title.Length: > 0 })
+                if (EpisodeParser.EpisodeMarker(item.OldName).Length == 0
+                    && (EpisodeParser.ParseMovie(item.OldName) is { Year.Length: > 0, Title.Length: > 0 } || InMovieFolder(item.Source, folders, movieFolders)))
                 {
                     item.OtherKind = true;
                     item.AnalysisNotes.Add(L.T("sieht nach Film aus: Modus Filme verwenden", "looks like a movie: use the Movies mode"));
@@ -296,6 +301,19 @@ public static partial class RenamePlanner
         Render(items, opt.Template, initial: true);
         Validate(items, null, ct);
         return items;
+    }
+
+    // „Film.2026.German.1080p-GRP\grp-film.mkv“: das Jahr steht nur im Ordner und das Video liegt dort allein.
+    private static bool InMovieFolder(string file, FolderFiles folders, Dictionary<string, bool> known)
+    {
+        var dir = Path.GetDirectoryName(file) ?? "";
+        if (known.TryGetValue(dir, out var movie)) return movie;
+        var name = Path.GetFileName(dir);
+        return known[dir] = EpisodeParser.SeasonFromFolderName(name) is null && !SeasonPack().IsMatch(name) && EpisodeParser.EpisodeMarker(name).Length == 0
+            && EpisodeParser.ParseMovie(name) is { Year.Length: > 0, Title.Length: > 0, YearUncertain: false }
+            && folders.Named(dir, "tvshow.nfo") is null
+            && folders.Of(dir).Count(f => DuplicateCleaner.VideoExtensions.Contains(Path.GetExtension(f))
+                && !f.EndsWith(".part.mkv", StringComparison.OrdinalIgnoreCase) && !IsMovieSample(f)) == 1;
     }
 
     private static string SampleText => L.T("Sample oder Trailer: wird nicht umbenannt", "Sample or trailer: not renamed");
@@ -477,7 +495,7 @@ public static partial class RenamePlanner
             }
 
             if (SourceStillThere(f, opt.Libraries, folders)) notes.Add(SourceStillThereNote);
-            var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library, SameSource = SameSourceAs(library, opt.Libraries) };
+            var item = new RenameItem { Source = f, RelativeSource = display, Info = info, Library = library, SameSource = SameSourceAs(library, opt.Libraries), Sample = sample };
             item.AnalysisNotes.AddRange(notes);
             if (sample) { items.Add(item); continue; }
             if (!info.Recognized) item.AnalysisNotes.Add(L.T("Titel nicht erkennbar", "Title not recognised"));
@@ -503,10 +521,10 @@ public static partial class RenamePlanner
         return "";
     }
 
-    /// <summary>Passt die Art nicht? Sieht mehr als die Hälfte nach der anderen Art aus, die vorgeschlagene Art, sonst null.</summary>
+    /// <summary>Passt die Art nicht? Sieht mehr als die Hälfte (ohne Samples) nach der anderen Art aus, die vorgeschlagene Art, sonst null.</summary>
     public static RenameKind? SuggestedKind(IReadOnlyCollection<RenameItem> items, RenameKind kind)
     {
-        if (items.Count == 0 || items.Count(i => i.OtherKind) * 2 <= items.Count) return null;
+        if (items.Count(i => i.OtherKind) * 2 <= items.Count(i => i.OtherKind || !i.Sample)) return null;
         return kind == RenameKind.Movies ? RenameKind.Series : RenameKind.Movies;
     }
 
