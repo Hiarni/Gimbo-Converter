@@ -160,8 +160,8 @@
                     </c:SettingGroup>
                     <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Darstellung', 'Appearance'}" />
                     <c:SettingGroup>
-                        <c:SettingCard Header="{l:T 'Design', 'Theme'}" Icon="PaintBrush24">
-                            <ComboBox Width="220" DisplayMemberPath="Text" ItemsSource="{Binding Themes}" SelectedValue="{Binding Theme}" SelectedValuePath="Mode" />
+                        <c:SettingCard Header="{l:T 'Design', 'Theme'}" Description="{l:T 'Hell, warm, dunkel oder automatisch hell und dunkel wie Windows.', 'Light, warm, dark or automatically light and dark like Windows.'}" Icon="PaintBrush24">
+                            <ListBox AutomationProperties.Name="{l:T 'Design', 'Theme'}" DisplayMemberPath="Text" ItemsSource="{Binding Themes}" SelectedValue="{Binding Theme}" SelectedValuePath="Mode" Style="{StaticResource SegmentList}" />
                         </c:SettingCard>
                         <c:SettingCard Header="{l:T 'Seitenleiste mit Beschriftung', 'Sidebar with labels'}" Description="{l:T 'Aus: nur Symbole, die Leiste wird schmaler. Der kleine Knopf unten in der Seitenleiste schaltet auch um.', 'Off: icons only, the bar gets narrower. The small button at the bottom of the sidebar also toggles it.'}" Icon="PanelLeft24">
                             <ui:ToggleSwitch IsChecked="{Binding SidebarLabels}" />

@@ -47,7 +47,7 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 | **Explorer und Infobereich** | Rechtsklickmenü für Dateien und Ordner, Fortschrittskarte, Pause, „Danach“ (Standby, Herunterfahren), Benachrichtigungen |
 | **Hintergrund** | Start mit Windows, Dauerbetrieb, Zeitfenster, Pause bei Spielen oder wenn jemand am PC arbeitet, Nachricht aufs Handy (ntfy, Discord) |
 | **Updates** | Gimbo und ffmpeg täglich prüfen, Neuerungen vorab sehen; Gimbo auf Knopfdruck oder automatisch in Arbeitspausen, ffmpeg immer erst nach Rückfrage |
-| **Einstellungen** | Hell, dunkel oder wie Windows, Seitenleiste mit Beschriftung oder nur mit Symbolen, Deutsch oder Englisch, alles in einer Datei sichern und wiederherstellen |
+| **Einstellungen** | Hell, warm, dunkel oder automatisch wie Windows, Seitenleiste mit Beschriftung oder nur mit Symbolen, Deutsch oder Englisch, alles in einer Datei sichern und wiederherstellen |
 
 **Was geht und was nicht:** Läuft unter Windows 10/11 (64 Bit), Quellen auf lokalen Platten oder NAS-Freigaben, Ausgabe als MKV oder MP4. Kein macOS oder Linux, keine kopiergeschützten Medien.
 
@@ -97,7 +97,8 @@ Gimbo ändert nichts, was es nicht vorher geprüft hat.
 <td><img src="docs/screenshots/hinweis-fertig.png" alt="Hinweis nach dem Lauf"><br><sub><b>Hinweis nach dem Lauf</b></sub></td>
 </tr>
 <tr>
-<td colspan="2"><img src="docs/screenshots/start-hell.png" alt="Helles Design"><br><sub><b>Helles Design</b></sub></td>
+<td><img src="docs/screenshots/start-hell.png" alt="Helles Design"><br><sub><b>Helles Design</b></sub></td>
+<td><img src="docs/screenshots/start-warm.png" alt="Warmes Design"><br><sub><b>Warmes Design</b></sub></td>
 </tr>
 </table>
 

@@ -58,6 +58,6 @@ public static class UiTheme
             d[FillKey(tone)] = Brush(c, fill);
             d[StrokeKey(tone)] = Brush(c, stroke);
         }
-        d["Ui.Overlay"] = Brush(Design.Color("Bg1", light), 0xEB);
+        d["Ui.Overlay"] = Brush(Design.Color("Bg1"), 0xEB);
     }
 }

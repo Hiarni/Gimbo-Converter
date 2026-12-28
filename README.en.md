@@ -47,7 +47,7 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 | **Explorer and notification area** | Context menu for files and folders, progress card, pause, “afterwards” (sleep, shut down), notifications |
 | **Background** | Starts with Windows, continuous mode, time window, pauses for games or while someone uses the PC, phone messages (ntfy, Discord) |
 | **Updates** | Checks Gimbo and ffmpeg daily, shows what is new beforehand; Gimbo installs on request or automatically during breaks, ffmpeg only after asking |
-| **Settings** | Light, dark or follow Windows, sidebar with labels or icons only, German or English, back up and restore everything in one file |
+| **Settings** | Light, warm, dark or automatic like Windows, sidebar with labels or icons only, German or English, back up and restore everything in one file |
 
 **What works and what doesn't:** Runs on Windows 10/11 (64-bit), sources on local drives or NAS shares, output as MKV or MP4. No macOS or Linux, no copy-protected media.
 
@@ -97,7 +97,8 @@ Gimbo changes nothing it has not checked first.
 <td><img src="docs/screenshots/en/hinweis-fertig.png" alt="Notice after the run"><br><sub><b>Notice after the run</b></sub></td>
 </tr>
 <tr>
-<td colspan="2"><img src="docs/screenshots/en/start-hell.png" alt="Light theme"><br><sub><b>Light theme</b></sub></td>
+<td><img src="docs/screenshots/en/start-hell.png" alt="Light theme"><br><sub><b>Light theme</b></sub></td>
+<td><img src="docs/screenshots/en/start-warm.png" alt="Warm theme"><br><sub><b>Warm theme</b></sub></td>
 </tr>
 </table>
 

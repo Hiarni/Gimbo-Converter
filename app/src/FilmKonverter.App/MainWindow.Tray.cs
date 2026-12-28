@@ -87,11 +87,11 @@ public partial class MainWindow
 
         var ffmpeg = Notice.Ffmpeg("9.1.1", "9.1") with { Time = now };
 
-        foreach (var light in new[] { false, true })
+        foreach (var (theme, suffix) in new[] { (Core.Settings.ThemeMode.Dark, ""), (Core.Settings.ThemeMode.Light, "-hell"), (Core.Settings.ThemeMode.Warm, "-warm") })
         {
-            ThemeHelper.Apply(light ? Core.Settings.ThemeMode.Light : Core.Settings.ThemeMode.Dark);
+            ThemeHelper.Apply(theme);
             await Task.Delay(400);
-            var suffix = light ? "-hell" : "";
+            var light = Design.IsLight;
             await SaveTrayShotAsync(TrayCard.Build(running, now), Path.Combine(folder, $"21-tray-karte{suffix}.png"), light);
             await SaveTrayShotAsync(TrayCard.Build(idle, now), Path.Combine(folder, $"21-tray-karte-bereit{suffix}.png"), light);
             await SaveTrayShotAsync(await MenuShotAsync(running), Path.Combine(folder, $"22-tray-menue{suffix}.png"), light);

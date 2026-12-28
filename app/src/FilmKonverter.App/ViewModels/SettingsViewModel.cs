@@ -48,9 +48,10 @@ public sealed partial class SettingsViewModel(AppState app) : ObservableObject
 
     public IReadOnlyList<ThemeOption> Themes { get; } =
     [
-        new(ThemeMode.Dark, L.T("Dunkel", "Dark")),
+        new(ThemeMode.System, L.T("Automatisch", "Automatic")),
         new(ThemeMode.Light, L.T("Hell", "Light")),
-        new(ThemeMode.System, L.T("Wie Windows", "Like Windows")),
+        new(ThemeMode.Warm, "Warm"),
+        new(ThemeMode.Dark, L.T("Dunkel", "Dark")),
     ];
 
     public IReadOnlyList<PriorityOption> Priorities { get; } =
@@ -859,16 +860,22 @@ public static class ThemeHelper
                 if (e.Category != Microsoft.Win32.UserPreferenceCategory.General || _mode != ThemeMode.System) return;
                 System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
                 {
-                    if (_mode == ThemeMode.System && Controls.Design.IsLight != SystemIsLight()) Controls.Design.Apply(SystemIsLight());
+                    if (_mode == ThemeMode.System && Controls.Design.Current != SystemLook()) Controls.Design.Apply(SystemLook());
                 });
             };
         }
-        Controls.Design.Apply(mode == ThemeMode.System ? SystemIsLight() : mode == ThemeMode.Light);
+        Controls.Design.Apply(mode switch
+        {
+            ThemeMode.Light => Controls.Look.Light,
+            ThemeMode.Warm => Controls.Look.Warm,
+            ThemeMode.Dark => Controls.Look.Dark,
+            _ => SystemLook(),
+        });
     }
 
-    private static bool SystemIsLight()
+    private static Controls.Look SystemLook()
     {
-        try { return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) is 1; }
-        catch { return false; }
+        try { return Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 0) is 1 ? Controls.Look.Light : Controls.Look.Dark; }
+        catch { return Controls.Look.Dark; }
     }
 }
