@@ -87,7 +87,8 @@ public sealed class Runde8FehlerTests(TestMedia m)
         for (var i = 1; i <= ErrorMarks.MaxFailures; i++)
         {
             var rec = new Recorder();
-            await new LibraryRun(p, tools, rec) { Cache = null, StallTimeout = TimeSpan.FromSeconds(3) }.RunAsync(CancellationToken.None);
+            // Lang genug, dass das Hilfsskript auch auf einem ausgelasteten PC vorher anläuft.
+            await new LibraryRun(p, tools, rec) { Cache = null, StallTimeout = TimeSpan.FromSeconds(15) }.RunAsync(CancellationToken.None);
             var end = rec.EndOf("Folge");
             Assert.Equal(Outcome.Error, end.Outcome);
             Assert.Contains("hing beim Kodieren", end.Message);
