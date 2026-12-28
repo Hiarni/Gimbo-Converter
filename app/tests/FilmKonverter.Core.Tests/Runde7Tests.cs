@@ -391,6 +391,10 @@ public sealed class Runde7AblageTests
         // Neue Größe ersetzt den alten Vermerk, Zurücksetzen entfernt den Rest.
         Assert.True(MarkList.MarkVerified(lib.Target, p.Output, 7, "x"));
         Assert.False(MarkList.IsVerified(lib.Target, p.Output, 6));
+        // Ein PC mit älterer Version hat zusätzlich den ungekürzten Vermerk geschrieben: beide müssen weg.
+        Old(verify, ".mkv.7.ok", "x");
+        MarkList.ForgetVerified(lib.Target, p.Output, 7);
+        Assert.False(MarkList.IsVerified(lib.Target, p.Output, 7));
         Assert.Equal(3, MarkList.Clear(lib.Target, p.Output));
         Assert.Empty(MarkList.OwnMarks(p.MarkDir, name));
     }
@@ -408,6 +412,10 @@ public sealed class Runde7AblageTests
         // Der Vermerk des anderen PCs liegt in der gemeinsamen Ablage.
         File.WriteAllText(Path.Combine(DataStore.Marks(lib.Target), "mehrere-quellen.txt"), "PC-A");
         Assert.Equal(-1, MarkCleanup.Run(lib.Source, lib.Target, DateTime.UtcNow.AddDays(1), CancellationToken.None));
+        // Lange nicht erneuert (die Quelle war nur umgestellt): gilt nicht mehr.
+        File.SetLastWriteTimeUtc(Path.Combine(DataStore.Marks(lib.Target), "mehrere-quellen.txt"), DateTime.UtcNow.AddDays(-200));
+        File.WriteAllText(Path.Combine(lib.Target, "da.txt"), "x");
+        Assert.Equal(1, MarkCleanup.Run(lib.Source, lib.Target, DateTime.UtcNow.AddDays(1), CancellationToken.None));
 
         var shared = NewLib();
         DataStore.Sync(shared.Target, force: true);

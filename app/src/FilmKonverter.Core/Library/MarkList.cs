@@ -126,6 +126,17 @@ public static class MarkList
         FileFor(Path.Combine(DataStore.VerifyMarks(outputRoot), Path.GetDirectoryName(Path.GetRelativePath(outputRoot, outputFile)) ?? ""),
             Path.GetFileNameWithoutExtension(outputFile), $"{Path.GetExtension(outputFile)}.{size}{end}");
 
+    /// <summary>Prüfvermerk entfernen. Bei langen Namen beide Schreibweisen: arbeitet noch ein PC mit einer älteren Version, gibt es beide.</summary>
+    public static void ForgetVerified(string outputRoot, string outputFile, long size)
+    {
+        for (var i = 0; i < 2; i++)
+        {
+            var f = VerifyFile(outputRoot, outputFile, size);
+            if (!File.Exists(f)) return;
+            try { File.Delete(f); DataStore.BackupDelete(outputRoot, f); } catch { return; }
+        }
+    }
+
     /// <summary>Pfad einer Ausgabe (relativ zum Ziel), wie ihn Prüfvermerke und <see cref="VerifiedSizes"/> führen.</summary>
     public static string VerifyKey(string relative) =>
         Path.Combine(Path.GetDirectoryName(relative) ?? "", NameFor(Path.GetFileNameWithoutExtension(relative)) + Path.GetExtension(relative));

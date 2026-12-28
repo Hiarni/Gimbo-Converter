@@ -526,8 +526,7 @@ public static class DuplicateCleaner
                 var size = new FileInfo(paths.Output).Length;
                 File.Delete(paths.Output);
                 result.Outputs.Add(paths.Output);
-                var verify = MarkList.VerifyFile(outputRoot!, paths.Output, size);
-                try { File.Delete(verify); DataStore.BackupDelete(outputRoot!, verify); } catch { }
+                MarkList.ForgetVerified(outputRoot!, paths.Output, size);
             }
             catch (Exception ex)
             {

@@ -180,20 +180,6 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
         L.T("Zu neu: die Datei hat sich während der Prüfung geändert (wird vielleicht noch geschrieben). Nichts verschoben, nichts vermerkt, beim nächsten Prüflauf erneut.",
             "Too new: the file changed during the check (may still be being written). Nothing moved, nothing noted, checked again next time."));
 
-    private static void ForgetVerified(string root, string marked, long size)
-    {
-        try
-        {
-            var f = MarkList.VerifyFile(root, marked, size);
-            if (!File.Exists(f)) return;
-            File.Delete(f);
-            DataStore.BackupDelete(root, f);
-        }
-        catch
-        {
-        }
-    }
-
     // ffmpeg kam nicht an die Datei (NAS kurz weg, von einem anderen Programm gesperrt): sagt nichts über die Datei.
     // Eine kaputte Datei meldet beim Öffnen "Invalid data found" und zählt weiter als Schaden. Nur der Grund hinter
     // "Error opening input:" zählt: die Zeile "Error opening input file <Pfad>." enthält den Pfad (z. B. "The Social Network").
@@ -313,7 +299,7 @@ public sealed class VerifyRun(Profile profile, FfmpegTools tools, IRunObserver o
 
         try { File.AppendAllText(ReportFile, $"{DateTime.Now:yyyy-MM-dd HH:mm}  DEFEKT  {file}{Environment.NewLine}"); } catch { }
         // Ein älterer Prüfvermerk (gleiche Größe) gilt nicht mehr: sonst übersähe der nächste Prüflauf die Datei.
-        if (marked is not null) ForgetVerified(root, marked, size);
+        if (marked is not null) MarkList.ForgetVerified(root, marked, size);
         if (!opt.DeleteBroken) return new FileEnd(Outcome.Error, L.T("Beschädigt. Im Prüfbericht vermerkt.", "Damaged. Noted in the verification report."));
         if (rel is null || marked is null)
             return new FileEnd(Outcome.Error, L.T("Beschädigt. Im Prüfbericht vermerkt, nicht verschoben: die Datei liegt nicht im Zielordner des Profils.",

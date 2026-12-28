@@ -13,7 +13,7 @@ public static partial class MarkCleanup
     private const string StampFile = "vermerke-aufgeraeumt.txt";
 
     // Liegt in der Ablage, sobald ein PC sie für mehrere Quellen nutzt: die anderen kennen vielleicht nur eine davon und hielten
-    // die Vermerke der übrigen für verwaist.
+    // die Vermerke der übrigen für verwaist. Wird wöchentlich erneuert und gilt sonst nach MinAge nicht mehr (Quelle nur umgestellt).
     private const string SeveralFile = "mehrere-quellen.txt";
 
     [GeneratedRegex(@"^(?<name>.+)\.(G\d+|CQ\d+_G\d+|QP[\d-]+_G\d+|ok_G\d+_\d+_\d+|fehler_\d+)\.txt$", RegexOptions.IgnoreCase)]
@@ -31,7 +31,7 @@ public static partial class MarkCleanup
             if (DataStore.HasSeveralSources(outputDir))
             {
                 var note = Path.Combine(DataStore.Marks(outputDir), SeveralFile);
-                if (!File.Exists(note)) DataStore.WriteFile(outputDir, note, f => File.WriteAllText(f, FileLock.ComputerName));
+                if (!NotedWithin(note, Every)) DataStore.WriteFile(outputDir, note, f => File.WriteAllText(f, FileLock.ComputerName));
                 return 0;
             }
             // Beim ersten Mal nur vormerken: eine Woche Zeit, damit die anderen PCs ihre Quellen melden.
@@ -57,7 +57,7 @@ public static partial class MarkCleanup
     // -1: gerade nicht sicher zu beurteilen (Ordner nicht erreichbar, mehrere Quellen teilen sich die Vermerke).
     public static int Run(string inputDir, string outputDir, DateTime olderThanUtc, CancellationToken ct)
     {
-        if (DataStore.HasSeveralSources(outputDir) || File.Exists(Path.Combine(DataStore.Marks(outputDir), SeveralFile)) || !Reachable(inputDir) || !Reachable(outputDir)) return -1;
+        if (DataStore.HasSeveralSources(outputDir) || NotedWithin(Path.Combine(DataStore.Marks(outputDir), SeveralFile), MinAge) || !Reachable(inputDir) || !Reachable(outputDir)) return -1;
         var n = 0;
         foreach (var (root, rx) in new[] { (DataStore.Marks(outputDir), MarkRx()), (DataStore.VerifyMarks(outputDir), VerifyRx()) })
         {
@@ -85,6 +85,8 @@ public static partial class MarkCleanup
     }
 
     // Leer heißt nicht eingehängt oder abgeräumt: dann sagt „fehlt“ nichts aus.
+    private static bool NotedWithin(string note, TimeSpan age) => File.Exists(note) && DateTime.UtcNow - File.GetLastWriteTimeUtc(note) < age;
+
     private static bool Reachable(string dir)
     {
         try { return Directory.Exists(dir) && Directory.EnumerateDirectories(dir).Any(d => !Scanner.ExcludedFolders.Contains(Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)) || Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any(); }
