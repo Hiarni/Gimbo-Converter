@@ -21,6 +21,8 @@ public sealed class StatsAndQualityTests(TestMedia m)
         var again = R("a", "Skipped", 1);
         again.Reason = "Quelle geändert";
         Assert.Equal(400, StatsSummary.StillOpen(400, open, at, [again]));
+        // Ohne Ausnahmeliste wird erfolglos Versuchtes erneut versucht.
+        Assert.Equal(300, StatsSummary.StillOpen(400, open, at, records, markList: false));
     }
 
     private (Profile P, string In, string Out) NewLibrary(params (string Rel, string Src)[] files)

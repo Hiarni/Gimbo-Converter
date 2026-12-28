@@ -66,10 +66,11 @@ public sealed class StatsSummary
 
     public double? DaysLeft(long openBytes) => SourceBytesPerDay > 0 && openBytes > 0 ? openBytes / SourceBytesPerDay : null;
 
-    /// <summary>Was seit der Analyse noch offen ist: Erledigtes und erfolglos Versuchtes (nicht klein genug, kommt nicht wieder dran) abgezogen.</summary>
-    public static long StillOpen(long openBytes, IReadOnlySet<string> open, DateTime analyzedLocal, IEnumerable<StatsRecord> records) =>
+    /// <summary>Was seit der Analyse noch offen ist: Erledigtes und erfolglos Versuchtes (nicht klein genug, kommt nicht wieder dran) abgezogen.
+    /// <paramref name="markList"/>: ohne Ausnahmeliste kommt auch erfolglos Versuchtes wieder dran.</summary>
+    public static long StillOpen(long openBytes, IReadOnlySet<string> open, DateTime analyzedLocal, IEnumerable<StatsRecord> records, bool markList = true) =>
         Math.Max(0, openBytes - records
-            .Where(r => (r.IsSuccess || r.Outcome == "Skipped" && !LibraryRun.ComesAgain(r.Reason)) && open.Contains(r.File) && r.TimeUtc.ToLocalTime() > analyzedLocal)
+            .Where(r => (r.IsSuccess || markList && r.Outcome == "Skipped" && !LibraryRun.ComesAgain(r.Reason)) && open.Contains(r.File) && r.TimeUtc.ToLocalTime() > analyzedLocal)
             .DistinctBy(r => r.File, StringComparer.OrdinalIgnoreCase).Sum(r => r.SourceBytes));
 
     public static DateTime? StartOf(StatsPeriod p, DateTime nowLocal) => p switch

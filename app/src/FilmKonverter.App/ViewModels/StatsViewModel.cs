@@ -196,7 +196,7 @@ public sealed partial class StatsViewModel(AppState app) : ObservableObject
         // Seit der Analyse Erledigtes abziehen: sonst stünde nach Tagen im Infobereich noch der alte Rest da.
         if (open is not null && app.Library.LastOpenFrom is { } from)
             open = StatsSummary.StillOpen(open.Value, from.Open, from.At,
-                from.Root.Equals(_openRoot, StringComparison.OrdinalIgnoreCase) ? _openRecords : _records);
+                from.Root.Equals(_openRoot, StringComparison.OrdinalIgnoreCase) ? _openRecords : _records, from.MarkList);
         Forecast = s.SourceBytesPerDay <= 0
             ? L.T("Prognose: sobald in den letzten 14 Tagen gearbeitet wurde.", "Forecast: as soon as there was work in the last 14 days.")
             : open is null
