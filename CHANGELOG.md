@@ -12,6 +12,22 @@
 
 </div>
 
+## 4.4.1
+
+- Umbenennen bietet den Wechsel zu Filmen oder Serien zuverlässiger an, wenn die falsche Art gewählt ist
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-2.svg" alt="2 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | „Zu Filmen wechseln“ und „Zu Serien wechseln“ erscheinen auch, wenn neben dem Video ein Sample oder Trailer liegt |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Filme werden im Modus Serien auch erkannt, wenn das Jahr nur im Ordnernamen steht |
+
+</details>
+
 ## 4.4.0
 
 - Neues Design „Warm“: heller Grund in Leinen und Braun, für Fenster, Hinweise und die Karte im Infobereich

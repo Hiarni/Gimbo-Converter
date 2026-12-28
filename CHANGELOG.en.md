@@ -12,6 +12,22 @@
 
 </div>
 
+## 4.4.1
+
+- Rename offers to switch to Movies or Series more reliably when the wrong kind is selected
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-2.svg" alt="2 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | “Switch to Movies” and “Switch to Series” also appear when there is a sample or trailer next to the video |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | In the Series mode, movies are also recognised when the year is only in the folder name |
+
+</details>
+
 ## 4.4.0
 
 - New theme “Warm”: a light background in linen and brown, for windows, notices and the tray card
