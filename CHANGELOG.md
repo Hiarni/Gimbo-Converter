@@ -12,6 +12,11 @@
 
 </div>
 
+## 4.5.0
+
+- Prüfung nach dem Kodieren auf eigene Gefahr überspringbar: dauerhaft im Profil („Fertige Dateien prüfen“) oder per Knopf an der laufenden Datei
+- Ungeprüfte Dateien stehen als „nicht geprüft“ im Ergebnis, der Prüflauf unter „Werkzeuge“ kann das nachholen
+
 ## 4.4.1
 
 - Umbenennen bietet den Wechsel zu Filmen oder Serien zuverlässiger an, wenn die falsche Art gewählt ist

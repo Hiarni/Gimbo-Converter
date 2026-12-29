@@ -12,6 +12,11 @@
 
 </div>
 
+## 4.5.0
+
+- The check after encoding can be skipped at your own risk: permanently in the profile (“Check finished files”) or with a button on the running file
+- Unchecked files are shown as “not checked” in the results, the verification under “Tools” can catch up on it
+
 ## 4.4.1
 
 - Rename offers to switch to Movies or Series more reliably when the wrong kind is selected
