@@ -91,6 +91,23 @@ public sealed class LibraryRun : IFileSkip
         return true;
     }
 
+    // Je Platz: Abbruchsignal nur für die Prüfung der fertigen Datei.
+    private readonly ConcurrentDictionary<int, CancellationTokenSource> _checkCts = new();
+
+    /// <summary>Bricht nur die Prüfung der fertigen Datei auf diesem Platz ab; die Datei wird ungeprüft übernommen. false: dort wird gerade nichts oder eine andere geprüft.</summary>
+    public bool SkipCheck(int slot, int number)
+    {
+        CancellationTokenSource? cts;
+        lock (_pauseLock)
+        {
+            if (!_checkCts.TryGetValue(slot, out cts) || _fileNo.GetValueOrDefault(slot) != number) return false;
+            _slotPaused.TryRemove(slot, out _);
+        }
+        try { _ = cts.CancelAsync(); }
+        catch (ObjectDisposedException) { return false; }
+        return true;
+    }
+
     /// <summary>Hält nur die Datei auf diesem Platz an (ffmpeg), die anderen laufen weiter.</summary>
     public bool PauseFile(int slot)
     {
@@ -1812,10 +1829,20 @@ public sealed class LibraryRun : IFileSkip
             int? sourceDamaged = null;
             // Kopiertes Video immer ganz: ein Schaden der Quelle weiter hinten bekäme sonst keinen Vermerk, und jeder Prüflauf
             // meldete die Datei als defekt und ließe sie neu bauen.
-            var fullDecode = _p.FullDecodeTest || plan.VideoCopy;
-            var dres = await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath,
+            var unverified = _p.SkipDecodeTest;
+            var fullDecode = !unverified && (_p.FullDecodeTest || plan.VideoCopy);
+            using var checkCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            bool CheckSkipped() => checkCts.IsCancellationRequested && !ct.IsCancellationRequested;
+            _checkCts[slot] = checkCts;
+            var dres = unverified ? new RunResult(0, false, "", false, []) : await RunFfmpegAsync(slot, new FfmpegRun(_tools.FfmpegPath,
                 ArgsBuilder.BuildDecodeTest(paths.Temp, fullDecode, FfmpegTools.NullTarget), decodeOptions),
-                "Decode", fullDecode, ct).ConfigureAwait(false);
+                "Decode", fullDecode, checkCts.Token).ConfigureAwait(false);
+            // Von Hand übersprungen: was bis dahin gemeldet wurde, zählt trotzdem.
+            if (dres.Cancelled && CheckSkipped())
+            {
+                unverified = true;
+                dres = dres with { Cancelled = false, ExitCode = 0 };
+            }
             if (dres.Cancelled) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
             if (!dres.Started) { DeleteTempIfOwned(fileLock, paths); return FfmpegNotStarted(dres, state); }
             if (dres.Stalled)
@@ -1845,7 +1872,14 @@ public sealed class LibraryRun : IFileSkip
                 // Auch mit Fehlercode: über der Fehlerquote bricht ffmpeg ab, bei Quelle und Kopie gleich.
                 if (plan.VideoCopy && decodeErrors.Count > 0)
                 {
-                    var (same, hung) = await CopiedVideoNotWorseAsync(slot, source, paths.Temp, decodeOptions, dres.ExitCode != 0, ct).ConfigureAwait(false);
+                    bool? same = null;
+                    var hung = false;
+                    try
+                    {
+                        if (!unverified) (same, hung) = await CopiedVideoNotWorseAsync(slot, source, paths.Temp, decodeOptions, dres.ExitCode != 0, checkCts.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (CheckSkipped()) { }
+                    if (unverified || CheckSkipped()) (unverified, same, hung) = (true, true, false);
                     if (ct.IsCancellationRequested) { DeleteTempIfOwned(fileLock, paths); return (new FileEnd(Outcome.Cancelled, L.T("Abgebrochen.", "Cancelled.")), null); }
                     if (hung)
                     {
@@ -1868,24 +1902,34 @@ public sealed class LibraryRun : IFileSkip
                     DeleteTempIfOwned(fileLock, paths);
                     return (new FileEnd(Outcome.Error, L.T("Prüfung: Datei ist beschädigt (Fehler beim Dekodieren).", "Check: file is damaged (decoding errors).")), null);
                 }
-                Info(L.T("Hinweis", "Note"), L.T("Das Video ist unverändert übernommen und war im Original schon so beschädigt, das Ergebnis ist nicht schlechter.", "The video is copied unchanged and was already damaged like this in the original, the result is not worse."), LineKind.Warn);
-                sourceDamaged = Math.Max(decodeErrors.Count, dres.DecodeErrorCount);
+                if (unverified)
+                {
+                    Info(L.T("Hinweis", "Note"), L.T("Fehler im unverändert übernommenen Video gefunden, der Vergleich mit dem Original wurde übersprungen.", "Errors found in the video copied unchanged, the comparison with the original was skipped."), LineKind.Warn);
+                }
+                else
+                {
+                    Info(L.T("Hinweis", "Note"), L.T("Das Video ist unverändert übernommen und war im Original schon so beschädigt, das Ergebnis ist nicht schlechter.", "The video is copied unchanged and was already damaged like this in the original, the result is not worse."), LineKind.Warn);
+                    sourceDamaged = Math.Max(decodeErrors.Count, dres.DecodeErrorCount);
+                }
             }
+            else if (unverified) Info("Test", _p.SkipDecodeTest ? L.T("laut Profil übersprungen, Datei ist nicht geprüft", "skipped as set in the profile, file is not checked") : L.T("von Hand übersprungen, Datei ist nicht vollständig geprüft", "skipped by hand, file is not fully checked"), LineKind.Warn);
             else Info("Test", fullDecode ? L.T("vollständig dekodiert, keine Fehler", "fully decoded, no errors") : L.T("Anfang dekodiert, keine Fehler", "beginning decoded, no errors"), LineKind.Ok);
 
-            if (_p.SsimCheck && !plan.VideoCopy && outInfo?.Video is { } sv)
+            if (_p.SsimCheck && !plan.VideoCopy && !CheckSkipped() && outInfo?.Video is { } sv)
             {
                 SsimResult? q = null;
                 try
                 {
-                    q = await QualityCheck.MeasureAsync(_tools, source, paths.Temp, plan, sv.Width, sv.Height, 0, outInfo.DurationSeconds > 0 ? outInfo.PlaySeconds : media.PlaySeconds, _p.SsimSamples, ct,
+                    q = await QualityCheck.MeasureAsync(_tools, source, paths.Temp, plan, sv.Width, sv.Height, 0, outInfo.DurationSeconds > 0 ? outInfo.PlaySeconds : media.PlaySeconds, _p.SsimSamples, checkCts.Token,
                         run: MeasureRunner(slot), sourceSeeksByTimestamps: media.DurationFromTimestamps).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     Info(L.T("Qualität", "Quality"), ex.Message, LineKind.Dim);
                 }
-                if (q is null) Info(L.T("Qualität", "Quality"), L.T("SSIM nicht messbar", "SSIM not measurable"), LineKind.Dim);
+                catch (OperationCanceledException) when (CheckSkipped()) { }
+                if (q is null && CheckSkipped()) Info(L.T("Qualität", "Quality"), L.T("Messung von Hand übersprungen", "measurement skipped by hand"), LineKind.Dim);
+                else if (q is null) Info(L.T("Qualität", "Quality"), L.T("SSIM nicht messbar", "SSIM not measurable"), LineKind.Dim);
                 else
                 {
                     facts.Ssim = q;
@@ -1897,6 +1941,8 @@ public sealed class LibraryRun : IFileSkip
                     Info(L.T("Qualität", "Quality"), q.Text + low, facts.SsimLow ? LineKind.Warn : LineKind.Ok);
                 }
             }
+
+            _checkCts.TryRemove(slot, out _);
 
             // Galt die vorhandene Datei als unlesbar, vor dem Ersetzen noch einmal nachsehen: war es nur ein Aussetzer,
             // gelten die Schutzregeln (Grenze, nicht kleiner als vorhanden) wieder.
@@ -2041,13 +2087,14 @@ public sealed class LibraryRun : IFileSkip
             CopySidecars(source, paths);
             // Ohne vollständige Prüfung ist die Fehlerzahl der ganzen Datei unbekannt: die legt der erste Prüflauf fest.
             if (sourceDamaged is { } found) MarkList.MarkSourceDamaged(paths.OutputRoot, paths.Output, newBytes, fullDecode ? found : null);
-            if (fullDecode) MarkList.MarkVerified(paths.OutputRoot, paths.Output, newBytes, "beim Kodieren");
+            if (fullDecode && !unverified) MarkList.MarkVerified(paths.OutputRoot, paths.Output, newBytes, "beim Kodieren");
             if (newBytes * 100d / srcBytes <= Limit || plan.VideoCopy || existingBroken) MarkList.MarkOk(paths, tag, srcBytes, newBytes);
 
             // Wird eine kaputte Zieldatei (oder nur der Ton) durch eine größere ersetzt, ist nichts gespart: nie negativ zählen.
             var gain = Math.Max(0, (replace ? oldBytes : srcBytes) - newBytes);
             facts.OutputBytes = newBytes;
-            var msg = paths.RelativeOutput + (facts.SsimLow ? L.T(" · Qualität auffällig (SSIM)", " · quality looks low (SSIM)") : plan.VideoCopy ? L.T(" · nur Ton", " · audio only") : "");
+            var msg = paths.RelativeOutput + (facts.SsimLow ? L.T(" · Qualität auffällig (SSIM)", " · quality looks low (SSIM)") : plan.VideoCopy ? L.T(" · nur Ton", " · audio only") : "")
+                + (unverified ? L.T(" · nicht geprüft", " · not checked") : "");
             return replace
                 ? (new FileEnd(Outcome.Replaced, msg, gain), null)
                 : (new FileEnd(Outcome.Encoded, msg, gain), null);
@@ -2072,6 +2119,7 @@ public sealed class LibraryRun : IFileSkip
         }
         finally
         {
+            _checkCts.TryRemove(slot, out _);
             _writing.TryRemove(slot, out _);
             if (coverDir is not null) try { if (Directory.Exists(coverDir)) Directory.Delete(coverDir, true); } catch { }
         }

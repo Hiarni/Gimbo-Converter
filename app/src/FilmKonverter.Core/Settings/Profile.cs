@@ -31,6 +31,14 @@ public enum ForcedSubtitleMode
     First,
 }
 
+/// <summary>Wie genau die fertige Datei vor dem Übernehmen dekodiert wird.</summary>
+public enum OutputCheck
+{
+    Full,
+    Start,
+    Skip,
+}
+
 public enum DeinterlaceMode
 {
     Auto,
@@ -215,6 +223,16 @@ public sealed class Profile : IJsonOnDeserialized
     public bool UseMarkList { get; set; } = true;
 
     public bool FullDecodeTest { get; set; } = true;
+
+    /// <summary>Auf eigene Gefahr: fertige Dateien gar nicht dekodieren. Spuren, Laufzeit und Größe werden trotzdem verglichen.</summary>
+    public bool SkipDecodeTest { get; set; }
+
+    [JsonIgnore]
+    public OutputCheck OutputCheck
+    {
+        get => SkipDecodeTest ? OutputCheck.Skip : FullDecodeTest ? OutputCheck.Full : OutputCheck.Start;
+        set => (SkipDecodeTest, FullDecodeTest) = (value == OutputCheck.Skip, value == OutputCheck.Full);
+    }
 
     public int LockStaleHours { get; set; } = 24;
 

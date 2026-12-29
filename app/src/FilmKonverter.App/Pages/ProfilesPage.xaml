@@ -368,10 +368,11 @@
                             <c:SettingCard Header="{l:T 'Gemeinsame Ausnahmeliste', 'Shared skip list'}" Description="{l:T 'Was nicht klein genug wurde, wird nicht erneut versucht', 'What did not get small enough is not tried again'}" Icon="Filter24">
                                 <ui:ToggleSwitch IsChecked="{Binding Selected.UseMarkList}" />
                             </c:SettingCard>
-                            <c:SettingCard Header="{l:T 'Ganze Ausgabedatei streng dekodieren', 'Strictly decode the whole output'}" Description="{l:T 'An: jede neue Datei wird von Anfang bis Ende geprüft, bevor sie zählt. Aus: nur die ersten Bilder werden geprüft, ein Schaden weiter hinten bleibt unbemerkt (schneller)', 'On: every new file is checked from start to end before it counts. Off: only the first frames are checked, damage further in goes unnoticed (faster)'}" Icon="ShieldCheckmark24">
-                                <ui:ToggleSwitch IsChecked="{Binding Selected.FullDecodeTest}" />
+                            <c:SettingCard Header="{l:T 'Fertige Dateien prüfen', 'Check finished files'}" Description="{Binding CheckText}" Icon="ShieldCheckmark24">
+                                <ListBox AutomationProperties.Name="{l:T 'Fertige Dateien prüfen', 'Check finished files'}" DisplayMemberPath="Text" ItemsSource="{Binding Checks}" SelectedValue="{Binding Check}" SelectedValuePath="Check" Style="{StaticResource SegmentList}" />
                             </c:SettingCard>
                         </c:SettingGroup>
+                        <c:UiInfoBar Margin="0,10,0,4" Text="{Binding CheckWarning}" Tone="Warn" />
                         <TextBlock Style="{StaticResource GroupTitle}" Text="{l:T 'Qualitätskontrolle', 'Quality control'}" />
                         <c:SettingGroup>
                             <c:SettingCard Header="{l:T 'Bildqualität stichprobenartig messen (SSIM)', 'Measure picture quality by samples (SSIM)'}" Description="{l:T 'Vergleicht ein paar Stellen mit dem Original. Auffällige Dateien landen in der Problemliste, gelöscht wird nichts', 'Compares a few spots with the original. Files that stand out go to the problem list, nothing is deleted'}" Icon="ImageSearch24">

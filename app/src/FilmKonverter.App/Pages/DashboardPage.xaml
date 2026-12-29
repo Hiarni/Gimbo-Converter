@@ -337,17 +337,30 @@
                                             <TextBlock MinWidth="84" VerticalAlignment="Center" DockPanel.Dock="Right" FontSize="20" Style="{StaticResource Num}" Text="{Binding PercentText}" TextAlignment="Right" />
                                             <ProgressBar VerticalAlignment="Center" IsIndeterminate="{Binding StageIndeterminate}" Value="{Binding StagePercent}" />
                                         </DockPanel>
-                                        <WrapPanel Margin="0,6,0,0">
-                                            <TextBlock Margin="0,0,22,2" Style="{StaticResource Muted}">
-                                                <Run Text="{l:T 'Rest', 'Left'}" />
-                                                <Run FontFamily="{StaticResource NumFont}" FontWeight="SemiBold" Foreground="{DynamicResource Text1}" Text="{Binding EtaText, Mode=OneWay}" />
-                                            </TextBlock>
-                                            <TextBlock Margin="0,0,22,2" Style="{StaticResource Muted}" Visibility="{Binding EstimateText, Converter={StaticResource TextVis}}">
-                                                <Run Text="{l:T 'Erwartet', 'Expected'}" />
-                                                <Run FontWeight="SemiBold" Foreground="{Binding EstimateWarn, Converter={StaticResource WarnBrush}}" Text="{Binding EstimateText, Mode=OneWay}" />
-                                            </TextBlock>
-                                            <TextBlock Margin="0,0,22,2" VerticalAlignment="Center" Style="{StaticResource Faint}" Text="{Binding StatsText}" Visibility="{Binding StatsText, Converter={StaticResource TextVis}}" />
-                                        </WrapPanel>
+                                        <DockPanel>
+                                            <ui:Button
+                                                Margin="12,8,0,0"
+                                                VerticalAlignment="Top"
+                                                AutomationProperties.Name="{l:T 'Prüfung dieser Datei überspringen', 'Skip the check of this file'}"
+                                                Command="{Binding DataContext.SkipCheckCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                Content="{l:T 'Prüfung überspringen', 'Skip check'}"
+                                                DockPanel.Dock="Right"
+                                                Icon="{ui:SymbolIcon ShieldDismiss24}"
+                                                ToolTip="{l:T 'Fertig kodierte Datei auf eigene Gefahr ungeprüft übernehmen', 'Keep the encoded file unchecked at your own risk'}"
+                                                Visibility="{Binding CanSkipCheck, Converter={StaticResource BoolVis}}" />
+                                            <WrapPanel Margin="0,6,0,0">
+                                                <TextBlock Margin="0,0,22,2" Style="{StaticResource Muted}">
+                                                    <Run Text="{l:T 'Rest', 'Left'}" />
+                                                    <Run FontFamily="{StaticResource NumFont}" FontWeight="SemiBold" Foreground="{DynamicResource Text1}" Text="{Binding EtaText, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <TextBlock Margin="0,0,22,2" Style="{StaticResource Muted}" Visibility="{Binding EstimateText, Converter={StaticResource TextVis}}">
+                                                    <Run Text="{l:T 'Erwartet', 'Expected'}" />
+                                                    <Run FontWeight="SemiBold" Foreground="{Binding EstimateWarn, Converter={StaticResource WarnBrush}}" Text="{Binding EstimateText, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <TextBlock Margin="0,0,22,2" VerticalAlignment="Center" Style="{StaticResource Faint}" Text="{Binding StatsText}" Visibility="{Binding StatsText, Converter={StaticResource TextVis}}" />
+                                            </WrapPanel>
+                                        </DockPanel>
                                     </StackPanel>
                                     <ToggleButton
                                         Margin="0,6,0,0"

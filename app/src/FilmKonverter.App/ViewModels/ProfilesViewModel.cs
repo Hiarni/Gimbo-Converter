@@ -14,6 +14,7 @@ public sealed record OrderOption(FileOrder Order, string Text);
 public sealed record ForcedOption(ForcedSubtitleMode Mode, string Text);
 public sealed record ResolutionOption(int Width, int Height, string Text);
 public sealed record IntOption(int Value, string Text);
+public sealed record CheckOption(OutputCheck Check, string Text);
 public sealed record DeinterlaceOption(DeinterlaceMode Mode, string Text);
 public sealed record AudioTargetOption(AudioTarget Target, string Text);
 public sealed record CodecOption(VideoCodec Codec, string Text);
@@ -185,7 +186,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         nameof(Quality), nameof(QpI), nameof(QpP), nameof(AqStrength), nameof(Lookahead), nameof(SelectedSummary), nameof(EarlyAbortPercent), nameof(EarlyAbortText), nameof(HdrHint),
         nameof(ForcedMode), nameof(Target), nameof(ForcedHint), nameof(Name), nameof(Resolution), nameof(IsCustomResolution), nameof(CustomWidth),
         nameof(CustomHeight), nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(SsimMinText), nameof(TargetSsimText),
-        nameof(TargetCodec), nameof(CodecHint),
+        nameof(TargetCodec), nameof(CodecHint), nameof(Check), nameof(CheckText), nameof(CheckWarning),
         nameof(InputDir), nameof(OutputDir))]
     private Profile? _selected;
 
@@ -466,6 +467,36 @@ public sealed partial class ProfilesViewModel : ObservableObject
         ? L.T("Frühabbruch aus: es wird immer bis zum Ende kodiert. Fertige Dateien werden trotzdem mit der Grenze verglichen.", "Early abort off: always encodes to the end. Finished files are still checked against the limit.")
         : L.T($"Bricht ab, sobald absehbar ist, dass die neue Datei über {Selected.EarlyAbortPercent} % der Quelle liegt, und verwirft fertige Dateien über der Grenze.", $"Aborts as soon as it is foreseeable that the new file will exceed {Selected.EarlyAbortPercent} % of the source, and discards finished files above the limit.");
 
+    public IReadOnlyList<CheckOption> Checks { get; } =
+    [
+        new(OutputCheck.Full, L.T("Vollständig", "Complete")),
+        new(OutputCheck.Start, L.T("Nur Anfang", "Start only")),
+        new(OutputCheck.Skip, L.T("Überspringen", "Skip")),
+    ];
+
+    public OutputCheck Check
+    {
+        get => Selected?.OutputCheck ?? OutputCheck.Full;
+        set
+        {
+            if (Selected is null || Selected.OutputCheck == value) return;
+            Selected.OutputCheck = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CheckText));
+            OnPropertyChanged(nameof(CheckWarning));
+        }
+    }
+
+    public string CheckText => Check switch
+    {
+        OutputCheck.Full => L.T("Jede neue Datei wird von Anfang bis Ende dekodiert, bevor sie zählt.", "Every new file is decoded from start to end before it counts."),
+        OutputCheck.Start => L.T("Nur die ersten Bilder werden dekodiert, ein Schaden weiter hinten bleibt unbemerkt (schneller).", "Only the first frames are decoded, damage further in goes unnoticed (faster)."),
+        _ => L.T("Neue Dateien werden nicht dekodiert. Spuren, Laufzeit und Größe werden weiter verglichen.", "New files are not decoded. Tracks, duration and size are still compared."),
+    };
+
+    public string CheckWarning => Check != OutputCheck.Skip ? "" : L.T("Auf eigene Gefahr: Beschädigte Dateien bleiben unbemerkt. Lösche die Originale erst nach einem Prüflauf (Werkzeuge).",
+        "At your own risk: damaged files go unnoticed. Only delete the originals after a verification (Tools).");
+
     public string SsimMinText
     {
         get => Selected?.SsimMin.ToString("0.00#", Fmt.De) ?? "";
@@ -703,7 +734,7 @@ public sealed partial class ProfilesViewModel : ObservableObject
         OnPropertyChanged(nameof(Selected));
         foreach (var n in new[] { nameof(SelectedSummary), nameof(ExtensionsText), nameof(Quality), nameof(QpI), nameof(QpP), nameof(AqStrength), nameof(Lookahead), nameof(Order), nameof(Basis), nameof(Encoder), nameof(IsAmf), nameof(IsNotAmf), nameof(IsNvenc), nameof(IsCpu), nameof(IsQsv), nameof(HasPresetChoice), nameof(QualityLabel), nameof(QualityHint), nameof(ForcedMode), nameof(Target), nameof(Resolution), nameof(IsCustomResolution),
                      nameof(MaxFps), nameof(DeinterlaceValue), nameof(TenBit), nameof(HardwareDecode), nameof(GpuPipeline), nameof(InputDir), nameof(OutputDir),
-                     nameof(TargetCodec), nameof(CodecHint), nameof(EarlyAbortPercent), nameof(EarlyAbortText) })
+                     nameof(TargetCodec), nameof(CodecHint), nameof(EarlyAbortPercent), nameof(EarlyAbortText), nameof(Check), nameof(CheckText), nameof(CheckWarning) })
             OnPropertyChanged(n);
         Persist();
         _ = CheckAsync();

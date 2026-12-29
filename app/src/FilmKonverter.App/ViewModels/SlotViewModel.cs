@@ -98,6 +98,9 @@ public sealed partial class SlotViewModel : ObservableObject
     [ObservableProperty] private bool _canSkip;
     [ObservableProperty] private bool _canPause;
 
+    /// <summary>Die fertige Datei wird gerade geprüft und das lässt sich überspringen (nur beim Komprimieren).</summary>
+    [ObservableProperty] private bool _canSkipCheck;
+
     /// <summary>So lange bleibt die Karte nach dem Ende einer Datei stehen, falls gleich die nächste beginnt.</summary>
     public static TimeSpan HideDelay { get; set; } = TimeSpan.FromSeconds(2);
 
@@ -124,9 +127,18 @@ public sealed partial class SlotViewModel : ObservableObject
         CurrentPosition = L.T($"Datei {start.Number.ToString("N0", Fmt.De)} / {start.Total.ToString("N0", Fmt.De)}", $"File {start.Number.ToString("N0", Fmt.De)} / {start.Total.ToString("N0", Fmt.De)}");
     }
 
+    private bool _checkSkipped;
+
+    public void CheckSkipped()
+    {
+        _checkSkipped = true;
+        CanSkipCheck = false;
+    }
+
     public void Finish()
     {
         Busy = false;
+        CanSkipCheck = false;
         HasStage = false;
         Fraction = 0;
         Paused = false;
@@ -152,6 +164,8 @@ public sealed partial class SlotViewModel : ObservableObject
     private void ClearProgress()
     {
         HasStage = false;
+        CanSkipCheck = false;
+        _checkSkipped = false;
         StageName = "";
         StagePercent = 0;
         StageIndeterminate = false;
@@ -205,6 +219,9 @@ public sealed partial class SlotViewModel : ObservableObject
             "Decode" => L.T("Prüfen", "Checking"),
             _ => stage,
         };
+        // Nach einem neuen Versuch derselben Datei gilt der Klick von vorhin nicht mehr.
+        if (stage != "Decode") _checkSkipped = false;
+        CanSkipCheck = stage == "Decode" && kind is RunKind.Library or RunKind.Queue && !_checkSkipped;
         StageIndeterminate = pi.Fraction < 0;
         StagePercent = pi.Fraction < 0 ? 0 : pi.Fraction * 100;
         Fraction = RunProgress.SlotFraction(kind, stage, pi, Fraction);

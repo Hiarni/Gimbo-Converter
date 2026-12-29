@@ -987,6 +987,23 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         _app.WriteLog("Von Hand uebersprungen: " + slot.CurrentName);
     }
 
+    /// <summary>Nur die Prüfung der fertigen Datei überspringen: sie wird ungeprüft übernommen.</summary>
+    [RelayCommand]
+    private void SkipCheck(SlotViewModel? slot)
+    {
+        if (slot is not { Busy: true, CanSkipCheck: true, Current: not null } || _library is not { } run) return;
+        var number = slot.RunNumber;
+        var name = Path.GetFileName(slot.CurrentName);
+        if (!Dialog.Ask(L.T($"Prüfung von „{name}“ überspringen? Die neue Datei wird auf eigene Gefahr ungeprüft übernommen, ein Schaden darin bliebe unbemerkt. Das Original bleibt erhalten, und der Prüflauf unter „Werkzeuge“ kann die Prüfung nachholen.",
+                             $"Skip the check of “{name}”? The new file is kept unchecked at your own risk, damage in it would go unnoticed. The original is kept, and the verification under “Tools” can catch up on the check."))) return;
+        // Während der Rückfrage kann die Prüfung fertig geworden und die nächste Datei nachgerückt sein.
+        if (!slot.Busy || slot.RunNumber != number) return;
+        if (!run.SkipCheck(slot.Slot, number)) return;
+        slot.CheckSkipped();
+        StatusText = L.T($"Prüfung übersprungen: {name}", $"Check skipped: {name}");
+        _app.WriteLog("Pruefung von Hand uebersprungen: " + slot.CurrentName);
+    }
+
     /// <summary>Nur diese Datei anhalten oder fortsetzen. Läuft nur eine Datei, ist das dasselbe wie Pause für den ganzen Lauf.</summary>
     [RelayCommand]
     private void PauseFile(SlotViewModel? slot)
