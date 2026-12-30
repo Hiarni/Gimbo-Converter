@@ -179,7 +179,11 @@ public static class DuplicateCleaner
                 if (delete is not null) break;
                 if (Native.SameFile(o.Path, x.Path)) continue;
                 (delete, _) = await JudgeAsync(tools, o, x, tol, names[x.Path] == names[o.Path], ct).ConfigureAwait(false);
-                if (delete is not null) original = o;
+                if (delete is not null)
+                {
+                    original = o;
+                    delete += L.T($", dafür bleibt {Path.GetFileName(o.Path)}", $", {Path.GetFileName(o.Path)} stays instead");
+                }
             }
             if (delete is not null)
             {
@@ -563,7 +567,8 @@ public static class DuplicateCleaner
                 if (PathComparer.Equals(paths.Output, keepPaths.Output) || keeps.Contains(paths.Output)) continue;
                 if (Scanner.IsInside(paths.Output, inputRoot!) && !Scanner.IsInside(outputRoot!, inputRoot!)) continue;
                 if (OtherVideoWithStem(d.File, exts)) continue;
-                if (!Rename.RenamePlanner.TargetReachable(new Rename.RenameLibrary(inputRoot!, outputRoot!)))
+                // Nur Laufwerk oder Freigabe: ein noch nie angelegter Zielordner ist kein Fehler.
+                if (Path.GetPathRoot(Path.GetFullPath(outputRoot!)) is { Length: > 0 } drive && !Directory.Exists(drive))
                     throw new IOException(L.T("Zielordner nicht erreichbar", "target folder not reachable"));
                 MarkList.Clear(outputRoot!, paths.Output);
                 if (!File.Exists(paths.Output) || Exists(paths.Lock)) continue;
@@ -579,8 +584,15 @@ public static class DuplicateCleaner
                     var source = new FileInfo(f);
                     if (!copy.Exists || PathComparer.Equals(copy.FullName, source.FullName) || copy.Length != source.Length
                         || (copy.LastWriteTimeUtc - source.LastWriteTimeUtc).Duration() > TimeSpan.FromSeconds(2)) continue;
-                    copy.Delete();
-                    result.Sidecars.Add(copy.FullName);
+                    try
+                    {
+                        copy.Delete();
+                        result.Sidecars.Add(copy.FullName);
+                    }
+                    catch (Exception ex)
+                    {
+                        result.Errors.Add(L.T($"{copy.Name}: Kopie im Zielordner nicht gelöscht ({ex.Message})", $"{copy.Name}: copy in the target folder not deleted ({ex.Message})"));
+                    }
                 }
             }
             catch (Exception ex)

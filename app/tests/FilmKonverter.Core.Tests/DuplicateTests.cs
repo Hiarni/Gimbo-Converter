@@ -903,6 +903,7 @@ public sealed class DuplicateTests(DuplicateMedia m)
         var lib = NewLibrary((low, tiny), (small, m.Reencoded), (big, m.Original));
         var (_, plan, result) = await Clean(lib);
         Assert.Equal(lib.Source(small), Of(plan, lib.Source(big)).Keep);
+        Assert.Contains(Path.GetFileName(small), Of(plan, lib.Source(big)).Why);
         Assert.Equal(lib.Source(big), Assert.Single(result.Deleted).File);
         AssertAllThere(lib, low, small);
     }
@@ -928,8 +929,12 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Put(output, "Film.German.mkv", "Ausgabe");
         var copy = Put(output, "Film.German.de.srt", "Text");
         var edited = Put(output, "Film.German.nfo", "von Hand geändert");
+        Put(input, "Film.German.ass", "geschützt");
+        var locked = Put(output, "Film.German.ass", "geschützt");
+        File.SetAttributes(locked, FileAttributes.ReadOnly);
         var r = DuplicateCleaner.Execute([Del(big, small)], input, output);
-        Assert.Empty(r.Errors);
+        File.SetAttributes(locked, FileAttributes.Normal);
+        Assert.StartsWith("Film.German.ass:", Assert.Single(r.Errors));
         Assert.Single(r.Outputs);
         Assert.Equal([copy], r.Sidecars);
         Assert.False(File.Exists(copy));
@@ -937,7 +942,13 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.True(File.Exists(srt));
 
         big = Put(input, "Film.German.mkv", "grosse Fassung");
-        r = DuplicateCleaner.Execute([Del(big, small)], input, Path.Combine(root, "weg", "Ziel"));
+        r = DuplicateCleaner.Execute([Del(big, small)], input, Path.Combine(root, "noch", "nie"));
+        Assert.Single(r.Deleted);
+        Assert.Empty(r.Errors);
+
+        big = Put(input, "Film.German.mkv", "grosse Fassung");
+        var free = Enumerable.Range('D', 23).Select(c => $@"{(char)c}:\").First(d => !Directory.Exists(d));
+        r = DuplicateCleaner.Execute([Del(big, small)], input, free + "Ziel");
         Assert.Single(r.Deleted);
         Assert.Single(r.Errors);
     }

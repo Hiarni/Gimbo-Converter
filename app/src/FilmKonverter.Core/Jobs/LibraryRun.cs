@@ -1831,7 +1831,8 @@ public sealed class LibraryRun : IFileSkip
             // meldete die Datei als defekt und ließe sie neu bauen.
             // Liegt eine frühere Fassung in _Defekt, wird trotzdem geprüft: sonst verschöbe jeder Prüflauf die Datei und jeder Lauf baute sie ungeprüft neu.
             var unverified = _p.SkipDecodeTest && !File.Exists(Path.Combine(paths.OutputRoot, LibraryPaths.BrokenFolder, paths.RelativeOutput));
-            var fullDecode = !unverified && (_p.FullDecodeTest || plan.VideoCopy);
+            // Dann ganz, wie der Prüflauf: der Schaden kann hinter dem Anfang liegen.
+            var fullDecode = !unverified && (_p.FullDecodeTest || _p.SkipDecodeTest || plan.VideoCopy);
             using var checkCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             bool CheckSkipped() => checkCts.IsCancellationRequested && !ct.IsCancellationRequested;
             _checkCts[slot] = checkCts;

@@ -109,6 +109,20 @@ public sealed class PruefungUeberspringenTests(TestMedia m) : TempDirs
     }
 
     [Fact]
+    public async Task Frueher_als_defekt_verschobene_Datei_wird_trotz_Ueberspringen_ganz_geprueft()
+    {
+        var (p, paths) = Library(m.Long720);
+        p.OutputCheck = OutputCheck.Skip;
+        var broken = Path.Combine(p.OutputDir, LibraryPaths.BrokenFolder, paths.RelativeOutput);
+        Directory.CreateDirectory(Path.GetDirectoryName(broken)!);
+        File.WriteAllText(broken, "x");
+        var obs = await Run(p);
+        Assert.Equal(Outcome.Encoded, Assert.Single(obs.Ends).Outcome);
+        Assert.Matches("vollständig dekodiert|fully decoded", obs.Text);
+        Assert.True(Verified(p, paths));
+    }
+
+    [Fact]
     public async Task Ohne_Ueberspringen_bleibt_alles_wie_bisher()
     {
         var (p, paths) = Library(m.Long720);
