@@ -851,10 +851,11 @@ public sealed class DuplicateTests(DuplicateMedia m)
     [Fact]
     public void Erzwungene_Untertitel_oder_Kommentarton_ersetzen_keine_vollstaendigen()
     {
-        static StreamInfo Track(string type, string lang, bool forced = false, bool sdh = false, bool comment = false) => new()
+        static StreamInfo Track(string type, string lang, bool forced = false, bool sdh = false, bool comment = false, string title = "", int entries = 0) => new()
         {
             Index = 5, CodecType = type, CodecName = type == "audio" ? "ac3" : "subrip", Channels = type == "audio" ? 2 : 0,
-            IsForced = forced, IsHearingImpaired = sdh, IsComment = comment, Tags = new(StringComparer.OrdinalIgnoreCase) { ["language"] = lang },
+            IsForced = forced, IsHearingImpaired = sdh, IsComment = comment,
+            Tags = new(StringComparer.OrdinalIgnoreCase) { ["language"] = lang, ["title"] = title, ["NUMBER_OF_FRAMES-eng"] = entries > 0 ? entries.ToString() : "" },
         };
         static MediaInfo With(params StreamInfo[] tracks)
         {
@@ -877,6 +878,41 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.NotNull(Why(comment, film));
         Assert.NotNull(Why(film, comment));
         Assert.Null(Why(comment, comment));
+        // Gleich viele Spuren jeder Art, aber deutsch nur als Kommentar.
+        static MediaInfo Only(params StreamInfo[] audio)
+        {
+            var b = Info(2700);
+            return new MediaInfo { Path = b.Path, DurationSeconds = b.DurationSeconds, Streams = [b.Video!, .. audio] };
+        }
+        Assert.NotNull(Why(Only(Track("audio", "ger", comment: true), Track("audio", "eng")), Only(Track("audio", "ger"), Track("audio", "eng", comment: true))));
+
+        // Nicht gekennzeichnet: Titel und Zahl der Einträge verraten die Art.
+        Assert.NotNull(Why(With(Track("subtitle", "ger", title: "Signs & Songs")), full));
+        Assert.NotNull(Why(full, With(Track("subtitle", "ger", title: "German SDH"))));
+        Assert.NotNull(Why(With(Track("subtitle", "ger", entries: 40)), With(Track("subtitle", "ger", entries: 1200))));
+        Assert.Null(Why(With(Track("subtitle", "ger", entries: 1200)), With(Track("subtitle", "ger", entries: 2400))));
+        Assert.Null(Why(full, With(Track("subtitle", "ger", entries: 1200))));
+    }
+
+    [Fact]
+    public async Task Weitere_Vergleichsfassung_wird_auch_ueber_Gruppen_hinweg_nicht_geloescht()
+    {
+        var dir = Path.Combine(m.Dir, "gruppen-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        string low = Path.Combine(dir, "480p.mkv"), mini = Path.Combine(dir, "mini.mkv"), small = Path.Combine(dir, "klein.mkv"), big = Path.Combine(dir, "gross.mkv");
+        File.Copy(m.Original, big);
+        File.Copy(m.Reencoded, small);
+        string[] x265 = ["-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error", "-c:a", "copy"];
+        await m.Ff(["-i", m.Original, "-map", "0", "-vf", "scale=160:90", .. x265, "-crf", "45", low]);
+        await m.Ff(["-i", m.Original, "-map", "0", .. x265, "-crf", "38", mini]);
+        Assert.True(new FileInfo(low).Length < new FileInfo(small).Length && new FileInfo(mini).Length < new FileInfo(small).Length);
+        AnalyzedFile F(string path) => new(path, Path.GetFileName(path), "x", new FileInfo(path).Length, 30, "H.264", 180, AnalysisState.Open, 0, 0, "");
+        DuplicateSet upper = new("x", "oben", [F(low), F(small), F(big)]), lower = new("x", "unten", [F(mini), F(small)]);
+
+        var plan = await DuplicateCleaner.PlanAsync([upper, lower], m.Tools, CancellationToken.None);
+        Assert.Equal((big, small), Assert.Single(plan, d => d.WillDelete) is var d ? (d.File, d.Keep) : default);
+        var reverse = await DuplicateCleaner.PlanAsync([lower, upper], m.Tools, CancellationToken.None);
+        Assert.Equal((small, mini), Assert.Single(reverse, d => d.WillDelete) is var r ? (r.File, r.Keep) : default);
     }
 
     [Fact]
@@ -932,6 +968,10 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Put(input, "Film.German.ass", "geschützt");
         var locked = Put(output, "Film.German.ass", "geschützt");
         File.SetAttributes(locked, FileAttributes.ReadOnly);
+        // Gleich lang, aber später geändert: keine Kopie mehr.
+        Put(input, "Film.German.en.srt", "Text");
+        var newer = Put(output, "Film.German.en.srt", "Tixt");
+        File.SetLastWriteTimeUtc(newer, DateTime.UtcNow);
         var r = DuplicateCleaner.Execute([Del(big, small)], input, output);
         File.SetAttributes(locked, FileAttributes.Normal);
         Assert.StartsWith("Film.German.ass:", Assert.Single(r.Errors));
@@ -939,6 +979,7 @@ public sealed class DuplicateTests(DuplicateMedia m)
         Assert.Equal([copy], r.Sidecars);
         Assert.False(File.Exists(copy));
         Assert.True(File.Exists(edited));
+        Assert.True(File.Exists(newer));
         Assert.True(File.Exists(srt));
 
         big = Put(input, "Film.German.mkv", "grosse Fassung");

@@ -286,7 +286,23 @@ public static class DuplicateCleaner
 
     private static string SubtitleKind(StreamInfo s) =>
         (Languages.IsUnknown(s.Language) ? "?" : Languages.Normalize(s.Language))
-        + (Encoding.AudioPlanner.IsForcedSubtitle(s) ? "|forced" : s.IsHearingImpaired ? "|sdh" : Encoding.AudioPlanner.IsCommentary(s) ? "|comment" : "");
+        + (Encoding.AudioPlanner.IsForcedSubtitle(s) || Titled(s, "signs|songs|schilder") ? "|forced" : s.IsHearingImpaired || Titled(s, "sdh|cc|hearing|hörgeschädigt\\w*|gehörlos\\w*") ? "|sdh" : Encoding.AudioPlanner.IsCommentary(s) ? "|comment" : "");
+
+    private static bool Titled(StreamInfo s, string words) =>
+        System.Text.RegularExpressions.Regex.IsMatch(s.Title, $@"\b({words})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    // Zahl der Einträge laut mkvmerge; 0 = unbekannt.
+    private static long Entries(StreamInfo s) =>
+        s.Tags.FirstOrDefault(t => t.Key.StartsWith("NUMBER_OF_FRAMES", StringComparison.OrdinalIgnoreCase)).Value is { } v && long.TryParse(v, out var n) ? n : 0;
+
+    // Nicht gekennzeichnete erzwungene Untertitel verraten sich durch wenige Einträge. Bildformate zählen je Text doppelt, daher erst unter einem Drittel.
+    private static bool FarFewerEntries(MediaInfo keep, MediaInfo other)
+    {
+        var mine = keep.Subtitles.ToLookup(SubtitleKind, Entries);
+        foreach (var g in other.Subtitles.GroupBy(SubtitleKind, Entries))
+            if (mine[g.Key].OrderDescending().Zip(g.OrderDescending()).Any(p => p.First > 0 && p.First * 3 < p.Second)) return true;
+        return false;
+    }
 
     // Hat die andere von einer Art mehr Spuren? Erzwungene Untertitel ersetzen keine vollständigen, ein Kommentar keinen Filmton.
     private static bool LacksKind(IEnumerable<StreamInfo> mine, IEnumerable<StreamInfo> theirs, Func<StreamInfo, string> kind)
@@ -374,7 +390,7 @@ public static class DuplicateCleaner
             var text = string.Join(", ", missingSubs.Select(l => Languages.Display(l) is { Length: > 0 } n ? n : l));
             return L.T($"andere Untertitel ({text} fehlt in der kleineren Fassung)", $"different subtitles ({text} is missing in the smaller version)");
         }
-        if (LacksKind(keep.Subtitles, other.Subtitles, SubtitleKind))
+        if (LacksKind(keep.Subtitles, other.Subtitles, SubtitleKind) || FarFewerEntries(keep, other))
             return L.T("hat Untertitel (vollständig, erzwungen oder für Hörgeschädigte), die in der kleineren Fassung fehlen könnten", "has subtitles (full, forced or for the hearing impaired) that may be missing in the smaller version");
         return null;
     }
