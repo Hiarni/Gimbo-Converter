@@ -211,6 +211,11 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
     }
     partial void OnTotalChanged(int value) => RefreshWelcome();
 
+    /// <summary>Statuszeile für die leere Startseite: Ergebnis eines leeren Laufs oder worauf gerade gewartet wird; ohne Neues leer.</summary>
+    public string WelcomeNote => StatusText == ChooseText || StatusText == L.T("Bereit", "Ready") ? "" : StatusText;
+    private static string ChooseText => L.T("Profil wählen und Start drücken.", "Choose a profile and press Start.");
+    partial void OnStatusTextChanged(string value) => OnPropertyChanged(nameof(WelcomeNote));
+
     // Abrunden wie Karte und Menü am Infobereich: gerundet stand bei 99,5 % schon „100 %“, obwohl noch eine Datei lief.
     partial void OnListPercentChanged(double value) =>
         ListPercentText = Fmt.Percent(Math.Floor(double.IsNaN(value) ? 0 : Math.Clamp(value, 0, 100)) / 100, 0);
