@@ -50,8 +50,8 @@ public sealed class AuditFixTests
         Assert.True(File.Exists(v));
         Assert.True(File.Exists(nfo));
         Assert.False(File.Exists(Path.Combine(dir, "Neu.mkv")));
-        Assert.Equal(0, RenamePlanner.Undo(r.Journal!).Renamed);
-        Assert.True(File.Exists(v));
+        // Ganz zurückbenannt: es gibt nichts rückgängig zu machen, also auch kein Protokoll.
+        Assert.Null(r.Journal);
     }
 
     [Fact]

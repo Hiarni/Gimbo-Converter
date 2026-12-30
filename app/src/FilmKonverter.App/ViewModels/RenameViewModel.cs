@@ -39,12 +39,19 @@ public sealed partial class RenameRow : ObservableObject
 
     public void Touch() => NameVersion++;
 
-    public void TouchSelection() => SelectVersion++;
+    public void TouchSelection(bool off = false)
+    {
+        SelectVersion++;
+        KeepOff = off;
+    }
+
+    /// <summary>Mit „Keine“ abgewählt: ein Konflikt, der sich löst, wählt die Zeile nicht wieder aus.</summary>
+    public bool KeepOff { get; private set; }
 
     partial void OnSelectedChanged(bool value)
     {
         if (_syncing) return;
-        SelectVersion++;
+        TouchSelection(!value);
         Item.Selected = value && Item.CanRename;
         _owner.RowChanged();
     }
@@ -528,18 +535,25 @@ public sealed partial class RenameViewModel : ObservableObject
             var sources = Sources.ToList();
             var missing = await Io.RunAsync(() => sources.Where(s => !Directory.Exists(s) && !File.Exists(s)).ToList(), sources, 15000);
             if (!Sources.SequenceEqual(sources, StringComparer.OrdinalIgnoreCase)) _reanalyze = true;
-            else if (missing.Count == sources.Count) Message = L.T("Nicht erreichbar: ", "Not reachable: ") + string.Join(", ", missing);
+            else if (missing.Count == sources.Count) AnalysisFailed(L.T("Nicht erreichbar: ", "Not reachable: ") + string.Join(", ", missing));
             else await AnalyzeReachableAsync(sources, missing);
         }
         catch (Exception ex)
         {
-            Message = ex.Message;
+            AnalysisFailed(ex.Message);
         }
         finally
         {
             IsBusy = false;
         }
         await FollowUpAsync();
+    }
+
+    // Die alte Liste kann mit anderen Schaltern entstanden sein: nicht ausführbar stehen lassen.
+    private void AnalysisFailed(string message)
+    {
+        ClearPreview();
+        Message = message;
     }
 
     private async Task AnalyzeReachableAsync(List<string> sources, List<string> missing)
@@ -567,7 +581,11 @@ public sealed partial class RenameViewModel : ObservableObject
             : inLib == 0 ? L.T("Liegt in keinem Profil-Quellordner: nur die gewählten Dateien werden umbenannt.", "Not inside any profile source folder: only the chosen files are renamed.")
             : inLib == items.Count ? L.T("Liegt im Quellordner eines Profils: komprimierte Dateien und Konverter-Vermerke werden mit umbenannt.", "Inside a profile source folder: compressed files and converter notes are renamed too.")
             : PartlyInLibraryText(inLib, items.Count);
-        Message = missing.Count > 0 ? L.T("Nicht erreichbar: ", "Not reachable: ") + string.Join(", ", missing) : "";
+        var notes = new List<string>();
+        if (items.Count == 0) notes.Add(L.T("Keine passenden Videodateien gefunden.", "No matching video files found."));
+        if (missing.Count > 0) notes.Add(L.T("Nicht erreichbar: ", "Not reachable: ") + string.Join(", ", missing));
+        if (opt.OddNames > 0) notes.Add(L.T("Ausgelassen: ", "Left out: ") + Core.Library.Scanner.OddNamesText(opt.OddNames));
+        Message = string.Join("\n", notes);
         LoadJournals();
     }
 
@@ -655,7 +673,7 @@ public sealed partial class RenameViewModel : ObservableObject
                 var applied = all.Where(r => r.Apply(snap[r].Copy, snap[r].Name, snap[r].Sel)).ToHashSet();
                 foreach (var (r, select) in batch)
                     if (select && applied.Contains(r) && snap[r].Sel == r.SelectVersion && r.Item.CanRename) r.Item.Selected = true;
-                foreach (var r in before.Where(r => applied.Contains(r) && snap[r].Sel == r.SelectVersion && r.Item.CanRename && r.Item.Status == RenameStatus.Ready))
+                foreach (var r in before.Where(r => !r.KeepOff && applied.Contains(r) && snap[r].Sel == r.SelectVersion && r.Item.CanRename && r.Item.Status == RenameStatus.Ready))
                     r.Item.Selected = true;
                 var names = rows.Select(r => r.Item.NewName).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 foreach (var r in Rows.Where(r => rows.Contains(r) || r.Status == RenameStatus.Conflict || before.Contains(r) || names.Contains(r.Item.NewName)))
@@ -780,7 +798,7 @@ public sealed partial class RenameViewModel : ObservableObject
     {
         foreach (var r in Rows)
         {
-            r.TouchSelection();
+            r.TouchSelection(off: true);
             r.Item.Selected = false;
             r.Refresh();
         }
@@ -804,7 +822,8 @@ public sealed partial class RenameViewModel : ObservableObject
         catch { }
     }
 
-    private bool CanExecute() => !Working && SelectedCount > 0;
+    // Auch während der Prüfung einer Eingabe: der Klick auf den Knopf löst sie selbst aus (Feld verliert den Fokus) und ginge sonst verloren.
+    private bool CanExecute() => !IsBusy && SelectedCount > 0;
 
     [ObservableProperty] private bool _isExecuting;
     private Task? _work;
@@ -817,8 +836,10 @@ public sealed partial class RenameViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanExecute))]
     private async Task ExecuteAsync()
     {
+        if (!await IdleAfterValidationAsync()) return;
         // Die hier bestaetigte Auswahl (mit ihren Namen) wird umbenannt, nicht was eine noch laufende Pruefung danach auswaehlt.
         var selected = Rows.Where(r => r.Item.Selected && r.CanSelect).Select(r => (r.Item, Name: r.Item.NewName)).ToList();
+        if (selected.Count == 0) return;
         var inLib = selected.Any(s => s.Item.Library is not null);
         if (BlockedByRun(selected.SelectMany(s => RenameGuard.Touched(s.Item)))) return;
         var answer = Dialog.Ask(L.T($"{Items(selected.Count)} umbenennen?\n\nBegleitdateien (.nfo, Untertitel, Bilder){(inLib ? ", die komprimierten Dateien im Ziel und die Konverter-Vermerke" : "")} werden mit umbenannt. Ordner bleiben unverändert.\n\nAlles lässt sich unten über „Rückgängig“ zurücknehmen.",

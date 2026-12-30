@@ -134,6 +134,9 @@ public sealed class RenameOptions
 
     public bool UseNfo { get; init; } = true;
 
+    /// <summary>Ergebnis der Analyse: Dateien, die wegen Punkt oder Leerzeichen am Namensende ausgelassen wurden.</summary>
+    public int OddNames { get; set; }
+
     public bool IncludeTarget { get; init; } = true;
 
     public string SeriesFilter { get; init; } = "";
@@ -149,7 +152,7 @@ public static partial class RenamePlanner
 {
     public const string JournalFolder = "_Umbenennung";
 
-    public static List<string> CollectFiles(IEnumerable<string> sources, IEnumerable<string> extensions, CancellationToken ct = default)
+    public static List<string> CollectFiles(IEnumerable<string> sources, IEnumerable<string> extensions, CancellationToken ct = default, Action<int>? oddNames = null)
     {
         var exts = new HashSet<string>(extensions.Select(e => e.StartsWith('.') ? e : "." + e), StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -163,6 +166,7 @@ public static partial class RenamePlanner
                 // Auch die vom Scanner verworfene gleichnamige Zweitdatei: sonst bliebe sie beim alten Namen und käme danach als eigene Quelle dran.
                 var r = Scanner.Find(src, new ScanFilter { Extensions = exts, Cancel = ct });
                 files = r.Files.Concat(r.DroppedDuplicates);
+                if (r.OddNames > 0) oddNames?.Invoke(r.OddNames);
             }
             else files = File.Exists(src) && exts.Contains(Path.GetExtension(src)) ? [Path.GetFullPath(src)] : [];
             foreach (var f in files)
@@ -183,7 +187,7 @@ public static partial class RenamePlanner
     public static List<RenameItem> Analyze(IEnumerable<string> sources, RenameOptions opt, CancellationToken ct = default)
     {
         var chosen = sources as IReadOnlyCollection<string> ?? sources.ToList();
-        var files = CollectFiles(chosen, opt.Extensions, ct);
+        var files = CollectFiles(chosen, opt.Extensions, ct, n => opt.OddNames += n);
         if (opt.IncludeTarget) files = WithoutPulledOutputs(files, opt.Libraries);
         var otherSpelling = OtherSpellingFor(chosen, opt.Libraries);
         if (opt.Kind == RenameKind.Movies) return AnalyzeMovies(files, opt, otherSpelling, ct);
@@ -559,7 +563,8 @@ public static partial class RenamePlanner
                         it.Notes.Add(movable.Count == 1
                             ? L.T($"1 Begleitdatei mit altem Namen wird mit umbenannt ({Path.GetFileName(movable[0])})", $"1 companion file with an old name is renamed as well ({Path.GetFileName(movable[0])})")
                             : L.T($"{movable.Count} Begleitdateien mit altem Namen werden mit umbenannt", $"{movable.Count} companion files with an old name are renamed as well"));
-                    var stays = it.Orphans.Select(o => o.File).Where(f => !movable.Contains(f, StringComparer.OrdinalIgnoreCase)).ToList();
+                    var stays = it.Orphans.Where(o => !SameName(o.File, Path.Combine(Path.GetDirectoryName(o.File)!, it.NewName + o.Suffix))).Select(o => o.File)
+                        .Where(f => !movable.Contains(f, StringComparer.OrdinalIgnoreCase)).ToList();
                     if (stays.Count > 0)
                         it.Notes.Add(stays.Count == 1
                             ? L.T($"1 Begleitdatei mit altem Namen bleibt liegen, ihr neuer Name ist schon belegt ({Path.GetFileName(stays[0])})", $"1 companion file with an old name stays, its new name is already taken ({Path.GetFileName(stays[0])})")
@@ -1261,6 +1266,7 @@ public static partial class RenamePlanner
         }));
 
         int renamed = 0, files = 0, failed = 0, done = 0;
+        var partly = false;
         var errors = new List<string>();
         var moved = new List<(string From, string To)>();
         // Umbenannte Quellen je Bibliothek: vorgezogene Einträge der Warteschlange ziehen am Ende mit (ein Schreibvorgang je Ziel).
@@ -1364,6 +1370,7 @@ public static partial class RenamePlanner
                         catch { }
                     }
                     if (stuck.Count == 0) throw;
+                    partly = true;
                     throw new IOException(L.T($"{moveError.Message}; teilweise umbenannt, bitte Rückgängig: nicht zurückbenannt {string.Join(", ", stuck)}",
                         $"{moveError.Message}; partly renamed, please undo: not renamed back {string.Join(", ", stuck)}"), moveError);
                 }
@@ -1392,6 +1399,13 @@ public static partial class RenamePlanner
             }
         }
         FollowQueue();
+        if (renamed == 0 && !partly)
+        {
+            // Nichts umbenannt: das leere Protokoll stünde sonst als neuester Lauf für Rückgängig bereit.
+            w.Dispose();
+            try { File.Delete(journal); } catch { }
+            return new RenameResult(0, 0, failed, errors, null);
+        }
         return new RenameResult(renamed, files, failed, errors, journal) { Moved = moved };
     }
 

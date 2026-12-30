@@ -53,6 +53,52 @@ public sealed class UmbenennenRunde4Tests
         Assert.True(File.Exists(Path.Combine(root, "Serie (2019)", "S01E01 - Pilot.mkv")));
     }
 
+    [Fact]
+    public void Gescheiterter_Lauf_hinterlaesst_kein_Protokoll_fuer_Rueckgaengig()
+    {
+        var root = NewDir();
+        var opt = Opt(RenameKind.Series, root);
+        Touch(Path.Combine(root, "Serie", "Staffel 1", "S01E01.Pilot.mkv"));
+        Assert.Equal(1, RenamePlanner.Execute(RenamePlanner.Analyze([Path.Combine(root, "Serie")], opt), opt).Renamed);
+        var good = Assert.Single(RenamePlanner.Journals([opt.LocalJournalDir]));
+
+        Touch(Path.Combine(root, "Serie", "Staffel 1", "S01E02.Zwei.mkv"));
+        var items = RenamePlanner.Analyze([Path.Combine(root, "Serie")], opt).Where(i => i.Selected).ToList();
+        Touch(Path.Combine(root, "Serie", "Staffel 1", Assert.Single(items).NewName + ".mkv"));
+        var res = RenamePlanner.Execute(items, opt);
+        Assert.Equal((0, 1), (res.Renamed, res.Failed));
+        Assert.Null(res.Journal);
+        Assert.Equal(good.File, Assert.Single(RenamePlanner.Journals([opt.LocalJournalDir])).File);
+    }
+
+    [Fact]
+    public void Schon_richtig_benannte_Begleitdatei_bleibt_nicht_liegen()
+    {
+        var root = NewDir();
+        Touch(Path.Combine(root, "Serie", "Staffel 1", "S01E01.Pilot.mkv"));
+        Touch(Path.Combine(root, "Serie", "Staffel 1", "S01E01 - Pilot.de.srt"));
+        var item = Assert.Single(RenamePlanner.Analyze([Path.Combine(root, "Serie")], Opt(RenameKind.Series, root)));
+        Assert.Equal("S01E01 - Pilot", item.NewName);
+        Assert.DoesNotContain(item.Notes, n => n.Contains("Begleitdatei") || n.Contains("companion"));
+    }
+
+    [SkippableFact]
+    public void Ordner_mit_Punkt_am_Ende_werden_gezaehlt_statt_still_ausgelassen()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows());
+        var root = NewDir();
+        var real = @"\\?\" + Path.Combine(root, "Show.");
+        Directory.CreateDirectory(real);
+        File.WriteAllText(real + @"\S01E01.mkv", "x");
+        try
+        {
+            var opt = Opt(RenameKind.Series, root);
+            Assert.Empty(RenamePlanner.Analyze([root], opt));
+            Assert.Equal(1, opt.OddNames);
+        }
+        finally { Directory.Delete(real, true); }
+    }
+
     [Theory]
     [InlineData("Digger.2026.GERMAN.DL.2160p.WEB.H265-MGE/digger.2026.german.dl.2160p.web.h265-mge.mkv")]
     [InlineData("Digger.2026.GERMAN.DL.2160p.WEB.H265-MGE/mge-digger.mkv")]
