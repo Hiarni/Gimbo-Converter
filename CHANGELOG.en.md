@@ -40,7 +40,7 @@
 
 ## 4.3.0
 
-- New interface in the style of Gimbo Bench, light and dark: progress ring and key figures on the start page, run, savings and free space in the title bar
+- New interface, light and dark: progress ring and key figures on the start page, run, savings and free space in the title bar
 - Sidebar with labels or icons only, switchable in the bar and in the settings
 - Notifications appear as Gimbo's own cards at the bottom right
 - Updates automatically, with notice only or by hand; ffmpeg is only updated after you confirm

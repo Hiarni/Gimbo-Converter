@@ -40,7 +40,7 @@
 
 ## 4.3.0
 
-- Neue Oberfläche im Stil von Gimbo Bench, hell und dunkel: Fortschrittsring und Kennzahlen auf der Startseite, Lauf, Gewinn und freier Platz in der Titelleiste
+- Neue Oberfläche, hell und dunkel: Fortschrittsring und Kennzahlen auf der Startseite, Lauf, Gewinn und freier Platz in der Titelleiste
 - Seitenleiste mit Beschriftung oder nur mit Symbolen, umschaltbar in der Leiste und in den Einstellungen
 - Hinweise erscheinen als eigene Karten unten rechts
 - Updates automatisch, nur mit Bescheid oder von Hand; ffmpeg wird immer erst nach Rückfrage aktualisiert
