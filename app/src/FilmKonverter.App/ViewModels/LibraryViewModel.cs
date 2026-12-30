@@ -752,12 +752,12 @@ public sealed partial class LibraryViewModel : ObservableObject
                 + "Das lässt sich nicht rückgängig machen: die Dateien kommen nicht in den Papierkorb.\n\n"
                 + "Gelöscht wird nur, was die Prüfung als überflüssig erkannt hat: ein kurzer Ausschnitt (Sample) neben dem Original, eine unvollständige Kopie oder die größere von zwei gleichwertigen Fassungen. Jede betroffene Datei steht mit Ordner und Grund in der Liste („Wird gelöscht: …“).\n\n"
                 + "Betroffene Ordner:\n" + folderLines
-                + (withTarget ? "\n\nHat eine gelöschte Datei schon eine komprimierte Fassung im Zielordner, wird diese mitgelöscht. Die behaltene Datei und ihre komprimierte Fassung bleiben unberührt." : ""),
+                + (withTarget ? "\n\nHat eine gelöschte Datei schon eine komprimierte Fassung im Zielordner, wird diese mitgelöscht. Die behaltene Datei und ihre komprimierte Fassung bleiben unberührt. Hat sie noch keine, entsteht sie erst beim nächsten Lauf, außer das Profil überspringt sie." : ""),
                 $"Delete {FilesText(del.Count)} permanently ({Fmt.Size(bytes)})?\n\n"
                 + "This cannot be undone: the files do not go to the recycle bin.\n\n"
                 + "Only what the check found superfluous is deleted: a short excerpt (sample) next to its original, an incomplete copy or the larger of two equivalent versions. Every affected file is shown with its folder and the reason in the list (“Will be deleted: …”).\n\n"
                 + "Affected folders:\n" + folderLines
-                + (withTarget ? "\n\nIf a deleted file already has a compressed version in the target folder, that one is deleted too. The kept file and its compressed version stay untouched." : "")), DialogKind.Warning, defaultNo: true, yes: L.T("Löschen", "Delete"), no: L.T("Abbrechen", "Cancel"));
+                + (withTarget ? "\n\nIf a deleted file already has a compressed version in the target folder, that one is deleted too. The kept file and its compressed version stay untouched. If it has none yet, the next run creates it, unless the profile skips the file." : "")), DialogKind.Warning, defaultNo: true, yes: L.T("Löschen", "Delete"), no: L.T("Abbrechen", "Cancel"));
         if (!ok) return;
         if (_app.Run.IsBusy) { Message = L.T(runBusy, "Please clean up after the running job has finished."); return; }
         if (_app.Rename.IsExecuting) { Message = L.T("Gerade wird umbenannt. Bitte danach bereinigen.", "Renaming is in progress. Please clean up afterwards."); return; }
@@ -776,6 +776,7 @@ public sealed partial class LibraryViewModel : ObservableObject
                 var r = DuplicateCleaner.Execute(del, p.InputDir, p.OutputDir, p.Extensions);
                 foreach (var d in r.Deleted) _app.WriteLog($"Doppelte: geloescht {d.File} ({Fmt.Size(d.Bytes)}; {d.Why}); behalten {d.Keep}");
                 foreach (var o in r.Outputs) _app.WriteLog($"Doppelte: komprimierte Fassung geloescht {o}");
+                foreach (var o in r.Sidecars) _app.WriteLog($"Doppelte: Beidatei im Zielordner geloescht {o}");
                 foreach (var e in r.Errors) _app.WriteLog("Doppelte: NICHT geloescht " + e);
                 return r;
             });
@@ -784,7 +785,7 @@ public sealed partial class LibraryViewModel : ObservableObject
             var text = (res.Deleted.Count == 0
                            ? L.T("Nichts gelöscht.", "Nothing deleted.")
                            : L.T($"{FilesText(res.Deleted.Count)} gelöscht, {Fmt.Size(res.Bytes)} frei.", $"{FilesText(res.Deleted.Count)} deleted, {Fmt.Size(res.Bytes)} freed."))
-                       + (res.Outputs.Count > 0 ? " " + L.T($"Im Zielordner mitgelöscht: {FilesText(res.Outputs.Count)}.", $"Also deleted in the target folder: {FilesText(res.Outputs.Count)}.") : "")
+                       + (res.Outputs.Count > 0 ? " " + L.T($"Im Zielordner mitgelöscht: {FilesText(res.Outputs.Count + res.Sidecars.Count)}.", $"Also deleted in the target folder: {FilesText(res.Outputs.Count + res.Sidecars.Count)}.") : "")
                        + (res.Errors.Count > 0 ? " " + L.T("Nicht gelöscht: ", "Not deleted: ") + string.Join(" | ", res.Errors.Take(3)) + (res.Errors.Count > 3 ? " …" : "") : "")
                        + (res.Deleted.Count > 0 ? " " + L.T("Für genaue Zahlen in der Übersicht neu analysieren.", "Analyse again for exact numbers in the overview.") : "");
             if (gen != _generation) { Message = text; return; }
@@ -795,6 +796,14 @@ public sealed partial class LibraryViewModel : ObservableObject
                 .Select(d => d.WillDelete && failed.TryGetValue(d.File, out var why) ? d with { Reason = why } : d).ToList();
             _analysis = DuplicateCleaner.WithoutDeleted(a, res.Deleted);
             Show(_analysis);
+            // Die Platzwarnung rechnete Gelöschtes sonst bis zur nächsten Analyse als offen.
+            if (!_analysisPartial && !_analysisOutside && res.Deleted.Count > 0 && _app.Snapshots.TryGetValue(p.Name, out var old))
+            {
+                var snap = AnalysisSnapshot.From(p.Name, p.OutputDir, _analysis);
+                snap.CreatedUtc = old.CreatedUtc;
+                _app.SaveSnapshot(snap);
+                _app.Run.CheckSpace();
+            }
             Message = text;
         }
         catch (Exception ex)

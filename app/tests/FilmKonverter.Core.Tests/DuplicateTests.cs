@@ -849,6 +849,113 @@ public sealed class DuplicateTests(DuplicateMedia m)
     private static extern bool CreateHardLinkW(string link, string existing, IntPtr security);
 
     [Fact]
+    public void Erzwungene_Untertitel_oder_Kommentarton_ersetzen_keine_vollstaendigen()
+    {
+        static StreamInfo Track(string type, string lang, bool forced = false, bool sdh = false, bool comment = false) => new()
+        {
+            Index = 5, CodecType = type, CodecName = type == "audio" ? "ac3" : "subrip", Channels = type == "audio" ? 2 : 0,
+            IsForced = forced, IsHearingImpaired = sdh, IsComment = comment, Tags = new(StringComparer.OrdinalIgnoreCase) { ["language"] = lang },
+        };
+        static MediaInfo With(params StreamInfo[] tracks)
+        {
+            var b = Info(2700);
+            return new MediaInfo { Path = b.Path, DurationSeconds = b.DurationSeconds, Streams = [.. b.Streams, .. tracks] };
+        }
+        static string? Why(MediaInfo keep, MediaInfo other) => DuplicateCleaner.WhyNot(keep, other, 1_000, 3_000);
+
+        var full = With(Track("subtitle", "ger"));
+        var forced = With(Track("subtitle", "ger", forced: true));
+        Assert.NotNull(Why(forced, full));
+        Assert.NotNull(Why(full, forced));
+        Assert.NotNull(Why(With(Track("subtitle", "ger", sdh: true)), full));
+        Assert.NotNull(Why(full, With(Track("subtitle", ""))));
+        Assert.Null(Why(full, full));
+        Assert.Null(Why(With(Track("subtitle", "ger"), Track("subtitle", "ger", forced: true)), forced));
+
+        var film = With(Track("audio", "ger"));
+        var comment = With(Track("audio", "ger", comment: true));
+        Assert.NotNull(Why(comment, film));
+        Assert.NotNull(Why(film, comment));
+        Assert.Null(Why(comment, comment));
+    }
+
+    [Fact]
+    public async Task Fassung_mit_eigener_Untertiteldatei_bleibt()
+    {
+        const string big = "Show/Show.S01E06.German.1080p.mkv", small = "Show/Show.S01E06.German.x265.mkv";
+        var lib = NewLibrary((big, m.Original), (small, m.Reencoded));
+        File.WriteAllText(lib.Source("Show/Show.S01E06.German.1080p.de.srt"), "x");
+        var (_, plan, result) = await Clean(lib);
+        Assert.Empty(result.Deleted);
+        Assert.Contains("*.de.srt", Of(plan, lib.Source(big)).Reason);
+        File.WriteAllText(lib.Source("Show/Show.S01E06.German.x265.de.srt"), "x");
+        Assert.True(Of(await Plan(lib, await Analyse(lib)), lib.Source(big)).WillDelete);
+    }
+
+    [Fact]
+    public async Task Zwei_gleichwertige_grosse_Fassungen_neben_einer_kleinen_werden_erkannt()
+    {
+        const string low = "Show/Show.S01E06.German.480p.mkv", small = "Show/Show.S01E06.German.x265.mkv", big = "Show/Show.S01E06.German.1080p.mkv";
+        // Die kleinste muss die mit der anderen Auflösung sein.
+        var tiny = Path.Combine(m.Dir, "tiny.mkv");
+        await m.Ff(["-i", m.Reencoded, "-map", "0", "-vf", "scale=160:90", "-c:v", "libx265", "-preset", "ultrafast", "-x265-params", "log-level=error", "-crf", "45", "-c:a", "copy", tiny]);
+        Assert.True(new FileInfo(tiny).Length < new FileInfo(m.Reencoded).Length, "Vorlage passt nicht");
+        var lib = NewLibrary((low, tiny), (small, m.Reencoded), (big, m.Original));
+        var (_, plan, result) = await Clean(lib);
+        Assert.Equal(lib.Source(small), Of(plan, lib.Source(big)).Keep);
+        Assert.Equal(lib.Source(big), Assert.Single(result.Deleted).File);
+        AssertAllThere(lib, low, small);
+    }
+
+    [Fact]
+    public void Loeschen_nimmt_kopierte_Beidateien_mit_und_meldet_ein_fehlendes_Ziel()
+    {
+        var root = Path.Combine(m.Dir, "bei-" + Guid.NewGuid().ToString("N")[..8]);
+        string input = Path.Combine(root, "Serien"), output = Path.Combine(root, "Ziel");
+        string Put(string dir, string name, string text)
+        {
+            Directory.CreateDirectory(dir);
+            var f = Path.Combine(dir, name);
+            File.WriteAllText(f, text);
+            File.SetLastWriteTimeUtc(f, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            return f;
+        }
+        DuplicateDecision Del(string big, string small) => new(big, small, new FileInfo(big).Length, null) { Why = "Test" };
+
+        string big = Put(input, "Film.German.mkv", "grosse Fassung"), small = Put(input, "Film (2000).mkv", "klein");
+        var srt = Put(input, "Film.German.de.srt", "Text");
+        Put(input, "Film.German.nfo", "nfo");
+        Put(output, "Film.German.mkv", "Ausgabe");
+        var copy = Put(output, "Film.German.de.srt", "Text");
+        var edited = Put(output, "Film.German.nfo", "von Hand geändert");
+        var r = DuplicateCleaner.Execute([Del(big, small)], input, output);
+        Assert.Empty(r.Errors);
+        Assert.Single(r.Outputs);
+        Assert.Equal([copy], r.Sidecars);
+        Assert.False(File.Exists(copy));
+        Assert.True(File.Exists(edited));
+        Assert.True(File.Exists(srt));
+
+        big = Put(input, "Film.German.mkv", "grosse Fassung");
+        r = DuplicateCleaner.Execute([Del(big, small)], input, Path.Combine(root, "weg", "Ziel"));
+        Assert.Single(r.Deleted);
+        Assert.Single(r.Errors);
+    }
+
+    [Fact]
+    public void Nach_dem_Loeschen_bleibt_die_Teilanalyse_auf_ihrer_Staffel()
+    {
+        string root = Path.Combine(m.Dir, "Teil"), season = Path.Combine(root, "Show", "Staffel 2");
+        AnalyzedFile F(string name) => new(Path.Combine(season, name), Path.Combine("Show", "Staffel 2", name), "Show", 10, 60, "h264", 1080, AnalysisState.Open, 0, 5, "");
+        AnalyzedFile keep = F("S02E01.mkv"), gone = F("S02E01.German.mkv");
+        var groups = LibraryAnalyzer.Summarize(root, [keep, gone]);
+        foreach (var g in groups) g.SourcePath = season;
+        var a = new LibraryAnalysis { InputDir = root, Files = [keep, gone], Groups = groups, Duplicates = [new DuplicateSet("Show", "S02E01", [keep, gone])] };
+        var after = DuplicateCleaner.WithoutDeleted(a, [new DuplicateDecision(gone.Path, keep.Path, 10, null)]);
+        Assert.Equal(season, Assert.Single(after.Groups).SourcePath);
+    }
+
+    [Fact]
     public async Task Alte_part_Datei_blockiert_die_Doppelten_nicht()
     {
         const string big = "Show/Show.S01E06.German.1080p.mkv", small = "Show/Show.S01E06.German.x265.mkv";

@@ -22,6 +22,7 @@ public sealed class DuplicateResult
     public List<(DuplicateDecision Decision, string Message)> Failed { get; } = [];
     public List<string> Errors { get; } = [];
     public List<string> Outputs { get; } = [];
+    public List<string> Sidecars { get; } = [];
 
     public void Deconstruct(out int deleted, out long bytes, out List<string> errors)
     {
@@ -158,6 +159,9 @@ public static class DuplicateCleaner
 
         result.Add(new DuplicateDecision(keep.Path, keep.Path, keep.Size, L.T("die kleinste vollständige Fassung", "the smallest complete version")) { IsKept = true, KeepBytes = keep.Size, Changed = keep.Changed, KeepChanged = keep.Changed, Set = set });
         var names = DuplicateNames.Identities(sorted.Select(x => x.Path));
+        // Fassungen, die neben der behaltenen bleiben (andere Auflösung, Sprache): die größeren auch damit vergleichen, sonst
+        // blieben zwei gleichwertige 1080p-Fassungen neben einer kleinen 720p-Fassung unerkannt.
+        var others = new List<Item>();
         foreach (var x in sorted)
         {
             if (ReferenceEquals(x, keep)) continue;
@@ -168,21 +172,29 @@ public static class DuplicateCleaner
                 result.Add(Stay(set, x.Path, x.Size, L.T("dieselbe Datei unter zwei Namen", "the same file under two names"), keep.Path, keep.Size));
                 continue;
             }
-            var sameName = names[x.Path] == names[keep.Path];
-            var (delete, stay) = await JudgeAsync(tools, keep, x, tol, sameName, ct).ConfigureAwait(false);
+            var original = keep;
+            var (delete, stay) = await JudgeAsync(tools, keep, x, tol, names[x.Path] == names[keep.Path], ct).ConfigureAwait(false);
+            foreach (var o in others)
+            {
+                if (delete is not null) break;
+                if (Native.SameFile(o.Path, x.Path)) continue;
+                (delete, _) = await JudgeAsync(tools, o, x, tol, names[x.Path] == names[o.Path], ct).ConfigureAwait(false);
+                if (delete is not null) original = o;
+            }
             if (delete is not null)
             {
-                if (doomed.Contains(keep.Path)) { delete = null; stay = L.T("die Fassung, mit der verglichen wurde, wird selbst gelöscht: erst danach erneut prüfen", "the version it was compared with is deleted itself: check again afterwards"); }
+                if (doomed.Contains(original.Path)) { delete = null; stay = L.T("die Fassung, mit der verglichen wurde, wird selbst gelöscht: erst danach erneut prüfen", "the version it was compared with is deleted itself: check again afterwards"); }
                 else if (originals.Contains(x.Path)) { delete = null; stay = L.T("wird in einer anderen Gruppe als Original gebraucht", "is needed as the original in another group"); }
             }
             if (delete is null)
             {
+                if (x.Whole && x.Len >= maxLen - tol) others.Add(x);
                 result.Add(Stay(set, x.Path, x.Size, stay!, keep.Path, keep.Size));
                 continue;
             }
             doomed.Add(x.Path);
-            originals.Add(keep.Path);
-            result.Add(new DuplicateDecision(x.Path, keep.Path, x.Size, null) { Why = delete, KeepBytes = keep.Size, Changed = x.Changed, KeepChanged = keep.Changed, Set = set });
+            originals.Add(original.Path);
+            result.Add(new DuplicateDecision(x.Path, original.Path, x.Size, null) { Why = delete, KeepBytes = original.Size, Changed = x.Changed, KeepChanged = original.Changed, Set = set });
         }
         return result;
     }
@@ -246,6 +258,8 @@ public static class DuplicateCleaner
         }
         if (!x.Whole && x.Size <= keep.Size) return (null, EndUnreadable());
         if (WhyNot(keep.Media, x.Media, keep.Size, x.Size, sameName: sameName) is { } why) return (null, why);
+        if (OwnTracks(x.Path).Except(OwnTracks(keep.Path), StringComparer.OrdinalIgnoreCase).FirstOrDefault() is { } track)
+            return (null, L.T($"hat eine eigene Untertitel- oder Tondatei (*{track}), die bei der kleineren Fassung fehlt", $"has its own subtitle or audio file (*{track}) that the smaller version lacks"));
         var same = await ContentCheck.SamePictureAsync(tools, keep.Path, x.Path, keepLen, keep.VideoIndex, x.VideoIndex, ct).ConfigureAwait(false);
         if (same == PictureMatch.Different)
             return (null, L.T("gleiche Laufzeit, aber anderes Bild: andere Folge oder Fassung", "same duration but a different picture: another episode or version"));
@@ -255,6 +269,26 @@ public static class DuplicateCleaner
         return (x.Size == keep.Size
             ? L.T($"gleich groß und gleichwertig, eine Kopie ({checkedText})", $"same size and equivalent, a copy ({checkedText})")
             : L.T($"größer, sonst gleichwertig ({checkedText})", $"larger, otherwise equivalent ({checkedText})"), null);
+    }
+
+    private static readonly string[] TrackExtensions = [".srt", ".ass", ".ssa", ".sub", ".idx", ".sup", ".vtt", ".smi", ".ttml", ".mks", ".mka"];
+
+    // Endungen der Untertitel- und Tondateien neben dem Video („.de.srt“).
+    private static List<string> OwnTracks(string video) =>
+        Rename.RenamePlanner.Companions(video).Where(f => TrackExtensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+            .Select(f => Rename.RenamePlanner.SuffixAfter(Path.GetFileName(f), Path.GetFileNameWithoutExtension(video))).ToList();
+
+    private static string AudioKind(StreamInfo a) => Encoding.AudioPlanner.IsCommentary(a) ? "comment" : Encoding.AudioPlanner.IsAudioDescription(a) ? "descriptions" : "";
+
+    private static string SubtitleKind(StreamInfo s) =>
+        (Languages.IsUnknown(s.Language) ? "?" : Languages.Normalize(s.Language))
+        + (Encoding.AudioPlanner.IsForcedSubtitle(s) ? "|forced" : s.IsHearingImpaired ? "|sdh" : Encoding.AudioPlanner.IsCommentary(s) ? "|comment" : "");
+
+    // Hat die andere von einer Art mehr Spuren? Erzwungene Untertitel ersetzen keine vollständigen, ein Kommentar keinen Filmton.
+    private static bool LacksKind(IEnumerable<StreamInfo> mine, IEnumerable<StreamInfo> theirs, Func<StreamInfo, string> kind)
+    {
+        var have = mine.CountBy(kind).ToDictionary();
+        return theirs.CountBy(kind).Any(t => have.GetValueOrDefault(t.Key) < t.Value);
     }
 
     public static string? WhyNot(MediaInfo? keep, MediaInfo? other, long keepBytes, long otherBytes, bool sameLength = true, bool sameName = true)
@@ -286,6 +320,8 @@ public static class DuplicateCleaner
             var text = string.Join(", ", missing.Select(l => Languages.Display(l) is { Length: > 0 } n ? n : l));
             return L.T($"andere Sprache ({text} fehlt in der kleineren Fassung)", $"different language ({text} is missing in the smaller version)");
         }
+        if (LacksKind(keep.Audio, other.Audio, AudioKind))
+            return L.T("hat eine Tonspur (Filmton, Kommentar oder Hörfilm), die in der kleineren Fassung fehlt", "has an audio track (film audio, commentary or audio description) that is missing in the smaller version");
         // Je Sprache: sonst verdeckte englischer 5.1-Ton in der kleineren Fassung, dass ihr deutscher nur noch Stereo ist.
         foreach (var l in others)
         {
@@ -334,6 +370,8 @@ public static class DuplicateCleaner
             var text = string.Join(", ", missingSubs.Select(l => Languages.Display(l) is { Length: > 0 } n ? n : l));
             return L.T($"andere Untertitel ({text} fehlt in der kleineren Fassung)", $"different subtitles ({text} is missing in the smaller version)");
         }
+        if (LacksKind(keep.Subtitles, other.Subtitles, SubtitleKind))
+            return L.T("hat Untertitel (vollständig, erzwungen oder für Hörgeschädigte), die in der kleineren Fassung fehlen könnten", "has subtitles (full, forced or for the hearing impaired) that may be missing in the smaller version");
         return null;
     }
 
@@ -343,7 +381,7 @@ public static class DuplicateCleaner
         var free = mine.OrderBy(a => a.Channels).ThenBy(Encoding.AudioPlanner.IsLossless).ToList();
         foreach (var t in theirs.OrderByDescending(Encoding.AudioPlanner.IsLossless).ThenByDescending(a => a.Channels))
         {
-            var i = free.FindIndex(a => a.Channels >= t.Channels && (Encoding.AudioPlanner.IsLossless(a) || !Encoding.AudioPlanner.IsLossless(t)));
+            var i = free.FindIndex(a => AudioKind(a) == AudioKind(t) && a.Channels >= t.Channels && (Encoding.AudioPlanner.IsLossless(a) || !Encoding.AudioPlanner.IsLossless(t)));
             if (i < 0) return false;
             free.RemoveAt(i);
         }
@@ -390,11 +428,15 @@ public static class DuplicateCleaner
                 : s)
             .Where(s => s.Files.Count > 1)
             .OrderByDescending(s => s.Reclaimable).ToList();
+        var groups = LibraryAnalyzer.Summarize(a.InputDir, files);
+        // Nur eine Staffel analysiert: „kodieren“ nimmt weiter nur sie.
+        foreach (var g in groups)
+            if (a.Groups.FirstOrDefault(o => string.Equals(o.Name, g.Name, StringComparison.OrdinalIgnoreCase)) is { } old) g.SourcePath = old.SourcePath;
         return new LibraryAnalysis
         {
             InputDir = a.InputDir,
             Files = files,
-            Groups = LibraryAnalyzer.Summarize(a.InputDir, files),
+            Groups = groups,
             Calibration = a.Calibration,
             CalibrationSamples = a.CalibrationSamples,
             Created = a.Created,
@@ -521,12 +563,25 @@ public static class DuplicateCleaner
                 if (PathComparer.Equals(paths.Output, keepPaths.Output) || keeps.Contains(paths.Output)) continue;
                 if (Scanner.IsInside(paths.Output, inputRoot!) && !Scanner.IsInside(outputRoot!, inputRoot!)) continue;
                 if (OtherVideoWithStem(d.File, exts)) continue;
+                if (!Rename.RenamePlanner.TargetReachable(new Rename.RenameLibrary(inputRoot!, outputRoot!)))
+                    throw new IOException(L.T("Zielordner nicht erreichbar", "target folder not reachable"));
                 MarkList.Clear(outputRoot!, paths.Output);
                 if (!File.Exists(paths.Output) || Exists(paths.Lock)) continue;
                 var size = new FileInfo(paths.Output).Length;
                 File.Delete(paths.Output);
                 result.Outputs.Add(paths.Output);
                 MarkList.ForgetVerified(outputRoot!, paths.Output, size);
+                // Mitkopierte Untertitel und Bilder: nur unveränderte Kopien, das Original liegt noch neben der Quelle.
+                var kept = Rename.RenamePlanner.Companions(d.Keep).ToHashSet(PathComparer);
+                foreach (var f in Rename.RenamePlanner.Companions(d.File).Where(f => !kept.Contains(f)))
+                {
+                    var copy = new FileInfo(Path.Combine(paths.TargetDir, Path.GetFileName(f)));
+                    var source = new FileInfo(f);
+                    if (!copy.Exists || PathComparer.Equals(copy.FullName, source.FullName) || copy.Length != source.Length
+                        || (copy.LastWriteTimeUtc - source.LastWriteTimeUtc).Duration() > TimeSpan.FromSeconds(2)) continue;
+                    copy.Delete();
+                    result.Sidecars.Add(copy.FullName);
+                }
             }
             catch (Exception ex)
             {
