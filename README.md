@@ -37,13 +37,13 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 | Bereich | Was es tut |
 |---|---|
 | **Kodierung** | HEVC oder AV1 auf NVIDIA, AMD, Intel oder dem Prozessor; bei NVIDIA die ganze Kette auf der Grafikkarte; 10 Bit und HDR bleiben; auf Wunsch Zielqualität je Datei |
-| **Start** | Fortschritt mit Restzeit, laufende Dateien einzeln anhalten oder überspringen, gemeinsame Warteschlange aller PCs |
+| **Start** | Fortschritt mit Restzeit, laufende Dateien einzeln anhalten oder überspringen, auf eigene Gefahr auch nur ihre Prüfung, gemeinsame Warteschlange aller PCs |
 | **Bibliothek** | Größe, Codec und Ersparnis je Serie und Film, Doppelte, fehlende Folgen, Probleme |
 | **Statistik** | Platzgewinn über die Zeit, PC-Vergleich, Prognose bis zum Abschluss |
 | **Konvertieren** | Einzelne Dateien für Fernseher, Handy, Apple oder kleinstes AV1, Containerwechsel, nur Ton |
-| **Umbenennen** | Einheitliche Namen wie `S01E02 - Titel.mkv`, mit Begleitdateien, Vorschau und Rückgängig |
+| **Umbenennen** | Einheitliche Namen für Serien und Filme, z. B. `S01E02 - Titel.mkv`, mit Begleitdateien, Vorschau und Rückgängig |
 | **Reparieren** | Zu hohen HEVC-Level verlustfrei korrigieren, DTS, TrueHD und Co. nach AC3 oder E-AC3 |
-| **Werkzeuge** | Testmodus mit Bildvergleich, Nachbessern, Prüflauf auf beschädigte Dateien |
+| **Werkzeuge** | Testmodus mit Bildvergleich, Nachbessern, Prüflauf für beschädigte und noch ungeprüfte Dateien |
 | **Explorer und Infobereich** | Rechtsklickmenü für Dateien und Ordner, Fortschrittskarte, Pause, „Danach“ (Standby, Herunterfahren), Benachrichtigungen |
 | **Hintergrund** | Start mit Windows, Dauerbetrieb, Zeitfenster, Pause bei Spielen oder wenn jemand am PC arbeitet, Nachricht aufs Handy (ntfy, Discord) |
 | **Updates** | Gimbo und ffmpeg täglich prüfen, Neuerungen vorab sehen; Gimbo auf Knopfdruck oder automatisch in Arbeitspausen, ffmpeg immer erst nach Rückfrage |
@@ -85,7 +85,7 @@ Gimbo ändert nichts, was es nicht vorher geprüft hat.
 <td><img src="docs/screenshots/profil-video.png" alt="Profil, Video"><br><sub><b>Profil · GPU-Kette und 10 Bit</b></sub></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/profil-erweitert.png" alt="Profil, Erweitert"><br><sub><b>Profil · Zielqualität je Datei</b></sub></td>
+<td><img src="docs/screenshots/profil-erweitert.png" alt="Profil, Erweitert"><br><sub><b>Profil · Prüfung und Zielqualität je Datei</b></sub></td>
 <td><img src="docs/screenshots/werkzeuge.png" alt="Werkzeuge"><br><sub><b>Werkzeuge</b></sub></td>
 </tr>
 <tr>

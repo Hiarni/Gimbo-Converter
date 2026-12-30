@@ -37,13 +37,13 @@ HEVC or AV1 on the graphics card (NVIDIA, AMD, Intel) or the CPU · several PCs 
 | Area | What it does |
 |---|---|
 | **Encoding** | HEVC or AV1 on NVIDIA, AMD, Intel or the CPU; with NVIDIA the whole pipeline runs on the graphics card; 10 bit and HDR are kept; optional target quality per file |
-| **Start** | Progress with time left, pause or skip running files one by one, shared queue for all PCs |
+| **Start** | Progress with time left, pause or skip running files one by one, or just their check at your own risk, shared queue for all PCs |
 | **Library** | Size, codec and savings per series and movie, duplicates, missing episodes, problems |
 | **Statistics** | Space saved over time, PC comparison, forecast until completion |
 | **Convert** | Single files for TVs, phones, Apple or smallest AV1, container change, audio only |
-| **Rename** | Consistent names such as `S01E02 - Title.mkv`, with companion files, preview and undo |
+| **Rename** | Consistent names for series and movies, e.g. `S01E02 - Title.mkv`, with companion files, preview and undo |
 | **Repair** | Correct a too high HEVC level losslessly, DTS, TrueHD and the like to AC3 or E-AC3 |
-| **Tools** | Test mode with picture comparison, touch-up, check run for damaged files |
+| **Tools** | Test mode with picture comparison, touch-up, check run for damaged and not yet checked files |
 | **Explorer and notification area** | Context menu for files and folders, progress card, pause, “afterwards” (sleep, shut down), notifications |
 | **Background** | Starts with Windows, continuous mode, time window, pauses for games or while someone uses the PC, phone messages (ntfy, Discord) |
 | **Updates** | Checks Gimbo and ffmpeg daily, shows what is new beforehand; Gimbo installs on request or automatically during breaks, ffmpeg only after asking |
@@ -85,7 +85,7 @@ Gimbo changes nothing it has not checked first.
 <td><img src="docs/screenshots/en/profil-video.png" alt="Profile, video"><br><sub><b>Profile · GPU pipeline and 10 bit</b></sub></td>
 </tr>
 <tr>
-<td><img src="docs/screenshots/en/profil-erweitert.png" alt="Profile, advanced"><br><sub><b>Profile · Target quality per file</b></sub></td>
+<td><img src="docs/screenshots/en/profil-erweitert.png" alt="Profile, advanced"><br><sub><b>Profile · Check and target quality per file</b></sub></td>
 <td><img src="docs/screenshots/en/werkzeuge.png" alt="Tools"><br><sub><b>Tools</b></sub></td>
 </tr>
 <tr>
