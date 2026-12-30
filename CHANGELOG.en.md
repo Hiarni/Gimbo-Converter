@@ -12,6 +12,38 @@
 
 </div>
 
+## 4.5.1
+
+- Duplicates: before deleting, the kind of subtitles and audio tracks and separate subtitle files count as well
+- Renaming reports empty analyses and no longer executes an outdated list
+- “Skip check” shows the right state, unchecked files never count as checked
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-en-16.svg" alt="16 bug fixes – Show list"></picture></summary>
+
+<br>
+
+| Area | What is better now |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Files kept unchecked no longer count as checked because of an old mark |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | If a verification moves a file that was kept unchecked, the new version is checked again instead of being rebuilt endlessly |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Duplicates: a version with full subtitles is no longer deleted when the smaller one only has forced ones. Commentary and audio description tracks count separately as well |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Duplicates: if only the larger version has its own subtitle file, that version stays |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | After deleting duplicates in a single season, “encode” still takes only that season instead of the whole series |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | Duplicates: two equivalent large versions are also found next to a small one with another resolution |
+| <picture><img src="https://img.shields.io/badge/Library-10B981?style=flat-square" alt="Library"></picture> | After deleting duplicates the space warning is right at once, copied subtitles in the target folder go too, and an unreachable target is reported |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | If the new analysis fails after a changed setting, the old list can no longer be executed |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | A run that failed completely no longer appears under “Undo” with 0 files |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | Rows deselected with “None” stay deselected when a name conflict is resolved |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | If the analysis finds nothing or leaves out folders ending with a dot, it now says so |
+| <picture><img src="https://img.shields.io/badge/Renaming-F59E0B?style=flat-square" alt="Renaming"></picture> | The first click on “Rename” right after typing a name counts, and the wrong note about companion files that are already named correctly is gone |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | The start page now also shows, without any files, how the last run ended or what is being waited for |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | “Skip check” disappears as soon as the check is done. A click that comes too late is reported, and a paused file shows the right state afterwards |
+| <picture><img src="https://img.shields.io/badge/Program-D946EF?style=flat-square" alt="Program"></picture> | The question when skipping now says that an existing target file is replaced unchecked as well |
+| <picture><img src="https://img.shields.io/badge/Convert-14B8A6?style=flat-square" alt="Convert"></picture> | “Resume” when converting and repairing now shows the play icon instead of the pause icon |
+
+</details>
+
 ## 4.5.0
 
 - The check after encoding can be skipped at your own risk: permanently in the profile (“Check finished files”) or with a button on the running file

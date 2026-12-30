@@ -12,6 +12,38 @@
 
 </div>
 
+## 4.5.1
+
+- Doppelte: Vor dem Löschen zählen auch die Art von Untertiteln und Tonspuren und eigene Untertiteldateien
+- Umbenennen meldet leere Analysen und führt keine veraltete Liste mehr aus
+- „Prüfung überspringen“ zeigt den richtigen Stand, ungeprüfte Dateien gelten nie als geprüft
+
+<details>
+<summary><picture><img align="absmiddle" src="https://cdn.jsdelivr.net/gh/Hiarni/Gimbo-Converter@main/docs/badges/fix-de-16.svg" alt="16 Fehlerbehebungen – Liste anzeigen"></picture></summary>
+
+<br>
+
+| Bereich | Was jetzt besser ist |
+|:--|:--|
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Ungeprüft übernommene Dateien gelten nicht mehr durch einen alten Vermerk als geprüft |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Verschiebt der Prüflauf eine ungeprüft übernommene Datei, wird die neue Fassung wieder geprüft, statt endlos neu gebaut zu werden |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Doppelte: Eine Fassung mit vollständigen Untertiteln wird nicht mehr gelöscht, wenn die kleinere nur erzwungene hat. Kommentar- und Hörfilmspuren zählen ebenfalls einzeln |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Doppelte: Liegt nur neben der größeren Fassung eine eigene Untertiteldatei, bleibt diese Fassung |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Nach dem Löschen von Doppelten in einer einzelnen Staffel nimmt „kodieren“ weiter nur diese Staffel statt der ganzen Serie |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Doppelte: Zwei gleichwertige große Fassungen werden auch neben einer kleinen mit anderer Auflösung erkannt |
+| <picture><img src="https://img.shields.io/badge/Bibliothek-10B981?style=flat-square" alt="Bibliothek"></picture> | Nach dem Löschen von Doppelten stimmt die Platzwarnung sofort, mitkopierte Untertitel im Zielordner gehen mit, und ein nicht erreichbares Ziel wird gemeldet |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Scheitert die neue Analyse nach einer geänderten Einstellung, lässt sich die alte Liste nicht mehr ausführen |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Ein komplett gescheiterter Lauf steht nicht mehr mit 0 Dateien bei „Rückgängig“ |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Mit „Keine“ abgewählte Zeilen bleiben abgewählt, wenn sich ein Namenskonflikt löst |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Findet die Analyse nichts oder lässt sie Ordner mit Punkt am Ende aus, steht das jetzt da |
+| <picture><img src="https://img.shields.io/badge/Umbenennen-F59E0B?style=flat-square" alt="Umbenennen"></picture> | Der erste Klick auf „Umbenennen“ direkt nach einer Namenseingabe zählt, und der falsche Hinweis zu schon richtig benannten Begleitdateien ist weg |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Die Startseite zeigt auch ohne Dateien, wie der letzte Lauf ausging oder worauf gerade gewartet wird |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | „Prüfung überspringen“ verschwindet, sobald die Prüfung fertig ist. Ein zu später Klick wird gemeldet, und eine angehaltene Datei zeigt danach wieder den richtigen Stand |
+| <picture><img src="https://img.shields.io/badge/Programm-D946EF?style=flat-square" alt="Programm"></picture> | Die Rückfrage beim Überspringen sagt jetzt, dass auch eine vorhandene Zieldatei ungeprüft ersetzt wird |
+| <picture><img src="https://img.shields.io/badge/Konvertieren-14B8A6?style=flat-square" alt="Konvertieren"></picture> | „Fortsetzen“ beim Konvertieren und Reparieren trägt jetzt das Abspielen-Symbol statt des Pause-Symbols |
+
+</details>
+
 ## 4.5.0
 
 - Prüfung nach dem Kodieren auf eigene Gefahr überspringbar: dauerhaft im Profil („Fertige Dateien prüfen“) oder per Knopf an der laufenden Datei
