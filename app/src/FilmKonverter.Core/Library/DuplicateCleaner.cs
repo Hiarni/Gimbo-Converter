@@ -284,9 +284,11 @@ public static class DuplicateCleaner
 
     private static string AudioKind(StreamInfo a) => Encoding.AudioPlanner.IsCommentary(a) ? "comment" : Encoding.AudioPlanner.IsAudioDescription(a) ? "descriptions" : "";
 
-    private static string SubtitleKind(StreamInfo s) =>
+    private static string SubtitleKind(StreamInfo s) => SubtitleKind(s, byTitle: true);
+
+    private static string SubtitleKind(StreamInfo s, bool byTitle) =>
         (Languages.IsUnknown(s.Language) ? "?" : Languages.Normalize(s.Language))
-        + (Encoding.AudioPlanner.IsForcedSubtitle(s) || Titled(s, "signs|songs|schilder") ? "|forced" : s.IsHearingImpaired || Titled(s, "sdh|cc|hearing|hörgeschädigt\\w*|gehörlos\\w*") ? "|sdh" : Encoding.AudioPlanner.IsCommentary(s) ? "|comment" : "");
+        + (Encoding.AudioPlanner.IsForcedSubtitle(s) || byTitle && Titled(s, "signs|songs|schilder") ? "|forced" : s.IsHearingImpaired || byTitle && Titled(s, "sdh|cc|hearing|hörgeschädigt\\w*|gehörlos\\w*") ? "|sdh" : Encoding.AudioPlanner.IsCommentary(s) ? "|comment" : "");
 
     private static bool Titled(StreamInfo s, string words) =>
         System.Text.RegularExpressions.Regex.IsMatch(s.Title, $@"\b({words})\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
@@ -390,7 +392,8 @@ public static class DuplicateCleaner
             var text = string.Join(", ", missingSubs.Select(l => Languages.Display(l) is { Length: > 0 } n ? n : l));
             return L.T($"andere Untertitel ({text} fehlt in der kleineren Fassung)", $"different subtitles ({text} is missing in the smaller version)");
         }
-        if (LacksKind(keep.Subtitles, other.Subtitles, SubtitleKind) || FarFewerEntries(keep, other))
+        // Titel sind mehrdeutig („Dialogue, Signs & Songs“ ist vollständig): sie dürfen nur strenger machen, also muss beides passen.
+        if (LacksKind(keep.Subtitles, other.Subtitles, s => SubtitleKind(s, byTitle: false)) || LacksKind(keep.Subtitles, other.Subtitles, SubtitleKind) || FarFewerEntries(keep, other))
             return L.T("hat Untertitel (vollständig, erzwungen oder für Hörgeschädigte), die in der kleineren Fassung fehlen könnten", "has subtitles (full, forced or for the hearing impaired) that may be missing in the smaller version");
         return null;
     }

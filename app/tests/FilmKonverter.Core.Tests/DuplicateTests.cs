@@ -889,6 +889,8 @@ public sealed class DuplicateTests(DuplicateMedia m)
         // Nicht gekennzeichnet: Titel und Zahl der Einträge verraten die Art.
         Assert.NotNull(Why(With(Track("subtitle", "ger", title: "Signs & Songs")), full));
         Assert.NotNull(Why(full, With(Track("subtitle", "ger", title: "German SDH"))));
+        // Mehrdeutiger Titel macht aus einer Vollspur keine erzwungene.
+        Assert.NotNull(Why(forced, With(Track("subtitle", "ger", title: "Dialogue, Signs & Songs"))));
         Assert.NotNull(Why(With(Track("subtitle", "ger", entries: 40)), With(Track("subtitle", "ger", entries: 1200))));
         Assert.Null(Why(With(Track("subtitle", "ger", entries: 1200)), With(Track("subtitle", "ger", entries: 2400))));
         Assert.Null(Why(full, With(Track("subtitle", "ger", entries: 1200))));
