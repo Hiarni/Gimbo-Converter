@@ -999,12 +999,21 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         if (slot is not { Busy: true, CanSkipCheck: true, Current: not null } || _library is not { } run) return;
         var number = slot.RunNumber;
         var name = Path.GetFileName(slot.CurrentName);
-        if (!Dialog.Ask(L.T($"Prüfung von „{name}“ überspringen? Die neue Datei wird auf eigene Gefahr ungeprüft übernommen, ein Schaden darin bliebe unbemerkt. Das Original bleibt erhalten, und der Prüflauf unter „Werkzeuge“ kann die Prüfung nachholen.",
-                             $"Skip the check of “{name}”? The new file is kept unchecked at your own risk, damage in it would go unnoticed. The original is kept, and the verification under “Tools” can catch up on the check."))) return;
+        if (!Dialog.Ask(L.T($"Prüfung von „{name}“ überspringen? Die neue Datei wird auf eigene Gefahr ungeprüft übernommen und ersetzt auch eine schon vorhandene Zieldatei, ein Schaden darin bliebe unbemerkt. Das Original bleibt erhalten, und der Prüflauf unter „Werkzeuge“ kann die Prüfung nachholen.",
+                             $"Skip the check of “{name}”? The new file is kept unchecked at your own risk and also replaces an existing target file, damage in it would go unnoticed. The original is kept, and the verification under “Tools” can catch up on the check."))) return;
         // Während der Rückfrage kann die Prüfung fertig geworden und die nächste Datei nachgerückt sein.
-        if (!slot.Busy || slot.RunNumber != number) return;
-        if (!run.SkipCheck(slot.Slot, number)) return;
+        if (!slot.Busy || slot.RunNumber != number || !run.SkipCheck(slot.Slot, number))
+        {
+            StatusText = L.T($"Prüfung war schon fertig: {name}", $"Check had already finished: {name}");
+            return;
+        }
         slot.CheckSkipped();
+        // Eine einzeln angehaltene Datei läuft damit weiter.
+        if (!IsPaused && slot.Paused)
+        {
+            slot.Paused = false;
+            UpdateSummary();
+        }
         StatusText = L.T($"Prüfung übersprungen: {name}", $"Check skipped: {name}");
         _app.WriteLog("Pruefung von Hand uebersprungen: " + slot.CurrentName);
     }
@@ -1501,7 +1510,7 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         void Add(DateTime time, Outcome outcome, string name, string message) => History.Add(new HistoryItem(time, new FileEnd(outcome, message).Badge, outcome, name, message));
         History.Add(new HistoryItem(t, new FileEnd(Outcome.Encoded, "").Badge, Outcome.Encoded, DemoText.T(@"Serie C\Staffel 1\Serie.C.S01E01.GERMAN.DL.HDR.2160p.WEB.h265.mkv"),
             HistoryItem.Result(Outcome.Encoded, 2_710_000_000, 1_650_000_000, "x").Text));
-        Add(t.AddMinutes(-14), Outcome.AlreadyOk, DemoText.T(@"Serie C\Staffel 8\Serie C.S08E12.German.DL.1080p.BluRay.x264.mkv"), L.T("Vorhandene Datei erfüllt die Vorgaben, bereits geprüft.", "Existing file meets the requirements, already checked."));
+        Add(t.AddMinutes(-14), Outcome.AlreadyOk, DemoText.T(@"Serie C\Staffel 8\Serie C.S08E12.German.DL.1080p.BluRay.x264.mkv"), L.T("Vorhandene Datei erfüllt die Vorgaben.", "Existing file meets the requirements."));
         Add(t.AddMinutes(-14), Outcome.OtherPc, DemoText.T(@"Serie C\Staffel 8\Serie C.S08E11.German.DL.1080p.BluRay.x264.mkv"), L.T("bei PC-2 in Arbeit", "in progress on PC-2"));
         Add(t.AddMinutes(-15), Outcome.Skipped, DemoText.T(@"Serie C\Staffel 8\Serie C.S08E10.German.DL.1080p.AMZN.WEB.H265.mkv"), L.T("Früh abgebrochen. Wäre nicht klein genug geworden.", "Aborted early. Would not be small enough."));
         var replaced = HistoryItem.Result(Outcome.Replaced, 0, 412_000_000, DemoText.T(@"Serie A\Staffel 2\Serie.A.S02E09.Der.Anruf.German.DL.AC3.5.1.1080p.Bluray.x264-iND.mkv"));
@@ -1637,6 +1646,8 @@ public sealed partial class RunViewModel : ObservableObject, IRunObserver
         SlotFor(slot).Progress(stage, pi, _kind);
         UpdateSummary();
     });
+
+    public void CheckEnded(int slot) => Ui(() => SlotFor(slot).CanSkipCheck = false);
 
     // Fortschritt der ganzen Liste mit dem Anteil der laufenden Dateien: nur fertige zu zählen ließ eine einzelne Datei bis zum Schluss auf 0 % stehen.
     private void UpdateListPercent() =>

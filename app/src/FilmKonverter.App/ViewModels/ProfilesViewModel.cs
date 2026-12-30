@@ -494,8 +494,8 @@ public sealed partial class ProfilesViewModel : ObservableObject
         _ => L.T("Neue Dateien werden nicht dekodiert. Spuren, Laufzeit und Größe werden weiter verglichen.", "New files are not decoded. Tracks, duration and size are still compared."),
     };
 
-    public string CheckWarning => Check != OutputCheck.Skip ? "" : L.T("Auf eigene Gefahr: Beschädigte Dateien bleiben unbemerkt. Lösche die Originale erst nach einem Prüflauf (Werkzeuge).",
-        "At your own risk: damaged files go unnoticed. Only delete the originals after a verification (Tools).");
+    public string CheckWarning => Check != OutputCheck.Skip ? "" : L.T("Auf eigene Gefahr: Beschädigte Dateien bleiben unbemerkt, auch wenn sie eine vorhandene Zieldatei ersetzen. Lösche die Originale erst nach einem Prüflauf (Werkzeuge).",
+        "At your own risk: damaged files go unnoticed, even if they replace an existing target file. Only delete the originals after a verification (Tools).");
 
     public string SsimMinText
     {

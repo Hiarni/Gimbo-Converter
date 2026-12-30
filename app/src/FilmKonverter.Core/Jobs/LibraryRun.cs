@@ -1468,7 +1468,7 @@ public sealed class LibraryRun : IFileSkip
                 if (MarkList.IsOk(paths, tag, srcBytes, outBytesFast) && !File.Exists(paths.Temp))
                 {
                     CopySidecars(source, paths);
-                    return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhandene Datei erfüllt die Vorgaben, bereits geprüft.", "Existing file meets the requirements, already checked.")), null);
+                    return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhandene Datei erfüllt die Vorgaben.", "Existing file meets the requirements.")), null);
                 }
             }
 
@@ -1498,7 +1498,7 @@ public sealed class LibraryRun : IFileSkip
             if (outputExists && MarkList.IsOk(paths, tag, srcBytes, new FileInfo(paths.Output).Length))
             {
                 CopySidecars(source, paths);
-                return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhandene Datei erfüllt die Vorgaben, bereits geprüft.", "Existing file meets the requirements, already checked.")), null);
+                return (new FileEnd(Outcome.AlreadyOk, L.T("Vorhandene Datei erfüllt die Vorgaben.", "Existing file meets the requirements.")), null);
             }
 
             var marked = _p.UseMarkList && MarkList.IsMarked(paths, tag);
@@ -1829,7 +1829,8 @@ public sealed class LibraryRun : IFileSkip
             int? sourceDamaged = null;
             // Kopiertes Video immer ganz: ein Schaden der Quelle weiter hinten bekäme sonst keinen Vermerk, und jeder Prüflauf
             // meldete die Datei als defekt und ließe sie neu bauen.
-            var unverified = _p.SkipDecodeTest;
+            // Liegt eine frühere Fassung in _Defekt, wird trotzdem geprüft: sonst verschöbe jeder Prüflauf die Datei und jeder Lauf baute sie ungeprüft neu.
+            var unverified = _p.SkipDecodeTest && !File.Exists(Path.Combine(paths.OutputRoot, LibraryPaths.BrokenFolder, paths.RelativeOutput));
             var fullDecode = !unverified && (_p.FullDecodeTest || plan.VideoCopy);
             using var checkCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             bool CheckSkipped() => checkCts.IsCancellationRequested && !ct.IsCancellationRequested;
@@ -1943,6 +1944,7 @@ public sealed class LibraryRun : IFileSkip
             }
 
             _checkCts.TryRemove(slot, out _);
+            _obs.CheckEnded(slot);
 
             // Galt die vorhandene Datei als unlesbar, vor dem Ersetzen noch einmal nachsehen: war es nur ein Aussetzer,
             // gelten die Schutzregeln (Grenze, nicht kleiner als vorhanden) wieder.
@@ -2088,6 +2090,8 @@ public sealed class LibraryRun : IFileSkip
             // Ohne vollständige Prüfung ist die Fehlerzahl der ganzen Datei unbekannt: die legt der erste Prüflauf fest.
             if (sourceDamaged is { } found) MarkList.MarkSourceDamaged(paths.OutputRoot, paths.Output, newBytes, fullDecode ? found : null);
             if (fullDecode && !unverified) MarkList.MarkVerified(paths.OutputRoot, paths.Output, newBytes, "beim Kodieren");
+            // Der Vermerk einer früheren Fassung gleicher Größe gilt nicht für diese.
+            else MarkList.ForgetVerified(paths.OutputRoot, paths.Output, newBytes);
             if (newBytes * 100d / srcBytes <= Limit || plan.VideoCopy || existingBroken) MarkList.MarkOk(paths, tag, srcBytes, newBytes);
 
             // Wird eine kaputte Zieldatei (oder nur der Ton) durch eine größere ersetzt, ist nichts gespart: nie negativ zählen.

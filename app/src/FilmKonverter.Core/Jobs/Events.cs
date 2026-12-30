@@ -58,6 +58,9 @@ public interface IRunObserver
     void Line(int slot, InfoLine line) => Line(line);
 
     void Progress(int slot, string stage, ProgressInfo info) => Progress(stage, info);
+
+    /// <summary>Die Prüfung der fertigen Datei auf diesem Platz ist vorbei und lässt sich nicht mehr überspringen.</summary>
+    void CheckEnded(int slot) { }
 }
 
 public sealed class RunCounters

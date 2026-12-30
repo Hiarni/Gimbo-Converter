@@ -31,6 +31,7 @@ public sealed class PruefungUeberspringenTests(TestMedia m) : TempDirs
             Stages.Enqueue(stage);
             OnProgress?.Invoke(Run!, slot, _number[slot], stage);
         }
+        public void CheckEnded(int slot) => Stages.Enqueue("Ende");
         public void FileFinished(FileStart start, FileEnd end) => Ends.Enqueue(end);
         public void Status(string text) { }
         public void RunFinished(RunCounters counters, bool cancelled) { }
@@ -60,6 +61,9 @@ public sealed class PruefungUeberspringenTests(TestMedia m) : TempDirs
         await obs.Run.RunAsync(CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
         return obs;
     }
+
+    private Task Verify(Profile p) =>
+        new VerifyRun(p, m.Tools, new Obs()).RunAsync(new VerifyOptions { DeleteBroken = true, SkipNewerThanMinutes = 0 }, CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(3));
 
     private static bool Verified(Profile p, LibraryPaths x) => MarkList.IsVerified(p.OutputDir, x.Output, new FileInfo(x.Output).Length);
 
@@ -122,6 +126,29 @@ public sealed class PruefungUeberspringenTests(TestMedia m) : TempDirs
         Assert.Equal(Outcome.Encoded, end.Outcome);
         Assert.DoesNotMatch("nicht geprüft|not checked", end.Message);
         Assert.True(Verified(p, paths));
+        // Die Karte erfährt genau einmal, dass es nichts mehr zu überspringen gibt.
+        Assert.Contains("Decode", obs.Stages);
+        Assert.Equal("Ende", obs.Stages.Last());
+        Assert.Single(obs.Stages, s => s == "Ende");
+    }
+
+    [SkippableFact]
+    public async Task Alter_Pruefvermerk_gilt_nicht_fuer_die_neue_ungepruefte_Datei_und_der_naechste_Lauf_nennt_sie_nicht_geprueft()
+    {
+        var (p, paths) = Library(m.Long720);
+        await Run(p);
+        Assert.True(Verified(p, paths));
+        var size = new FileInfo(paths.Output).Length;
+        File.Delete(paths.Output);
+        p.OutputCheck = OutputCheck.Skip;
+        await Run(p);
+        Skip.If(new FileInfo(paths.Output).Length != size, "Encoder lieferte eine andere Größe");
+        Assert.False(Verified(p, paths));
+
+        p.CheckExisting = true;
+        var end = Assert.Single((await Run(p)).Ends);
+        Assert.Equal(Outcome.AlreadyOk, end.Outcome);
+        Assert.DoesNotMatch("geprüft|checked", end.Message);
     }
 
     [Fact]
@@ -167,5 +194,13 @@ public sealed class PruefungUeberspringenTests(TestMedia m) : TempDirs
         Assert.False(Verified(p, paths));
         // Der Vergleich mit dem Original fehlt: der Schaden darf nicht als „schon im Original“ vermerkt sein.
         Assert.Null(MarkList.SourceErrors(p.OutputDir, paths.Output, new FileInfo(paths.Output).Length));
+
+        // Der Prüflauf verschiebt sie. Danach wird trotz „Überspringen“ geprüft und verglichen, sonst ginge das endlos weiter.
+        await Verify(p);
+        Assert.False(File.Exists(paths.Output));
+        await Run(p);
+        Assert.NotNull(MarkList.SourceErrors(p.OutputDir, paths.Output, new FileInfo(paths.Output).Length));
+        await Verify(p);
+        Assert.True(File.Exists(paths.Output));
     }
 }
