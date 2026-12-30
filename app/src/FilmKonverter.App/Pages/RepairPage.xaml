@@ -103,7 +103,18 @@
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <ui:Button Margin="0,0,0,4" Appearance="Primary" Command="{Binding StartCommand}" Content="{l:T 'Reparieren', 'Repair'}" Icon="{ui:SymbolIcon Wrench24}" Visibility="{Binding IsIdle, Converter={StaticResource BoolVis}}" />
-                            <ui:Button Margin="0,0,0,4" Command="{Binding TogglePauseCommand}" Content="{Binding IsPaused, Converter={StaticResource BoolText}, ConverterParameter={l:T 'Fortsetzen|Pause', 'Resume|Pause'}}" Icon="{ui:SymbolIcon Pause24}" Visibility="{Binding IsRunning, Converter={StaticResource BoolVis}}" />
+                            <ui:Button Margin="0,0,0,4" Command="{Binding TogglePauseCommand}" Content="{Binding IsPaused, Converter={StaticResource BoolText}, ConverterParameter={l:T 'Fortsetzen|Pause', 'Resume|Pause'}}" Visibility="{Binding IsRunning, Converter={StaticResource BoolVis}}">
+                                <ui:Button.Style>
+                                    <Style BasedOn="{StaticResource {x:Type ui:Button}}" TargetType="ui:Button">
+                                        <Setter Property="Icon" Value="{ui:SymbolIcon Pause24}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                                                <Setter Property="Icon" Value="{ui:SymbolIcon Play24}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:Button.Style>
+                            </ui:Button>
                             <ui:Button Margin="8,0,0,4" Command="{Binding StopCommand}" Content="{l:T 'Abbrechen', 'Cancel'}" Icon="{ui:SymbolIcon Dismiss24}" Visibility="{Binding IsRunning, Converter={StaticResource BoolVis}}" />
                         </StackPanel>
                         <WrapPanel>
