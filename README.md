@@ -36,29 +36,33 @@ HEVC oder AV1 mit der Grafikkarte (NVIDIA, AMD, Intel) oder dem Prozessor · meh
 
 | Bereich | Was es tut |
 |---|---|
-| **Kodierung** | HEVC oder AV1 auf NVIDIA, AMD, Intel oder dem Prozessor; bei NVIDIA die ganze Kette auf der Grafikkarte; 10 Bit und HDR bleiben; auf Wunsch Zielqualität je Datei |
-| **Start** | Fortschritt mit Restzeit, laufende Dateien einzeln anhalten oder überspringen, auf eigene Gefahr auch nur ihre Prüfung, gemeinsame Warteschlange aller PCs |
-| **Bibliothek** | Größe, Codec und Ersparnis je Serie und Film, Doppelte, fehlende Folgen, Probleme |
-| **Statistik** | Platzgewinn über die Zeit, PC-Vergleich, Prognose bis zum Abschluss |
-| **Konvertieren** | Einzelne Dateien für Fernseher, Handy, Apple oder kleinstes AV1, Containerwechsel, nur Ton |
-| **Umbenennen** | Einheitliche Namen für Serien und Filme, z. B. `S01E02 - Titel.mkv`, mit Begleitdateien, Vorschau und Rückgängig |
+| **Kodierung** | HEVC oder AV1 auf NVIDIA, AMD, Intel oder dem Prozessor; bei NVIDIA die ganze Kette auf der Grafikkarte; 10 Bit und HDR bleiben; Obergrenze für Auflösung und Bildrate; auf Wunsch Zielqualität je Datei |
+| **Profile** | Vorlagen für NVIDIA, AMD, Intel und Prozessor, je Profil eigene Ordner und Regeln, Import und Export |
+| **Ton und Untertitel** | Sprachen auswählen, Kommentar- und Hörfilmspuren entfernen, verlustfreien Ton und DTS nach AC3 oder E-AC3 umwandeln, erzwungene Untertitel erkennen |
+| **Dateiauswahl** | Filter nach Name, Größe, Codec und Datenrate; Reihenfolge wählbar, z. B. größtes Sparpotenzial zuerst; frisch kopierte Dateien warten |
+| **Start** | Fortschritt mit Restzeit, gemeinsame Warteschlange aller PCs, Dateien und Ordner per Ziehen vorziehen. Laufende Dateien einzeln anhalten oder überspringen. „Prüfung überspringen“ lässt auf eigene Gefahr nur die Prüfung weg; die Datei gilt dann als „nicht geprüft“, der Prüflauf kann das nachholen |
+| **Bibliothek** | Größe, Codec und Ersparnis je Serie und Film, fehlende Folgen, Problemdateien, Offenes gezielt kodieren. Doppelte löscht Gimbo nur, wenn der bleibenden Fassung keine erkennbare Ton- oder Untertitelart fehlt; eigene Untertiteldateien schützen eine Fassung |
+| **Statistik** | Platzgewinn über die Zeit, PC-Vergleich, größte Einsparungen, Prognose bis zum Abschluss |
+| **Konvertieren** | Einzelne Dateien für Fernseher, Handy, Apple oder kleinstes AV1, Containerwechsel, nur Ton; vorhandene Dateien werden nie überschrieben |
+| **Umbenennen** | Einheitliche Namen für Serien und Filme, z. B. `S01E02 - Titel.mkv`, auch nach eigenen Vorlagen, mit Begleitdateien, Vorschau und Rückgängig |
 | **Reparieren** | Zu hohen HEVC-Level verlustfrei korrigieren, DTS, TrueHD und Co. nach AC3 oder E-AC3 |
-| **Werkzeuge** | Testmodus mit Bildvergleich, Nachbessern, Prüflauf für beschädigte und noch ungeprüfte Dateien |
-| **Explorer und Infobereich** | Rechtsklickmenü für Dateien und Ordner, Fortschrittskarte, Pause, „Danach“ (Standby, Herunterfahren), Benachrichtigungen |
+| **Werkzeuge** | Testmodus mit Bildvergleich, Nachbessern von Ton und Untertiteln fertiger Dateien ohne neue Videokodierung, Prüflauf für beschädigte und noch ungeprüfte Dateien |
+| **ffmpeg** | Eingebaute, installierte oder eigene Version verwenden, Encoder testen, nach einem Update zurück zur vorherigen |
+| **Explorer und Infobereich** | Rechtsklickmenü für Dateien und Ordner, jede Funktion einzeln wählbar; Fortschrittskarte, Pause, „Danach“ (Standby, Herunterfahren), Benachrichtigungen |
 | **Hintergrund** | Start mit Windows, Dauerbetrieb, Zeitfenster, Pause bei Spielen oder wenn jemand am PC arbeitet, Nachricht aufs Handy (ntfy, Discord) |
-| **Updates** | Gimbo und ffmpeg täglich prüfen, Neuerungen vorab sehen; Gimbo auf Knopfdruck oder automatisch in Arbeitspausen, ffmpeg immer erst nach Rückfrage |
+| **Updates** | Gimbo und ffmpeg täglich prüfen, Neuerungen vorab sehen; Gimbo auf Knopfdruck oder automatisch in Arbeitspausen, auf Wunsch aus einem Netzwerkordner für alle PCs; ffmpeg immer erst nach Rückfrage |
 | **Einstellungen** | Hell, warm, dunkel oder automatisch wie Windows, Seitenleiste mit Beschriftung oder nur mit Symbolen, Deutsch oder Englisch, alles in einer Datei sichern und wiederherstellen |
 
-**Was geht und was nicht:** Läuft unter Windows 10/11 (64 Bit), Quellen auf lokalen Platten oder NAS-Freigaben, Ausgabe als MKV oder MP4. Kein macOS oder Linux, keine kopiergeschützten Medien.
+**Was geht und was nicht:** Läuft unter Windows 10 (ab Version 1809) und 11 (64 Bit), Quellen auf lokalen Platten oder NAS-Freigaben, Ausgabe als MKV oder MP4. Kein macOS oder Linux, keine kopiergeschützten Medien.
 
 ## Darauf ist Verlass
 
 Gimbo ändert nichts, was es nicht vorher geprüft hat.
 
-- **Originale bleiben unangetastet:** Kodiert wird in einen eigenen Zielordner; Reparieren, Umbenennen und Löschen von Doppelten nur auf Auftrag, mit Vorschau.
+- **Originale bleiben unangetastet:** Kodiert wird in einen eigenen Zielordner; Reparieren, Nachbessern, Umbenennen und Löschen von Doppelten nur auf Auftrag, mit Vorschau.
 - **Jede neue Datei wird geprüft:** alle Spuren da, gleiche Laufzeit, fehlerfrei dekodierbar (auf eigene Gefahr abschaltbar).
-- **Keine Doppelarbeit:** Jede Datei bearbeitet nur ein PC; fällt einer aus, übernehmen die anderen. Kurze NAS-Aussetzer bringen nichts durcheinander.
-- **Fernsehtauglich, HDR bleibt HDR:** Der Medienserver muss nicht umrechnen.
+- **Keine Doppelarbeit:** Jede Datei bearbeitet nur ein PC; fällt einer aus, übernehmen die anderen. Kurze NAS-Aussetzer bringen nichts durcheinander, und wird das Ziel voll, hält der Lauf an.
+- **Fernsehtauglich, HDR bleibt HDR:** Der Medienserver muss nicht umrechnen. Aus Dolby Vision und HDR10+ wird in der Regel HDR10; Dolby Vision ohne HDR10-Basis kodiert Gimbo nicht.
 - **Sichere Updates:** nur mit passender Gimbo-Signatur; startet eine neue Version nicht sauber, kommt die vorherige zurück.
 
 ## Screenshots
@@ -95,6 +99,22 @@ Gimbo ändert nichts, was es nicht vorher geprüft hat.
 <tr>
 <td><img src="docs/screenshots/start-leer.png" alt="Start ohne Lauf"><br><sub><b>Start · bereit, mit Gesamtersparnis</b></sub></td>
 <td><img src="docs/screenshots/hinweis-fertig.png" alt="Hinweis nach dem Lauf"><br><sub><b>Hinweis nach dem Lauf</b></sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/start-pruefung.png" alt="Prüfung überspringen"><br><sub><b>Start · Prüfung einer laufenden Datei überspringen</b></sub></td>
+<td><img src="docs/screenshots/bildvergleich.png" alt="Bildvergleich"><br><sub><b>Testmodus · Bildvergleich mit dem Original</b></sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/bibliothek-probleme.png" alt="Bibliothek, Probleme"><br><sub><b>Bibliothek · Problemdateien</b></sub></td>
+<td><img src="docs/screenshots/profil-ton.png" alt="Profil, Ton"><br><sub><b>Profil · Sprachen und Tonformate</b></sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/ffmpeg.png" alt="ffmpeg"><br><sub><b>ffmpeg · Version und Encoder</b></sub></td>
+<td><img src="docs/screenshots/rueckfrage.png" alt="Rückfrage"><br><sub><b>Rückfrage vor dem Umbenennen</b></sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/einstellungen-start.png" alt="Einstellungen, Start und Fenster"><br><sub><b>Einstellungen · Start und Rechtsklickmenü</b></sub></td>
+<td><img src="docs/screenshots/einstellungen-daten.png" alt="Einstellungen, Daten und Info"><br><sub><b>Einstellungen · Sicherung und Updates</b></sub></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/start-hell.png" alt="Helles Design"><br><sub><b>Helles Design</b></sub></td>
